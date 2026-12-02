@@ -93,6 +93,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
   const updateSettings = useAppStore((s) => s.updateSettings)
   const canGoBackWorktree = useAppStore(canGoBackWorktreeHistory)
   const canGoForwardWorktree = useAppStore(canGoForwardWorktreeHistory)
+  const updateStatus = useAppStore((s) => s.updateStatus)
   const leftSidebarShortcutLabel = useShortcutLabel('sidebar.left.toggle')
   const historyBackShortcutLabel = useShortcutLabel('worktree.history.back')
   const historyForwardShortcutLabel = useShortcutLabel('worktree.history.forward')
@@ -189,6 +190,21 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
                 <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                   paimouxing 基于 Orca 魔改
                 </p>
+                <div className="mt-3 flex items-center gap-3 border-t border-border pt-2">
+                  <button
+                    type="button"
+                    className="border-0 bg-transparent p-0 text-xs text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                    disabled={updateStatus.state === 'checking'}
+                    onClick={() => {
+                      void window.api.updater.check({ includePrerelease: false })
+                    }}
+                  >
+                    {updateStatus.state === 'checking' ? '检查中…' : '检查更新'}
+                  </button>
+                  {updateStatus.state === 'not-available' ? (
+                    <span className="text-xs text-muted-foreground">已是最新版本</span>
+                  ) : null}
+                </div>
               </PopoverContent>
             </Popover>
             <Tooltip>

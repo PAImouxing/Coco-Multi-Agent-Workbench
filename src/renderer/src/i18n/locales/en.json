@@ -2049,7 +2049,7 @@
         "hooks": "hooks"
       },
       "copyCommand": "Copy command",
-      "quit": "Quit Orca",
+      "quit": "Quit Coco",
       "next": {
         "unknown": "Quit Orca, then delete the app.",
         "macApp": "Quit Orca, then drag it from Applications to the Trash.",
@@ -2515,7 +2515,7 @@
     "selectAll": "Select All",
     "quitAndStopAllSessions": "Quit Completely...",
     "quitAndStopAllSessionsTooltip": "Also stops every terminal session, including running agents. Plain Quit keeps them running so Orca reattaches on next launch.",
-    "about": "About Orca",
+    "about": "About Coco",
     "cut": "Cut",
     "hide": "Hide Orca",
     "hideOthers": "Hide Others",
@@ -8081,7 +8081,7 @@
           "selectedProjects_other": "{{count}} projects"
         },
         "SidebarSettingsHelpMenu": {
-          "ad3d3ed7f1": "Restart Orca",
+          "ad3d3ed7f1": "Restart Coco",
           "29c56f30ee": "Check for Updates",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
@@ -17241,7 +17241,7 @@
           "90b5d2e363": "macOS is not delivering Orca notifications"
         },
         "OnboardingFlow": {
-          "1b5e182e9f": "Welcome to Orca",
+          "1b5e182e9f": "Welcome to Coco",
           "adaa0aa627": "Go to onboarding step {{value0}}: {{value1}}",
           "a249f81538": "Orca",
           "277ba45540": "Orca onboarding",
@@ -26631,7 +26631,7 @@
     "installOnQuit": {
       "title": "Update ready to install",
       "summary": "Quit Orca. Reopen after installation.",
-      "quit": "Quit Orca",
+      "quit": "Quit Coco",
       "later": "Later"
     },
     "installBlock": {

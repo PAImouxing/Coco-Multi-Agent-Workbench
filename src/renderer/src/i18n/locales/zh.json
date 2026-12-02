@@ -808,7 +808,7 @@
         "hooks": "钩子"
       },
       "copyCommand": "复制命令",
-      "quit": "退出 Orca",
+      "quit": "退出 Coco",
       "next": {
         "unknown": "退出 Orca，然后删除应用",
         "macApp": "退出 Orca，然后将它从“应用程序”文件夹拖到废纸篓",
@@ -996,7 +996,7 @@
         "title": "标签页"
       },
       "about": {
-        "title": "Orca 更新",
+        "title": "Coco 更新",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行内 Git blame",
@@ -1623,7 +1623,7 @@
     "selectAll": "全选",
     "quitAndStopAllSessions": "完全退出...",
     "quitAndStopAllSessionsTooltip": "同时停止所有终端会话，包括正在运行的智能体。普通退出会保留这些会话，以便 Orca 下次启动时重新连接",
-    "about": "关于 Orca",
+    "about": "关于 Coco",
     "cut": "剪切",
     "hide": "隐藏 Orca",
     "hideOthers": "隐藏其他",
@@ -6983,7 +6983,7 @@
           "selectedProjects_other": "{{count}} 个项目"
         },
         "SidebarSettingsHelpMenu": {
-          "ad3d3ed7f1": "重启 Orca",
+          "ad3d3ed7f1": "重启 Coco",
           "29c56f30ee": "检查更新",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
@@ -16093,7 +16093,7 @@
           "90b5d2e363": "macOS 未送达 Orca 的通知"
         },
         "OnboardingFlow": {
-          "1b5e182e9f": "欢迎使用 Orca",
+          "1b5e182e9f": "欢迎使用 Coco",
           "adaa0aa627": "前往入门步骤 {{value0}}：{{value1}}",
           "a249f81538": "Orca",
           "277ba45540": "Orca 入门引导",
@@ -26045,7 +26045,7 @@
     "installOnQuit": {
       "title": "更新已准备就绪，可安装",
       "summary": "退出 Orca，安装完成后重新打开",
-      "quit": "退出 Orca",
+      "quit": "退出 Coco",
       "later": "稍后"
     },
     "installBlock": {
