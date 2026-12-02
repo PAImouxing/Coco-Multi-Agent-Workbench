@@ -4,6 +4,7 @@ import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import logo from '../../../../../resources/logo.svg'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import {
   ContextMenu,
@@ -97,6 +98,18 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
   const historyForwardShortcutLabel = useShortcutLabel('worktree.history.forward')
   const [appNameMenuOpen, setAppNameMenuOpen] = useState(false)
   const hasOpenedAppNameMenu = useLatchedOpen(appNameMenuOpen)
+  const [brandOpen, setBrandOpen] = useState(false)
+  const [brandVersion, setBrandVersion] = useState<string | null>(null)
+  const handleBrandOpenChange = useCallback((open: boolean): void => {
+    setBrandOpen(open)
+    if (!open) {
+      return
+    }
+    void window.api.updater
+      .getVersion()
+      .then((version) => setBrandVersion(version))
+      .catch(() => setBrandVersion(null))
+  }, [])
   // Owned reference for focus fallbacks (the app rail), instead of a shared CSS-class query.
   const registeredToggleRef = useRef<HTMLButtonElement | null>(null)
   const controlsRef = useRef<TitlebarControls>({
@@ -148,7 +161,36 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
         ) : hasCustomTitleBar ? (
           /* Replace native Windows/Linux chrome with logo and application-menu access. */
           <>
-            <img src={logo} alt="" aria-hidden className="titlebar-logo" />
+            <Popover open={brandOpen} onOpenChange={handleBrandOpenChange}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className="titlebar-brand-button"
+                  aria-label="Coco 关于"
+                  {...keepPaneFocusPressProps}
+                >
+                  <img src={logo} alt="" aria-hidden className="titlebar-logo" />
+                  <span className="titlebar-brand-name">Coco</span>
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                tone="panel"
+                align="start"
+                sideOffset={8}
+                collisionPadding={8}
+                className="w-[248px] p-4"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold">Coco</span>
+                  {brandVersion ? (
+                    <span className="ml-auto text-xs text-muted-foreground">{brandVersion}</span>
+                  ) : null}
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  paimouxing 基于 Orca 魔改
+                </p>
+              </PopoverContent>
+            </Popover>
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
@@ -172,8 +214,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
         {showSidebar && !hasCustomTitleBar && showTitlebarAppName && (
           <ContextMenu onOpenChange={setAppNameMenuOpen}>
             <ContextMenuTrigger asChild>
-              <div className="titlebar-app-name" aria-label={t('auto.App.5096cbbc86', 'Orca')}>
-                <span className="titlebar-app-name-main">{t('auto.App.5096cbbc86', 'Orca')}</span>
+              <div className="titlebar-app-name" aria-label={t('auto.App.5096cbbc86', 'Coco')}>
+                <span className="titlebar-app-name-main">{t('auto.App.5096cbbc86', 'Coco')}</span>
               </div>
             </ContextMenuTrigger>
             {hasOpenedAppNameMenu ? (
