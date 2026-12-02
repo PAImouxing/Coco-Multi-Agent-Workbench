@@ -1,5 +1,8 @@
 @echo off
 setlocal
 set "PATH=C:\Program Files\Git\cmd;%PATH%"
-cd /d "D:\软件\coco"
-start "" "D:\软件\coco\node_modules\electron\dist\electron.exe" "D:\软件\coco" --user-data-dir="D:\软件\coco\.coco-dev-profile"
+set "ROOT=%~dp0"
+set "ROOT=%ROOT:~0,-1%"
+set "ORCA_DEV_USER_DATA_PATH=%ROOT%\.coco-dev-profile"
+cd /d "%ROOT%"
+start "" "%ROOT%\node_modules\electron\dist\electron.exe" "%ROOT%"
