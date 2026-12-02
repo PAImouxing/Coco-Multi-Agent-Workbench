@@ -262,12 +262,19 @@ export const getAccountsZcodePlanSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
+export const getAccountsCustomAiSearchEntries = createLocalizedCatalog(() => [
+  {
+    title: '自定义 AI',
+    description: '自定义 AI 名称、API 密钥接入方式与连通性检测',
+    keywords: ['custom', 'ai', 'api', 'key', '自定义', '密钥', '连通性', '检测', '测试']
+  }
+])
+
 export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   ...getAccountsLocationSearchEntries(),
   ...getAccountsClaudeSearchEntries(),
   ...getAccountsCodexSearchEntries(),
-  ...getAccountsOpencodeSearchEntries(),
-  ...getAccountsMiniMaxSearchEntries(),
+  ...getAccountsCustomAiSearchEntries(),
   ...getAccountsGrokSearchEntries(),
   ...getAccountsAntigravitySearchEntries(),
   ...getAccountsCursorSearchEntries(),
