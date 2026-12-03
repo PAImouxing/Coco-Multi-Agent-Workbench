@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" />
-  <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-4493F8?style=flat-square" alt="Supported platforms: macOS, Windows, and Linux" />
+  <img src="https://img.shields.io/badge/Windows-4493F8?style=flat-square" alt="Supported platform: Windows" />
 </p>
 
 <p align="center">
@@ -247,7 +247,7 @@ Acenteleri, terminalleri, tarayıcıları ve diff'leri göreve göre bölmeli pa
 
 ## Kurulum
 
-### Masaüstü — macOS, Windows, Linux
+### Masaüstü — Windows
 
 Derlenen sürümler bu deponun [Releases sayfasında](https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases) yayınlanır.
 

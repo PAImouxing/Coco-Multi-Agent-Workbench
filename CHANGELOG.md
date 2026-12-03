@@ -48,8 +48,6 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Known limitations
 
-- The macOS `icon.icns` still carries the upstream Orca mark and must be
-  regenerated on a machine with Xcode.
 - The 16px task-bar monogram and the 22×14 tray template are slightly thin/faint
   at small sizes.
 - `logo.svg` embeds a bitmap rather than vector paths, so it does not scale as

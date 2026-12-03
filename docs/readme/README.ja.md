@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" />
-  <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-4493F8?style=flat-square" alt="Supported platforms: macOS, Windows, and Linux" />
+  <img src="https://img.shields.io/badge/Windows-4493F8?style=flat-square" alt="Supported platform: Windows" />
 </p>
 
 <p align="center">
@@ -247,7 +247,7 @@ Coco でできることはエージェントも実行可能。worktree 作成、
 
 ## インストール
 
-### デスクトップ — macOS、Windows、Linux
+### デスクトップ — Windows
 
 ビルドはこのリポジトリの [Releases ページ](https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases) で公開しています。
 

@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" />
-  <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-4493F8?style=flat-square" alt="Supported platforms: macOS, Windows, and Linux" />
+  <img src="https://img.shields.io/badge/Windows-4493F8?style=flat-square" alt="Supported platform: Windows" />
 </p>
 
 <p align="center">
@@ -247,7 +247,7 @@ Coco에서 할 수 있는 일은 에이전트도 할 수 있습니다. 워크트
 
 ## 설치
 
-### 데스크톱 — macOS, Windows, Linux
+### 데스크톱 — Windows
 
 빌드 산출물은 이 저장소의 [Releases 페이지](https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases)에 공개되어 있습니다.
 

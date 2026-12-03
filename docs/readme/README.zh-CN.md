@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="许可证: MIT" />
-  <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-4493F8?style=flat-square" alt="支持的平台：macOS、Windows 和 Linux" />
+  <img src="https://img.shields.io/badge/Windows-4493F8?style=flat-square" alt="支持平台：Windows" />
 </p>
 
 <p align="center">
@@ -245,7 +245,7 @@ Coco 是基于上游 <a href="https://github.com/stablyai/orca">Orca</a> 代码�
 
 ## 安装
 
-### 桌面端 — macOS、Windows、Linux
+### 桌面端 — Windows
 
 构建产物发布在本仓库的 [Releases 页面](https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases)。
 
