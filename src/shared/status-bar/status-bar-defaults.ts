@@ -12,7 +12,6 @@ export const DEFAULT_STATUS_BAR_ITEMS: StatusBarItem[] = [
   'cursor',
   'zcode',
   'muse',
-  'ssh',
   'resource-usage',
   'ports',
   'git-blame'

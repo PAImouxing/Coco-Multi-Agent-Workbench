@@ -67,7 +67,6 @@ export type StatusBarItem =
   | 'cursor'
   | 'zcode'
   | 'muse'
-  | 'ssh'
   | 'resource-usage'
   | 'ports'
   | 'git-blame'

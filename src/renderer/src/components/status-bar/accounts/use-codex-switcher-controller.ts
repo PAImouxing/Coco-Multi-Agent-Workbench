@@ -50,8 +50,6 @@ export function useCodexSwitcherController(
   // Why: pending-action flags outlive an owner change; the list hook's guard is per owner.
   const mountedRef = useRef(true)
   const menuOpenRef = useRef(open)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
   const fetchSettings = useAppStore((s) => s.fetchSettings)
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
   const refreshCodexRateLimitsForTarget = useAppStore((s) => s.refreshCodexRateLimitsForTarget)
@@ -246,8 +244,6 @@ export function useCodexSwitcherController(
     inactiveCodexAccounts,
     isSwitching,
     open,
-    openSettingsPage,
-    openSettingsTarget,
     providerAccountHostLabel,
     reauthenticatingAccountId,
     rosterKnown,

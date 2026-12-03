@@ -955,8 +955,8 @@
       "cli": {
         "title": "命令行",
         "otherTerminals": "在其他终端中使用 {{command}}",
-        "skillTitle": "供智能体使用的 Orca 技能",
-        "description": "Orca 自带的终端已内置该命令"
+        "skillTitle": "供智能体使用的 Coco 技能",
+        "description": "Coco 自带的终端已内置该命令"
       },
       "previewTabs": {
         "title": "预览标签页",
@@ -997,7 +997,7 @@
       },
       "about": {
         "title": "Coco 更新",
-        "version": "Orca {{version}}"
+        "version": "Coco {{version}}"
       },
       "inlineBlameTitle": "行内 Git blame",
       "inlineBlameDescription": "在行尾显示光标所在行的最后修改者和修改时间",
@@ -1582,7 +1582,7 @@
         "checkForUpdates": "检查更新"
       },
       "channel": {
-        "unknownVersion": "Orca {{version}} 不是正式发布版本，因此无法在此更改其渠道。",
+        "unknownVersion": "Coco {{version}} 不是正式发布版本，因此无法在此更改其渠道。",
         "running": "运行中",
         "title": "渠道",
         "switch": "切换",
@@ -8213,7 +8213,7 @@
         "CliSection": {
           "8671e406f0": "取消",
           "a4aafe46e3": "目标路径：",
-          "e8012c03a1": "使代理能够使用 Orca 工作区、终端和进度命令",
+          "e8012c03a1": "使代理能够使用 Coco 工作区、终端和进度命令",
           "7f2747f7dd": "当前在此 shell 的 PATH 上不可见",
           "b0c310ab46": "现有启动器目标：",
           "15eaad0d31": "命令路径：",
@@ -25442,17 +25442,17 @@
       "macStagingTimeout": "macOS 仍在准备更新。如果长时间停留在此状态，请退出并重新打开 Orca"
     },
     "automatic": {
-      "downloading": "正在下载 Orca {{version}}…",
-      "installing": "正在安装 Orca {{version}}…",
+      "downloading": "正在下载 Coco {{version}}…",
+      "installing": "正在安装 Coco {{version}}…",
       "restarting": "Orca 将自动重启"
     },
     "emergencyRequired": {
-      "title": "需要 Orca {{version}}",
-      "summary": "需要 Orca {{version}}，请重启以更新"
+      "title": "需要 Coco {{version}}",
+      "summary": "需要 Coco {{version}}，请重启以更新"
     },
     "teamRequired": {
-      "summary": "你的团队要求使用 Orca {{version}}，请重启以更新",
-      "title": "你的团队要求使用 Orca {{version}}",
+      "summary": "你的团队要求使用 Coco {{version}}，请重启以更新",
+      "title": "你的团队要求使用 Coco {{version}}",
       "restartNow": "立即重启",
       "countdown": "倒计时结束后，Orca 会保存你的会话并重启，运行中的智能体可能会延迟重启",
       "waiting": "Orca 正在等待运行中的智能体结束，然后重启",
@@ -26852,7 +26852,7 @@
   },
   "macosUpdateRequirement": {
     "title": "Orca 更新现在需要 macOS {{macos}}",
-    "description": "Orca {{version}} 需要 macOS {{macos}} 或更高版本。此版本仍可使用，但不会在此 Mac 上获得新更新",
+    "description": "Coco {{version}} 需要 macOS {{macos}} 或更高版本。此版本仍可使用，但不会在此 Mac 上获得新更新",
     "checking": "正在检查此 Mac 是否可以升级…",
     "upgradeDescription": "此 Mac 可以升级。请更新 macOS 以获取最新版 Orca",
     "unsupportedDescription": "Apple 不支持在此 Mac 上运行 macOS {{macos}}",
@@ -26868,7 +26868,7 @@
     "updateAction": "如何更新 macOS",
     "discussionAction": "加入讨论",
     "checkAction": "检查兼容性",
-    "settingsStatus": "Orca {{version}} 需要 macOS {{macos}} 或更高版本。这是适用于此 Mac 的最新版本"
+    "settingsStatus": "Coco {{version}} 需要 macOS {{macos}} 或更高版本。这是适用于此 Mac 的最新版本"
   },
   "gitGraph": {
     "copyHash": "复制提交哈希",

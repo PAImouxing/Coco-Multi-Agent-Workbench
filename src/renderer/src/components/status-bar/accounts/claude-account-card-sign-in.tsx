@@ -1,8 +1,6 @@
 import { useRef, useState } from 'react'
 import type React from 'react'
-import { useAppStore } from '../../../store/index'
 import { signInToClaudeAccount } from '@/lib/provider-accounts/claude-account-sign-in'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
 import { TriangleAlert } from 'lucide-react'
@@ -44,26 +42,6 @@ async function signInThenReload(
     }
   } finally {
     settle()
-  }
-}
-
-/** Opens Settings on the Claude accounts section of the host these rows belong to. */
-export function useOpenClaudeAccountSettings(
-  runtimeTarget: RuntimeClientTarget,
-  nativeAccounts: boolean
-): () => void {
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  return () => {
-    openSettingsTarget({
-      pane: 'accounts',
-      repoId: null,
-      sectionId: 'accounts-claude',
-      // Why: without a scope Settings opens on the default host, not the one these rows belong to.
-      hostScope: runtimeTarget,
-      ...(nativeAccounts ? { intent: 'native-accounts' } : {})
-    })
-    openSettingsPage()
   }
 }
 

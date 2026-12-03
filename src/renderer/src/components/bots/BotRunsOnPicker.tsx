@@ -61,7 +61,7 @@ export function BotRunsOnPicker({
   onSetupChange: (setup: BotAgentSetup, permissionPicked?: boolean) => void
   /** A bot from a link: the owner's permission, kept apart from the agent (`useBotAgentSetup`). */
   keptPermission?: BotPermissionIntent
-  onAddHost?: (mode: 'ssh' | 'server') => void
+  onAddHost?: (mode: 'server') => void
   onManageHosts?: () => void
   showSubmitFeedback?: boolean
   /** Chat default as the Agent menu's first choice (`useBotAgentSetup`). */

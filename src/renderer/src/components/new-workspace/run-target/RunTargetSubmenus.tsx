@@ -1,5 +1,5 @@
 import React from 'react'
-import { ChevronDown, Cloud, Plus, Server } from 'lucide-react'
+import { ChevronDown, Cloud, Plus } from 'lucide-react'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -110,7 +110,6 @@ export function AddHostSubmenuRow({
   armed,
   optionId,
   onArm,
-  onAddSshHost,
   onAddRemoteServer,
   onAddWslDistro
 }: {
@@ -121,7 +120,6 @@ export function AddHostSubmenuRow({
   armed: boolean
   optionId: string | undefined
   onArm: () => void
-  onAddSshHost?: () => void
   onAddRemoteServer?: () => void
   /** Sets up a distro found on this PC; shown only where WSL hosts take new work (Windows, setting on). */
   onAddWslDistro?: (distro: WslHostDistro) => void
@@ -255,22 +253,6 @@ export function AddHostSubmenuRow({
                   ?.focus()
               }
               onPickDistro={onAddWslDistro}
-            />
-          ) : null}
-          {onAddSshHost ? (
-            <RunTargetRow
-              icon={<Server className="size-3.5 shrink-0 text-muted-foreground" />}
-              label={t('auto.components.NewWorkspaceComposerCard.addSshHost', 'Add SSH host')}
-              detail={t(
-                'auto.components.NewWorkspaceComposerCard.addSshHostHint',
-                'Connect over SSH'
-              )}
-              armed={hoveredKey === 'ssh'}
-              current={false}
-              keyboardFocusable
-              optionId={undefined}
-              onArm={() => armOther('ssh')}
-              onCommit={onAddSshHost}
             />
           ) : null}
           {onAddRemoteServer ? (

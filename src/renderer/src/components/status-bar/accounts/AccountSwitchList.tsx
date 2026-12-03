@@ -1,10 +1,5 @@
-import { UserPlus } from 'lucide-react'
 import React from 'react'
-import {
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenuLabel } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
@@ -49,42 +44,20 @@ export function AccountSwitchSignedOutHeading(): React.JSX.Element {
   )
 }
 
-/**
- * Account list plus a settings link. When the only row is the active account the panel already
- * names, the list is a duplicate, so it becomes a prompt to add another instead.
- */
+/** Groups the usable accounts; sign-in rows render separately below. */
 export function AccountSwitchSection({
   heading,
   targets,
   panelShowsActiveAccount,
-  onOpenSettings,
   children
 }: {
   heading: string
   targets: readonly { active: boolean }[]
   panelShowsActiveAccount: boolean
-  onOpenSettings: () => void
   children: React.ReactNode
-}): React.JSX.Element {
-  const t = useTranslate()
+}): React.ReactNode {
   if (panelShowsActiveAccount && targets.length === 1 && targets[0].active) {
-    return (
-      <>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onOpenSettings}>
-          <UserPlus className="size-3.5" />
-          {t('auto.components.status.bar.StatusBar.addAnotherAccount', 'Add another account…')}
-        </DropdownMenuItem>
-      </>
-    )
+    return null
   }
-  return (
-    <>
-      <AccountSwitchList heading={heading}>{children}</AccountSwitchList>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={onOpenSettings}>
-        {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
-      </DropdownMenuItem>
-    </>
-  )
+  return <AccountSwitchList heading={heading}>{children}</AccountSwitchList>
 }

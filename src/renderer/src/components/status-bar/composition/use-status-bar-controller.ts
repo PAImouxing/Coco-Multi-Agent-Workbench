@@ -12,10 +12,6 @@ import {
   isAnyUsageProviderFetching,
   isUsageEmptyState
 } from './status-bar-provider-visibility'
-import {
-  getUsageProviderAccountsSectionId,
-  usageRowSignInOpensSettings
-} from '../usage/usage-provider-settings-target'
 import { useStatusBarMenuFocusHandoff } from '../usage/ProviderDetailsMenu'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import {
@@ -132,7 +128,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   // OpenCode Go usage can use web credentials independently of CLI detection.
   const visibleOpencodeGo = getVisibleUsageProvider('opencode-go', opencodeGo, usageSettings)
   const showOpencodeGo = visibleOpencodeGo !== null && statusBarItems.includes('opencode-go')
-  const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')
   const showPorts = statusBarItems.includes('ports')
   const showGitBlame = statusBarItems.includes('git-blame')
@@ -195,26 +190,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     openSettingsTarget({ pane: 'general', repoId: null, hostScope })
     openSettingsPage()
   }
-  const handleOpenProviderAccounts = (provider: ProviderRateLimits['provider'] | null): void => {
-    if (!hostScope) {
-      return
-    }
-    const sectionId = provider ? getUsageProviderAccountsSectionId(provider) : null
-    // Why: a placeholder for a CLI-owned provider still leads to the host's accounts.
-    if (provider && !sectionId && !remoteOwner) {
-      return
-    }
-    setUsageMenuOpen(false)
-    openSettingsTarget({
-      pane: 'accounts',
-      repoId: null,
-      hostScope,
-      ...(sectionId ? { sectionId } : {})
-    })
-    openSettingsPage()
-  }
-  const canSignInFromUsageRow = (provider: ProviderRateLimits['provider']): boolean =>
-    hostScope !== null && usageRowSignInOpensSettings(provider, settings)
   const handleUsageMenuOpenChange = (nextOpen: boolean): void => {
     if (nextOpen) {
       usageMenuFocusHandoff.reset()
@@ -226,12 +201,9 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   return {
     anyFetching,
     anyVisible,
-    canSignInFromUsageRow,
     detectedAgentIds,
     floatingTerminalActionLabel,
     floatingTerminalShortcut,
-    handleManageAccounts: () => handleOpenProviderAccounts(null),
-    handleOpenProviderAccounts,
     handleRefresh,
     handleUsageDetails,
     handleUsageMenuOpenChange,
@@ -254,7 +226,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showGitBlame,
     showPorts,
     showResourceUsage,
-    showSsh,
     statusBarItems,
     statusBarUsageMode,
     toggleStatusBarItem,

@@ -40,7 +40,6 @@ function Preview({ vmSelected }: { vmSelected: boolean }): React.JSX.Element {
         onHostChange={() => {}}
         recipes={[]}
         recipeValue={null}
-        onAddSshHost={() => {}}
         onAddRemoteServer={() => {}}
         onConnectHost={async () => {}}
         onSetLocation={() => {}}

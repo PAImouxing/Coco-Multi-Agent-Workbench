@@ -31,7 +31,6 @@ type AddRepoHostSelectorProps = {
   onOpenChange: (open: boolean) => void
   onSelectHost: (hostId: ExecutionHostId) => void
   onConnectHost?: (hostId: ExecutionHostId) => void
-  onAddSshHost?: () => void
   onAddRemoteServer?: () => void
   /** Present only where WSL hosts are available and turned on. */
   onAddWslHost?: () => void
@@ -48,7 +47,6 @@ export function AddRepoHostSelector({
   onOpenChange,
   onSelectHost,
   onConnectHost,
-  onAddSshHost,
   onAddRemoteServer,
   onAddWslHost,
   wslHostsPausedNote,
@@ -72,7 +70,7 @@ export function AddRepoHostSelector({
     )
   }, [searchableHosts])
   const rows = useBoundedHostRows(searchableHosts, new Set(selectedHostId ? [selectedHostId] : []))
-  const showHostSetupActions = Boolean(onAddSshHost || onAddRemoteServer || onAddWslHost)
+  const showHostSetupActions = Boolean(onAddRemoteServer || onAddWslHost)
   if (!shouldShowHostScopeControls(hosts) && !showHostSetupActions) {
     return null
   }
@@ -132,7 +130,7 @@ export function AddRepoHostSelector({
                   <Popover open={addHostOpen} onOpenChange={setAddHostOpen}>
                     <PopoverTrigger asChild>
                       <CommandItem
-                        value="Add remote host SSH host Orca server"
+                        value="Add remote host Orca server"
                         density="flush"
                         onSelect={() => setAddHostOpen(true)}
                       >
@@ -141,11 +139,11 @@ export function AddRepoHostSelector({
                             onAddWslHost
                               ? t(
                                   'auto.components.sidebar.AddRepoHostSelector.addRemoteHostDetailWithWsl',
-                                  'SSH host, Orca server, or WSL distro'
+                                  'Orca server, or WSL distro'
                                 )
                               : t(
                                   'auto.components.sidebar.AddRepoHostSelector.addRemoteHostDetail',
-                                  'SSH host or Orca server'
+                                  'Orca server'
                                 )
                           }
                         >
@@ -163,34 +161,6 @@ export function AddRepoHostSelector({
                       </CommandItem>
                     </PopoverTrigger>
                     <PopoverContent align="start" side="right" className="w-72 p-1" sideOffset={8}>
-                      {onAddSshHost ? (
-                        <FilePathCursorTooltip
-                          path={t(
-                            'auto.components.sidebar.AddRepoHostSelector.addSshHostDetail',
-                            'Connect to a machine over SSH.'
-                          )}
-                        >
-                          <button
-                            type="button"
-                            className={cn(
-                              COMBOBOX_MENU_ROW,
-                              'w-full text-left hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
-                            )}
-                            onClick={() => {
-                              setAddHostOpen(false)
-                              onOpenChange(false)
-                              onAddSshHost()
-                            }}
-                          >
-                            <span className="truncate">
-                              {t(
-                                'auto.components.sidebar.AddRepoHostSelector.addSshHost',
-                                'Add SSH host'
-                              )}
-                            </span>
-                          </button>
-                        </FilePathCursorTooltip>
-                      ) : null}
                       {onAddRemoteServer ? (
                         <FilePathCursorTooltip
                           path={t(

@@ -38,7 +38,6 @@ function usage(provider: ProviderRateLimits['provider'], percent: number): Provi
     updatedAt: 1
   }
 }
-const openSettingsTarget = vi.fn()
 const refreshLocal = vi.fn()
 function snapshot(): ProviderAccountsSnapshot {
   const base = { email: 'inactive@example.com', createdAt: 1, updatedAt: 1, lastAuthenticatedAt: 1 }
@@ -86,7 +85,6 @@ function ownerUsageFor(owner: AccountOwner): OwnerUsageRateLimits {
 }
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
-  openSettingsTarget.mockReset()
   refreshLocal.mockReset()
   mocks.rpc
     .mockReset()
@@ -115,7 +113,6 @@ beforeEach(() => {
   })
   useAppStore.setState({
     settings: { ...getDefaultSettings('/fixture'), activeRuntimeEnvironmentId: 'stale-default' },
-    openSettingsTarget,
     openSettingsPage: vi.fn(),
     recordFeatureInteraction: vi.fn(),
     refreshClaudeRateLimitsForTarget: refreshLocal,
@@ -134,7 +131,7 @@ beforeEach(() => {
 afterEach(cleanup)
 
 it.each(['claude', 'codex'] as const)(
-  'opens %s Manage Accounts for the visible host and keeps colliding desktop quota out',
+  'keeps colliding desktop quota out for the visible host',
   async (provider) => {
     render(
       <TooltipProvider>
@@ -160,13 +157,6 @@ it.each(['claude', 'codex'] as const)(
     expect(await within(row).findByRole('img', { name: /17/ })).toBeDefined()
     expect(within(row).queryByRole('img', { name: /99/ })).toBeNull()
     expect(screen.queryByRole('radiogroup')).toBeNull()
-    fireEvent.click(screen.getByRole('menuitem', { name: /Manage Accounts/ }))
-    expect(openSettingsTarget).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sectionId: `accounts-${provider}`,
-        hostScope: { kind: 'environment', environmentId: 'visible' }
-      })
-    )
   }
 )
 it('cannot dispatch a paired runtime change through desktop quota IPC', async () => {

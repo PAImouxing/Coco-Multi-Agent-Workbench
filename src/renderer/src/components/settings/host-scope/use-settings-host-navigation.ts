@@ -2,33 +2,19 @@ import { useCallback, useState } from 'react'
 import type { SettingsNavigationTarget } from '@/components/settings/navigation/settings-navigation-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-/** A chat-scoped account view lasts only for this Settings visit. */
+/** Tracks the host a Settings visit is scoped to, surviving only for this visit. */
 export function useSettingsHostNavigation(target: SettingsNavigationTarget | null) {
-  const [visit, setVisit] = useState<{
-    choice: RuntimeClientTarget | null
-    nativeAccounts: boolean
-  }>({ choice: null, nativeAccounts: false })
+  const [choice, setChoice] = useState<RuntimeClientTarget | null>(null)
   const consumeSettingsNavigation = useCallback((next: SettingsNavigationTarget) => {
-    setVisit((previous) => ({
-      choice: next.hostScope ?? previous.choice,
-      nativeAccounts: next.pane === 'accounts' && next.intent === 'native-accounts'
-    }))
+    setChoice((previous) => next.hostScope ?? previous)
   }, [])
-  const releaseNativeAccounts = useCallback(() => {
-    // An earlier location write cannot clear a later chat-scoped visit.
-    setVisit((previous) => (previous === visit ? { ...previous, nativeAccounts: false } : previous))
-  }, [visit])
-  const setSettingsHostChoice = useCallback((choice: RuntimeClientTarget) => {
-    setVisit({ choice, nativeAccounts: false })
+  const setSettingsHostChoice = useCallback((next: RuntimeClientTarget) => {
+    setChoice(next)
   }, [])
   // Pending navigation owns the first frame, before its effect clears the target.
   return {
-    settingsHostChoice: target?.hostScope ?? visit.choice,
-    nativeAccounts: target
-      ? target.pane === 'accounts' && target.intent === 'native-accounts'
-      : visit.nativeAccounts,
+    settingsHostChoice: target?.hostScope ?? choice,
     consumeSettingsNavigation,
-    releaseNativeAccounts,
     setSettingsHostChoice
   }
 }

@@ -1722,8 +1722,8 @@
       "cli": {
         "title": "Ligne de commande",
         "otherTerminals": "{{command}} dans d'autres terminaux",
-        "skillTitle": "Skill Orca pour les agents",
-        "description": "Les terminaux d'Orca l'ont déjà."
+        "skillTitle": "Skill Coco pour les agents",
+        "description": "Les terminaux de Coco l'ont déjà."
       },
       "previewTabs": {
         "title": "Onglets d'aperçu",
@@ -1763,8 +1763,8 @@
         "title": "Onglets"
       },
       "about": {
-        "title": "Mises à jour d’Orca",
-        "version": "Orca {{version}}"
+        "title": "Mises à jour de Coco",
+        "version": "Coco {{version}}"
       },
       "inlineBlameTitle": "Git blame en ligne",
       "inlineBlameDescription": "Afficher en fin de ligne qui a modifié en dernier la ligne du curseur, et quand.",
@@ -2006,7 +2006,7 @@
         "checkForUpdates": "Rechercher des mises à jour"
       },
       "channel": {
-        "unknownVersion": "Orca {{version}} n'est pas une version publiée, son canal ne peut donc pas être changé ici.",
+        "unknownVersion": "Coco {{version}} n'est pas une version publiée, son canal ne peut donc pas être changé ici.",
         "running": "En cours",
         "title": "Canal",
         "switch": "Basculer",
@@ -8907,7 +8907,7 @@
         "CliSection": {
           "8671e406f0": "Annuler",
           "a4aafe46e3": "Chemin cible :",
-          "e8012c03a1": "Permet aux agents d'utiliser les commandes espace de travail, terminal et progression d'Orca.",
+          "e8012c03a1": "Permet aux agents d'utiliser les commandes espace de travail, terminal et progression de Coco.",
           "7f2747f7dd": "n'est pas actuellement visible dans PATH pour ce shell.",
           "b0c310ab46": "Cible du lanceur existante :",
           "15eaad0d31": "Chemin de la commande :",
@@ -26294,17 +26294,17 @@
       "macStagingTimeout": "macOS prépare toujours la mise à jour. Si cela persiste, quittez Orca et rouvrez-le."
     },
     "automatic": {
-      "downloading": "Téléchargement d'Orca {{version}}…",
-      "installing": "Installation d'Orca {{version}}…",
+      "downloading": "Téléchargement de Coco {{version}}…",
+      "installing": "Installation de Coco {{version}}…",
       "restarting": "Orca va redémarrer automatiquement."
     },
     "emergencyRequired": {
-      "title": "Orca {{version}} est requis",
-      "summary": "Orca {{version}} est requis. Redémarrez pour mettre à jour."
+      "title": "Coco {{version}} est requis",
+      "summary": "Coco {{version}} est requis. Redémarrez pour mettre à jour."
     },
     "teamRequired": {
-      "summary": "Votre équipe exige Orca {{version}}. Redémarrez pour mettre à jour.",
-      "title": "Votre équipe exige Orca {{version}}",
+      "summary": "Votre équipe exige Coco {{version}}. Redémarrez pour mettre à jour.",
+      "title": "Votre équipe exige Coco {{version}}",
       "restartNow": "Redémarrer maintenant",
       "countdown": "Orca enregistrera vos sessions et redémarrera à la fin du compte à rebours. Les agents actifs peuvent retarder le redémarrage.",
       "waiting": "Orca attend la fin des agents actifs avant de redémarrer.",
@@ -27708,7 +27708,7 @@
   },
   "macosUpdateRequirement": {
     "title": "Les mises à jour d’Orca nécessitent désormais macOS {{macos}}",
-    "description": "Orca {{version}} nécessite macOS {{macos}} ou une version ultérieure. Cette version continue de fonctionner, mais ne recevra plus de mises à jour sur ce Mac.",
+    "description": "Coco {{version}} nécessite macOS {{macos}} ou une version ultérieure. Cette version continue de fonctionner, mais ne recevra plus de mises à jour sur ce Mac.",
     "checking": "Vérification de la possibilité de mettre ce Mac à niveau…",
     "upgradeDescription": "Ce Mac peut être mis à niveau. Mettez macOS à jour pour obtenir la dernière version d’Orca.",
     "unsupportedDescription": "Apple ne prend pas en charge macOS {{macos}} sur ce Mac.",
@@ -27724,7 +27724,7 @@
     "updateAction": "Comment mettre macOS à jour",
     "discussionAction": "Participer à la discussion",
     "checkAction": "Vérifier la compatibilité",
-    "settingsStatus": "Orca {{version}} nécessite macOS {{macos}} ou une version ultérieure. Il s’agit de la dernière version pour ce Mac."
+    "settingsStatus": "Coco {{version}} nécessite macOS {{macos}} ou une version ultérieure. Il s’agit de la dernière version pour ce Mac."
   },
   "gitGraph": {
     "copyHash": "Copier le hash du commit",

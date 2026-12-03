@@ -1,7 +1,7 @@
 // Settings › Bots below the switches: each Orca account's Slack, Linear and GitHub once, then each
 // computer's own group (its Enable switch, connectors, Google and Composio key).
 import React, { useState } from 'react'
-import { ChevronDown, ChevronRight, Laptop, Server, UserRound } from 'lucide-react'
+import { ChevronDown, ChevronRight, Laptop, Server } from 'lucide-react'
 import {
   ACCOUNT_CONNECTORS,
   type BotConnector,
@@ -11,14 +11,9 @@ import { BotHostSignInNotice } from '@/components/bots/BotConnectorsHostNotice'
 import { ComposioKeyControl } from '@/components/bots/composio/ComposioKeyControl'
 import { useComposioEventsHolder } from '@/components/bots/composio/composio-key-client'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { GitHubAccountSettings } from '@/components/bots/github/GitHubAccountSettings'
 import { GoogleAccountSettings } from '@/components/bots/google/GoogleAccountSettings'
 import { useGoogleHost } from '@/components/bots/google/google-connect-client'
-import { LinearAccountSettings } from '@/components/bots/linear/LinearAccountSettings'
-import {
-  slackWorkspaces,
-  SlackWorkspacesSettings
-} from '@/components/bots/slack/SlackWorkspacesSettings'
+import { slackWorkspaces } from '@/components/bots/slack/SlackWorkspacesSettings'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -31,7 +26,7 @@ import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { SettingsSubsectionHeader, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import type { BotSettingsAccount, BotSettingsComputer } from './bot-settings-computers'
+import type { BotSettingsComputer } from './bot-settings-computers'
 import { useServerBotsEnabled } from './use-server-bots-enabled'
 import { BotAvatar } from '@/components/bots/BotAvatar'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
@@ -85,33 +80,6 @@ function SettingsGroup({
         <div className="flex items-center py-2">{header}</div>
       )}
     </section>
-  )
-}
-
-/** An Orca account's Slack workspaces, Linear and GitHub, answered by one computer on it. */
-export function BotAccountGroup({ account }: { account: BotSettingsAccount }): React.JSX.Element {
-  const t = useTranslate()
-  const computers = account.computers.join(', ')
-  return (
-    <SettingsGroup
-      icon={UserRound}
-      title={account.email ?? t('settings.bots.group.noAccount', 'Orca account')}
-      detail={
-        !account.email
-          ? t('settings.bots.group.notSignedIn', 'Not signed in · {{computers}}', { computers })
-          : account.own
-            ? t('settings.bots.group.yourAccount', 'your account · {{computers}}', { computers })
-            : computers
-      }
-    >
-      <SlackWorkspacesSettings
-        hostId={account.hostId}
-        botHostIds={account.hostIds}
-        account={account.email}
-      />
-      <LinearAccountSettings hostId={account.hostId} hostName={account.hostName} />
-      <GitHubAccountSettings hostId={account.hostId} hostName={account.hostName} />
-    </SettingsGroup>
   )
 }
 

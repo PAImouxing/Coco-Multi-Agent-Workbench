@@ -729,8 +729,8 @@
       "cli": {
         "title": "コマンドライン",
         "otherTerminals": "他のターミナルでの {{command}}",
-        "skillTitle": "Agent 用の Orca スキル",
-        "description": "Orca 自身のターミナルではすでに使用できます。"
+        "skillTitle": "Agent 用の Coco スキル",
+        "description": "Coco 自身のターミナルではすでに使用できます。"
       },
       "previewTabs": {
         "title": "プレビュータブ",
@@ -770,8 +770,8 @@
         "title": "タブ"
       },
       "about": {
-        "title": "Orca のアップデート",
-        "version": "Orca {{version}}"
+        "title": "Coco のアップデート",
+        "version": "Coco {{version}}"
       },
       "inlineBlameTitle": "インライン Git blame",
       "inlineBlameDescription": "カーソル行を最後に変更した人と日時を、行の末尾に表示します。",
@@ -1580,7 +1580,7 @@
         "checkForUpdates": "アップデートを確認"
       },
       "channel": {
-        "unknownVersion": "Orca {{version}} はリリースビルドではないため、ここではチャンネルを変更できません。",
+        "unknownVersion": "Coco {{version}} はリリースビルドではないため、ここではチャンネルを変更できません。",
         "running": "実行中",
         "title": "チャンネル",
         "switch": "切り替え",
@@ -8211,7 +8211,7 @@
         "CliSection": {
           "8671e406f0": "キャンセル",
           "a4aafe46e3": "ターゲットパス:",
-          "e8012c03a1": "Agent が Orca ワークスペース、ターミナル、進捗コマンドを使用できるようにします。",
+          "e8012c03a1": "Agent が Coco ワークスペース、ターミナル、進捗コマンドを使用できるようにします。",
           "7f2747f7dd": "現在、このシェルの PATH には表示されません。",
           "b0c310ab46": "既存のランチャーターゲット:",
           "15eaad0d31": "コマンドパス:",
@@ -25420,17 +25420,17 @@
       "macStagingTimeout": "macOS がアップデートを準備しています。この状態が続く場合は、Orca を終了して開き直してください。"
     },
     "automatic": {
-      "downloading": "Orca {{version}} をダウンロード中…",
-      "installing": "Orca {{version}} をインストール中…",
+      "downloading": "Coco {{version}} をダウンロード中…",
+      "installing": "Coco {{version}} をインストール中…",
       "restarting": "Orca は自動的に再起動します。"
     },
     "emergencyRequired": {
-      "title": "Orca {{version}} が必要です",
-      "summary": "Orca {{version}} が必要です。再起動してアップデートしてください。"
+      "title": "Coco {{version}} が必要です",
+      "summary": "Coco {{version}} が必要です。再起動してアップデートしてください。"
     },
     "teamRequired": {
-      "summary": "チームは Orca {{version}} を必須としています。再起動してアップデートしてください。",
-      "title": "チームは Orca {{version}} を必須としています",
+      "summary": "チームは Coco {{version}} を必須としています。再起動してアップデートしてください。",
+      "title": "チームは Coco {{version}} を必須としています",
       "restartNow": "今すぐ再起動",
       "countdown": "カウントダウン後、Orca はセッションを保存して再起動します。実行中の Agent がある場合、再起動が遅れることがあります。",
       "waiting": "Orca は実行中の Agent の完了を待ってから再起動します。",
@@ -26918,7 +26918,7 @@
   },
   "macosUpdateRequirement": {
     "title": "Orca の更新には macOS {{macos}} が必要になりました",
-    "description": "Orca {{version}} には macOS {{macos}} 以降が必要です。このバージョンは引き続き使えますが、この Mac では新しい更新を受け取れません。",
+    "description": "Coco {{version}} には macOS {{macos}} 以降が必要です。このバージョンは引き続き使えますが、この Mac では新しい更新を受け取れません。",
     "checking": "この Mac をアップグレードできるか確認中…",
     "upgradeDescription": "この Mac はアップグレードできます。最新の Orca を使うには macOS を更新してください。",
     "unsupportedDescription": "Apple はこの Mac で macOS {{macos}} をサポートしていません。",
@@ -26934,7 +26934,7 @@
     "updateAction": "macOS の更新方法",
     "discussionAction": "ディスカッションに参加",
     "checkAction": "互換性を確認",
-    "settingsStatus": "Orca {{version}} には macOS {{macos}} 以降が必要です。この Mac ではこのバージョンが最新です。"
+    "settingsStatus": "Coco {{version}} には macOS {{macos}} 以降が必要です。この Mac ではこのバージョンが最新です。"
   },
   "gitGraph": {
     "copyHash": "コミットハッシュをコピー",

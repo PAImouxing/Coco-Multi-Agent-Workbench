@@ -181,7 +181,7 @@ export function SshStatusSegment(): React.JSX.Element | null {
     setMenuOpen(false)
     if (host.blocked?.recovery === 'open-settings') {
       const state = useAppStore.getState()
-      state.openSettingsTarget({ pane: 'ssh', repoId: null, sectionId: host.id })
+      state.openSettingsTarget({ pane: 'general', repoId: null })
       state.openSettingsPage()
       return
     }
@@ -280,7 +280,7 @@ export function SshStatusSegment(): React.JSX.Element | null {
         <DropdownMenuItem
           onSelect={() => {
             recordFeatureInteraction('ssh')
-            openSettingsTarget({ pane: 'ssh', repoId: null })
+            openSettingsTarget({ pane: 'general', repoId: null })
             setActiveView('settings')
           }}
         >

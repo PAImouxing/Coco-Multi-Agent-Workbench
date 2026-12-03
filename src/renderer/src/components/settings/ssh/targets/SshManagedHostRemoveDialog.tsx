@@ -47,9 +47,7 @@ export function SshManagedHostRemoveDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const openManagedServers = (): void => {
-    useAppStore
-      .getState()
-      .openSettingsTarget({ pane: 'ssh', repoId: null, sectionId: 'managed-servers' })
+    useAppStore.getState().openSettingsTarget({ pane: 'general', repoId: null })
     onClose()
   }
   return (

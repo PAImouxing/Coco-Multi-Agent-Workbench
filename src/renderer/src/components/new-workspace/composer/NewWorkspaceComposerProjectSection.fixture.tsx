@@ -149,7 +149,6 @@ function ProjectAndHostPreview({
           }
         }}
         ephemeralVmRecipes={[]}
-        handleAddSshHost={() => {}}
         handleAddRemoteServer={() => {}}
         handleConnectRunTargetHost={async () => {}}
         handleSetLocation={() => {}}

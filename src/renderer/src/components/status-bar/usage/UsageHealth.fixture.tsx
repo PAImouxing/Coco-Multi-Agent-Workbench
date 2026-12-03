@@ -153,7 +153,6 @@ function RosterHarness({
             onOpenProvider={noop}
             onSignIn={noop}
             canSignIn={() => false}
-            onManageAccounts={noop}
             onUsageDetails={noop}
             renderRow={(p, row) => (
               <ProviderDetailsMenu

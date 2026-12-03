@@ -64,8 +64,6 @@ export function GeneralSupportStarAction(): React.JSX.Element | null {
     if (mountedRef.current) {
       setStarState('starred')
     }
-    // Starring here must also silence the threshold-based popup permanently.
-    await window.api.starNag.complete()
   }
 
   if (starState === 'loading' || starState === 'hidden') {

@@ -1311,8 +1311,8 @@
       "cli": {
         "title": "명령줄",
         "otherTerminals": "다른 터미널의 {{command}}",
-        "skillTitle": "에이전트용 Orca 스킬",
-        "description": "Orca 자체 터미널에는 이미 있습니다."
+        "skillTitle": "에이전트용 Coco 스킬",
+        "description": "Coco 자체 터미널에는 이미 있습니다."
       },
       "previewTabs": {
         "title": "미리보기 탭",
@@ -1352,8 +1352,8 @@
         "title": "탭"
       },
       "about": {
-        "title": "Orca 업데이트",
-        "version": "Orca {{version}}"
+        "title": "Coco 업데이트",
+        "version": "Coco {{version}}"
       },
       "inlineBlameTitle": "인라인 Git blame",
       "inlineBlameDescription": "커서가 있는 줄을 마지막으로 변경한 사람과 시점을 줄 끝에 표시합니다.",
@@ -1589,7 +1589,7 @@
         "checkForUpdates": "업데이트 확인"
       },
       "channel": {
-        "unknownVersion": "Orca {{version}}은(는) 릴리스 빌드가 아니어서 여기서 채널을 변경할 수 없습니다.",
+        "unknownVersion": "Coco {{version}}은(는) 릴리스 빌드가 아니어서 여기서 채널을 변경할 수 없습니다.",
         "running": "실행 중",
         "title": "채널",
         "switch": "전환",
@@ -8325,7 +8325,7 @@
         "CliSection": {
           "8671e406f0": "취소",
           "a4aafe46e3": "대상 경로:",
-          "e8012c03a1": "에이전트가 Orca 워크스페이스, 터미널 및 진행 명령을 사용할 수 있도록 합니다.",
+          "e8012c03a1": "에이전트가 Coco 워크스페이스, 터미널 및 진행 명령을 사용할 수 있도록 합니다.",
           "7f2747f7dd": "현재 이 셸의 PATH에 표시되지 않습니다.",
           "b0c310ab46": "기존 실행기 대상:",
           "15eaad0d31": "명령 경로:",
@@ -25752,17 +25752,17 @@
       "macStagingTimeout": "macOS에서 아직 업데이트를 준비하고 있습니다. 이 상태가 계속되면 Orca를 종료한 뒤 다시 여세요."
     },
     "automatic": {
-      "downloading": "Orca {{version}} 다운로드 중…",
-      "installing": "Orca {{version}} 설치 중…",
+      "downloading": "Coco {{version}} 다운로드 중…",
+      "installing": "Coco {{version}} 설치 중…",
       "restarting": "Orca가 자동으로 다시 시작됩니다."
     },
     "emergencyRequired": {
-      "title": "Orca {{version}}이(가) 필요합니다",
-      "summary": "Orca {{version}}이(가) 필요합니다. 다시 시작하여 업데이트하세요."
+      "title": "Coco {{version}}이(가) 필요합니다",
+      "summary": "Coco {{version}}이(가) 필요합니다. 다시 시작하여 업데이트하세요."
     },
     "teamRequired": {
-      "summary": "팀에서 Orca {{version}}을(를) 요구합니다. 다시 시작하여 업데이트하세요.",
-      "title": "팀에서 Orca {{version}}을(를) 요구합니다",
+      "summary": "팀에서 Coco {{version}}을(를) 요구합니다. 다시 시작하여 업데이트하세요.",
+      "title": "팀에서 Coco {{version}}을(를) 요구합니다",
       "restartNow": "지금 다시 시작",
       "countdown": "카운트다운이 끝나면 Orca가 세션을 저장하고 다시 시작합니다. 실행 중인 에이전트가 있으면 다시 시작이 늦어질 수 있습니다.",
       "waiting": "다시 시작하기 전에 Orca가 실행 중인 에이전트를 기다리고 있습니다.",
@@ -27202,7 +27202,7 @@
   },
   "macosUpdateRequirement": {
     "title": "Orca 업데이트에 이제 macOS {{macos}}이(가) 필요합니다",
-    "description": "Orca {{version}}에는 macOS {{macos}} 이상이 필요합니다. 이 버전은 계속 작동하지만 이 Mac에서는 새 업데이트를 받을 수 없습니다.",
+    "description": "Coco {{version}}에는 macOS {{macos}} 이상이 필요합니다. 이 버전은 계속 작동하지만 이 Mac에서는 새 업데이트를 받을 수 없습니다.",
     "checking": "이 Mac을 업그레이드할 수 있는지 확인 중…",
     "upgradeDescription": "이 Mac을 업그레이드할 수 있습니다. 최신 Orca를 사용하려면 macOS를 업데이트하세요.",
     "unsupportedDescription": "Apple은 이 Mac에서 macOS {{macos}}을(를) 지원하지 않습니다.",
@@ -27218,7 +27218,7 @@
     "updateAction": "macOS 업데이트 방법",
     "discussionAction": "토론에 참여",
     "checkAction": "호환성 확인",
-    "settingsStatus": "Orca {{version}}에는 macOS {{macos}} 이상이 필요합니다. 이 버전이 이 Mac의 최신 버전입니다."
+    "settingsStatus": "Coco {{version}}에는 macOS {{macos}} 이상이 필요합니다. 이 버전이 이 Mac의 최신 버전입니다."
   },
   "gitGraph": {
     "copyHash": "커밋 해시 복사",

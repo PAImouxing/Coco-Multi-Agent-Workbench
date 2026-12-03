@@ -1554,8 +1554,8 @@
       "cli": {
         "title": "Command line",
         "otherTerminals": "{{command}} in other terminals",
-        "skillTitle": "Orca skill for agents",
-        "description": "Orca’s own terminals already have it."
+        "skillTitle": "Coco skill for agents",
+        "description": "Coco’s own terminals already have it."
       },
       "previewTabs": {
         "title": "Preview tabs",
@@ -1595,8 +1595,8 @@
         "title": "Tabs"
       },
       "about": {
-        "title": "Orca Updates",
-        "version": "Orca {{version}}"
+        "title": "Coco Updates",
+        "version": "Coco {{version}}"
       },
       "inlineBlameTitle": "Inline git blame",
       "inlineBlameDescription": "Show who last changed the cursor line, and when, at the end of the line.",
@@ -2435,7 +2435,7 @@
         "checkForUpdates": "Check for updates"
       },
       "channel": {
-        "unknownVersion": "Orca {{version}} isn't a release build, so its channel can't be changed here.",
+        "unknownVersion": "Coco {{version}} isn't a release build, so its channel can't be changed here.",
         "running": "Running",
         "title": "Channel",
         "switch": "Switch",
@@ -9313,7 +9313,7 @@
         "CliSection": {
           "8671e406f0": "Cancel",
           "a4aafe46e3": "Target path:",
-          "e8012c03a1": "Enables agents to use Orca workspace, terminal, and progress commands.",
+          "e8012c03a1": "Enables agents to use Coco workspace, terminal, and progress commands.",
           "7f2747f7dd": "is not currently visible on PATH for this shell.",
           "b0c310ab46": "Existing launcher target:",
           "15eaad0d31": "Command path:",
@@ -26026,17 +26026,17 @@
       "teamUpdatePolicy": "Your team manages Orca updates."
     },
     "automatic": {
-      "downloading": "Downloading Orca {{version}}…",
-      "installing": "Installing Orca {{version}}…",
+      "downloading": "Downloading Coco {{version}}…",
+      "installing": "Installing Coco {{version}}…",
       "restarting": "Orca will restart automatically."
     },
     "emergencyRequired": {
-      "title": "Orca {{version}} is required",
-      "summary": "Orca {{version}} is required. Restart to update."
+      "title": "Coco {{version}} is required",
+      "summary": "Coco {{version}} is required. Restart to update."
     },
     "teamRequired": {
-      "summary": "Your team requires Orca {{version}}. Restart to update.",
-      "title": "Your team requires Orca {{version}}",
+      "summary": "Your team requires Coco {{version}}. Restart to update.",
+      "title": "Your team requires Coco {{version}}",
       "restartNow": "Restart now",
       "countdown": "Orca will save your sessions and restart after the countdown. Active agents may delay the restart.",
       "waiting": "Orca is waiting for active agents before restarting.",
@@ -30989,7 +30989,7 @@
   },
   "macosUpdateRequirement": {
     "title": "Orca updates now need macOS {{macos}}",
-    "description": "Orca {{version}} requires macOS {{macos}} or later. This version keeps working, but it won’t get new updates on this Mac.",
+    "description": "Coco {{version}} requires macOS {{macos}} or later. This version keeps working, but it won’t get new updates on this Mac.",
     "checking": "Checking whether this Mac can upgrade…",
     "upgradeDescription": "Your Mac can upgrade. Update macOS to get the latest Orca.",
     "unsupportedDescription": "Apple doesn’t support macOS {{macos}} on this Mac.",
@@ -31005,7 +31005,7 @@
     "updateAction": "How to update macOS",
     "discussionAction": "Join the discussion",
     "checkAction": "Check compatibility",
-    "settingsStatus": "Orca {{version}} requires macOS {{macos}} or later. This is the latest version for this Mac."
+    "settingsStatus": "Coco {{version}} requires macOS {{macos}} or later. This is the latest version for this Mac."
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} is controlling a browser tab",

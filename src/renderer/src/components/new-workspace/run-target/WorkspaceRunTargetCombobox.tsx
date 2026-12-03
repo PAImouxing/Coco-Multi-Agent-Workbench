@@ -29,7 +29,6 @@ export default function WorkspaceRunTargetCombobox({
   recipeValue: string | null
   onRecipeChange?: (recipeId: string | null) => void
   onAddRemoteServer?: () => void
-  onAddSshHost?: () => void
   onAddWslDistro?: (distro: WslHostDistro) => void
   onManageHosts?: () => void
 }): React.JSX.Element {

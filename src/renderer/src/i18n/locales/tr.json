@@ -1750,12 +1750,12 @@
       "cli": {
         "otherTerminals": "Diğer terminallerde {{command}}",
         "title": "Komut satırı",
-        "description": "Orca'nın kendi terminallerinde zaten kullanılabilir.",
-        "skillTitle": "Ajanlar için Orca becerisi"
+        "description": "Coco'nın kendi terminallerinde zaten kullanılabilir.",
+        "skillTitle": "Ajanlar için Coco becerisi"
       },
       "about": {
-        "title": "Orca Güncellemeleri",
-        "version": "Orca {{version}}"
+        "title": "Coco Güncellemeleri",
+        "version": "Coco {{version}}"
       },
       "inlineBlameTitle": "Satır içinde Git blame",
       "inlineBlameDescription": "İmlecin bulunduğu satırı en son kimin, ne zaman değiştirdiğini satır sonunda göster.",
@@ -2345,7 +2345,7 @@
         "checkForUpdates": "Güncellemeleri denetle"
       },
       "channel": {
-        "unknownVersion": "Orca {{version}} bir sürüm derlemesi değil, bu yüzden kanalı burada değiştirilemez.",
+        "unknownVersion": "Coco {{version}} bir sürüm derlemesi değil, bu yüzden kanalı burada değiştirilemez.",
         "running": "Çalışıyor",
         "title": "Kanal",
         "switch": "Geç",
@@ -9119,7 +9119,7 @@
         "CliSection": {
           "8671e406f0": "İptal",
           "a4aafe46e3": "Hedef yol:",
-          "e8012c03a1": "Ajanların Orca çalışma alanı, terminal ve ilerleme komutlarını kullanmasını sağlar.",
+          "e8012c03a1": "Ajanların Coco çalışma alanı, terminal ve ilerleme komutlarını kullanmasını sağlar.",
           "7f2747f7dd": "şu anda bu kabuk için PATH'te görünmüyor.",
           "b0c310ab46": "Mevcut başlatıcı hedefi:",
           "15eaad0d31": "Komut yolu:",
@@ -25689,17 +25689,17 @@
       "macStagingTimeout": "macOS hâlâ güncellemeyi hazırlıyor. Bu durum sürerse Orca’dan çıkıp uygulamayı yeniden açın."
     },
     "automatic": {
-      "downloading": "Orca {{version}} indiriliyor…",
-      "installing": "Orca {{version}} kuruluyor…",
+      "downloading": "Coco {{version}} indiriliyor…",
+      "installing": "Coco {{version}} kuruluyor…",
       "restarting": "Orca otomatik olarak yeniden başlayacak."
     },
     "emergencyRequired": {
-      "title": "Orca {{version}} gerekli",
-      "summary": "Orca {{version}} gerekli. Güncellemek için yeniden başlatın."
+      "title": "Coco {{version}} gerekli",
+      "summary": "Coco {{version}} gerekli. Güncellemek için yeniden başlatın."
     },
     "teamRequired": {
-      "summary": "Ekibiniz Orca {{version}} sürümünü gerektiriyor. Güncellemek için yeniden başlatın.",
-      "title": "Ekibiniz Orca {{version}} sürümünü gerektiriyor",
+      "summary": "Ekibiniz Coco {{version}} sürümünü gerektiriyor. Güncellemek için yeniden başlatın.",
+      "title": "Ekibiniz Coco {{version}} sürümünü gerektiriyor",
       "restartNow": "Şimdi yeniden başlat",
       "countdown": "Geri sayım bittikten sonra Orca oturumlarınızı kaydedip yeniden başlatacak. Etkin ajanlar yeniden başlatmayı geciktirebilir.",
       "waiting": "Orca yeniden başlatmadan önce etkin ajanları bekliyor.",
@@ -30519,7 +30519,7 @@
   },
   "macosUpdateRequirement": {
     "title": "Orca güncellemeleri artık macOS {{macos}} gerektiriyor",
-    "description": "Orca {{version}}, macOS {{macos}} veya sonraki bir sürümü gerektirir. Bu sürüm çalışmaya devam eder ancak bu Mac’te yeni güncellemeleri almaz.",
+    "description": "Coco {{version}}, macOS {{macos}} veya sonraki bir sürümü gerektirir. Bu sürüm çalışmaya devam eder ancak bu Mac’te yeni güncellemeleri almaz.",
     "checking": "Bu Mac’in yükseltilip yükseltilemeyeceği kontrol ediliyor…",
     "upgradeDescription": "Mac’iniz yükseltilebilir. En son Orca sürümünü almak için macOS’u güncelleyin.",
     "unsupportedDescription": "Apple bu Mac’te macOS {{macos}} sürümünü desteklemiyor.",
@@ -30535,7 +30535,7 @@
     "updateAction": "macOS nasıl güncellenir",
     "discussionAction": "Tartışmaya katıl",
     "checkAction": "Uyumluluğu kontrol et",
-    "settingsStatus": "Orca {{version}}, macOS {{macos}} veya sonraki bir sürümü gerektirir. Bu, Mac’iniz için en son sürümdür."
+    "settingsStatus": "Coco {{version}}, macOS {{macos}} veya sonraki bir sürümü gerektirir. Bu, Mac’iniz için en son sürümdür."
   },
   "gitGraph": {
     "copyHash": "Commit karmasını kopyala",

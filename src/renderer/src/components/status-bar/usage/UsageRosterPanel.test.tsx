@@ -40,7 +40,6 @@ it('does not mount account drill-ins while the owner cannot provide account acti
               onOpenProvider={() => {}}
               onSignIn={() => {}}
               canSignIn={() => false}
-              onManageAccounts={() => {}}
               onUsageDetails={() => {}}
               renderRow={() => <button>Host account drill-in</button>}
             />

@@ -170,7 +170,6 @@ export function useSettingsStoreModel() {
     null
   )
   const [quickCommandAddIntentSignal, setQuickCommandAddIntentSignal] = useState(0)
-  const [sshHostAddIntentSignal, setSshHostAddIntentSignal] = useState(0)
   const [hasUnsavedCommitPromptChanges, setHasUnsavedCommitPromptChanges] = useState(false)
   const [hasUnsavedBranchPromptChanges, setHasUnsavedBranchPromptChanges] = useState(false)
   const [hasUnsavedChatPromptChanges, setHasUnsavedChatPromptChanges] = useState(false)
@@ -179,13 +178,8 @@ export function useSettingsStoreModel() {
   // Option-click unlocks hidden experiments for this session only.
   const [hiddenExperimentalUnlocked, setHiddenExperimentalUnlocked] = useState(false)
   const optInOnlyExperimentRows = useOptInOnlyExperimentRows(settings, hiddenExperimentalUnlocked)
-  const {
-    settingsHostChoice,
-    setSettingsHostChoice,
-    nativeAccounts,
-    releaseNativeAccounts,
-    consumeSettingsNavigation
-  } = useSettingsHostNavigation(settingsNavigationTarget)
+  const { settingsHostChoice, setSettingsHostChoice, consumeSettingsNavigation } =
+    useSettingsHostNavigation(settingsNavigationTarget)
   const defaultScope = defaultScopeHost(settings)
   const defaultRuntimeEnvironmentId =
     defaultScope.kind === 'environment' ? defaultScope.environmentId : null
@@ -275,8 +269,6 @@ export function useSettingsStoreModel() {
     setHighlightedSettingsTarget,
     quickCommandAddIntentSignal,
     setQuickCommandAddIntentSignal,
-    sshHostAddIntentSignal,
-    setSshHostAddIntentSignal,
     hasUnsavedCommitPromptChanges,
     setHasUnsavedCommitPromptChanges,
     hasUnsavedBranchPromptChanges,
@@ -291,8 +283,6 @@ export function useSettingsStoreModel() {
     optInOnlyExperimentRows,
     runtimeEnvironments,
     settingsHostScope,
-    nativeAccounts,
-    releaseNativeAccounts,
     consumeSettingsNavigation,
     setSettingsHostChoice
   }

@@ -15,7 +15,6 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import { botHostTarget, type BotRef } from './bot-hosts'
-import { recomputeOn } from './recompute-on'
 import { openBotHostPageOrSay } from './bot-host-page'
 import { refreshBotHost } from './bot-host-refresh'
 import { onBotsChanged } from './bots-changed-window-event'
@@ -45,8 +44,6 @@ const IDLE: BotHostSignInView = { phase: 'idle' }
 
 const hosts = new Map<ExecutionHostId, HostEntry>()
 const listeners = new Set<() => void>()
-// Bumped on every change, so a view over several hosts re-reads them together.
-let version = 0
 
 function entryOf(hostId: ExecutionHostId): HostEntry {
   let entry = hosts.get(hostId)
@@ -58,7 +55,6 @@ function entryOf(hostId: ExecutionHostId): HostEntry {
 }
 
 function notify(): void {
-  version++
   listeners.forEach((listener) => listener())
 }
 
@@ -147,14 +143,6 @@ export function useBotHostOnOwnAccount(hostId: ExecutionHostId): boolean {
     hostId === LOCAL_EXECUTION_HOST_ID ||
     (account?.state === 'signed-in' && !!account.email && account.email === ownEmail)
   )
-}
-
-/** The last read of several hosts' sign-ins, in order; each host's own `useBotHostOrcaAccount` reads it. */
-export function useBotHostOrcaAccounts(
-  hostIds: readonly ExecutionHostId[]
-): (OrcaAccountServerStatus | null)[] {
-  const seen = useSyncExternalStore(subscribe, () => version)
-  return recomputeOn([seen], () => hostIds.map((hostId) => hosts.get(hostId)?.status ?? null))
 }
 
 export function useBotHostSignIn(hostId: ExecutionHostId): BotHostSignInView {

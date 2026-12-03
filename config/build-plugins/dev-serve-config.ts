@@ -21,7 +21,16 @@ export function createDevServeConfig(
           ? {
               ...config.renderer,
               ...(hasPort
-                ? { server: { ...config.renderer.server, port: rendererPort, strictPort: true } }
+                ? {
+                    server: {
+                      ...config.renderer.server,
+                      port: rendererPort,
+                      strictPort: true,
+                      // Why: on this host localhost resolves ::1 first; binding IPv4 loopback
+                      // keeps Electron/Chromium (which prefers 127.0.0.1) able to connect.
+                      host: '127.0.0.1'
+                    }
+                  }
                 : {}),
               ...(stripsRuntimeEnv
                 ? {

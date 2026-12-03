@@ -8,7 +8,6 @@ import type {
   MinimaxCredentialsApi,
   ZcodePlanCredentialsApi
 } from './api/agent-accounts/agent-account-api'
-import type { CustomAiProvidersApi } from '../shared/agent-accounts/custom-ai-providers'
 import type { HooksApi } from './api/agent-hooks/agent-hook-api'
 import type { SkillsApi } from './api/skills/agent-skill-api'
 import type { AgentAwakeApi, AgentStatusApi } from './api/agent-status/agent-status-api'
@@ -42,7 +41,7 @@ import type { JiraApi } from './api/work-items/jira-api'
 import type { LinearApi } from './api/work-items/linear-api'
 import type { MobileApi } from './api/mobile/mobile-api'
 import type { NativeChatApi } from './api/native-chat/native-chat-api'
-import type { OnboardingApi, StarNagApi } from './api/onboarding/onboarding-api'
+import type { OnboardingApi } from './api/onboarding/onboarding-api'
 import type { AgentHookConsentApi } from './api/agent-hook-consent/agent-hook-consent-api'
 import type { OrcaProfileApi } from './api/profiles/orca-profile-api'
 import type {
@@ -124,7 +123,6 @@ export type PreloadApi = {
   bitbucket: BitbucketApi
   linear: LinearApi
   jira: JiraApi
-  starNag: StarNagApi
   agentHookConsent: AgentHookConsentApi
   telemetryTrack: TelemetryApi['telemetryTrack']
   telemetrySetOptIn: TelemetryApi['telemetrySetOptIn']
@@ -190,7 +188,6 @@ export type PreloadApi = {
   }
   minimaxCredentials: MinimaxCredentialsApi
   zcodePlanCredentials: ZcodePlanCredentialsApi
-  customAiProviders: CustomAiProvidersApi
   grokAccounts: GrokAccountsApi
   cursorAccounts: CursorAccountsApi
   ssh: SshApi

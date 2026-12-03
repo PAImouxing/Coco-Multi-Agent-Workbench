@@ -170,7 +170,7 @@ export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [
   },
   {
     targetSectionId: GENERAL_SETTING_ANCHORS.cliSkill,
-    title: translate('settings.general.cli.skillTitle', 'Orca skill for agents'),
+    title: translate('settings.general.cli.skillTitle', 'Coco skill for agents'),
     description: translate(
       'auto.components.settings.general.search.244e3fb4c8',
       'Install the Orca skill so agents know to use the Orca CLI.'
@@ -246,7 +246,7 @@ export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() => [
 
 export const getGeneralUpdatesHeadingSearchEntries = createLocalizedCatalog(() => [
   {
-    title: translate('settings.general.about.title', 'Orca Updates'),
+    title: translate('settings.general.about.title', 'Coco Updates'),
     keywords: [
       ...translateSearchKeyword('settings.general.search.keywords.about', 'about'),
       ...translateSearchKeyword('settings.general.search.keywords.aboutTitle', 'About'),

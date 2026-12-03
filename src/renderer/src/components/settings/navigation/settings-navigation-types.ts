@@ -21,7 +21,6 @@ const SETTINGS_NAV_TARGETS = [
   'general',
   'workspace-cleanup',
   'integrations',
-  'accounts',
   'browser',
   'git',
   'tasks',
@@ -34,10 +33,8 @@ const SETTINGS_NAV_TARGETS = [
   'computer-use',
   'developer-permissions',
   'advanced',
-  'dev',
   'voice',
   'shortcuts',
-  'ssh',
   'experimental',
   'plugins',
   'agents',
@@ -46,7 +43,6 @@ const SETTINGS_NAV_TARGETS = [
   'session-history',
   'automations',
   'bots',
-  'orca-account',
   'linear',
   'setup-guide',
   'repo'
@@ -54,8 +50,6 @@ const SETTINGS_NAV_TARGETS = [
 
 const SETTINGS_NAV_INTENTS = [
   'add-quick-command',
-  'add-ssh-host',
-  'native-accounts',
   // Closes Settings when the target pane is already showing.
   'toggle'
 ] as const

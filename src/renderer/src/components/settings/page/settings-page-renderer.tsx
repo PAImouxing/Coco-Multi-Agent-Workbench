@@ -9,7 +9,6 @@ import type { Translate } from '@/i18n/use-translate'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
 import type { SettingsRenderContext } from './settings-render-context'
 import {
-  renderAccountsSettingsSection,
   renderAgentsSettingsSection,
   renderDesktopCapabilitySettingsSections,
   renderLinearSettingsSection,
@@ -40,13 +39,9 @@ import {
   renderNotificationsSettingsSection,
   renderShortcutsSettingsSection
 } from './settings-interface-secondary-section-renderers'
-import {
-  renderDeveloperPermissionsSettingsSection,
-  renderSshSettingsSection
-} from './settings-remote-security-section-renderers'
+import { renderDeveloperPermissionsSettingsSection } from './settings-remote-security-section-renderers'
 import {
   renderAdvancedSettingsSection,
-  renderDevSettingsSection,
   renderExperimentalSettingsSection,
   renderPluginsSettingsSection
 } from './settings-advanced-section-renderers'
@@ -167,7 +162,6 @@ export function renderSettingsPage(
                 <ActiveSettingsSectionProvider value={model.activeSectionId}>
                   {renderAgentsSettingsSection(context, t)}
                   {renderMcpServersSettingsSection(context, t)}
-                  {renderAccountsSettingsSection(context, t)}
                   {renderOrchestrationSettingsSection(context, t)}
                   {renderLinearSettingsSection(context, t)}
                   {renderDesktopCapabilitySettingsSections(context, t)}
@@ -188,10 +182,8 @@ export function renderSettingsPage(
                   {renderChatSettingsSection(context)}
                   {renderNotificationsSettingsSection(context, t)}
                   {renderShortcutsSettingsSection(context, t)}
-                  {renderSshSettingsSection(context, t)}
                   {renderDeveloperPermissionsSettingsSection(context, t)}
                   {renderAdvancedSettingsSection(context, t)}
-                  {renderDevSettingsSection(context, t)}
                   {renderExperimentalSettingsSection(context, t)}
                   {renderPluginsSettingsSection(context)}
                   {renderProjectSettingsSections(context, t)}

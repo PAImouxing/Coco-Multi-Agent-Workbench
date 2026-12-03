@@ -1,4 +1,4 @@
-import { ChevronDown, Cloud, KeyRound, LogIn, SlidersHorizontal } from 'lucide-react'
+import { ChevronDown, Cloud, KeyRound, LogIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -89,10 +89,6 @@ export function NativeChatAntigravitySignInButton({
           )
         })}
         {alternatives.length > 0 ? <DropdownMenuSeparator /> : null}
-        <DropdownMenuItem onSelect={auth.openSettings}>
-          <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden />
-          {t('components.native-chat.antigravityAuth.otherWaysMenu', 'Other ways to sign in…')}
-        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

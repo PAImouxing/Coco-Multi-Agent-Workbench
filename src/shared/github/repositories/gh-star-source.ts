@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 const APP_STAR_SOURCE_VALUES = [
-  'star_nag',
   'agent_value_moment',
   'onboarding_completed',
   'settings',

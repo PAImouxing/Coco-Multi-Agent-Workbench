@@ -71,7 +71,6 @@ export function buildSettingsNavigationMetadata(
     showWorkspaceCardLayout = true,
     floatingWorkspaceInSettings = false,
     floatingWorkspaceShortcutsActive = false,
-    isDev = import.meta.env.DEV,
     showAgentDashboardExperiment = false,
     showTerminalAttentionExperiment = false,
     isLinearConnected = false,
@@ -94,7 +93,6 @@ export function buildSettingsNavigationMetadata(
     showWorkspaceCardLayout?: boolean
     floatingWorkspaceInSettings?: boolean
     floatingWorkspaceShortcutsActive?: boolean
-    isDev?: boolean
     showAgentDashboardExperiment?: boolean
     showTerminalAttentionExperiment?: boolean
     isLinearConnected?: boolean
@@ -134,7 +132,6 @@ export function buildSettingsNavigationMetadata(
     showWorkspaceCardLayout,
     floatingWorkspaceInSettings,
     floatingWorkspaceShortcutsActive,
-    isDev,
     optInOnlyExperiments: {
       agentDashboard: showAgentDashboardExperiment,
       terminalAttention: showTerminalAttentionExperiment
@@ -247,7 +244,6 @@ export function useSettingsNavigationMetadata(
               showWorkspaceCardLayout,
               floatingWorkspaceInSettings,
               floatingWorkspaceShortcutsActive,
-              isDev: import.meta.env.DEV,
               showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
               showTerminalAttentionExperiment: optInOnlyExperiments.terminalAttention,
               isLinearConnected,

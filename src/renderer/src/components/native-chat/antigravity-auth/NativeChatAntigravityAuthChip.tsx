@@ -1,9 +1,8 @@
-import { ChevronDown, Cloud, KeyRound, LogIn, Settings2 } from 'lucide-react'
+import { ChevronDown, Cloud, KeyRound, LogIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -128,10 +127,6 @@ export function NativeChatAntigravityAuthChip({
             })}
           </p>
         ) : null}
-        <DropdownMenuItem onSelect={auth.openSettings}>
-          <Settings2 className="size-3.5" aria-hidden />
-          {t('components.native-chat.antigravityAuth.settings', 'Sign-in settings…')}
-        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

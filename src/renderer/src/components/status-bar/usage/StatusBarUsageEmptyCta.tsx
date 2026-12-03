@@ -16,25 +16,13 @@ export function StatusBarUsageEmptyCta({
   remoteOwner: RemoteUsageOwner | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
   const dismissUsageEmptyState = useAppStore((s) => s.dismissUsageEmptyState)
 
-  // Open all providers because a new user has no provider selection yet.
+  // Account connection settings were removed; this empty state no longer navigates anywhere.
   const handleOpenSettings = useCallback(() => {
     recordFeatureInteraction('usage-tracking')
-    const hostScope = getUsageOwnerHostScope(remoteOwner)
-    if (!hostScope) {
-      return
-    }
-    openSettingsTarget({
-      pane: 'accounts',
-      repoId: null,
-      hostScope
-    })
-    openSettingsPage()
-  }, [openSettingsPage, openSettingsTarget, recordFeatureInteraction, remoteOwner])
+  }, [recordFeatureInteraction])
 
   const label = remoteOwner
     ? t('auto.components.status.bar.StatusBarUsageEmptyCta.remoteLabel', 'No usage on {{host}}', {

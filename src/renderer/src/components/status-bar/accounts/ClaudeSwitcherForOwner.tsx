@@ -51,11 +51,7 @@ import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
 import { claudeSwitcherScope } from './claude-switcher-scope'
 import { getOwnerAccountRows } from './owner-account-rows'
-import {
-  claudeAccountCardSignIn,
-  useClaudeAccountSignIn,
-  useOpenClaudeAccountSettings
-} from './claude-account-card-sign-in'
+import { claudeAccountCardSignIn, useClaudeAccountSignIn } from './claude-account-card-sign-in'
 
 const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
 
@@ -81,7 +77,6 @@ export function ClaudeSwitcherForOwner({
   const refreshClaudeRateLimitsForTarget = useAppStore((s) => s.refreshClaudeRateLimitsForTarget)
   const fetchInactiveClaudeAccountUsage = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
   const { runtimeTarget, wslHostDistro, chatOnHost } = claudeSwitcherScope(chatAction, owner)
-  const openAccountSettings = useOpenClaudeAccountSettings(runtimeTarget, Boolean(chatAction))
   const activeRuntimeEnvironmentId = runtimeTargetEnvironmentId(runtimeTarget)
   const hasActiveRuntimeEnvironment = activeRuntimeEnvironmentId !== null
   const { settings, ownHostName, accountSettings, claudeAccountSyncKey } = useClaudeSwitcherState(
@@ -369,13 +364,11 @@ export function ClaudeSwitcherForOwner({
           signingInId,
           disabled: isSwitching,
           onSignIn: (accountId) => {
-            // Why: the hidden sign-in runs on this device; a server's login runs from its Settings section.
             if (hasActiveRuntimeEnvironment) {
               setOpen(false)
-              openAccountSettings()
-            } else {
-              void handleSignIn(accountId)
+              return
             }
+            void handleSignIn(accountId)
           }
         }) ??
         (activeTarget?.needsSignIn ? (
@@ -405,7 +398,6 @@ export function ClaudeSwitcherForOwner({
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
           targets={selectedGroup?.targets ?? []}
           panelShowsActiveAccount={panelShowsActiveAccount}
-          onOpenSettings={openAccountSettings}
         >
           {rows.filter((row) => !signedOutRowSet.has(row)).map(renderRow)}
           {signedOutRows.length > 0 ? (

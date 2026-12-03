@@ -230,19 +230,6 @@ export function AddProjectHostSubmenu({
                 data-add-project-menu=""
                 data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
               >
-                <DropdownMenuItem onSelect={() => handleOpenAddHost('ssh')}>
-                  <span className="flex flex-col items-start gap-0.5 py-0.5">
-                    <span className="text-xs font-medium text-foreground">
-                      {t('auto.components.sidebar.AddRepoHostSelector.addSshHost', 'Add SSH host')}
-                    </span>
-                    <span className="text-[11px] text-muted-foreground">
-                      {t(
-                        'auto.components.sidebar.AddRepoHostSelector.addSshHostDetail',
-                        'Connect to a machine over SSH.'
-                      )}
-                    </span>
-                  </span>
-                </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => handleOpenAddHost('server')}>
                   <span className="flex flex-col items-start gap-0.5 py-0.5">
                     <span className="text-xs font-medium text-foreground">

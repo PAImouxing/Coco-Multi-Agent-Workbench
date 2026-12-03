@@ -5,7 +5,6 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { toast } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
@@ -13,7 +12,7 @@ import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { refreshBotHost } from '@/lib/bot-catalog'
-import { BotAccountGroup, BotComputerGroup } from './BotSettingsGroups'
+import { BotComputerGroup } from './BotSettingsGroups'
 
 const SERVER: ExecutionHostId = 'runtime:g16'
 const LOCAL: ExecutionHostId = 'local'
@@ -33,36 +32,6 @@ const answers: Record<string, (target: unknown) => unknown> = {
       threadReplies: true
     }
   },
-  'bots.linear.state': () => ({
-    ok: true,
-    value: {
-      installUrl: 'https://linear.app/oauth/install',
-      workspaces: [
-        {
-          workspaceId: 'lin-1',
-          name: 'Acme Engineering',
-          urlKey: 'acme',
-          installed: true,
-          userId: 'u1',
-          userName: 'Alex Kim',
-          defaultBotId: null
-        }
-      ]
-    }
-  }),
-  'bots.github.state': () => ({
-    ok: true,
-    value: {
-      accounts: [
-        { userId: 'gh-1', login: 'alexkim', defaultBotId: null, installations: [] },
-        { userId: 'gh-2', login: 'acme-release', defaultBotId: null, installations: [7] }
-      ],
-      account: null,
-      defaultBotId: null,
-      installations: [{ installationId: 7, accountLogin: 'acme', repositories: null }],
-      installUrl: 'https://github.com/apps/orca/installations/new'
-    }
-  }),
   'google.status': () => ({
     client: { projectId: 'acme-google', clientId: 'id.apps.googleusercontent.com' },
     accounts: GOOGLE_ACCOUNTS,
@@ -179,16 +148,6 @@ async function showServer({ listed = true } = {}): Promise<void> {
           <BotComputerGroup
             computer={{ hostId: SERVER, name: 'g16', local: false, state: 'live' }}
           />
-          <BotAccountGroup
-            account={{
-              email: 'ops@acme.dev',
-              hostId: SERVER,
-              hostName: 'g16',
-              computers: ['g16'],
-              hostIds: [SERVER, LOCAL],
-              own: false
-            }}
-          />
         </TooltipProvider>
       </ConfirmationDialogProvider>
     )
@@ -211,12 +170,10 @@ describe('Settings › Bots for a paired server', () => {
     expect(labels).not.toContain('Connect Google')
     expect(labels).not.toContain('Finish setup')
     expect(labels).not.toContain('Reconnect')
-    // What needs no page stays.
-    expect(count('Unlink', labels)).toBe(3)
-    expect(labels).toContain('Forget')
+    expect(labels).not.toContain('Unlink')
   })
 
-  it('follows the server’s bots live: buttons once it has one, the line again once it has none', async () => {
+  it('follows the server’s bots live: Google once it has one, the line again once it has none', async () => {
     await showServer()
     expect(container.textContent).toContain(LINE)
 
@@ -224,9 +181,7 @@ describe('Settings › Bots for a paired server', () => {
     expect(container.textContent).not.toContain(LINE)
     let labels = buttonLabels()
     expect(labels).toContain('Connect Google')
-    expect(labels).toContain('Finish setup')
-    // Slack, Linear, and both GitHub users.
-    expect(count('Reconnect', labels)).toBe(4)
+    expect(labels).not.toContain('Reconnect')
 
     await serverBotsBecome([])
     expect(container.textContent?.split(LINE).length).toBe(2)
@@ -236,7 +191,7 @@ describe('Settings › Bots for a paired server', () => {
     expect(labels).not.toContain('Reconnect')
   })
 
-  it('with no bot, a Google account Google signed out offers no Reconnect', async () => {
+  it('with no bot, a Google account signed out offers no Reconnect', async () => {
     GOOGLE_ACCOUNTS.push({
       email: 'alex@acme.dev',
       status: 'reconnect',
@@ -248,8 +203,7 @@ describe('Settings › Bots for a paired server', () => {
     expect(buttonLabels()).not.toContain('Reconnect')
 
     await serverBotsBecome([botOn(SERVER, 'server-bot')])
-    // Slack, Linear, both GitHub users, and the Google account.
-    expect(count('Reconnect', buttonLabels())).toBe(5)
+    expect(count('Reconnect', buttonLabels())).toBe(1)
   })
 
   it('says nothing about a missing bot until the server’s list has answered', async () => {
@@ -268,19 +222,5 @@ describe('Settings › Bots for a paired server', () => {
       await read
     })
     expect(container.textContent).toContain(LINE)
-  })
-
-  it('with a bot whose workspace can’t be reached, still says to reconnect the server', async () => {
-    SERVER_BOTS.push(botOn(SERVER, 'server-bot'))
-    const error = vi.spyOn(toast, 'error').mockImplementation(() => 0)
-    await showServer()
-    act(() =>
-      [...container.querySelectorAll('button')]
-        .find((button) => button.textContent?.trim() === 'Finish setup')!
-        .click()
-    )
-    expect(error).toHaveBeenCalledWith(
-      'Can’t reach g16 to open this page in its browser. Reconnect g16, then try again.'
-    )
   })
 })
