@@ -17,15 +17,11 @@ import {
   renderOrchestrationSettingsSection
 } from './settings-capability-section-renderers'
 import {
-  renderArtifactsSettingsSection,
   renderSessionHistorySettingsSection,
   renderAutomationsSettingsSection,
   renderGeneralSettingsSection,
   renderIntegrationsSettingsSection,
-  renderMobileSettingsSection,
   renderSetupGuideSettingsSection,
-  renderShareSkillsSettingsSection,
-  renderSharedLinksSettingsSection,
   renderWorkspaceCleanupSettingsSection
 } from './settings-setup-workflow-section-renderers'
 import {
@@ -35,22 +31,17 @@ import {
 import {
   renderBrowserSettingsSection,
   renderFloatingWorkspaceSettingsSection,
-  renderMobileEmulatorSettingsSection,
   renderQuickCommandsSettingsSection,
   renderTerminalSettingsSection
 } from './settings-interface-primary-section-renderers'
 import {
   renderAppearanceSettingsSection,
   renderChatSettingsSection,
-  renderInputSettingsSection,
   renderNotificationsSettingsSection,
-  renderShortcutsSettingsSection,
-  renderStatsSettingsSection
+  renderShortcutsSettingsSection
 } from './settings-interface-secondary-section-renderers'
 import {
   renderDeveloperPermissionsSettingsSection,
-  renderPrivacySettingsSection,
-  renderServersSettingsSection,
   renderSshSettingsSection
 } from './settings-remote-security-section-renderers'
 import {
@@ -185,29 +176,20 @@ export function renderSettingsPage(
                   {renderWorkspaceCleanupSettingsSection(context, t)}
                   {renderIntegrationsSettingsSection(context, t)}
                   {renderBotsSettingsSections(context)}
-                  {renderMobileSettingsSection(context, t)}
                   {renderAutomationsSettingsSection(context, t)}
-                  {renderArtifactsSettingsSection(context, t)}
-                  {renderShareSkillsSettingsSection(context, t)}
-                  {renderSharedLinksSettingsSection(context, t)}
                   {renderSessionHistorySettingsSection(context, t)}
                   {renderGitSettingsSection(context, t)}
                   {renderTasksSettingsSection(context, t)}
                   {renderTerminalSettingsSection(context, t)}
                   {renderQuickCommandsSettingsSection(context, t)}
                   {renderBrowserSettingsSection(context, t)}
-                  {renderMobileEmulatorSettingsSection(context, t)}
                   {renderFloatingWorkspaceSettingsSection(context, t)}
                   {renderAppearanceSettingsSection(context, t)}
                   {renderChatSettingsSection(context)}
-                  {renderInputSettingsSection(context, t)}
                   {renderNotificationsSettingsSection(context, t)}
                   {renderShortcutsSettingsSection(context, t)}
-                  {renderStatsSettingsSection(context, t)}
-                  {renderServersSettingsSection(context, t)}
                   {renderSshSettingsSection(context, t)}
                   {renderDeveloperPermissionsSettingsSection(context, t)}
-                  {renderPrivacySettingsSection(context, t)}
                   {renderAdvancedSettingsSection(context, t)}
                   {renderDevSettingsSection(context, t)}
                   {renderExperimentalSettingsSection(context, t)}

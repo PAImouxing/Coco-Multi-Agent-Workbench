@@ -85,7 +85,7 @@ export function TerminalPaneRecoveryPortals({
     }
     const state = useAppStore.getState()
     state.openSettingsTarget({
-      pane: 'servers',
+      pane: 'general',
       repoId: null,
       sectionId: pairingRefusedEnvironmentId
     })

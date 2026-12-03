@@ -1,16 +1,12 @@
 import { useAppStore } from '@/store'
-import { SharedLinksSettingsPane } from '../bots/SharedLinksSettingsPane'
 import { SessionHistorySettingsPane } from '../session-history/SessionHistorySettingsPane'
-import { ArtifactsSettingsPane } from '../artifacts/ArtifactsSettingsPane'
 import { AutomationsSettingsPane } from '../automations/AutomationsSettingsPane'
 import { GeneralPane } from '../general/GeneralPane'
 import { IntegrationsPane } from '../integrations/IntegrationsPane'
-import { MobileSettingsPane } from '../mobile/MobileSettingsPane'
 import { OrcaAccountSettingsPane } from '../accounts/orca/OrcaAccountSettingsPane'
 import { ServerOrcaAccountPane } from '../accounts/orca/ServerOrcaAccountPane'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import { SettingsSetupGuidePane } from '../setup-guide/SettingsSetupGuidePane'
-import { ShareSkillsSettingsPane } from '../skills/sharing/ShareSkillsSettingsPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -146,27 +142,6 @@ export function renderIntegrationsSettingsSection(
   )
 }
 
-export function renderMobileSettingsSection(
-  context: SettingsRenderContext,
-  t: Translate = translate
-): React.JSX.Element | null {
-  const { model, navigation, view } = context
-  return model.showDesktopOnlySettings ? (
-    <SettingsSection
-      id="mobile"
-      title={t('auto.components.settings.Settings.c40dadaac8', 'Mobile')}
-      badge="Beta"
-      description={t(
-        'auto.components.settings.Settings.c6c01ac209',
-        'Control terminals and agents from your phone.'
-      )}
-      searchEntries={navigation.getSectionSearchEntries('mobile')}
-    >
-      {view.isSectionMounted('mobile') ? <MobileSettingsPane /> : null}
-    </SettingsSection>
-  ) : null
-}
-
 export function renderAutomationsSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
@@ -185,70 +160,6 @@ export function renderAutomationsSettingsSection(
       {view.isSectionMounted('automations') ? (
         <AutomationsSettingsPane settings={model.settings} updateSettings={model.updateSettings} />
       ) : null}
-    </SettingsSection>
-  )
-}
-
-export function renderArtifactsSettingsSection(
-  context: SettingsRenderContext,
-  t: Translate = translate
-): React.JSX.Element {
-  const { model, navigation, view } = context
-  return (
-    <SettingsSection
-      id="artifacts"
-      title={t('auto.components.settings.artifacts.title', 'Artifacts')}
-      badge="Beta"
-      description={t(
-        'auto.components.settings.artifacts.description',
-        'Share HTML and Markdown files with your team and manage their public links.'
-      )}
-      searchEntries={navigation.getSectionSearchEntries('artifacts')}
-    >
-      {view.isSectionMounted('artifacts') ? (
-        <ArtifactsSettingsPane settings={model.settings} updateSettings={model.updateSettings} />
-      ) : null}
-    </SettingsSection>
-  )
-}
-
-export function renderShareSkillsSettingsSection(
-  context: SettingsRenderContext,
-  t: Translate = translate
-): React.JSX.Element {
-  const { navigation, view } = context
-  return (
-    <SettingsSection
-      id="share-skills"
-      title={t('auto.components.settings.shareSkills.ca754fefa1', 'Share skills')}
-      badge="Beta"
-      description={t(
-        'auto.components.settings.shareSkills.description',
-        'Share your skills with an unlisted link. Anyone who has it can install them.'
-      )}
-      searchEntries={navigation.getSectionSearchEntries('share-skills')}
-    >
-      {view.isSectionMounted('share-skills') ? <ShareSkillsSettingsPane /> : null}
-    </SettingsSection>
-  )
-}
-
-export function renderSharedLinksSettingsSection(
-  context: SettingsRenderContext,
-  t: Translate = translate
-): React.JSX.Element | null {
-  const { navigation, view } = context
-  if (!navigation.navSections.some((section) => section.id === 'shared-links')) {
-    return null
-  }
-  return (
-    <SettingsSection
-      id="shared-links"
-      title={t('settings.sharedLinks.title', 'Shared links')}
-      description={t('settings.sharedLinks.description', "Links you've published.")}
-      searchEntries={navigation.getSectionSearchEntries('shared-links')}
-    >
-      {view.isSectionMounted('shared-links') ? <SharedLinksSettingsPane /> : null}
     </SettingsSection>
   )
 }

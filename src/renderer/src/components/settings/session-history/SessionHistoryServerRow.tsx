@@ -98,7 +98,7 @@ export function SessionHistoryServerRow({
 
   function openServerSettings(): void {
     openSettingsPage()
-    openSettingsTarget({ pane: 'servers', repoId: null, sectionId: environment.id })
+    openSettingsTarget({ pane: 'general', repoId: null, sectionId: environment.id })
   }
 
   const row = {

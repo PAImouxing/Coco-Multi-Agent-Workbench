@@ -49,7 +49,7 @@ export function SshManagedHostRemoveDialog({
   const openManagedServers = (): void => {
     useAppStore
       .getState()
-      .openSettingsTarget({ pane: 'servers', repoId: null, sectionId: 'managed-servers' })
+      .openSettingsTarget({ pane: 'ssh', repoId: null, sectionId: 'managed-servers' })
     onClose()
   }
   return (

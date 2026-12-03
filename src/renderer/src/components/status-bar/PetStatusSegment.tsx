@@ -34,8 +34,6 @@ function PetStatusSegmentInner(): React.JSX.Element {
   const removeCustomPet = useAppStore((s) => s.removeCustomPet)
   const petSize = useAppStore((s) => s.petSize)
   const setPetSize = useAppStore((s) => s.setPetSize)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
 
   const bundled = isBundledPetId(petId)
   const activeBundled = bundled ? (findBundledPet(petId) ?? BUNDLED_PET) : null
@@ -266,19 +264,6 @@ function PetStatusSegmentInner(): React.JSX.Element {
             </DropdownMenuSubContent>
           </DropdownMenuPortal>
         </DropdownMenuSub>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={() => {
-            openSettingsTarget({
-              pane: 'experimental',
-              repoId: null,
-              sectionId: 'experimental-pet'
-            })
-            openSettingsPage()
-          }}
-        >
-          {t('auto.components.status.bar.PetStatusSegment.cd8c6c654c', 'Pet settings…')}
-        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -176,7 +176,7 @@ export default function ArtifactsPage(): React.JSX.Element {
             publishingBlockedByTeam={publishingBlockedByTeam}
             onLoadMore={() => void loadMoreArtifacts()}
             onOpenArtifactsSettings={() => {
-              openSettingsTarget({ pane: 'artifacts', repoId: null })
+              openSettingsTarget({ pane: 'general', repoId: null })
               openSettingsPage()
             }}
           />

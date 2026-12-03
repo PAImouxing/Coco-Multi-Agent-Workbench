@@ -153,7 +153,7 @@ export function ArtifactPublishButton({
 
   const openArtifactsSettings = (): void => {
     setOpen(false)
-    openSettingsTarget({ pane: 'artifacts', repoId: null })
+    openSettingsTarget({ pane: 'general', repoId: null })
     openSettingsPage()
   }
 

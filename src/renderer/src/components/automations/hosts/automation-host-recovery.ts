@@ -12,11 +12,11 @@ export type AutomationHostRecoveryDeps = {
   openSettings: (target: SettingsNavigationTarget) => void
 }
 
-/** The Remote Orca Servers pane owns each runtime's version status and update action. */
+/** The runtime's version status has no dedicated settings pane after the Remote Orca Servers pane was removed; fall back to General. */
 function versionSettingsTarget(entry: AutomationHostCatalogEntry): SettingsNavigationTarget {
   if (entry.stableRef.authority.kind === 'runtime') {
     return {
-      pane: 'servers',
+      pane: 'general',
       repoId: null,
       sectionId: entry.stableRef.authority.environmentId
     }

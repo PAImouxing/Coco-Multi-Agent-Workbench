@@ -171,7 +171,6 @@ export function useSettingsStoreModel() {
   )
   const [quickCommandAddIntentSignal, setQuickCommandAddIntentSignal] = useState(0)
   const [sshHostAddIntentSignal, setSshHostAddIntentSignal] = useState(0)
-  const [remoteServerAddIntentSignal, setRemoteServerAddIntentSignal] = useState(0)
   const [hasUnsavedCommitPromptChanges, setHasUnsavedCommitPromptChanges] = useState(false)
   const [hasUnsavedBranchPromptChanges, setHasUnsavedBranchPromptChanges] = useState(false)
   const [hasUnsavedChatPromptChanges, setHasUnsavedChatPromptChanges] = useState(false)
@@ -278,8 +277,6 @@ export function useSettingsStoreModel() {
     setQuickCommandAddIntentSignal,
     sshHostAddIntentSignal,
     setSshHostAddIntentSignal,
-    remoteServerAddIntentSignal,
-    setRemoteServerAddIntentSignal,
     hasUnsavedCommitPromptChanges,
     setHasUnsavedCommitPromptChanges,
     hasUnsavedBranchPromptChanges,

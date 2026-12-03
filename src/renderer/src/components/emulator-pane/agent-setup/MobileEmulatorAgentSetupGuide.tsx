@@ -26,7 +26,7 @@ export function MobileEmulatorAgentSetupGuide({
 
   const openSettings = (): void => {
     recordFeatureInteraction('mobile-emulator-agent-setup')
-    openSettingsTarget({ pane: 'mobile-emulator', repoId: null })
+    openSettingsTarget({ pane: 'general', repoId: null })
     openSettingsPage()
   }
 

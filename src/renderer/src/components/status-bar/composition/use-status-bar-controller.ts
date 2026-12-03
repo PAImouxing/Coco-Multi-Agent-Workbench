@@ -192,7 +192,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       return
     }
     setUsageMenuOpen(false)
-    openSettingsTarget({ pane: 'stats', repoId: null, hostScope })
+    openSettingsTarget({ pane: 'general', repoId: null, hostScope })
     openSettingsPage()
   }
   const handleOpenProviderAccounts = (provider: ProviderRateLimits['provider'] | null): void => {

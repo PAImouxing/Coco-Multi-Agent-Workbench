@@ -143,10 +143,10 @@ function HostRemoveDialogBody({
     })
   }
 
-  // Reuse server Settings’ active-host switching and error handling through a preselected deep link.
+  // The Remote Orca Servers pane was removed; fall back to General with a preselected deep link.
   const handleRemoveRuntime = (environmentId: string): void => {
     const state = useAppStore.getState()
-    state.openSettingsTarget({ pane: 'servers', repoId: null, sectionId: environmentId })
+    state.openSettingsTarget({ pane: 'general', repoId: null, sectionId: environmentId })
     state.openSettingsPage()
     onOpenChange(false)
   }

@@ -7,7 +7,6 @@ import {
   getPluginsPaneSearchEntries,
   getPluginsSectionPresentation
 } from '@/components/settings/plugins/plugins-search'
-import { getPrivacyPaneSearchEntries } from '@/components/settings/privacy/privacy-search'
 import { getRepositoryPaneSearchEntries } from '@/components/settings/repository/repository-search'
 import { buildSettingsProjectList } from '@/components/settings/navigation/settings-project-list'
 import { getSshPaneSearchEntries } from '@/components/settings/ssh/ssh-search'
@@ -21,8 +20,6 @@ import {
   Bug,
   Cable,
   FlaskConical,
-  Lock,
-  Server,
   ShieldCheck,
   SlidersHorizontal,
   Wrench
@@ -31,7 +28,6 @@ import type { SettingsNavigationBuildOptions } from './settings-navigation-build
 
 export function buildRemoteSettingsSections(
   { isMac, isWebClient, isDev, optInOnlyExperiments }: SettingsNavigationBuildOptions,
-  runtimeEnvironmentsSearchEntry: SettingsNavSection['searchEntries'][number],
   t: Translate = translate
 ): SettingsNavSection[] {
   const showDesktopOnlySettings = !isWebClient
@@ -51,19 +47,6 @@ export function buildRemoteSettingsSections(
           }
         ]
       : []),
-    {
-      id: 'servers',
-      title: t('auto.hooks.useSettingsNavigationMetadata.de0c2907a1', 'Remote Orca Servers'),
-      description: isWebClient
-        ? t('auto.components.settings.Settings.7686cb5c36', 'Connect to a saved Orca server.')
-        : t(
-            'auto.components.settings.Settings.remoteServersDescription',
-            'Work on another machine from here.'
-          ),
-      icon: Server,
-      searchEntries: [runtimeEnvironmentsSearchEntry],
-      group: 'remote'
-    },
     ...(showDesktopOnlySettings && isMac
       ? [
           {
@@ -79,17 +62,6 @@ export function buildRemoteSettingsSections(
           }
         ]
       : []),
-    {
-      id: 'privacy',
-      title: t('auto.hooks.useSettingsNavigationMetadata.3618579df6', 'Privacy & Telemetry'),
-      description: t(
-        'auto.hooks.useSettingsNavigationMetadata.8400cfe1c1',
-        'Anonymous usage data and telemetry controls.'
-      ),
-      icon: Lock,
-      searchEntries: getPrivacyPaneSearchEntries(),
-      group: 'security'
-    },
     ...(showDesktopOnlySettings
       ? [
           {

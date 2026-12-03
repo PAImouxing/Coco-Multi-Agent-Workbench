@@ -21,7 +21,7 @@ export function ProviderHostScopeControl({
 
   const openHostsSettings = (): void => {
     openSettingsPage()
-    openSettingsTarget({ pane: 'servers', repoId: null, sectionId: 'default-runtime' })
+    openSettingsTarget({ pane: 'general', repoId: null, sectionId: 'default-runtime' })
   }
 
   return (

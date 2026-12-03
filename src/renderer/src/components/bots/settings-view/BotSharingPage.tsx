@@ -78,7 +78,7 @@ function BotShareLinkView({
         icon={<ExternalLink />}
         title={t('bots.share.manageLinks', 'Manage links')}
         onOpen={() => {
-          openSettingsTarget({ pane: 'shared-links', repoId: null })
+          openSettingsTarget({ pane: 'general', repoId: null })
           openSettingsPage()
         }}
       />

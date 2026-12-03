@@ -1,7 +1,5 @@
-import { StatsPane } from '../../stats/StatsPane'
 import { AppearancePane } from '../appearance/AppearancePane'
 import { ChatSettingsSection } from '../chat/ChatSettingsSection'
-import { InputPane } from '../input/InputPane'
 import { NotificationsPane } from '../notifications/NotificationsPane'
 import { ServerNotificationsPane } from '../notifications/ServerNotificationsPane'
 import { ShortcutsPane } from '../shortcuts/ShortcutsPane'
@@ -9,7 +7,6 @@ import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 
 export function renderAppearanceSettingsSection(
@@ -85,26 +82,6 @@ export function renderChatSettingsSection(context: ChatSettingsRenderContext): R
   )
 }
 
-export function renderInputSettingsSection(
-  context: SettingsRenderContext,
-  t: Translate = translate
-): React.JSX.Element {
-  const { model, navigation } = context
-  return (
-    <SettingsSection
-      id="input"
-      title={t('auto.components.settings.Settings.f1fddf7764', 'Input & editing')}
-      description={t(
-        'auto.components.settings.Settings.d0b7021d64',
-        'Selection and editing behavior.'
-      )}
-      searchEntries={navigation.getSectionSearchEntries('input')}
-    >
-      <InputPane settings={model.settings} updateSettings={model.updateSettings} />
-    </SettingsSection>
-  )
-}
-
 export function renderNotificationsSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
@@ -160,39 +137,6 @@ export function renderShortcutsSettingsSection(
       bodyClassName={view.isFocusedShortcutsPane ? 'min-h-0 flex-1 overflow-hidden' : undefined}
     >
       {view.isSectionMounted('shortcuts') ? <ShortcutsPane /> : null}
-    </SettingsSection>
-  )
-}
-
-export function renderStatsSettingsSection(
-  context: SettingsRenderContext,
-  t: Translate = translate
-): React.JSX.Element {
-  const { model, navigation, view } = context
-  const hostTarget = model.settingsHostScope.target
-  const hostName =
-    hostTarget.kind === 'environment'
-      ? (model.runtimeEnvironments.find(
-          (environment) => environment.id === hostTarget.environmentId
-        )?.name ?? hostTarget.environmentId)
-      : null
-  return (
-    <SettingsSection
-      id="stats"
-      title={t('auto.components.settings.Settings.084f34826d', 'Stats & usage')}
-      description={t(
-        'auto.components.settings.Settings.8acf3f22e0',
-        'Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.'
-      )}
-      searchEntries={navigation.getSectionSearchEntries('stats')}
-    >
-      {!view.isSectionMounted('stats') ? null : !model.settingsHostScope.available ? (
-        <SettingsHostScopeUnavailableNotice />
-      ) : (
-        <SettingsGroup bodyClassName="py-4">
-          <StatsPane host={{ target: hostTarget, name: hostName }} />
-        </SettingsGroup>
-      )}
     </SettingsSection>
   )
 }
