@@ -274,6 +274,37 @@
 
 ### 10.5 遗留
 
-- `runtime-environments/` 目录内依附已删 `RuntimeEnvironmentsPane` 的孤立模块尚未逐文件剥离（与存活复用模块交织，需单独梳理）。
+- `runtime-environments/` 依附已删面板的孤立模块已在第 11 节剥离；目录内仅保留被存活代码复用的锚点模块。
 - 回退到 General 的跳转入口文案仍指向旧语义，未改写。
 - 本仓未清理的历史实验/平台遗留见第 6 节。
+
+## 11. runtime-environments 残留剥离（2026-12-03，仅 Windows）
+
+### 11.1 方法
+
+对 `settings/runtime-environments/` 46 个文件做两层核查：① import 路径解析找目录外存活引用锚点；② 从锚点沿目录内 import 边 BFS 闭包可达性分析。可达集保留，不可达集整体删除（内部互相引用随整组移除）。fixture 由 `import.meta.glob('../**/*.fixture.tsx')` 自动收集，删文件后 glob 自动排除，无硬编码注册。
+
+### 11.2 保留的 10 个存活锚点（目录外有引用）
+
+- `catalog/runtime-environment-host-details.ts`（SessionHistoryServerRow 复用）
+- `catalog/use-runtime-environment-catalog.ts`（SessionHistorySettingsPane、bot 自动化对账测试复用）
+- `managed-servers/managed-server-copy.ts`（SSH 主机迁移对话框、WSL 主机区复用）
+- `managed-servers/managed-server-dependency-kinds.ts`、`managed-servers/use-managed-server-lifecycle.ts`（copy/row-content 内部依赖）
+- `managed-servers/managed-server-row-content.tsx`（WSL 主机区复用）
+- `pairing/RuntimeAccessGrantList.tsx`（legacy-encryption-notice 夹具复用）
+- `updates/RemoteServerUpdateDialog.tsx`（AppRootSurfaces 状态条更新提醒打开）
+- `updates/RemoteServerUpdateStatus.tsx`、`updates/remote-server-update-entry-copy.ts`（RemoteServerAboutRow 复用）
+
+### 11.3 删除的 38 个不可达模块
+
+面板本体 `RuntimeEnvironmentsPane`、页面 context、服务器列表/行/菜单/详情/状态/元信息、安装服务器对话框、SSH 访问控制与对话框、配对链接生成器/表单/过期/复制、网络地址标签、添加服务器菜单与对话框、环境选择/对话框/搜索/连接与变更动作、默认主机回退、managed-server catalog，以及对应 fixture 与单测；空目录 `server-rows/`、`ssh-access/` 一并移除。共 38 文件、5656 行删除。
+
+### 11.4 文案边界（未清理）
+
+- 存活锚点复用了部分 `auto.components.settings.RuntimeEnvironmentsPane.*` 文案 key（如 `serverConnected`、host-details 状态文案），`RuntimePairingUrlGenerator` 等文案分组仍留在各 locale；本轮未做文案比对删除，避免误删存活复用 key。后续若清理需按存活源码引用逐 key 核对。
+
+### 11.5 本轮实测（2026-12-03）
+
+- `pnpm run typecheck`：5 个工程全部 `No type errors`（17032 → 16994 文件），退出码 0。
+- `pnpm run build:desktop`：全链通过，430 chunks，web client 80.7 MiB，退出码 0。
+- **未跑**：`build:win` electron-builder 完整出包；未启动应用人工目视。
