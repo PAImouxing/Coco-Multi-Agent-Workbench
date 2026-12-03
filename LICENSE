@@ -19,3 +19,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Coco is a customized, rebranded distribution based on the upstream Orca project
+(https://github.com/stablyai/orca). The upstream copyright notice and the
+above MIT License remain in force for the original work. Coco-specific
+modifications and branding are distributed under the same MIT License and do
+not change the original authors' copyright on the upstream code.
