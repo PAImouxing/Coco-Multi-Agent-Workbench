@@ -6,9 +6,6 @@ const { tmpdir } = require('node:os')
 const { basename, join, relative } = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
 const {
-  macTerminalHostPaths
-} = require('../../macos/terminal-host-bundle/macos-terminal-host-bundle.cjs')
-const {
   daemonProtocolVersion
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json')
 
@@ -254,6 +251,7 @@ async function runTerminalHostRoundTrip({
 
 // Probe helper’s own Node/node-pty round trip under release hardened runtime to exercise allow-jit and same-team library validation before notarization.
 async function verifyPackagedMacTerminalHostBoots(appPath, { arch, required }) {
+  const { macTerminalHostPaths } = require('../../macos/terminal-host-bundle/macos-terminal-host-bundle.cjs')
   const paths = macTerminalHostPaths(appPath)
   const prefix = macCommandPrefixForArch(arch)
   if (!prefix) {

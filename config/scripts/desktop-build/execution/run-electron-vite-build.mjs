@@ -4,7 +4,6 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { appendBuildOldSpaceOption } from '../../tool-invocation/node-old-space-limit.mjs'
-import { ensureUnpackagedProviderExec } from '../../native-build/posix/unpackaged-provider-exec.mjs'
 import { withRolldownThreadLimit } from '../../tool-invocation/rolldown-thread-limit.mjs'
 import {
   RENDERER_BUILD_DIR,
@@ -51,6 +50,8 @@ child.on('exit', async (code, signal) => {
   // Packaging rebuilds its own target with the release toolchain.
   if ((!target || target === 'main') && process.platform !== 'win32') {
     try {
+      const { ensureUnpackagedProviderExec } =
+        await import('../../native-build/posix/unpackaged-provider-exec.mjs')
       ensureUnpackagedProviderExec()
     } catch (error) {
       console.error(error)

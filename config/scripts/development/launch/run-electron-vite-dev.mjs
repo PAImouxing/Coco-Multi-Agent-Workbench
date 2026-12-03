@@ -45,9 +45,7 @@ import {
 import { withRolldownThreadLimit } from '../../tool-invocation/rolldown-thread-limit.mjs'
 import { withDevRolldownRuntimeEnv } from './dev-rolldown-runtime-env.mjs'
 import { copyPrivateTree } from '../../artifact-storage/reflink-copy/space-sharing-copy.mjs'
-import { buildDevSwiftCliHelpers } from '../../native-build/macos/swift-cli-helper-macos.mjs'
 import { prepareStandaloneDevMenuBar } from './dev-menu-bar.mjs'
-import * as menuBar from '../../native-build/macos/build-menu-bar-macos.mjs'
 import {
   DEV_BUNDLE_ID,
   getDevBundlePlistPatches,
@@ -187,10 +185,14 @@ function pruneStaleDevBundles(distDir) {
   }
 }
 
-function prepareMacDevElectronApp() {
+async function prepareMacDevElectronApp() {
   if (process.platform !== 'darwin') {
     return
   }
+  const [{ buildDevSwiftCliHelpers }, menuBar] = await Promise.all([
+    import('../../native-build/macos/swift-cli-helper-macos.mjs'),
+    import('../../native-build/macos/build-menu-bar-macos.mjs')
+  ])
 
   const sourceAppPath = path.join(repoRoot, 'node_modules', 'electron', 'dist', 'Electron.app')
   const electronPackagePath = path.join(repoRoot, 'node_modules', 'electron', 'package.json')
@@ -478,9 +480,9 @@ if (process.env.ORCA_SKIP_DEV_CLI_PREPARE !== '1') {
   prepareDevCliWrapper(devProfile.userDataPath)
 }
 
-prepareStandaloneDevMenuBar(useStableElectronName && !isHelpOrVersion)
+await prepareStandaloneDevMenuBar(useStableElectronName && !isHelpOrVersion)
 if (!useStableElectronName && process.env.ORCA_SKIP_DEV_ELECTRON_APP_PREPARE !== '1') {
-  prepareMacDevElectronApp()
+  await prepareMacDevElectronApp()
 }
 
 // Inject fake CLI to test Ctrl+C tree teardown without real electron-vite dependency.

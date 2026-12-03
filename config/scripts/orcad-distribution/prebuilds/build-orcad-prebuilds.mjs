@@ -18,7 +18,6 @@ import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { NODE_RUNTIME_PIN } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import { ORCAD_PROVIDER_EXEC_SLOT_FILE } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
-import { buildProviderExec } from '../../native-build/posix/build-provider-exec.mjs'
 import {
   assertCompatSlotHost,
   findPostBaselineNodeApiNames,
@@ -267,7 +266,14 @@ async function build() {
     : []
   // Compiled here, with the slot's own toolchain, so it meets the same libc floor as its addons.
   const providerExec = slotNeedsProviderExec(slot)
-    ? [[ORCAD_PROVIDER_EXEC_SLOT_FILE, buildProviderExec({ target: slot })]]
+    ? [
+        [
+          ORCAD_PROVIDER_EXEC_SLOT_FILE,
+          (await import('../../native-build/posix/build-provider-exec.mjs')).buildProviderExec({
+            target: slot
+          })
+        ]
+      ]
     : []
 
   buildJournalFileLock(

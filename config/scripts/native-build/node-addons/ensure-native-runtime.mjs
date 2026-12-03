@@ -14,7 +14,6 @@ import {
 } from '../windows/windows-process-tree-gyp-rebuild.mjs'
 import { runProcessSync } from '@orca/process-host'
 import { describeProcessFailure } from '../../tool-invocation/process-failure-message.mjs'
-import { ensureUnpackagedProviderExec } from '../posix/unpackaged-provider-exec.mjs'
 import {
   nativeRuntimeModules,
   isSharedNativePackage,
@@ -56,6 +55,7 @@ if (process.argv.includes(CHILD_CHECK_FLAG)) {
 }
 
 if ((runtime === 'node' || runtime === 'electron') && process.platform !== 'win32') {
+  const { ensureUnpackagedProviderExec } = await import('../posix/unpackaged-provider-exec.mjs')
   ensureUnpackagedProviderExec()
 }
 

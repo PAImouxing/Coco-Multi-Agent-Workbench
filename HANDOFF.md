@@ -8,6 +8,7 @@
 - **远程仓库**：`coco = https://github.com/PAImouxing/Coco-Multi-Agent-Workbench.git`（私有，分支 `main`）
 - **上游基线**：`https://github.com/stablyai/orca`（基线 commit `da74eeb8fa6`，上游 version `1.4.214`，MIT License；`upstream` 远程只读、`blob:none`）
 - **品牌常量**（单一真相源）：`config/coco-branding.cjs` —— appId `com.coco.desktop`、productName `Coco`、协议 `coco://`
+- **支持平台**：仅 Windows（macOS / Linux 打包链路与产物已移除；源码中跨平台分支保留未删）。
 - **目录与数据隔离红线**：
   - 所有修改、构建与运行必须严格限制在 `D:\软件\coco` 内。
   - **严禁**修改本机已安装的正式版 Orca（`C:\Users\amd\AppData\Local\Programs\orca`）及其数据目录（`%APPDATA%\Orca`），也不要触碰其他项目。
@@ -72,7 +73,6 @@
 
 - 真实外部 API Key / Base URL 的在线连通性未实测。
 - 安装到本机后桌面 / 开始菜单快捷方式图标未实跑安装确认（包内资源与 exe 图标已验证，NSIS 取同一 ico）。
-- macOS `icon.icns` 仍为上游商标，本机无 Xcode 无法重生成，需在 mac 环境补做。
 
 ### 已知局限
 
@@ -90,3 +90,52 @@
 - 若需把「自定义 AI」接入聊天窗口选模型与对话执行，可复用 `custom-ai-providers.json` 与 `CustomAiProviderConfig` 结构扩展运行时路由。
 - 若对齐版本号：将 `package.json` 的 `version` 改为 `1.0.0` 并确认构建/更新读取处无硬编码上游版本。
 - 视觉偏好：深色极简风；后续调整皮肤或布局时，左侧导航栏、会话栏、底部输入框与卡片保持同色系通透磨砂自然融色，避免生硬灰块割裂。
+
+## 6. 平台剥离（仅 Windows）边界与遗留
+
+> 目标：只交付 Windows 安装包；macOS / Linux 打包链路与产物清退。源码内跨平台运行时分支与带守卫的 tests 本轮保留未删。
+
+### 6.1 已删（产物层 + 源码/脚本层）
+
+**产物层（前一阶段）**
+
+- **builder 配置** `config/electron-builder.config.cjs`：移除 `mac` / `linux` / `appImage` / `deb` / `rpm` / `dmg` target、`forceCodeSigning`、mac 专属 require、afterPack/beforePack 非 win32 分支与 mac 签名辅助函数；导出段仅剩 `win` / `nsis`。配置可被 `node require` 正常加载，全量 typecheck 0 错误。
+- **package.json**：删除 12 条 mac/linux 入口脚本（`build:mac`、`build:mac:release`、`build:linux`、`test:linux-cli-contract`、6 条 `build:*-macos`、`verify:macos-entitlements`、`bench:macos-computer-helper-owner-loss`）。
+- **resources 平台资源**：删除 `resources/darwin/`、`resources/linux/`、`resources/build/entitlements.mac.plist`、`resources/build/entitlements.computer-use.mac.plist`、`resources/build/icon.icns`；Windows 图标 `icon.ico` / `icon.png` 保留。
+
+**源码/脚本层（本轮，已解除静态耦合后物理删除）**
+
+- `config/scripts/desktop-distribution/macos/`、`config/scripts/desktop-distribution/linux/`
+- `config/scripts/diagnostics/wayland/`、`config/scripts/macos/`（terminal-host-bundle）
+- `config/scripts/native-build/macos/`、`config/scripts/performance/macos-computer-owner/`
+- `native/`：`computer-use-macos`、`computer-use-linux`、`keyboard-layout-macos`、`macos-menu-dead-key`、`macos-shipit-scheduling`、`menu-bar-macos`、`notification-status-macos`、`process-footprint-macos`、`socket-owner-macos`
+
+**静态耦合改造（删除前置，均 `node --check` 退出 0）**
+
+- `ensure-native-runtime.mjs`、`run-electron-vite-build.mjs`：posix provider-exec 顶层静态 import 改为非 win32 分支内动态 `await import`。
+- `dev-menu-bar.mjs`、`run-electron-vite-dev.mjs`：mac menu-bar / swift helper 顶层静态 import 改为 darwin 守卫分支内动态 `await import`；`prepareStandaloneDevMenuBar` 改为 async 并在调用方 await。
+- `build-orcad-prebuilds.mjs`：`buildProviderExec` 改为按 slot 平台动态 import。
+- `verify-packaged-daemon-entry.cjs`：mac terminal-host-bundle 的顶层 require 移入 mac 专用校验函数内（函数内 require，Windows 不解析路径）。
+
+### 6.2 保留（被 Windows 通用链或 src 运行时代码耦合，强删会断链）
+
+- **src 内** darwin/linux 运行时分支、带 `skipIf(!isMac/isLinux)` 守卫的 tests；`src/main/window/desktop-integration/app-icon.ts` 顶层静态 import 了 mac 图标资源（`icon-dev-mac.png`、`app-icons/orca-watercolor-mac.png` 等），这些资源文件因此一并保留。
+- **native 通用/Windows 项目**：`journal-file-lock`、`orca-sidecar`、`orca-terminal-host`、`provider-exec`、`windows-cli-launcher`、`windows-agent-hook`、`windows-notifications`、`windows-registry`、`windows-security`、`computer-use-windows`。
+- **被通用/orcad 链引用的 linux 脚本与源码**：`config/scripts/native-build/linux/build-wayland-clipboard.mjs`（导出 toolchain 镜像，被 `build-journal-file-lock.mjs`、`posix/build-provider-exec.mjs` 引用）、`verify-linux-glibc-floor.cjs`（被 orcad 预构建与 node-server 兼容范围引用）；`native-build/posix/*`；`native/wayland-clipboard`（保留脚本的源码输入）。
+- **本地化文案表**：`locale-catalog/locale-macos-tcc-key-overrides.mjs`（被 locale 合并链静态 import，属多语言译名而非打包脚本）。
+
+### 6.3 遗留与回归限制
+
+1. **mac 图标变体未剥离**：`app-icon.ts` 的 `?asset` 静态资源 import 未做 Vite 条件化改造——本机无 mac 环境无法回归，误改会直接断 Windows 打包；约 1.07MB 图标变体暂留，作为已知遗留。
+2. **posix/darwin 运行时路径未本地回归**：本机无 macOS / Linux 环境，上述保留分支只能在 Windows 侧保证不被误触发，无法在 mac/linux 打包或跑测试。
+3. **上游同步冲突**：被物理删除的资源 / 脚本 / native 目录，后续从 `upstream` 拉取时会长期在这些路径产生合并冲突，需按本仓库取舍。
+4. **未动的依赖清单**：`@electron/osx-sign` devDep、`optionalDependencies` 内 darwin/linux `@transcribe-cpp/*` 未清理（涉及 `pnpm-lock`，本轮未动）。
+5. **其他已知遗留**：`package.json` version 仍上游 `1.4.214`，未对齐 `1.0.0`；16px/托盘小尺寸笔画偏淡；`logo.svg` 内嵌位图；exe 文件名仍 `Orca.exe/orca.exe`。
+6. **打包资源未按平台裁剪**：`dist/win-unpacked/resources/ripgrep/` 仍收了 darwin/linux 四套二进制（约 19MB）；`orca-menu-barTemplate.png` / `@2x.png` 等 mac 菜单栏图标残留。这些不影响 Windows 运行，后续若要瘦身需改 builder 资源收集逻辑并在本机回归。
+
+### 6.4 本轮出包实测（2026-12-03）
+
+- `pnpm run typecheck`：5 个工程全部 `No type errors`，退出码 0。
+- `pnpm run build:win`：退出码 0；产物 `dist/coco-windows-setup.exe`（206.1MB）、`dist/win-unpacked/Orca.exe`（238.5MB）。
+- 打包内 verify 全部通过：`verify-packaged-main-chunks`、`verify-packaged-node-pty`（x64 ConPTY）、`verify-packaged-daemon-entry`、`verify-packaged-plugin-resources`、`verify-packaged-serve-payload`、`verify-built-skills-cli`。
+- `orcad-template` 跳过为本轮预期行为（该版本不随包附带 orcad 模板）。

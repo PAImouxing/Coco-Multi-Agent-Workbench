@@ -9,11 +9,6 @@ import {
   statSync
 } from 'node:fs'
 import path from 'node:path'
-import {
-  buildMenuBarApp,
-  menuBarAppFiles,
-  menuBarBuildIdentity
-} from '../../native-build/macos/build-menu-bar-macos.mjs'
 import { DEV_BUNDLE_ID } from '../electron-bundle-cache/dev-electron-bundle-identity.mjs'
 import {
   getDevBundleProcessTable,
@@ -57,13 +52,13 @@ function sign(appPath) {
 }
 
 /** Stock Electron stays untouched; publish an immutable signed helper before launching it. */
-export function prepareStandaloneDevMenuBar(
+export async function prepareStandaloneDevMenuBar(
   enabled = true,
   {
     root = repoRoot,
     env = process.env,
     platform = process.platform,
-    build = buildMenuBarApp,
+    build,
     signApp = sign,
     processTable
   } = {}
@@ -78,16 +73,18 @@ export function prepareStandaloneDevMenuBar(
   ) {
     return
   }
+  const menuBar = await import('../../native-build/macos/build-menu-bar-macos.mjs')
+  const buildApp = build ?? menuBar.buildMenuBarApp
   const cacheRoot = path.join(root, 'native/menu-bar-macos/.build/dev')
-  const cacheDir = path.join(cacheRoot, `${menuBarBuildIdentity(root)}-${process.arch}`)
+  const cacheDir = path.join(cacheRoot, `${menuBar.menuBarBuildIdentity(root)}-${process.arch}`)
   const appPath = path.join(cacheDir, 'Orca Menu Bar.app')
-  const files = menuBarAppFiles(appPath)
+  const files = menuBar.menuBarAppFiles(appPath)
   if (!files.every(existsSync)) {
     mkdirSync(cacheRoot, { recursive: true })
     const staging = mkdtempSync(path.join(cacheRoot, 'staging-'))
     try {
       const stagedApp = path.join(staging, 'Orca Menu Bar.app')
-      build({ appPath: stagedApp, bundleId: `${DEV_BUNDLE_ID}.menu-bar`, singleArch: true })
+      buildApp({ appPath: stagedApp, bundleId: `${DEV_BUNDLE_ID}.menu-bar`, singleArch: true })
       signApp(stagedApp)
       renameSync(staging, cacheDir)
     } catch (error) {
