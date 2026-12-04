@@ -1,7 +1,22 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { SKILL_INSTALL_PROVIDERS } from '../../../shared/skills/installation/skill-install-providers'
+import {
+  allKnownProviderSkillRoots,
+  allKnownWorkspaceSkillRoots,
+  defaultMarketplaceSkillsRoot,
+  isValidDirectory,
+  resolveAgentSkillRoots,
+  resolveInstalledProviderSkillRoots,
+  resolveWorkspaceAgentSkillRoots
+} from './skill-marketplace-roots'
+
+export {
+  defaultMarketplaceSkillsRoot,
+  isSkillInstalledAtTarget,
+  resolveAgentSkillRoots,
+  resolveInstalledProviderSkillRoots,
+  resolveWorkspaceAgentSkillRoots
+} from './skill-marketplace-roots'
 
 const SAFE_SKILL_ID_PATTERN = /^[a-z0-9][a-z0-9-_]{0,63}$/i
 const ALLOWED_RAW_GITHUB_PREFIX = 'https://raw.githubusercontent.com/'
@@ -19,52 +34,6 @@ export type MarketplaceSkillActionResult =
 export type MarketplaceSkillPreviewResult =
   | { ok: true; content: string }
   | { ok: false; error: string }
-
-export function defaultMarketplaceSkillsRoot(homeDir: string = homedir()): string {
-  return join(homeDir, '.agents', 'skills')
-}
-
-export function resolveAgentSkillRoots(
-  agentIds: readonly string[],
-  homeDir: string = homedir()
-): string[] {
-  const roots = new Set<string>([defaultMarketplaceSkillsRoot(homeDir)])
-  for (const agentId of agentIds) {
-    const provider = SKILL_INSTALL_PROVIDERS.find((entry) => entry.id === agentId)
-    if (!provider || !provider.globalSegments) {
-      continue
-    }
-    roots.add(join(homeDir, ...provider.globalSegments))
-  }
-  return Array.from(roots)
-}
-
-function allKnownProviderSkillRoots(homeDir: string = homedir()): string[] {
-  const roots = new Set<string>([defaultMarketplaceSkillsRoot(homeDir)])
-  for (const provider of SKILL_INSTALL_PROVIDERS) {
-    if (provider.globalSegments) {
-      roots.add(join(homeDir, ...provider.globalSegments))
-    }
-  }
-  return Array.from(roots)
-}
-
-export function resolveInstalledProviderSkillRoots(homeDir: string = homedir()): string[] {
-  const roots = new Set<string>([defaultMarketplaceSkillsRoot(homeDir)])
-  for (const provider of SKILL_INSTALL_PROVIDERS) {
-    if (!provider.globalSegments || provider.globalSegments.length === 0) {
-      continue
-    }
-    const hostRootSegments =
-      provider.globalSegments.length > 1
-        ? provider.globalSegments.slice(0, -1)
-        : provider.globalSegments
-    if (existsSync(join(homeDir, ...hostRootSegments))) {
-      roots.add(join(homeDir, ...provider.globalSegments))
-    }
-  }
-  return Array.from(roots)
-}
 
 export function isValidMarketplaceSkillId(skillId: string): boolean {
   return SAFE_SKILL_ID_PATTERN.test(skillId)
@@ -209,6 +178,9 @@ export function writeLocalMarketplaceSkill(params: {
   skillsRoot?: string
   targetAgentIds?: readonly string[]
   homeDir?: string
+  projectDir?: string | null
+  previousProjectDir?: string | null
+  cleanOtherRoots?: boolean
 }): MarketplaceSkillActionResult {
   if (!isValidMarketplaceSkillId(params.skillId)) {
     return { ok: false, error: '非法的 Skill ID。' }
@@ -216,9 +188,43 @@ export function writeLocalMarketplaceSkill(params: {
   if (!params.content.trim()) {
     return { ok: false, error: 'Skill 内容为空，已取消写入。' }
   }
+  const hasProjectDir = typeof params.projectDir === 'string' && params.projectDir.trim().length > 0
+  if (hasProjectDir && !isValidDirectory(params.projectDir)) {
+    return { ok: false, error: `绑定的项目目录不存在或无法访问：${params.projectDir}` }
+  }
   const roots = params.skillsRoot
     ? [params.skillsRoot]
-    : resolveAgentSkillRoots(params.targetAgentIds ?? [], params.homeDir)
+    : hasProjectDir && isValidDirectory(params.projectDir)
+      ? resolveWorkspaceAgentSkillRoots(params.projectDir, params.targetAgentIds ?? [])
+      : resolveAgentSkillRoots(params.targetAgentIds ?? [], params.homeDir)
+
+  if (!params.skillsRoot && (params.cleanOtherRoots || hasProjectDir)) {
+    const staleRoots = new Set<string>(allKnownProviderSkillRoots(params.homeDir))
+    if (hasProjectDir && isValidDirectory(params.projectDir)) {
+      for (const root of allKnownWorkspaceSkillRoots(params.projectDir)) {
+        staleRoots.add(root)
+      }
+    }
+    if (isValidDirectory(params.previousProjectDir)) {
+      for (const root of allKnownWorkspaceSkillRoots(params.previousProjectDir)) {
+        staleRoots.add(root)
+      }
+    }
+    for (const root of roots) {
+      staleRoots.delete(root)
+    }
+    for (const staleRoot of staleRoots) {
+      try {
+        const staleDir = join(staleRoot, params.skillId)
+        if (existsSync(staleDir)) {
+          rmSync(staleDir, { recursive: true, force: true })
+        }
+      } catch {
+        // Ignore stale root cleanup failure.
+      }
+    }
+  }
+
   const writtenPaths: string[] = []
   try {
     for (const root of roots) {
@@ -251,16 +257,24 @@ export function writeLocalMarketplaceSkill(params: {
 export function uninstallMarketplaceSkill(
   skillId: string,
   skillsRoot?: string,
-  options?: { homeDir?: string; allKnownProviders?: boolean }
+  options?: { homeDir?: string; allKnownProviders?: boolean; projectDir?: string | null }
 ): MarketplaceSkillActionResult {
   if (!isValidMarketplaceSkillId(skillId)) {
     return { ok: false, error: '非法的 Skill ID。' }
   }
-  const roots = skillsRoot
-    ? [skillsRoot]
-    : options?.allKnownProviders
-      ? allKnownProviderSkillRoots(options.homeDir)
-      : [defaultMarketplaceSkillsRoot(options?.homeDir)]
+  const rootSet = new Set<string>(
+    skillsRoot
+      ? [skillsRoot]
+      : options?.allKnownProviders
+        ? allKnownProviderSkillRoots(options.homeDir)
+        : [defaultMarketplaceSkillsRoot(options?.homeDir)]
+  )
+  if (!skillsRoot && isValidDirectory(options?.projectDir)) {
+    for (const root of allKnownWorkspaceSkillRoots(options.projectDir)) {
+      rootSet.add(root)
+    }
+  }
+  const roots = Array.from(rootSet)
   const removedDirs: string[] = []
   try {
     for (const root of roots) {
@@ -273,7 +287,7 @@ export function uninstallMarketplaceSkill(
     return {
       ok: true,
       skillId,
-      installedPath: removedDirs[0] ?? join(roots[0], skillId),
+      installedPath: removedDirs[0] ?? join(roots[0]!, skillId),
       installedPaths: removedDirs
     }
   } catch (error) {

@@ -3,6 +3,7 @@ import type { MultiModelReviewDepth } from '../../../../shared/orchestration/mul
 import type {
   MultiModelTeamGroup,
   TeamBotEmployee,
+  TeamCoreRole,
   TeamGroupRules
 } from '../../../../shared/orchestration/multi-model-team-groups'
 import { Button } from '@/components/ui/button'
@@ -79,7 +80,7 @@ type TeamGroupRulesTabProps = {
   group: MultiModelTeamGroup
   inGroupEmployees: readonly TeamBotEmployee[]
   agentOptions: readonly SelectableAgentOption[]
-  onPatchGroup: (updates: Partial<MultiModelTeamGroup>) => void
+  onSelectCoreRoleAgent: (role: TeamCoreRole, agentId: string) => void
   onPatchRules: (updates: Partial<TeamGroupRules>) => void
   onEditEmployee: (employee: TeamBotEmployee) => void
   onRemoveEmployee: (employeeId: string) => void
@@ -89,7 +90,7 @@ export function TeamGroupRulesTab({
   group,
   inGroupEmployees,
   agentOptions,
-  onPatchGroup,
+  onSelectCoreRoleAgent,
   onPatchRules,
   onEditEmployee,
   onRemoveEmployee
@@ -97,7 +98,9 @@ export function TeamGroupRulesTab({
   return (
     <div className="space-y-5 pb-10">
       <div className="space-y-2">
-        <h2 className="text-xs font-semibold text-muted-foreground">本群核心三岗位模型</h2>
+        <h2 className="text-xs font-semibold text-muted-foreground">
+          本群核心三岗位模型（修改时自动联动更新本群对应员工，防规范冲突）
+        </h2>
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
           <TeamRoleCard
             icon={Crown}
@@ -106,7 +109,7 @@ export function TeamGroupRulesTab({
             duties="直接与你对话，拆解任务、做前端视觉验收、调度在群员工并汇总汇报。"
             selectedAgentId={group.commanderAgent}
             options={agentOptions}
-            onSelectAgent={(commanderAgent) => onPatchGroup({ commanderAgent })}
+            onSelectAgent={(agentId) => onSelectCoreRoleAgent('commander', agentId)}
           />
           <TeamRoleCard
             icon={Lightbulb}
@@ -115,7 +118,7 @@ export function TeamGroupRulesTab({
             duties="只读不改文件，基于原话独立输出方案视角，润色界面文案与交互流程。"
             selectedAgentId={group.advisorAgent}
             options={agentOptions}
-            onSelectAgent={(advisorAgent) => onPatchGroup({ advisorAgent })}
+            onSelectAgent={(agentId) => onSelectCoreRoleAgent('advisor', agentId)}
           />
           <TeamRoleCard
             icon={ShieldCheck}
@@ -124,7 +127,7 @@ export function TeamGroupRulesTab({
             duties="承接接口定死的独立后端/算法/性能模块，并在合并前做严格两级审查。"
             selectedAgentId={group.executorAgent}
             options={agentOptions}
-            onSelectAgent={(executorAgent) => onPatchGroup({ executorAgent })}
+            onSelectAgent={(agentId) => onSelectCoreRoleAgent('executor', agentId)}
           />
         </div>
       </div>

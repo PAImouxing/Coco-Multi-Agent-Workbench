@@ -19,7 +19,7 @@ export function renderTeamGroupSkillMarkdown(
   const advisor = agentLabel(group.advisorAgent)
   const executor = agentLabel(group.executorAgent)
   const scopeGuard = group.projectDir
-    ? `仅当当前工作目录位于 ${group.projectDir} 或用户显式点名 /${group.skillId} 时激活`
+    ? `已物理隔离至项目目录 ${group.projectDir} 内（不写入全局目录），仅在打开该项目或显式点名 /${group.skillId} 时激活`
     : `仅当用户显式点名群组「${group.name}」或输入 /${group.skillId} 时激活`
 
   const sections: string[] = [

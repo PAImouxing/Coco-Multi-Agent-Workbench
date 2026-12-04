@@ -30,6 +30,12 @@ function normalizeEmployee(raw: unknown): TeamBotEmployee | null {
     source: raw.source === 'coco-bot' ? 'coco-bot' : 'custom',
     ...(typeof raw.nativeBotId === 'string' && raw.nativeBotId.trim()
       ? { nativeBotId: raw.nativeBotId.trim() }
+      : {}),
+    ...(typeof raw.ownerGroupId === 'string' && raw.ownerGroupId.trim()
+      ? { ownerGroupId: raw.ownerGroupId.trim() }
+      : {}),
+    ...(raw.coreRole === 'commander' || raw.coreRole === 'advisor' || raw.coreRole === 'executor'
+      ? { coreRole: raw.coreRole }
       : {})
   }
 }
@@ -143,7 +149,7 @@ export function normalizeMultiModelTeamWorkspace(
 
   const migrated = normalizeMultiModelTeamPreset(legacyPreset)
   const existingEmpIds = new Set<string>()
-  const starters = buildStarterEmployeesForGroup(migrated, existingEmpIds)
+  const starters = buildStarterEmployeesForGroup(migrated, existingEmpIds, 'grp-default')
   const defaultGroup: MultiModelTeamGroup = {
     id: 'grp-default',
     skillId: 'coco-team-default',

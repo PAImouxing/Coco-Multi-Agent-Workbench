@@ -84,13 +84,17 @@ export function registerSkillsHandlers(store: Store, runtime?: OrcaRuntimeServic
       })
     }
   )
-  handleMainWindowSkillIpc('skills:marketplace:uninstall', async (_event, skillId: string) => {
-    const { uninstallMarketplaceSkill } =
-      await import('../../skills/marketplace/skill-marketplace-installer')
-    return uninstallMarketplaceSkill(typeof skillId === 'string' ? skillId : '', undefined, {
-      allKnownProviders: true
-    })
-  })
+  handleMainWindowSkillIpc(
+    'skills:marketplace:uninstall',
+    async (_event, skillId: string, options?: { projectDir?: string | null }) => {
+      const { uninstallMarketplaceSkill } =
+        await import('../../skills/marketplace/skill-marketplace-installer')
+      return uninstallMarketplaceSkill(typeof skillId === 'string' ? skillId : '', undefined, {
+        allKnownProviders: true,
+        projectDir: typeof options?.projectDir === 'string' ? options.projectDir : null
+      })
+    }
+  )
   handleMainWindowSkillIpc(
     'skills:marketplace:preview',
     async (_event, args: { skillId: string; rawSkillUrl: string }) => {
@@ -104,7 +108,17 @@ export function registerSkillsHandlers(store: Store, runtime?: OrcaRuntimeServic
   )
   handleMainWindowSkillIpc(
     'skills:marketplace:writeLocal',
-    async (_event, args: { skillId: string; content: string; targetAgentIds?: string[] }) => {
+    async (
+      _event,
+      args: {
+        skillId: string
+        content: string
+        targetAgentIds?: string[]
+        projectDir?: string | null
+        previousProjectDir?: string | null
+        cleanOtherRoots?: boolean
+      }
+    ) => {
       const { writeLocalMarketplaceSkill } =
         await import('../../skills/marketplace/skill-marketplace-installer')
       return writeLocalMarketplaceSkill({
@@ -112,28 +126,51 @@ export function registerSkillsHandlers(store: Store, runtime?: OrcaRuntimeServic
         content: typeof args?.content === 'string' ? args.content : '',
         targetAgentIds: Array.isArray(args?.targetAgentIds)
           ? args.targetAgentIds.filter((item): item is string => typeof item === 'string')
-          : undefined
+          : undefined,
+        projectDir: typeof args?.projectDir === 'string' ? args.projectDir : null,
+        previousProjectDir:
+          typeof args?.previousProjectDir === 'string' ? args.previousProjectDir : null,
+        cleanOtherRoots: args?.cleanOtherRoots === true
       })
     }
   )
   handleMainWindowSkillIpc(
     'skills:teamGroup:initMemory',
-    async (_event, args: { groupId: string; groupName: string; projectDir?: string | null }) => {
+    async (
+      _event,
+      args: {
+        groupId: string
+        groupName: string
+        projectDir?: string | null
+        isolateWithinProject?: boolean
+      }
+    ) => {
       const { initTeamGroupMemory } = await import('../../team-groups/team-group-memory-store')
       return initTeamGroupMemory({
         groupId: typeof args?.groupId === 'string' ? args.groupId : '',
         groupName: typeof args?.groupName === 'string' ? args.groupName : '协同群',
-        projectDir: typeof args?.projectDir === 'string' ? args.projectDir : null
+        projectDir: typeof args?.projectDir === 'string' ? args.projectDir : null,
+        isolateWithinProject: args?.isolateWithinProject === true
       })
     }
   )
   handleMainWindowSkillIpc(
     'skills:teamGroup:readMemory',
-    async (_event, args: { groupId: string; projectDir?: string | null }) => {
+    async (
+      _event,
+      args: {
+        groupId: string
+        projectDir?: string | null
+        isolateWithinProject?: boolean
+        skillId?: string
+      }
+    ) => {
       const { readTeamGroupMemory } = await import('../../team-groups/team-group-memory-store')
       return readTeamGroupMemory({
         groupId: typeof args?.groupId === 'string' ? args.groupId : '',
-        projectDir: typeof args?.projectDir === 'string' ? args.projectDir : null
+        projectDir: typeof args?.projectDir === 'string' ? args.projectDir : null,
+        isolateWithinProject: args?.isolateWithinProject === true,
+        skillId: typeof args?.skillId === 'string' ? args.skillId : undefined
       })
     }
   )
@@ -141,12 +178,19 @@ export function registerSkillsHandlers(store: Store, runtime?: OrcaRuntimeServic
     'skills:teamGroup:saveMemory',
     async (
       _event,
-      args: { groupId: string; projectDir?: string | null; baseline?: string; stateLog?: string }
+      args: {
+        groupId: string
+        projectDir?: string | null
+        isolateWithinProject?: boolean
+        baseline?: string
+        stateLog?: string
+      }
     ) => {
       const { saveTeamGroupMemory } = await import('../../team-groups/team-group-memory-store')
       return saveTeamGroupMemory({
         groupId: typeof args?.groupId === 'string' ? args.groupId : '',
         projectDir: typeof args?.projectDir === 'string' ? args.projectDir : null,
+        isolateWithinProject: args?.isolateWithinProject === true,
         baseline: typeof args?.baseline === 'string' ? args.baseline : undefined,
         stateLog: typeof args?.stateLog === 'string' ? args.stateLog : undefined
       })
@@ -162,12 +206,16 @@ export function registerSkillsHandlers(store: Store, runtime?: OrcaRuntimeServic
   })
   handleMainWindowSkillIpc(
     'skills:teamGroup:openMemoryDir',
-    async (_event, args: { groupId: string; projectDir?: string | null }) => {
+    async (
+      _event,
+      args: { groupId: string; projectDir?: string | null; isolateWithinProject?: boolean }
+    ) => {
       const { resolveTeamGroupMemoryPaths } =
         await import('../../team-groups/team-group-memory-store')
       const resolved = resolveTeamGroupMemoryPaths({
         groupId: typeof args?.groupId === 'string' ? args.groupId : '',
-        projectDir: typeof args?.projectDir === 'string' ? args.projectDir : null
+        projectDir: typeof args?.projectDir === 'string' ? args.projectDir : null,
+        isolateWithinProject: args?.isolateWithinProject === true
       })
       if (!resolved.ok) {
         return resolved

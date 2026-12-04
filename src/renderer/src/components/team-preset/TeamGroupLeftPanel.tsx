@@ -38,10 +38,85 @@ export function TeamGroupLeftPanel({
 }: TeamGroupLeftPanelProps): React.JSX.Element {
   const nativeBots = useBots()
   const memberSet = new Set(activeGroup.memberEmployeeIds)
+  const groupNameById = new Map(groups.map((g) => [g.id, g.name]))
+  const activeGroupEmployees = employees.filter(
+    (e) => e.ownerGroupId === activeGroup.id || memberSet.has(e.id)
+  )
+  const otherEmployees = employees.filter(
+    (e) => e.ownerGroupId !== activeGroup.id && !memberSet.has(e.id)
+  )
+  const globalSyncedCount = groups.filter(
+    (g) => !g.projectDir && syncedSkillIds.has(g.skillId)
+  ).length
   const linkedNativeIds = new Set(
     employees.map((e) => e.nativeBotId).filter((id): id is string => Boolean(id))
   )
   const unlinkedNativeBots = nativeBots.filter((bot) => !linkedNativeIds.has(bot.id))
+
+  const renderEmployeeCard = (emp: TeamBotEmployee): React.JSX.Element => {
+    const inGroup = memberSet.has(emp.id)
+    const ownerName =
+      emp.ownerGroupId && emp.ownerGroupId !== activeGroup.id
+        ? groupNameById.get(emp.ownerGroupId)
+        : null
+    return (
+      <div
+        key={emp.id}
+        className="rounded-md border border-border/60 bg-background/70 p-2 transition-colors hover:border-border"
+      >
+        <div className="flex items-start justify-between gap-1.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1">
+              <Bot className="size-3 shrink-0 text-muted-foreground" />
+              <span className="truncate text-xs font-medium text-foreground">{emp.name}</span>
+            </div>
+            <div className="mt-0.5 truncate text-[10px] text-muted-foreground">
+              {emp.roleTitle} · {emp.agentId} · {emp.readOnly ? '只读' : '可写'}
+              {ownerName ? ` · 属 ${ownerName}` : ''}
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant={inGroup ? 'secondary' : 'outline'}
+            size="xs-compact"
+            className="shrink-0"
+            onClick={() => onToggleEmployeeInGroup(emp.id, !inGroup)}
+            title={inGroup ? '从当前群移出（不影响其他群）' : '拉入当前群组'}
+          >
+            {inGroup ? (
+              <>
+                <UserMinus className="size-2.5" />
+                在群
+              </>
+            ) : (
+              <>
+                <UserPlus className="size-2.5" />
+                拉入
+              </>
+            )}
+          </Button>
+        </div>
+        <div className="mt-1.5 flex items-center justify-end gap-1">
+          <button
+            type="button"
+            onClick={() => onEditEmployee(emp)}
+            className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <Pencil className="size-2.5" />
+            编辑
+          </button>
+          <button
+            type="button"
+            onClick={() => onDeleteEmployee(emp)}
+            className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-destructive"
+          >
+            <Trash2 className="size-2.5" />
+            删除
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <aside className="flex w-64 shrink-0 flex-col border-r border-border/60 bg-card/30">
@@ -106,11 +181,16 @@ export function TeamGroupLeftPanel({
             </div>
           )
         })}
+        {globalSyncedCount > 1 ? (
+          <div className="mt-1.5 rounded bg-muted/60 px-2 py-1 text-[10px] leading-snug text-muted-foreground">
+            当前有 {globalSyncedCount} 个未绑目录的群同步在全局，建议绑定项目目录实现物理防串群。
+          </div>
+        ) : null}
       </div>
 
       <div className="flex shrink-0 items-center justify-between border-b border-border/50 px-3 py-2.5">
         <span className="text-[11px] font-semibold text-muted-foreground">
-          独立 Bot 员工（{employees.length}）
+          本群员工（{activeGroupEmployees.length}）
         </span>
         <Button
           type="button"
@@ -125,65 +205,16 @@ export function TeamGroupLeftPanel({
       </div>
 
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto scrollbar-sleek p-2 pb-6">
-        {employees.map((emp) => {
-          const inGroup = memberSet.has(emp.id)
-          return (
-            <div
-              key={emp.id}
-              className="rounded-md border border-border/60 bg-background/70 p-2 transition-colors hover:border-border"
-            >
-              <div className="flex items-start justify-between gap-1.5">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1">
-                    <Bot className="size-3 shrink-0 text-muted-foreground" />
-                    <span className="truncate text-xs font-medium text-foreground">{emp.name}</span>
-                  </div>
-                  <div className="mt-0.5 truncate text-[10px] text-muted-foreground">
-                    {emp.roleTitle} · {emp.agentId} · {emp.readOnly ? '只读' : '可写'}
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  variant={inGroup ? 'secondary' : 'outline'}
-                  size="xs-compact"
-                  className="shrink-0"
-                  onClick={() => onToggleEmployeeInGroup(emp.id, !inGroup)}
-                  title={inGroup ? '从当前群移出（不影响其他群）' : '拉入当前群组'}
-                >
-                  {inGroup ? (
-                    <>
-                      <UserMinus className="size-2.5" />
-                      在群
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus className="size-2.5" />
-                      拉入
-                    </>
-                  )}
-                </Button>
-              </div>
-              <div className="mt-1.5 flex items-center justify-end gap-1">
-                <button
-                  type="button"
-                  onClick={() => onEditEmployee(emp)}
-                  className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground"
-                >
-                  <Pencil className="size-2.5" />
-                  编辑
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteEmployee(emp)}
-                  className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-destructive"
-                >
-                  <Trash2 className="size-2.5" />
-                  删除
-                </button>
-              </div>
+        {activeGroupEmployees.map(renderEmployeeCard)}
+
+        {otherEmployees.length > 0 ? (
+          <div className="pt-2">
+            <div className="px-1 pb-1 text-[10px] font-medium text-muted-foreground">
+              公共 / 其他群员工（{otherEmployees.length}）
             </div>
-          )
-        })}
+            <div className="space-y-1.5">{otherEmployees.map(renderEmployeeCard)}</div>
+          </div>
+        ) : null}
 
         {unlinkedNativeBots.length > 0 ? (
           <div className="pt-2">

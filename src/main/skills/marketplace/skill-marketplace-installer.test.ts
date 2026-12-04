@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   installMarketplaceSkill,
   listInstalledMarketplaceSkillIds,
-  uninstallMarketplaceSkill
+  uninstallMarketplaceSkill,
+  writeLocalMarketplaceSkill
 } from './skill-marketplace-installer'
 
 const tempDirs: string[] = []
@@ -133,5 +134,62 @@ describe('skill-marketplace-installer', () => {
     expect(existsSync(join(fakeHome, '.claude', 'skills', 'docx'))).toBe(false)
     expect(existsSync(join(fakeHome, '.gemini', 'config', 'skills', 'docx'))).toBe(false)
     expect(existsSync(join(fakeHome, '.cursor', 'skills', 'docx'))).toBe(false)
+  })
+
+  it('writes project-bound skills strictly to project-local roots, purges stale global/provider copies, and cleans on uninstall', () => {
+    const fakeHome = makeSkillsRoot()
+    const projectDir = makeSkillsRoot()
+    const content = '---\nname: coco-team-shop\ndescription: scoped\n---\n# Team\n'
+
+    // 1) First sync globally with claude
+    const globalWrite = writeLocalMarketplaceSkill({
+      skillId: 'coco-team-shop',
+      content,
+      targetAgentIds: ['claude'],
+      homeDir: fakeHome,
+      cleanOtherRoots: true
+    })
+    expect(globalWrite.ok).toBe(true)
+    expect(existsSync(join(fakeHome, '.claude', 'skills', 'coco-team-shop', 'SKILL.md'))).toBe(true)
+
+    // 2) Switch model to codex globally -> stale claude copy must be purged
+    const switchedGlobal = writeLocalMarketplaceSkill({
+      skillId: 'coco-team-shop',
+      content,
+      targetAgentIds: ['codex'],
+      homeDir: fakeHome,
+      cleanOtherRoots: true
+    })
+    expect(switchedGlobal.ok).toBe(true)
+    expect(existsSync(join(fakeHome, '.claude', 'skills', 'coco-team-shop'))).toBe(false)
+    expect(existsSync(join(fakeHome, '.agents', 'skills', 'coco-team-shop', 'SKILL.md'))).toBe(true)
+
+    // 3) Bind to projectDir -> writes ONLY inside projectDir and removes global copy
+    const projectWrite = writeLocalMarketplaceSkill({
+      skillId: 'coco-team-shop',
+      content,
+      targetAgentIds: ['claude', 'codex'],
+      homeDir: fakeHome,
+      projectDir,
+      cleanOtherRoots: true
+    })
+    expect(projectWrite.ok).toBe(true)
+    expect(existsSync(join(fakeHome, '.agents', 'skills', 'coco-team-shop'))).toBe(false)
+    expect(existsSync(join(projectDir, '.agents', 'skills', 'coco-team-shop', 'SKILL.md'))).toBe(
+      true
+    )
+    expect(existsSync(join(projectDir, '.claude', 'skills', 'coco-team-shop', 'SKILL.md'))).toBe(
+      true
+    )
+
+    // 4) Uninstall with projectDir removes project-local copies cleanly
+    const removed = uninstallMarketplaceSkill('coco-team-shop', undefined, {
+      homeDir: fakeHome,
+      allKnownProviders: true,
+      projectDir
+    })
+    expect(removed.ok).toBe(true)
+    expect(existsSync(join(projectDir, '.agents', 'skills', 'coco-team-shop'))).toBe(false)
+    expect(existsSync(join(projectDir, '.claude', 'skills', 'coco-team-shop'))).toBe(false)
   })
 })

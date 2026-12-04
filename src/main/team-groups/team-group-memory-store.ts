@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { TeamGroupMemoryPaths } from '../../shared/orchestration/multi-model-team-groups'
+import { isSkillInstalledAtTarget } from '../skills/marketplace/skill-marketplace-roots'
 
 const SAFE_GROUP_ID_PATTERN = /^[a-z0-9][a-z0-9-_]{0,63}$/i
 
@@ -22,6 +23,7 @@ export type TeamGroupMemoryReadResult =
       initialized: boolean
       baseline: string
       stateLog: string
+      skillSynced?: boolean
     }
   | { ok: false; error: string }
 
@@ -33,6 +35,7 @@ export function resolveTeamGroupMemoryPaths(params: {
   groupId: string
   projectDir?: string | null
   homeDir?: string
+  isolateWithinProject?: boolean
 }): { ok: true; paths: TeamGroupMemoryPaths } | { ok: false; error: string } {
   const groupId = typeof params.groupId === 'string' ? params.groupId.trim() : ''
   if (!SAFE_GROUP_ID_PATTERN.test(groupId)) {
@@ -51,7 +54,9 @@ export function resolveTeamGroupMemoryPaths(params: {
     } catch {
       return { ok: false, error: `无法访问项目目录：${trimmedProjectDir}` }
     }
-    const memoryDir = join(trimmedProjectDir, '.project-memory')
+    const memoryDir = params.isolateWithinProject
+      ? join(trimmedProjectDir, '.project-memory', 'groups', groupId)
+      : join(trimmedProjectDir, '.project-memory')
     return {
       ok: true,
       paths: {
@@ -139,6 +144,7 @@ export function initTeamGroupMemory(params: {
   groupName: string
   projectDir?: string | null
   homeDir?: string
+  isolateWithinProject?: boolean
 }): TeamGroupMemoryActionResult {
   const resolved = resolveTeamGroupMemoryPaths(params)
   if (!resolved.ok) {
@@ -180,6 +186,8 @@ export function readTeamGroupMemory(params: {
   groupId: string
   projectDir?: string | null
   homeDir?: string
+  isolateWithinProject?: boolean
+  skillId?: string
 }): TeamGroupMemoryReadResult {
   const resolved = resolveTeamGroupMemoryPaths(params)
   if (!resolved.ok) {
@@ -188,13 +196,17 @@ export function readTeamGroupMemory(params: {
   const { paths } = resolved
   const hasBaseline = existsSync(paths.baselinePath)
   const hasStateLog = existsSync(paths.stateLogPath)
+  const skillSynced = params.skillId
+    ? isSkillInstalledAtTarget(params.skillId, params.projectDir, params.homeDir)
+    : undefined
   try {
     return {
       ok: true,
       paths,
       initialized: hasBaseline || hasStateLog,
       baseline: hasBaseline ? readFileSync(paths.baselinePath, 'utf-8') : '',
-      stateLog: hasStateLog ? readFileSync(paths.stateLogPath, 'utf-8') : ''
+      stateLog: hasStateLog ? readFileSync(paths.stateLogPath, 'utf-8') : '',
+      ...(typeof skillSynced === 'boolean' ? { skillSynced } : {})
     }
   } catch (error) {
     return { ok: false, error: `读取群记忆库失败：${String(error)}` }
@@ -205,6 +217,7 @@ export function saveTeamGroupMemory(params: {
   groupId: string
   projectDir?: string | null
   homeDir?: string
+  isolateWithinProject?: boolean
   baseline?: string
   stateLog?: string
 }): TeamGroupMemorySaveResult {

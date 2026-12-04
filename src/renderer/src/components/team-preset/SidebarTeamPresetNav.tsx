@@ -3,6 +3,7 @@ import { Hash, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   createTeamGroupWithStarterBots,
+  hasSharedProjectDir,
   normalizeMultiModelTeamWorkspace,
   type CreateTeamGroupInput
 } from '../../../../shared/orchestration/multi-model-team-groups'
@@ -61,7 +62,8 @@ export function SidebarTeamPresetNav(): React.JSX.Element {
     await window.api.skills.teamGroupInitMemory({
       groupId: created.group.id,
       groupName: created.group.name,
-      projectDir: created.group.projectDir
+      projectDir: created.group.projectDir,
+      isolateWithinProject: hasSharedProjectDir(created.workspace.groups, created.group.id)
     })
     openTeamPage()
     toast.success(`已创建协同群「${created.group.name}」并自动建好 3 位初始 Bot 员工与独立记忆库`)

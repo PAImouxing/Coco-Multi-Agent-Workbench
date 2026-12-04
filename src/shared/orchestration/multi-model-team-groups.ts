@@ -7,6 +7,7 @@ import {
 } from './multi-model-team-preset'
 
 export type TeamBotEmployeeSource = 'custom' | 'coco-bot'
+export type TeamCoreRole = 'commander' | 'advisor' | 'executor'
 
 export type TeamBotEmployee = {
   id: string
@@ -18,6 +19,8 @@ export type TeamBotEmployee = {
   customRules: string
   source: TeamBotEmployeeSource
   nativeBotId?: string
+  ownerGroupId?: string
+  coreRole?: TeamCoreRole
 }
 
 export type TeamGroupRules = {
@@ -124,7 +127,8 @@ export function buildDefaultTeamGroupRules(
 
 export function buildStarterEmployeesForGroup(
   input: { commanderAgent: string; advisorAgent: string; executorAgent: string },
-  existingIds: Set<string>
+  existingIds: Set<string>,
+  ownerGroupId?: string
 ): TeamBotEmployee[] {
   const specs: Omit<TeamBotEmployee, 'id'>[] = [
     {
@@ -135,7 +139,9 @@ export function buildStarterEmployeesForGroup(
       duties: '理解需求、任务拆解、前端与交互验收、调度群内其他员工并汇总汇报。',
       customRules:
         '一轮合一先对齐目标、隐患与验收标准；硬活拆清契约派给执行员工，合并前必复核 diff。',
-      source: 'custom'
+      source: 'custom',
+      coreRole: 'commander',
+      ...(ownerGroupId ? { ownerGroupId } : {})
     },
     {
       name: `军师顾问 · ${agentDisplayName(input.advisorAgent)}`,
@@ -144,7 +150,9 @@ export function buildStarterEmployeesForGroup(
       readOnly: true,
       duties: '大方案双路独立出稿、界面文案与交互润色、盲区风险排查。',
       customRules: '只读分析，严禁修改任何业务文件；结论必须基于原始代码与事实依据。',
-      source: 'custom'
+      source: 'custom',
+      coreRole: 'advisor',
+      ...(ownerGroupId ? { ownerGroupId } : {})
     },
     {
       name: `执行审查 · ${agentDisplayName(input.executorAgent)}`,
@@ -153,7 +161,9 @@ export function buildStarterEmployeesForGroup(
       readOnly: false,
       duties: '承接接口定死的独立后端/算法/数据模块，并在合并前做两级代码审查。',
       customRules: '先跑红灯单测再写实现，严格区分阻断级与建议级问题，不放宽已有测试。',
-      source: 'custom'
+      source: 'custom',
+      coreRole: 'executor',
+      ...(ownerGroupId ? { ownerGroupId } : {})
     }
   ]
 
@@ -178,7 +188,7 @@ export function createTeamGroupWithStarterBots(
     new Set(Array.from(existingSkillIds).map((id) => id.replace(/^coco-team-/, '')))
   )
   const skillId = `coco-team-${slugBase}`
-  const starters = buildStarterEmployeesForGroup(input, existingEmpIds)
+  const starters = buildStarterEmployeesForGroup(input, existingEmpIds, groupId)
   const group: MultiModelTeamGroup = {
     id: groupId,
     skillId,
@@ -251,3 +261,10 @@ export {
   exportTeamGroupTemplateJson,
   importTeamGroupTemplateJson
 } from './multi-model-team-group-io'
+export {
+  deleteTeamGroupAndCleanup,
+  hasSharedProjectDir,
+  normalizeProjectDirKey,
+  syncEmployeeUpdateWithGroup,
+  syncGroupCoreRoleAgent
+} from './multi-model-team-group-sync'
