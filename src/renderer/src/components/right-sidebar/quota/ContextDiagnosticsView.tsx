@@ -122,22 +122,32 @@ export function ContextDiagnosticsView({
 
         <div className="mt-2 flex min-w-0 flex-wrap items-baseline justify-between gap-1.5">
           <div className="min-w-0 truncate text-[15px] font-semibold tabular-nums text-foreground">
-            {formatCompactTokens(overview.usedTokens)}{' '}
-            <span className="text-[11px] font-normal text-muted-foreground">
-              / {formatCompactTokens(overview.windowTokens)}
-            </span>
+            {overview.tokensReported ? (
+              <>
+                {formatCompactTokens(overview.usedTokens)}{' '}
+                <span className="text-[11px] font-normal text-muted-foreground">
+                  / {formatCompactTokens(overview.windowTokens)}
+                </span>
+              </>
+            ) : (
+              <span className="text-[13px] font-medium text-muted-foreground">
+                待上报 · {overview.messageCount} 条消息
+              </span>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <span className="rounded border border-border/70 bg-muted/50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-foreground">
-              {overview.usagePercent}%
-            </span>
+            {overview.tokensReported ? (
+              <span className="rounded border border-border/70 bg-muted/50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-foreground">
+                {overview.usagePercent}%
+              </span>
+            ) : null}
             <span
               className={cn(
                 'rounded border px-1.5 py-0.5 text-[10px] font-medium',
                 levelBadgeClass
               )}
             >
-              {levelLabel}
+              {overview.tokensReported ? levelLabel : '观测中'}
             </span>
           </div>
         </div>

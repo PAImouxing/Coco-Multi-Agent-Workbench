@@ -23,11 +23,6 @@ const UpdateCard = lazy(() =>
     default: module.UpdateCard
   }))
 )
-const UpdateReminderModal = lazy(() =>
-  import('../../components/maintenance/update-card/UpdateReminderModal').then((module) => ({
-    default: module.UpdateReminderModal
-  }))
-)
 const UnexpectedSignoutCard = lazy(() =>
   import('../../components/unexpected-signout/UnexpectedSignoutCard').then((module) => ({
     default: module.UnexpectedSignoutCard
@@ -69,9 +64,6 @@ export function AppNotificationCards({
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.update-card" resetKey={activeView}>
             <UpdateCard />
-          </OverlayBoundary>
-          <OverlayBoundary boundaryId="overlay.update-reminder-modal" resetKey={activeView}>
-            <UpdateReminderModal />
           </OverlayBoundary>
         </Suspense>
       ) : null}

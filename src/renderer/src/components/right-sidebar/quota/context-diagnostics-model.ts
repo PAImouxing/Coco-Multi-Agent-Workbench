@@ -3,6 +3,8 @@ import { formatCompactTokens, type LocalUsageSessionLike } from './quota-local-u
 
 export type ActiveSessionContextOverview = {
   hasSession: boolean
+  tokensReported: boolean
+  messageCount: number
   sessionTitle: string
   agent: string
   model: string
@@ -45,6 +47,9 @@ export function buildActiveSessionContextOverview(
 ): ActiveSessionContextOverview {
   let latest: LocalUsageSessionLike | null = null
   let latestMs = -1
+  let latestWithTokens: LocalUsageSessionLike | null = null
+  let latestWithTokensMs = -1
+  const recentWindowMs = 24 * 60 * 60 * 1000
 
   for (const session of sessions) {
     const ts = parseTimestamp(session.updatedAt) ?? parseTimestamp(session.modifiedAt) ?? 0
@@ -52,11 +57,26 @@ export function buildActiveSessionContextOverview(
       latestMs = ts
       latest = session
     }
+    const hasReportedTokens =
+      typeof session.totalTokens === 'number' &&
+      Number.isFinite(session.totalTokens) &&
+      session.totalTokens > 0
+    if (hasReportedTokens && ts >= latestWithTokensMs) {
+      latestWithTokensMs = ts
+      latestWithTokens = session
+    }
   }
 
-  if (!latest) {
+  // Avoid letting a freshly created empty 0-token session hide an active recent session with real token usage.
+  const chosen =
+    latestWithTokens && nowMs - latestWithTokensMs <= recentWindowMs ? latestWithTokens : latest
+  const chosenMs = chosen === latestWithTokens ? latestWithTokensMs : latestMs
+
+  if (!chosen) {
     return {
       hasSession: false,
+      tokensReported: false,
+      messageCount: 0,
       sessionTitle: '暂无活跃会话',
       agent: '—',
       model: '—',
@@ -73,20 +93,25 @@ export function buildActiveSessionContextOverview(
     }
   }
 
-  const usedTokens =
-    typeof latest.totalTokens === 'number' &&
-    Number.isFinite(latest.totalTokens) &&
-    latest.totalTokens > 0
-      ? Math.round(latest.totalTokens)
+  const tokensReported =
+    typeof chosen.totalTokens === 'number' &&
+    Number.isFinite(chosen.totalTokens) &&
+    chosen.totalTokens > 0
+  const usedTokens = tokensReported ? Math.round(chosen.totalTokens!) : 0
+  const messageCount =
+    typeof chosen.messageCount === 'number' && Number.isFinite(chosen.messageCount)
+      ? Math.max(0, Math.round(chosen.messageCount))
       : 0
-  const agent = latest.agent?.trim() || 'agent'
-  const model = latest.model?.trim() || agent
+  const agent = chosen.agent?.trim() || 'agent'
+  const model = chosen.model?.trim() || agent
   const windowTokens = inferWindowTokens(model, agent)
-  const usagePercent = Math.min(100, Math.round((usedTokens / windowTokens) * 1000) / 10)
+  const usagePercent = tokensReported
+    ? Math.min(100, Math.round((usedTokens / windowTokens) * 1000) / 10)
+    : 0
   const level: ActiveSessionContextOverview['level'] =
-    usagePercent >= 70 ? 'critical' : usagePercent >= 30 ? 'warning' : 'normal'
+    !tokensReported || usagePercent < 30 ? 'normal' : usagePercent >= 70 ? 'critical' : 'warning'
 
-  const updatedAtMs = latestMs > 0 ? latestMs : null
+  const updatedAtMs = chosenMs > 0 ? chosenMs : null
   const elapsedSec = updatedAtMs
     ? Math.max(0, Math.floor((nowMs - updatedAtMs) / 1000))
     : DEFAULT_CACHE_TTL_SEC
@@ -96,12 +121,14 @@ export function buildActiveSessionContextOverview(
     cacheTtlRemainSec === 0 ? 'cold' : cacheTtlRemainSec <= 60 ? 'expiring' : 'warm'
 
   const adviceText =
-    usedTokens >= 120_000 || usagePercent >= 30
+    tokensReported && (usedTokens >= 120_000 || usagePercent >= 30)
       ? `省额提示：当前活跃会话已达 ${formatCompactTokens(usedTokens)}（${usagePercent}%），建议阶段收尾后复制「交接简报」换新对话，可大幅降低长上下文重传消耗。`
       : null
 
   return {
     hasSession: true,
+    tokensReported,
+    messageCount,
     sessionTitle: `${agent} · ${model}`,
     agent,
     model,

@@ -74,6 +74,27 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
   }, [])
 
   useEffect(() => {
+    if (collapsed) {
+      return
+    }
+    const refreshLiveStats = (): void => {
+      if (document.visibilityState !== 'visible') {
+        return
+      }
+      void loadLocalSessions()
+      void loadContextDiagnostics()
+    }
+    const pollTimer = window.setInterval(refreshLiveStats, 45_000)
+    window.addEventListener('focus', refreshLiveStats)
+    document.addEventListener('visibilitychange', refreshLiveStats)
+    return () => {
+      window.clearInterval(pollTimer)
+      window.removeEventListener('focus', refreshLiveStats)
+      document.removeEventListener('visibilitychange', refreshLiveStats)
+    }
+  }, [collapsed, loadContextDiagnostics, loadLocalSessions])
+
+  useEffect(() => {
     const onResize = (): void => {
       setDockHeight((prev) => clampQuotaDockHeight(prev, window.innerHeight || 800))
     }

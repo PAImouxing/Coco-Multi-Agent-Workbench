@@ -174,7 +174,8 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
             }
             return DEFAULT_PET_ID
           })(),
-          dismissedUpdateVersion: ui.dismissedUpdateVersion ?? null,
+          // Coco always reminds on launch until upgraded to the latest version.
+          dismissedUpdateVersion: null,
           ...hydrateUnexpectedSignoutDismissal(s, ui.dismissedUnexpectedSignoutVersion),
           // Reject channels unknown to this build; activeChannel falls back only on null, otherwise leaking invalid values to listBuilds/controls.
           releaseChannelOverride: isReleaseChannel(ui.releaseChannelOverride)
