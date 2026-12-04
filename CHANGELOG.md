@@ -1,56 +1,27 @@
-# Changelog
+# 更新日志（Changelog）
 
-All notable changes to **Coco** are documented in this file.
+> 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
-Coco is a customized product built on top of the upstream
-[Orca](https://github.com/stablyai/orca) codebase. This changelog records only
-Coco-specific changes; upstream Orca changes are tracked in the Orca repository.
+## v1.0.4 (2026-12-04)
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
-project adheres to [Semantic Versioning](https://semver.org/).
+- **新增「Coco 客户端网络」板块**：位于「设置 / 通用」顶部（标签页上方），支持锁定专属代理线路（`http://`、`https://`、`socks5://` 及系统级加密账密存储），全链路覆盖客户端主进程、内置浏览器、自动更新及 Antigravity / Claude Code / Codex / 终端子进程，防止调用代理时切换 IP 触发风控。
+- **一键检测代理连通性与出口 IP**：新增隔离临时分区检测，实时返回连通状态、真实出口 IP 与延迟（ms）。
 
-- [中文版本](./CHANGELOG.zh-CN.md)
+## v1.0.3 (2026-12-04)
 
-## [1.0.0] - 2026-12-03
+- **「上下文」面板按当前对话严格隔离**：新增 `当前 | 全局` 切换（默认 `当前`），按当前激活的 Coco 对话 `session_id` 过滤上下文总览与 `agy-dart` 节省统计，避免串台；切至 `全局` 可查看整机累计与近 5 小时后台安检监测。
+- **清理内置浏览器新标签页**：页面标题改为 `Coco Web`，自动隐藏 `Coco.exe` / `Orca.exe` 自身内部配对端口（`6768` / `6770`）。
 
-**Based on upstream Orca 1.4.214.** First Coco-branded independent release.
+## v1.0.2 (2026-12-04)
 
-### Added
+- **更新提醒卡片视觉与交互升级**：外围全透明无黑框，卡片保留极淡描边与柔和阴影；全状态（含发现新版本）支持右上角 `—` 最小化到底部状态栏并一键点回展开。
+- **文案统一**：清理更新卡片与状态栏通知残留的 `Orca` 文案，统一为 `Coco`。
 
-- **Custom AI providers** — add and configure custom AI providers in the
-  Settings accounts pane: dedicated providers section, main-process provider
-  store, preload bridge, and i18n strings.
-- **About popover** — the titlebar shows the Coco identity and opens an About
-  popover that includes an update check.
-- **Centralized brand identity** — `config/coco-branding.cjs` is the single
-  source of truth for appId, productName, and protocol scheme, so upstream
-  edits to the same keys do not require manual conflict resolution.
-- **Dev launcher** — `启动Coco.bat` starts Coco with an isolated development
-  profile.
+## v1.0.1 (2026-12-04)
 
-### Changed
+- **实时静默刷新**：顶部「额度看板 | 上下文」新增展开可见态 45 秒静默轮询与切回窗口即时刷新。
+- **上下文总览优化**：区分未上报 Token 会话（`待上报 · N 条消息`）并优先展示近期有真实 Token 的活跃会话；强化每次启动右下角更新提醒。
 
-- **Rebranded product identity to Coco** — appId `com.coco.desktop`, protocol
-  scheme `coco://`, with install/uninstall directories and protocol
-  registration isolated from the stock Orca installation.
-- **Titlebar** displays the Coco name and mark instead of the Orca wordmark.
-- **Replaced the desktop icon set** with the Coco signature monogram: primary
-  icon (1024px PNG, 6-size ICO, 256px PNG), `logo.svg`, and menu-bar/tray
-  template icons (1x / 2x).
-- **Settings** removed the Orca account entry.
+## v1.0.0 (2026-12-04)
 
-### Fixed
-
-- **Isolated the launcher development profile** so Coco dev data does not share
-  or overwrite the stock Orca profile.
-- **Repaired Windows batch-script encoding** (CRLF line endings / GBK code
-  page) that broke the packaging launcher.
-
-### Known limitations
-
-- The 16px task-bar monogram and the 22×14 tray template are slightly thin/faint
-  at small sizes.
-- `logo.svg` embeds a bitmap rather than vector paths, so it does not scale as
-  cleanly at very large sizes.
-
-[1.0.0]: https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases
+- **Coco 首个公开版本**：独立 Windows 安装目录、数据目录与公开自动更新源；内置右侧栏顶部常驻自适应「额度看板 | 上下文」双栏、合规额度监控、离线 7 日 Token 趋势、提示词缓存 TTL 倒计时、一键交接简报与 `agy-dart` 只读联动。

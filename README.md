@@ -27,6 +27,10 @@
   <a href="https://github.com/PAImouxing/Coco-Releases/releases"><ins>Download Windows Installer</ins></a>
 </h3>
 
+<p align="center">
+  <a href="#core-features">Core Features</a> · <a href="#changelog">Changelog</a> · <a href="CHANGELOG.md">Full Changelog</a> · <a href="https://github.com/PAImouxing/Coco-Releases/releases">Releases</a>
+</p>
+
 ---
 
 ## Core Features
@@ -105,6 +109,35 @@ corepack pnpm run typecheck
 ```
 
 > **Isolation tip:** When launching a development build alongside an installed Coco client, always pass `--user-data-dir=".coco-dev-profile"` so development state stays isolated.
+
+---
+
+## Changelog
+
+### v1.0.4
+
+- **Coco Client Network & Egress IP Verification**: Added a dedicated **Coco Client Network** section at the top of **Settings → General** (above Tabs). Supports locking an exclusive proxy (`http://`, `https://`, `socks5://` with OS-encrypted credentials) across Electron networking, built-in browser, auto-updater, and all agent/terminal child processes (Antigravity, Claude Code, Codex) so exit IPs stay consistent.
+- **One-Click Proxy Connectivity & Egress IP Test**: Added an isolated ephemeral-session probe button to verify proxy reachability, real egress IP, and latency in milliseconds without disrupting active sessions.
+
+### v1.0.3
+
+- **Per-Conversation Context Isolation (`Current | Global` Toggle)**: Added a `Current | Global` toggle to the right-sidebar **Context** tab (defaults to `Current`). Strictly filters context overview and `agy-dart` SQLite savings (`events`, `ghost_interceptions`, `chunks`, `sources`) by the active Coco chat tab's `session_id`, preventing other clients' sessions from bleeding in. Switch to `Global` anytime for machine-wide totals and 5-hour background safety monitoring.
+- **Cleaner Built-In Browser New Tab**: Renamed `web-index.html` title to `Coco Web` and filtered out `Coco.exe` / `Orca.exe` internal pairing ports (`6768` / `6770`) from the workspace dev-server discovery list.
+
+### v1.0.2
+
+- **Frameless Bottom-Right Update Card & Full-State Minimize**: Removed the legacy dark modal backdrop around the update notice; softened card borders with subtle elevation. Added a top-right minimize (`—`) button and `Esc`-to-minimize across all update states (including newly available updates) with one-click restore from the bottom status bar pill.
+- **Brand Copy Cleanup**: Replaced remaining upstream `Orca` strings in update cards and status-bar update notices with `Coco`.
+
+### v1.0.1
+
+- **Live Polling & Accurate Context Reporting**: Added 45-second silent polling (only when expanded and visible) plus instant window-focus refresh for the Quota & Context dock; distinguished unreported-token sessions (`Pending · N messages`) and prioritized active token-bearing sessions over freshly created empty 0-token sessions.
+- **Reliable Every-Launch Update Reminder**: Ensured the bottom-right update card reliably re-surfaces on every launch until upgraded to the latest version.
+
+### v1.0.0
+
+- **Initial Public Release**: Standalone isolated Windows desktop workbench (`%LOCALAPPDATA%\Programs\coco`, `%APPDATA%\Coco`, `com.coco.desktop`) with independent public auto-updater ([PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases)).
+- **Always-On Responsive Quota & Context Dock**: Docked above the right-sidebar Files / Agent Session History tabs with collapse toggle, draggable height splitter, ToS-compliant quota tracking, `ccusage`-inspired offline 7-day token charts, prompt cache TTL countdown, one-click handoff brief copy, and read-only `agy-dart` diagnostics integration.
 
 ---
 
