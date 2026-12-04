@@ -164,7 +164,7 @@ export function buildSettingsViewModel(
       title: t(group.titleKey, group.titleDefault),
       sections: generalNavSections.filter((section) => section.group === group.id)
     }))
-    .filter((group) => group.sections.length > 0 || group.id === 'setup')
+    .filter((group) => group.sections.length > 0 || group.id === 'basics')
   const repoNavSections = navigation.visibleNavSections
     .filter((section) => section.group === 'repositories')
     .map((section) => {

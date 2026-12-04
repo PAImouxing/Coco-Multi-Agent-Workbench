@@ -34,7 +34,7 @@ export function buildRemoteSettingsSections(
             ),
             icon: ShieldCheck,
             searchEntries: getDeveloperPermissionsPaneSearchEntries(),
-            group: 'security'
+            group: 'connections'
           }
         ]
       : []),
@@ -49,7 +49,7 @@ export function buildRemoteSettingsSections(
             ),
             icon: Wrench,
             searchEntries: getAdvancedPaneSearchEntries(),
-            group: 'advanced'
+            group: 'connections'
           }
         ]
       : []),
@@ -62,7 +62,7 @@ export function buildRemoteSettingsSections(
       ),
       icon: FlaskConical,
       searchEntries: getExperimentalPaneSearchEntries(optInOnlyExperiments),
-      group: 'experimental'
+      group: 'connections'
     },
     ...(showDesktopOnlySettings
       ? [
@@ -71,11 +71,11 @@ export function buildRemoteSettingsSections(
             title: t('auto.hooks.useSettingsNavigationMetadata.pluginsTitle', 'Plugins'),
             description: t(
               'auto.hooks.useSettingsNavigationMetadata.pluginsDescription',
-              'Install and manage Orca plugins (Alpha).'
+              'Install and manage Coco plugins (Windows).'
             ),
             icon: Blocks,
             searchEntries: getPluginsPaneSearchEntries(),
-            group: 'experimental',
+            group: 'connections',
             badge: getPluginsSectionPresentation(t).badge
           }
         ]

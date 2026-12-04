@@ -197,7 +197,7 @@ export function AppWorkspaceShell(props: {
     <RecoverableRenderErrorBoundary
       boundaryId="app.workspace-shell"
       surface="workspace-shell"
-      resetKey={layout.activeView}
+      resetKey={layout.activeView === 'settings' ? 'terminal' : layout.activeView}
       title={t('auto.App.df1d56bf87', 'The workspace shell hit an error.')}
       description={t(
         'auto.App.8504ddf267',

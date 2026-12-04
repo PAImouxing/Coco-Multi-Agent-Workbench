@@ -1,11 +1,11 @@
 import {
   OFFICIAL_MARKETPLACE_GIT_SOURCE,
-  isMarketplaceListingSupported,
   isOfficialMarketplaceGitSource,
   pluginMarketplaceGitSourceSchema,
   type PluginMarketplaceEntry,
   type PluginMarketplaceGitSource
 } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { isSupportedWindowsMarketplaceEntry } from './plugin-marketplace-windows-filter'
 import type { PluginMarketplaceFetchResult } from './plugin-marketplace-fetch'
 import {
   marketplaceSourceId,
@@ -228,8 +228,7 @@ export class PluginMarketplaceService {
         // supports (themes/icons/skills) so users never reach a dead install.
         .filter(
           (entry) =>
-            (!pluginKeys || pluginKeys.has(entry.id)) &&
-            isMarketplaceListingSupported(entry.categories)
+            (!pluginKeys || pluginKeys.has(entry.id)) && isSupportedWindowsMarketplaceEntry(entry)
         )
         .flatMap((entry) => this.listingFromEntry(source, snapshot, entry) ?? [])
     )
@@ -248,7 +247,7 @@ export class PluginMarketplaceService {
     const snapshot = await this.store.readSnapshot(source.id)
     // Preview/install key lookups must reject unsupported packs too.
     const entry = snapshot?.marketplace.plugins.find(
-      (plugin) => plugin.id === pluginKey && isMarketplaceListingSupported(plugin.categories)
+      (plugin) => plugin.id === pluginKey && isSupportedWindowsMarketplaceEntry(plugin)
     )
     return snapshot && entry ? this.listingFromEntry(source, snapshot, entry) : null
   }

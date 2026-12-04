@@ -72,10 +72,11 @@ export function useAppChromeLayout() {
   // Creation owns faux chrome throughout; retain the previous workspace without its real chrome.
   const creationLayoutActive = useAppStore(selectWorktreeCreationSurfaceShown)
   const workspaceChromeActive =
-    activeView === 'terminal' && hasActiveWorktree && !creationLayoutActive
-  // Activity/Space own full pages and hide the workspace sidebar.
-  const showSidebar =
-    activeView !== 'settings' && activeView !== 'activity' && activeView !== 'space'
+    (activeView === 'terminal' || activeView === 'settings') &&
+    hasActiveWorktree &&
+    !creationLayoutActive
+  // Activity/Space own full pages and hide the workspace sidebar; Settings renders as a centered modal overlay above the workspace.
+  const showSidebar = activeView !== 'activity' && activeView !== 'space'
   // Tasks/Landing keep sidebar-width chrome when open; creation suppresses stacked chrome.
   const stackedSidebarOpen =
     !workspaceChromeActive && !creationLayoutActive && showSidebar && sidebarOpen

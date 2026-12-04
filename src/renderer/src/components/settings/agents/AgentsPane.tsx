@@ -35,6 +35,7 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentWorkspaceTrustSetting } from './behavior/AgentWorkspaceTrustSetting'
 import { AgentHookConsentRows } from './behavior/AgentHookConsentRows'
+import { CustomApiTokensSection } from './CustomApiTokensSection'
 
 type AgentSettingProps = {
   settings: GlobalSettings
@@ -71,6 +72,7 @@ export function AgentsPane({
         hostScope={hostScope}
         renderPermissions={renderAgentPermissions}
       />
+      <CustomApiTokensSection />
       <SettingsGroup>
         <CodexHistorySharingSetting
           settings={settings}

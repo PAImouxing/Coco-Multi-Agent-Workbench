@@ -15,40 +15,24 @@ import { parseSettingsTitleTargetId } from '../section-layout/settings-target-hi
 
 export const SETTINGS_NAV_GROUPS = [
   {
-    id: 'capabilities',
-    titleKey: 'auto.components.settings.Settings.23c6874fdf',
-    titleDefault: 'AI Capabilities'
-  },
-  { id: 'setup', titleKey: 'auto.components.settings.Settings.9abb9be3bc', titleDefault: 'Set Up' },
-  {
-    id: 'workflows',
-    titleKey: 'auto.components.settings.Settings.e1578cd4bc',
-    titleDefault: 'Workflows'
+    id: 'basics',
+    titleKey: 'settings.nav.group.basics',
+    titleDefault: '基础'
   },
   {
-    id: 'interface',
-    titleKey: 'auto.components.settings.Settings.8bd117d669',
-    titleDefault: 'Interface'
+    id: 'agents',
+    titleKey: 'settings.nav.group.agents',
+    titleDefault: '智能体'
   },
   {
-    id: 'remote',
-    titleKey: 'auto.components.settings.Settings.23931df7e8',
-    titleDefault: 'Remote Hosts'
+    id: 'code',
+    titleKey: 'settings.nav.group.code',
+    titleDefault: '代码'
   },
   {
-    id: 'security',
-    titleKey: 'auto.components.settings.Settings.084d8fac5b',
-    titleDefault: 'Privacy & Security'
-  },
-  {
-    id: 'advanced',
-    titleKey: 'auto.components.settings.Settings.1c87f8d024',
-    titleDefault: 'Advanced'
-  },
-  {
-    id: 'experimental',
-    titleKey: 'auto.components.settings.Settings.8b017f2506',
-    titleDefault: 'Experimental'
+    id: 'connections',
+    titleKey: 'settings.nav.group.connections',
+    titleDefault: '连接与系统'
   },
   // Last, so it sits directly above Projects, as bots sit above the projects in the sidebar.
   { id: 'bots', titleKey: 'settings.bots.title', titleDefault: 'Bots' }

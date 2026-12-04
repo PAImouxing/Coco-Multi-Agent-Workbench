@@ -1,8 +1,6 @@
 import type { KeyboardEvent, RefObject } from 'react'
 import { Search, X } from 'lucide-react'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
-import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
-import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import { cn } from '@/lib/class-names'
 import { RepoIconGlyph } from '../../repo/repo-icon'
 import { Button } from '../../ui/button'
@@ -36,39 +34,30 @@ export function SettingsSearchField({
   onKeyDown
 }: SettingsSearchFieldProps): React.JSX.Element {
   const t = useTranslate()
-  const searchShortcutCombos = useShortcutKeyComboDetails('settings.search')
 
   return (
-    <div className="border-b border-worktree-sidebar-divider px-3 py-3">
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+    <div className="px-2.5 pt-2.5 pb-1.5">
+      <div className="relative flex h-8 items-center rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-worktree-sidebar-accent/50 focus-within:bg-background/70 focus-within:ring-1 focus-within:ring-border">
+        <Search className="pointer-events-none size-4 shrink-0 text-muted-foreground/80" />
         <Input
           ref={searchInputRef}
           autoFocus={searchAutoFocus}
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           onKeyDown={onKeyDown}
-          placeholder={t('auto.components.settings.SettingsSidebar.dbceaa8840', 'Search settings')}
+          placeholder={t('auto.components.settings.SettingsSidebar.dbceaa8840', 'Search')}
           aria-label={t('auto.components.settings.SettingsSidebar.dbceaa8840', 'Search settings')}
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={expanded}
           aria-controls={expanded ? listboxId : undefined}
           aria-activedescendant={activeOptionId}
-          className="bg-background/60 pl-9 pr-14 text-[13px]"
+          className="h-8 border-0 bg-transparent px-2 text-[13px] shadow-none focus-visible:ring-0"
         />
         {query === '' ? (
-          <span className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
-            {searchShortcutCombos.map((combo) => (
-              <ShortcutKeyCombo
-                key={combo.keys.join('-')}
-                keys={combo.keys}
-                doubleTap={combo.doubleTap}
-                className="inline-flex gap-0.5"
-                separatorClassName="text-[10px] text-muted-foreground"
-              />
-            ))}
-          </span>
+          <kbd className="pointer-events-none ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded border border-border/70 bg-muted/60 px-1 font-mono text-[11px] text-muted-foreground">
+            /
+          </kbd>
         ) : (
           <Button
             type="button"
@@ -79,9 +68,9 @@ export function SettingsSearchField({
               searchInputRef?.current?.focus()
             }}
             aria-label={t('settings.search.clear', 'Clear search')}
-            className="absolute right-1.5 top-1/2 -translate-y-1/2"
+            className="ml-auto shrink-0"
           >
-            <X />
+            <X className="size-3" />
           </Button>
         )}
       </div>

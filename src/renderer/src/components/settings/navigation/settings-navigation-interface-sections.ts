@@ -45,7 +45,7 @@ export function buildInterfaceSettingsSections(
         showTilingWindowMode: showDesktopOnlySettings && !isMac && !isWindows,
         showWorkspaceCardLayout
       }),
-      group: 'interface'
+      group: 'basics'
     },
     {
       id: 'chat',
@@ -64,7 +64,7 @@ export function buildInterfaceSettingsSections(
           ? [getChatNamingSearchEntry(), getChatInlineVisualsSearchEntry()]
           : [])
       ],
-      group: 'interface'
+      group: 'basics'
     },
     ...(showDesktopOnlySettings
       ? [
@@ -77,7 +77,7 @@ export function buildInterfaceSettingsSections(
             ),
             icon: Bell,
             searchEntries: getNotificationsPaneSearchEntries(),
-            group: 'interface'
+            group: 'basics'
           }
         ]
       : []),
@@ -94,7 +94,7 @@ export function buildInterfaceSettingsSections(
         includeMobileEmulator: mobileEmulatorCreationEnabled,
         includeFloatingWorkspace: floatingWorkspaceShortcutsActive
       }),
-      group: 'interface'
+      group: 'basics'
     }
   ]
 }

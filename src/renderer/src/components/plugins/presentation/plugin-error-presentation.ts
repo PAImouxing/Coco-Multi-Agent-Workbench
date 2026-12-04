@@ -1,12 +1,25 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { PLUGIN_WINDOWS_INCOMPATIBLE_ERROR_PREFIX } from '../../../../../shared/plugins/platform/plugin-windows-compatibility'
 
 function errorText(cause: unknown): string {
   return (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
 }
 
 export function pluginInstallErrorMessage(cause: unknown): string {
-  const detail = errorText(cause)
+  const rawMessage = cause instanceof Error ? cause.message : String(cause)
+  const detail = rawMessage.toLowerCase()
+  const winPrefix = PLUGIN_WINDOWS_INCOMPATIBLE_ERROR_PREFIX.toLowerCase()
+  if (detail.includes(winPrefix)) {
+    const idx = detail.indexOf(winPrefix)
+    const reason = rawMessage
+      .slice(idx + winPrefix.length)
+      .replace(/^[:\s-]+/, '')
+      .trim()
+    return reason
+      ? `该插件不适配 Windows 系统，无法添加（${reason}）。`
+      : '该插件不适配 Windows 系统，无法添加。'
+  }
   if (detail.includes('orca-plugin.json') && /(missing|unreadable|no )/.test(detail)) {
     return translate(
       'auto.components.settings.pluginError.installManifestMissing',

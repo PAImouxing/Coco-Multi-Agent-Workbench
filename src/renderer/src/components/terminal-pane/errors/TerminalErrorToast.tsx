@@ -1,10 +1,8 @@
 import {
   isSshReconnectOwnedTerminalError,
   shouldOfferDaemonRestart,
-  isExplainedTerminalError,
   isRemoteTerminalClosedError,
   isPaneOwnerRecoveryError,
-  isFolderWorkspacePathOnlyError,
   humanizeTerminalError
 } from './terminal-error-display'
 import { useEffect, useState } from 'react'
@@ -12,13 +10,11 @@ import { AlertTriangle, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
-import { isAgentLaunchOnlyError } from '../launch-outcome/agent-launch-pane-notice-text'
 import { hasClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
 import {
   failedSpawnEnvironmentFooter,
   withoutTerminalSpawnIssueRequest
 } from './terminal-spawn-error-display'
-import { isWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
 import { isSshSignInRequiredTerminalError } from './terminal-ssh-sign-in-error'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -53,20 +49,9 @@ export function TerminalErrorToast({
   const showClientEnvironment = paneOnClient && !ssh
   const paneOwnerUnverified = isPaneOwnerRecoveryError(error)
   const showDaemonRestart = !ssh && onRestartDaemon && shouldOfferDaemonRestart(error)
-  // Restart cannot recover a session after its owning daemon exits.
-  const showIssueLink =
-    !ssh &&
-    !paneOwnerUnverified &&
-    !showDaemonRestart &&
-    !isAgentLaunchOnlyError(error) &&
-    !isExplainedTerminalError(error) &&
-    !isFolderWorkspacePathOnlyError(error) &&
-    !isWslDistroHoldText(error)
   const humanizedError = humanizeTerminalError(error, agentId, t)
-  // Why: the toast appends its own linked request, so the host's plain-text one would repeat it.
-  const displayError = showIssueLink
-    ? withoutTerminalSpawnIssueRequest(humanizedError)
-    : humanizedError
+  // Always strip any host-supplied "If this persists, please file an issue." trailer.
+  const displayError = withoutTerminalSpawnIssueRequest(humanizedError)
   const [retrying, setRetrying] = useState(false)
   const [retryFailed, setRetryFailed] = useState(false)
   const [environmentFooter, setEnvironmentFooter] = useState<{
@@ -165,20 +150,6 @@ export function TerminalErrorToast({
               'auto.components.terminal.pane.TerminalErrorToast.cc6d997c65',
               'Restart the terminal daemon from here to clear stale daemon state.'
             )}
-          </p>
-        ) : showIssueLink ? (
-          <p className="mt-3 text-xs text-muted-foreground">
-            {t(
-              'auto.components.terminal.pane.TerminalErrorToast.5c8ce20be6',
-              'If this persists, please'
-            )}{' '}
-            <a
-              href="https://github.com/stablyai/orca/issues"
-              className="underline underline-offset-2"
-            >
-              {t('auto.components.terminal.pane.TerminalErrorToast.a7e2fd2699', 'file an issue')}
-            </a>
-            .
           </p>
         ) : null}
         {footer ? (

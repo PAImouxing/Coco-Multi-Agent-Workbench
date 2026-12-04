@@ -1,6 +1,6 @@
 import type { KeyboardEvent, RefObject } from 'react'
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Server } from 'lucide-react'
+import { Server } from 'lucide-react'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import type {
   SettingsNavIcon,
@@ -11,7 +11,6 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { cn } from '@/lib/class-names'
 import { RepoIconGlyph } from '../../repo/repo-icon'
 import { RepoForkIndicator } from '../../repo/repo-fork-indicator'
-import { Button } from '../../ui/button'
 import { SetupGuideProgressRing } from '../../setup-guide/SetupGuideProgressRing'
 import {
   useSettingsSetupGuideProgress,
@@ -134,7 +133,7 @@ export function SettingsSidebar({
   searchCandidates,
   searchInputRef,
   searchAutoFocus = false,
-  onBack,
+  onBack: _onBack,
   onSelectSection,
   onOpenSearchResult
 }: SettingsSidebarProps): React.JSX.Element {
@@ -242,22 +241,9 @@ export function SettingsSidebar({
 
   return (
     <aside
-      className="flex w-[280px] shrink-0 flex-col border-r border-worktree-sidebar-border bg-worktree-sidebar"
+      className="flex w-60 shrink-0 flex-col border-r border-border/70 bg-worktree-sidebar"
       style={leftSidebarStyle}
     >
-      {/* Same 48px height as SettingsHeader so both bottom borders meet in one line. */}
-      <div className="box-border flex h-12 shrink-0 items-center border-b border-worktree-sidebar-divider px-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onBack}
-          className="w-full justify-start gap-2 text-[13px] text-muted-foreground"
-        >
-          <ArrowLeft className="size-4" />
-          {t('auto.components.settings.SettingsSidebar.60f8a673a7', 'Back to app')}
-        </Button>
-      </div>
-
       <SettingsSearchField
         searchInputRef={searchInputRef}
         searchAutoFocus={searchAutoFocus}
@@ -299,15 +285,20 @@ export function SettingsSidebar({
       {isSearching ? null : (
         <div
           ref={navScrollRef}
-          className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 py-4"
+          className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-2.5 py-2.5"
         >
-          <div className="space-y-5">
+          <div className="space-y-4">
             {generalGroups.map((group) => (
-              <div key={group.id} className="space-y-2">
-                <p className="px-3 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
+              <div key={group.id} className="space-y-1">
+                <p
+                  className={cn(
+                    'px-2.5 text-xs font-medium text-muted-foreground/80',
+                    group.id === 'basics' && 'sr-only'
+                  )}
+                >
                   {group.title}
                 </p>
-                <div className="space-y-1">
+                <div className="space-y-0.5">
                   {group.sections
                     .filter((section) => section.id !== 'setup-guide')
                     .map((section) => {

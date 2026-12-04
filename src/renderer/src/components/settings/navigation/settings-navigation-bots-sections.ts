@@ -36,7 +36,7 @@ export function buildBotsPageSettingsSections({
         },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
-      group: 'setup'
+      group: 'agents'
     }
   ]
 }

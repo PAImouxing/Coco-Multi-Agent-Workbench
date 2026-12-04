@@ -17,6 +17,7 @@ import { usePluginHoverPrefetch } from '../state/use-plugin-hover-prefetch'
 import { usePluginInstallAction } from '../state/use-plugin-install-action'
 import { usePluginUpdateDialog } from '../state/use-plugin-update-dialog'
 import { PluginCatalogHighlights } from '../catalog/PluginCatalogHighlights'
+import { WindowsCuratedPluginsSection } from '../catalog/WindowsCuratedPluginsSection'
 import {
   CatalogCard,
   CatalogNotice,
@@ -369,11 +370,14 @@ export function PluginManager({
         ) : filter === 'all' || filter === 'available' ? (
           <div className="@container/plugin-catalog space-y-8">
             {!narrowed && !catalog.loading && !pluginsLoading && !pluginsError ? (
-              <PluginCatalogHighlights
-                entries={allEntries}
-                orcaVersion={orcaVersion}
-                cardHandlers={cardHandlers}
-              />
+              <>
+                <WindowsCuratedPluginsSection entries={allEntries} cardHandlers={cardHandlers} />
+                <PluginCatalogHighlights
+                  entries={allEntries}
+                  orcaVersion={orcaVersion}
+                  cardHandlers={cardHandlers}
+                />
+              </>
             ) : null}
             {/* Why the error and loading too: until installed plugins are read, Not installed can't tell what you have. */}
             {filter === 'all' || pluginsError || pluginsLoading ? installedGroup : null}

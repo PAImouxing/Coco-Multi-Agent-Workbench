@@ -51,7 +51,7 @@ export function buildCapabilitySettingsSections(
         includeDeleteAgentHistory: !isWebClient,
         includeCodexTerminalServerIsolation: !isWebClient
       }),
-      group: 'capabilities'
+      group: 'agents'
     },
     ...(mcpServersAvailable
       ? [
@@ -64,7 +64,7 @@ export function buildCapabilitySettingsSections(
             ),
             icon: Plug,
             searchEntries: getMcpServersPaneSearchEntries(t),
-            group: 'capabilities' as const
+            group: 'agents' as const
           }
         ]
       : []),
@@ -79,7 +79,7 @@ export function buildCapabilitySettingsSections(
       searchEntries: getOrchestrationPaneSearchEntries({
         includeLocalRuntimeSettings: !isWebClient
       }),
-      group: 'capabilities'
+      group: 'agents'
     },
     // Expose only with connected Linear; its skill needs linked provider capability.
     ...(isLinearConnected
@@ -93,7 +93,7 @@ export function buildCapabilitySettingsSections(
             ),
             icon: LinearIcon,
             searchEntries: getLinearAgentSkillPaneSearchEntries(),
-            group: 'capabilities'
+            group: 'connections'
           }
         ]
       : []),
@@ -108,7 +108,7 @@ export function buildCapabilitySettingsSections(
             ),
             icon: MousePointerClick,
             searchEntries: getComputerUsePaneSearchEntries(),
-            group: 'capabilities'
+            group: 'agents'
           },
           {
             id: 'voice',
@@ -119,7 +119,7 @@ export function buildCapabilitySettingsSections(
             ),
             icon: Mic,
             searchEntries: getVoicePaneSearchEntries(),
-            group: 'capabilities'
+            group: 'basics'
           }
         ]
       : [])
@@ -154,7 +154,7 @@ export function buildSetupSettingsSections(
           ]
         }
       ],
-      group: 'setup'
+      group: 'basics'
     },
     {
       id: 'general',
@@ -165,7 +165,7 @@ export function buildSetupSettingsSections(
       ),
       icon: SlidersHorizontal,
       searchEntries: getGeneralPaneSearchEntries({ includeProjectRuntime: isLocalWindowsHost }),
-      group: 'setup'
+      group: 'basics'
     },
     ...(showDesktopOnlySettings
       ? [
@@ -178,7 +178,7 @@ export function buildSetupSettingsSections(
             ),
             icon: BrushCleaning,
             searchEntries: getWorkspaceCleanupSettingsSearchEntries(),
-            group: 'setup'
+            group: 'code'
           }
         ]
       : []),
@@ -191,7 +191,7 @@ export function buildSetupSettingsSections(
       ),
       icon: Blocks,
       searchEntries: getIntegrationsPaneSearchEntries(),
-      group: 'setup'
+      group: 'connections'
     }
   ]
 }

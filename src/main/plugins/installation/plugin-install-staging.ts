@@ -30,6 +30,7 @@ import { pluginInstallTrustError } from './plugin-install-trust'
 import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 import { copyPath } from '../../../shared/copy-path'
+import { checkWindowsCompatibilityForTree } from './plugin-windows-install-guard'
 
 export type PluginInstallResult =
   | {
@@ -112,6 +113,10 @@ export async function inspectPluginInstallTree(input: {
   const declaredArtifacts = await validatePluginInstallTree(input.rootDir, manifest)
   if (!declaredArtifacts.ok) {
     return { ok: false, error: `invalid declared artifact: ${declaredArtifacts.error}` }
+  }
+  const windowsCompatError = await checkWindowsCompatibilityForTree(input.rootDir, manifest)
+  if (windowsCompatError) {
+    return { ok: false, error: windowsCompatError }
   }
   const treeHash = await hashPluginTree(input.rootDir)
   if (!treeHash.ok) {

@@ -149,7 +149,8 @@ export function PluginInstallDialog({
             {t(
               'auto.components.settings.PluginInstallDialog.description',
               'Nothing runs until you enable it.'
-            )}
+            )}{' '}
+            仅支持适配 Windows 系统的插件，不适配插件将被自动拦截。
           </DialogDescription>
         </DialogHeader>
         <form

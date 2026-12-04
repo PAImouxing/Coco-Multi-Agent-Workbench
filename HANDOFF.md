@@ -4,11 +4,38 @@
 
 ## 0. 当前工作区状态快照（先读这里）
 
-- **已提交基线**：`coco/main` 当前基线已提交（含批次 1：项 1 DevTools、项 3 Bots Linear/GitHub 组、项 7 StarNag；批次 2：项 4 状态栏 SSH 段、项 5 侧边栏 SSH 向导入口、项 10 AI Provider Accounts 整页；以及本次收尾：6 处 `pane:'ssh'` 死链与 `'ssh'`/`'add-ssh-host'` 导航类型/信号清理、用量区 `usage-provider-settings-target.ts` 删除与 `CodexSwitcherMenu` 旧文案修正）。**尚未 push 到远端、尚未重新出包**。
-- **最新验证基线**：全量 typecheck 5 工程 0 错误（16,910 / 5,421 / 18,835 / 38 / 5,406 文件）；vitest `status-bar/accounts` + `status-bar/usage` + `BotSettingsGroups.no-bot-server.test.tsx` 共 11 文件 51 测试全过。
-- **未验证**：全量 vitest、`build:desktop` / `build:win` 出包、真实窗口目视；外部 API Key 在线连通性。
-- **下一步队列（未动工，按 17 项拍板）**：项 2 剩余 SSH 面板不可达文件物理回收；项 6 NativeChat 用量 Dock 摘除；项 48 i18n 孤儿文案对照回收；项 8 品牌文案、项 9 CLI 标识符链路评估、项 11 版本号对齐 1.0.0、项 12 exe 命名、项 13 包体瘦身、项 14 依赖与 lockfile 清理、项 15 旧文案改写、项 17 图标矢量重做、项 16 推送远端。
-- **注意**：第 3、5 节记录的是 v1.0.0 发布时的历史状态；其中「自定义 AI 模块」「保留 orca-account 类型」两项已被批次 2 项 10 推翻移除，历史条目保留仅作溯源，以第 13.6 节现状为准。
+- **已提交基线**：`coco/main @ 369c078ab58`（含批次 1–2：DevTools、Bots Linear/GitHub 组、StarNag、状态栏/侧边栏 SSH 入口、AI Provider Accounts 整页与残链清理）。**尚未 push 到远端、尚未重新出包**。
+- **未提交改动（已落盘、已编译通过，详见第 14 节）**：
+  1. **隔离启动脚本**：`启动Coco.bat` 补全 `--user-data-dir="%ROOT%\.coco-dev-profile"`。
+  2. **终端错误弹窗清理**：移除 `TerminalErrorToast.tsx` 中的「如果这种情况持续存在，请提交议题」与上游 `stablyai/orca/issues` 外链。
+  3. **T3 Code 风格设置界面改造**（优先复用 `pingdotgg/t3code` 原版源码结构与色板微调）：
+     - 居中大圆角浮层弹窗 + 底层工作区保持可见 + 毛玻璃遮罩（含防框选误触关闭）；
+     - 左侧导航栏改为 `w-60` 窄栏、去掉「返回应用」顶栏、顶部紧凑搜索框配 `/` 角标，全部保留的 1–26 板块按「基础（顶层无标题）/ 智能体 / 代码 / 连接与系统」4 组重排；
+     - 通用页右上角新增「恢复设备默认设置」按钮（二次确认，不删项目/工作区/自定义 API 令牌）；
+     - 外观页顶部移植 T3 原版 6 组 OKLCH 双圆球渐变主题卡片，左下角重命名为中文色组名（**云曜 / 绯樱 / 森屿 / 沧海 / 琥珀 / 鸢尾**），持久化 `localStorage` 并在启动与深浅色切换时自动同步；
+     - 通知页品牌字眼统一改为 `Coco`；
+     - 智能体页在提供方下方新增「自定义 API 令牌」管理区（仅走官方公开 API / SDK 或标准 OpenAI 兼容端点，本机存储键 `coco:custom-api-tokens:v1`）。
+  4. **插件页 Windows 化与热门精选分类**：
+     - 左侧导航与主标题旁 `Alpha 版` 徽标改为蓝色 **`Windows`** 徽标，插件页描述 `Orca` 改为 `Coco`；
+     - 新增统一 Windows 兼容判定引擎 `src/shared/plugins/platform/plugin-windows-compatibility.ts`（含单测），目录层（`plugin-marketplace-service.ts`）彻底剔除所有仅限 macOS / Linux 的插件；
+     - 自定义添加插件（本地目录 / Git URL）在 `plugin-install-staging.ts` 接入 manifest + 入口脚本源码强校验，不适配 Windows 直接拦截并展示中文原因；
+     - 顶部新增 **「Windows 热门精选」** 分类区（`WindowsCuratedPluginsSection.tsx`），按「智能体与效率 / 开发与 Git / 编辑器与文档 / 外观与图标」4 类展示 GitHub 官方与社区库中最新、高口碑且适配 Windows 的插件，直接复用原版卡片一键安装。
+  5. **遗留模块清理（项 2 / 项 6 / 项 48）**：
+     - **项 2（SSH 设置面板死文件回收）**：`SshTargetCard.tsx` 精简为仅导出被状态栏复用的 `STATUS_LABELS`/`statusColor`，物理删除 `settings/ssh/` 下其余 28 个死文件（含整个 `server-actions/` 目录）；
+     - **项 6（NativeChat 用量上限 Dock 摘除）**：`NativeChatStructuredSession.tsx` 摘除 `NativeChatUsageLimitActionsProvider` 并改为直接渲染 `NativeChatOrcaStopContext.Provider` + `NativeChatDock`，物理删除 11 个用量上限 Dock 死文件（`NativeChatView` chunk 瘦身 ~60 KB；Bots 侧 `BotUsageLimitMark` 与上下文圆环 `NativeChatContextUsageRing` 完好保留）；
+     - **项 48（i18n 孤儿文案回收）**：经源码精确零引用核验，从全部 11 个语言包中安全清理 1,958 条已删模块孤儿键（每语言 178 条）。
+- **最新验证基线**：
+  - **已实测通过**：`vitest run --config config/vitest.config.ts` 跑 `native-chat-usage-limit-dock-state.test.ts` + `plugin-windows-compatibility.test.ts`（2 文件 6/6 通过）；全量 5 工程 typecheck 0 错误（16,877 / 5,422 / 18,837 / 38 / 5,407 文件）；`electron-vite` 桌面端生产构建通过（26.04s，preload 沙箱校验 OK，430 chunks）。
+  - **未验证**：真实桌面端目视与交互验收、全量 vitest、`git commit` / `build:win` 出包；外部 API 令牌在线连通性。
+- **隔离启动命令（本机 `cmd` 执行，严禁触碰 `%APPDATA%\Orca`）**：
+  ```bat
+  set "ORCA_DEV_USER_DATA_PATH=D:\软件\coco\.coco-dev-profile" && "D:\软件\coco\node_modules\electron\dist\electron.exe" "D:\软件\coco" --user-data-dir="D:\软件\coco\.coco-dev-profile"
+  ```
+- **其他环境说明**：`pingdotgg/t3code v0.1.13` 已安装到 `D:\软件\t3code`；临时下载物 `D:\软件\豆包\下载\T3-Code-0.1.13-x64.exe`、`D:\软件\豆包\下载\test-coco-launch.bat` 暂留待项目完结后清理。
+- **下一步队列（待用户醒来复核后推进）**：
+  1. 实机目视验收新版设置页与插件页（Windows 徽标、目录过滤、4 分类热门精选、自定义不适配插件拦截），按需微调后 `git commit`；
+  2. 继续推进原 17 项拍板余项（发布收尾）：项 8 品牌文案、项 9 CLI 标识符链路评估、项 11 版本号对齐 1.0.0、项 12 exe 命名、项 13 包体瘦身、项 14 依赖与 lockfile 清理、项 15 旧文案改写、项 17 图标矢量重做、项 16 推送远端与重新出包。
+- **注意**：第 3、5 节记录的是 v1.0.0 发布时的历史状态；其中「自定义 AI 模块」「保留 orca-account 类型」两项已被批次 2 项 10 推翻移除，历史条目保留仅作溯源，以第 13.6 节与第 14 节现状为准。
 
 ## 1. 项目概览与隔离红线
 
@@ -488,3 +515,48 @@
 - 项 10 新增 AccountsPane/customAiProviders 相关 i18n key 待对照存活源码引用后，随批次 1 收尾（项 48）统一回收。
 
 **验证记录（本轮）**：typecheck 第五轮全绿（16,911 / 5,421 / 18,835 / 38 / 5,406 文件无错误，日志 `typecheck-item10-5.log`）；vitest `status-bar/accounts` + `status-bar/usage` 共 10 文件 47 测试全过（日志 `vitest-item10.log`）。未验证：全量 vitest、`build:desktop`/`build:win` 出包、真实窗口目视。
+
+---
+
+## 14. 本轮改动明细（2026-12-03，T3 风格设置页 + Windows 插件体系，未提交）
+
+> 基于 `369c078ab58`；所有改动均已落盘、通过全量 5 工程 typecheck（0 错误）与 `electron-vite` 编译（30.21s），尚未 `git commit`。
+
+### 14.1 启动脚本与终端报错弹窗
+
+- `启动Coco.bat`：补全 `--user-data-dir="%ROOT%\.coco-dev-profile"`，避免与正式版 Orca 冲突。
+- `src/renderer/src/components/terminal-pane/errors/TerminalErrorToast.tsx`：移除「如果这种情况持续存在，请提交议题」与上游 `stablyai/orca/issues` 外链及无用 import；`displayError` 无条件去除提交议题提示。
+  - 注：重启后若旧标签报 `Session ... not found`，属 `.coco-dev-profile` 残留旧 PTY 会话 ID（`attach_only = true`），关掉旧标签 `×` 后点 `+` 新开即可。
+
+### 14.2 T3 Code 风格设置页改造（复用 `pingdotgg/t3code` 原版布局与色板微调）
+
+- **浮层弹窗与工作区保留**：
+  - `src/renderer/src/app-shell/chrome/use-app-chrome-layout.ts`、`src/renderer/src/app-shell/AppWorkspaceShell.tsx`：打开设置时保持底层工作区与侧边栏可见，避免重挂载闪烁。
+  - `src/renderer/src/components/settings/page/settings-page-renderer.tsx`：居中大圆角浮层弹窗 + 毛玻璃遮罩（含防框选误触关闭），并在通用页右上角挂载「恢复设备默认设置」按钮。
+  - `src/renderer/src/components/settings/navigation/RestoreDeviceDefaultsButton.tsx`（新增）：二次确认重置设备级外观/通用偏好并清空主题色组预设（不删项目、工作区和自定义 API 令牌）。
+  - `src/renderer/src/components/settings/navigation/SettingsHeader.tsx`、`SettingsSidebar.tsx`、`SettingsSidebarSearch.tsx`、`src/renderer/src/components/settings/section-layout/SettingsGroup.tsx`：对齐 T3 顶栏、`w-60` 窄栏、去掉「返回应用」顶栏、顶部搜索框配 `/` 角标、卡片圆角与行间分割线。
+- **左侧导航 4 组重排（1–26 全部保留）**：
+  - `settings-navigation-foundations.ts`、`settings-navigation-interface-sections.ts`、`settings-navigation-capability-sections.ts`、`settings-navigation-workflow-sections.ts`、`settings-navigation-remote-sections.ts`、`settings-navigation-bots-sections.ts`、`settings-view-model.ts`：重排为 `basics`（基础，隐藏组标题）/ `agents`（智能体）/ `code`（代码）/ `connections`（连接与系统）。
+- **外观 6 组中文色板主题**：
+  - `src/renderer/src/components/settings/appearance/themes/coco-theme-presets.ts`（新增）、`CocoThemePresetGallery.tsx`（新增）、`AppearancePane.tsx`、`src/renderer/src/App.tsx`：移植 T3 原版 6 组 OKLCH 色板与双渐变圆球，左下角命名为 **云曜 / 绯樱 / 森屿 / 沧海 / 琥珀 / 鸢尾**，持久化 `localStorage` 并在启动与 `html.dark` 切换时自动同步。
+- **通知品牌文案 & 智能体自定义 API 令牌**：
+  - `NotificationSoundSection.tsx`、`ServerNotificationsPane.tsx`、`notifications-search.ts`、`src/renderer/src/i18n/locales/zh.json`：通知页文案 `Orca` 改为 `Coco`。
+  - `src/renderer/src/components/settings/agents/CustomApiTokensSection.tsx`（新增）& `AgentsPane.tsx`：提供方下方新增「自定义 API 令牌」管理区（OpenAI / Anthropic / Google Gemini / OpenAI 兼容官方端点，增删改查、启停、密钥显隐，存于 `localStorage` 键 `coco:custom-api-tokens:v1`）。
+
+### 14.3 插件页 Windows 化、目录过滤、自定义安装拦截与热门精选
+
+- **徽标与品牌文案**：
+  - `src/renderer/src/components/plugins/list/PluginsAlphaTag.tsx`、`plugins-search.ts`、`settings-navigation-remote-sections.ts`、`PluginsSectionDescription.tsx`、`zh.json`：`Alpha 版` / `ALPHA 版` 徽标改为蓝色 **`Windows`** 徽标，提示文案与描述中的 `Orca` 改为 `Coco`。
+- **统一 Windows 兼容判定引擎**：
+  - `src/shared/plugins/platform/plugin-windows-compatibility.ts`（新增）与 `plugin-windows-compatibility.test.ts`（新增，3/3 通过）：校验元数据（剔除 `macOS only`、`macOS 原生`、`Linux only`、`macOS and Linux`、`Orca.app`、`systemd-inhibit` 等，放行跨平台及显式支持 Windows 的插件）与入口脚本源码（拦截无 `win32` 兼容分支的 `osascript` / `pbcopy` / `launchctl` / `systemd-inhibit` / `open -a`）。
+- **目录彻底剔除 & 自定义安装强拦截**：
+  - `src/main/plugins/catalog/plugin-marketplace-service.ts`：`listCachedPlugins` 与 `findPlugin` 直接剔除所有不适配 Windows 的目录项。
+  - `src/main/plugins/installation/plugin-install-staging.ts`、`plugin-error-presentation.ts`、`PluginInstallDialog.tsx`：本地目录与 Git URL 自定义安装经 `inspectPluginInstallTree` 校验 manifest + `manifest.main` 源码，不适配 Windows 直接拦截并展示中文原因。
+- **GitHub 热门 Windows 插件 4 分类精选区**：
+  - `src/renderer/src/components/plugins/catalog/WindowsCuratedPluginsSection.tsx`（新增）& `PluginManager.tsx`：挂载于插件页顶部，按「智能体与效率 / 开发与 Git / 编辑器与文档 / 外观与图标」4 类展示 GitHub 官方与社区库中精选 Windows 插件，直接复用原版 `CatalogCard` 一键安装。
+
+### 14.4 本轮验证记录与用户偏好提醒
+
+- **已实测通过**：`vitest run src/shared/plugins/platform/plugin-windows-compatibility.test.ts --maxWorkers=1`（3/3）；全量 5 工程 typecheck（0 错误）；`run-electron-vite-build.mjs`（30.21s，preload 沙箱校验 OK）。
+- **未验证**：插件页最新改动重启后的桌面端目视与交互验收、全量 vitest、`build:win` 重新出包。
+- **协作红线**：能从 `pingdotgg/t3code` 或 `stablyai/orca` 开源源码拿来微调的优先复用；禁止并发多个重型构建/高 worker 测试；AI 接口/CLI 严守合规红线；不要每步自动派 Codex 审核，仅在用户明确拍板后再按需派单。

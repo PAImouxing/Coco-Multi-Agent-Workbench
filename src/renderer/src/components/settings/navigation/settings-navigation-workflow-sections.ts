@@ -37,7 +37,7 @@ export function buildWorkflowSettingsSections(
       ),
       icon: CalendarClock,
       searchEntries: getAutomationsSettingsSearchEntries(),
-      group: 'workflows'
+      group: 'agents'
     },
     {
       id: 'session-history',
@@ -56,7 +56,7 @@ export function buildWorkflowSettingsSections(
           )
         }
       ],
-      group: 'workflows'
+      group: 'agents'
     },
     {
       id: 'git',
@@ -72,7 +72,7 @@ export function buildWorkflowSettingsSections(
         ...getCommitMessageAiPaneSearchEntries(),
         ...getGitProviderApiBudgetSearchEntries()
       ],
-      group: 'workflows'
+      group: 'code'
     },
     {
       id: 'tasks',
@@ -83,7 +83,7 @@ export function buildWorkflowSettingsSections(
       ),
       icon: ListChecks,
       searchEntries: getTasksPaneSearchEntries(),
-      group: 'workflows'
+      group: 'code'
     },
     {
       id: 'terminal',
@@ -94,7 +94,7 @@ export function buildWorkflowSettingsSections(
       ),
       icon: SquareTerminal,
       searchEntries: terminalPaneSearchEntries,
-      group: 'workflows'
+      group: 'code'
     },
     {
       id: 'quick-commands',
@@ -105,7 +105,7 @@ export function buildWorkflowSettingsSections(
       ),
       icon: Play,
       searchEntries: getQuickCommandsPaneSearchEntries(),
-      group: 'workflows'
+      group: 'code'
     },
     ...(showDesktopOnlySettings
       ? [
@@ -118,7 +118,7 @@ export function buildWorkflowSettingsSections(
             ),
             icon: Globe,
             searchEntries: getBrowserPaneCombinedSearchEntries(),
-            group: 'workflows'
+            group: 'agents'
           }
         ]
       : []),
@@ -136,7 +136,7 @@ export function buildWorkflowSettingsSections(
             searchEntries: getFloatingWorkspaceSearchEntries({
               includeBrowser: showDesktopOnlySettings
             }),
-            group: 'workflows' as const
+            group: 'code' as const
           }
         ]
       : [])
