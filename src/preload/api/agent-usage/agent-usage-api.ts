@@ -18,6 +18,7 @@ import type {
   MuseUsageBreakdownKind,
   MuseUsageSnapshot
 } from '../../../shared/agent-usage/analytics/muse-usage-types'
+import type { ContextDiagnosticsSnapshot } from '../../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import type {
   CodexRateLimitResetResult,
   RateLimitRuntimeTarget,
@@ -85,5 +86,6 @@ export type RateLimitsApi = {
     providers: RuntimeTargetUsageProvider[],
     explicit?: boolean
   ) => Promise<RuntimeTargetUsageRead | null>
+  getContextDiagnostics?: () => Promise<ContextDiagnosticsSnapshot>
   onUpdate: (callback: (state: RateLimitState) => void) => () => void
 }

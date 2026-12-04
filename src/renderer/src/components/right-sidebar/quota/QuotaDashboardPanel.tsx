@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Gauge, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
+import type { ContextDiagnosticsSnapshot } from '../../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import {
   buildQuotaProviderCards,
   formatUpdatedAgo,
@@ -9,47 +10,33 @@ import {
   type QuotaDisplayMode
 } from './quota-dashboard-model'
 import { buildLocalUsageReport, type LocalUsageSessionLike } from './quota-local-usage-model'
+import { buildActiveSessionContextOverview } from './context-diagnostics-model'
 import { QUOTA_TEXT_TONE_CLASS, QuotaProviderCard } from './QuotaProviderCard'
 import { QuotaLocalUsageSection } from './QuotaLocalUsageSection'
+import { ContextDiagnosticsView } from './ContextDiagnosticsView'
 import {
   clampQuotaDockHeight,
-  DEFAULT_QUOTA_DOCK_HEIGHT,
   QUOTA_DOCK_COLLAPSED_STORAGE_KEY,
-  QUOTA_DOCK_HEIGHT_STORAGE_KEY
+  QUOTA_DOCK_HEIGHT_STORAGE_KEY,
+  readStoredCollapsed,
+  readStoredDockHeight
 } from './quota-dock-layout'
-
-function readStoredDockHeight(): number {
-  try {
-    const raw = window.localStorage.getItem(QUOTA_DOCK_HEIGHT_STORAGE_KEY)
-    const parsed = raw ? Number.parseInt(raw, 10) : Number.NaN
-    if (Number.isFinite(parsed)) {
-      return clampQuotaDockHeight(parsed, window.innerHeight || 800)
-    }
-  } catch {
-    // Ignore storage failures in restricted contexts.
-  }
-  return DEFAULT_QUOTA_DOCK_HEIGHT
-}
-
-function readStoredCollapsed(): boolean {
-  try {
-    return window.localStorage.getItem(QUOTA_DOCK_COLLAPSED_STORAGE_KEY) === '1'
-  } catch {
-    return false
-  }
-}
 
 export default function QuotaDashboardPanel(): React.JSX.Element {
   const rateLimits = useAppStore((s) => s.rateLimits)
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
   const refreshRateLimits = useAppStore((s) => s.refreshRateLimits)
   const [displayMode, setDisplayMode] = useState<QuotaDisplayMode>('remaining')
+  const [activeSection, setActiveSection] = useState<'quota' | 'context'>('quota')
   const [refreshing, setRefreshing] = useState(false)
   const [collapsed, setCollapsed] = useState<boolean>(readStoredCollapsed)
   const [dockHeight, setDockHeight] = useState<number>(readStoredDockHeight)
   const [resizing, setResizing] = useState(false)
   const [localSessions, setLocalSessions] = useState<LocalUsageSessionLike[]>([])
   const [localStatsLoaded, setLocalStatsLoaded] = useState(false)
+  const [contextDiagnostics, setContextDiagnostics] = useState<ContextDiagnosticsSnapshot | null>(
+    null
+  )
   const [nowMs, setNowMs] = useState(() => Date.now())
   const dragCleanupRef = useRef<(() => void) | null>(null)
 
@@ -64,13 +51,25 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
     }
   }, [])
 
+  const loadContextDiagnostics = useCallback(async () => {
+    try {
+      const snap = await window.api.rateLimits.getContextDiagnostics?.()
+      if (snap) {
+        setContextDiagnostics(snap)
+      }
+    } catch {
+      // Ignore optional local diagnostics errors.
+    }
+  }, [])
+
   useEffect(() => {
     void fetchRateLimits()
     void loadLocalSessions()
-  }, [fetchRateLimits, loadLocalSessions])
+    void loadContextDiagnostics()
+  }, [fetchRateLimits, loadContextDiagnostics, loadLocalSessions])
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000)
+    const timer = window.setInterval(() => setNowMs(Date.now()), 15_000)
     return () => window.clearInterval(timer)
   }, [])
 
@@ -142,13 +141,16 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
     }
     setRefreshing(true)
     try {
-      // Strictly refresh only official CLI/RPC-backed providers (pass 'codex' without 'claude'; Antigravity refreshes via agy CLI).
-      await Promise.all([refreshRateLimits(['codex']), loadLocalSessions()])
+      await Promise.all([
+        refreshRateLimits(['codex']),
+        loadLocalSessions(),
+        loadContextDiagnostics()
+      ])
       setNowMs(Date.now())
     } finally {
       setRefreshing(false)
     }
-  }, [loadLocalSessions, refreshRateLimits, refreshing])
+  }, [loadContextDiagnostics, loadLocalSessions, refreshRateLimits, refreshing])
 
   const cards = useMemo(
     () => buildQuotaProviderCards(rateLimits, displayMode, nowMs),
@@ -159,6 +161,10 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
     () => buildLocalUsageReport(localSessions, nowMs),
     [localSessions, nowMs]
   )
+  const contextOverview = useMemo(
+    () => buildActiveSessionContextOverview(localSessions, nowMs),
+    [localSessions, nowMs]
+  )
 
   return (
     <div
@@ -166,29 +172,61 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
       style={collapsed ? undefined : { height: `${dockHeight}px` }}
     >
       <div className="flex min-w-0 items-center justify-between gap-1.5 border-b border-border/60 px-2.5 py-1.5">
-        <button
-          type="button"
-          onClick={toggleCollapsed}
-          className="flex min-w-0 flex-1 items-center gap-1.5 text-left transition-colors hover:text-foreground"
-          aria-expanded={!collapsed}
-          title={collapsed ? '展开额度看板' : '折叠额度看板'}
-        >
-          {collapsed ? (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          ) : (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          )}
-          <Gauge className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate text-[12px] font-semibold text-foreground">额度看板</span>
-          <span className="hidden truncate text-[10px] text-muted-foreground sm:inline">
-            {summary.peakUsedPercent === null
-              ? `${summary.activeCount}/${summary.totalCount}`
-              : `峰值 ${summary.peakUsedPercent}%`}
-          </span>
-        </button>
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            className="inline-flex shrink-0 items-center justify-center rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            aria-expanded={!collapsed}
+            title={collapsed ? '展开顶部看板' : '折叠顶部看板'}
+          >
+            {collapsed ? (
+              <ChevronRight className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
+          <div className="inline-flex min-w-0 rounded-md border border-border/70 bg-muted/35 p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveSection('quota')
+                if (collapsed) {
+                  toggleCollapsed()
+                }
+              }}
+              className={cn(
+                'inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors',
+                activeSection === 'quota'
+                  ? 'bg-background text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <Gauge className="h-3 w-3 shrink-0" />
+              <span className="truncate">额度看板</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveSection('context')
+                if (collapsed) {
+                  toggleCollapsed()
+                }
+              }}
+              className={cn(
+                'inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors',
+                activeSection === 'context'
+                  ? 'bg-background text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <span className="truncate">上下文</span>
+            </button>
+          </div>
+        </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {!collapsed ? (
+          {!collapsed && activeSection === 'quota' ? (
             <div className="inline-flex rounded-md border border-border/80 bg-muted/40 p-0.5 text-[10px]">
               <button
                 type="button"
@@ -221,8 +259,8 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
             type="button"
             onClick={() => void handleRefresh()}
             disabled={refreshing}
-            aria-label="刷新额度"
-            title={`通过官方 CLI / RPC 刷新（${formatUpdatedAgo(summary.latestUpdatedAt, nowMs)}）`}
+            aria-label="刷新看板"
+            title={`刷新额度与上下文诊断（${formatUpdatedAgo(summary.latestUpdatedAt, nowMs)}）`}
             className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-border/80 bg-background/70 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
           >
             <RefreshCw className={cn('h-3 w-3', refreshing && 'animate-spin')} />
@@ -233,43 +271,52 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
       {!collapsed ? (
         <>
           <div className="scrollbar-sleek min-h-0 flex-1 space-y-2.5 overflow-x-hidden overflow-y-auto px-2.5 py-2.5">
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(104px,1fr))] gap-1.5">
-              <div className="min-w-0 rounded-lg border border-border/70 bg-muted/30 px-2 py-1.5">
-                <div className="truncate text-[10px] text-muted-foreground">在线代理</div>
-                <div className="mt-0.5 truncate text-[13px] font-semibold tabular-nums text-foreground">
-                  {summary.activeCount} / {summary.totalCount}
+            {activeSection === 'context' ? (
+              <ContextDiagnosticsView overview={contextOverview} snapshot={contextDiagnostics} />
+            ) : (
+              <>
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(104px,1fr))] gap-1.5">
+                  <div className="min-w-0 rounded-lg border border-border/70 bg-muted/30 px-2 py-1.5">
+                    <div className="truncate text-[10px] text-muted-foreground">在线代理</div>
+                    <div className="mt-0.5 truncate text-[13px] font-semibold tabular-nums text-foreground">
+                      {summary.activeCount} / {summary.totalCount}
+                    </div>
+                  </div>
+                  <div className="min-w-0 rounded-lg border border-border/70 bg-muted/30 px-2 py-1.5">
+                    <div className="truncate text-[10px] text-muted-foreground">最高占用</div>
+                    <div
+                      className={cn(
+                        'mt-0.5 truncate text-[13px] font-semibold tabular-nums',
+                        summary.peakUsedPercent === null
+                          ? 'text-muted-foreground'
+                          : QUOTA_TEXT_TONE_CLASS[summary.peakTone]
+                      )}
+                    >
+                      {summary.peakUsedPercent === null ? '—' : `${summary.peakUsedPercent}%`}
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div className="min-w-0 rounded-lg border border-border/70 bg-muted/30 px-2 py-1.5">
-                <div className="truncate text-[10px] text-muted-foreground">最高占用</div>
-                <div
-                  className={cn(
-                    'mt-0.5 truncate text-[13px] font-semibold tabular-nums',
-                    summary.peakUsedPercent === null
-                      ? 'text-muted-foreground'
-                      : QUOTA_TEXT_TONE_CLASS[summary.peakTone]
-                  )}
-                >
-                  {summary.peakUsedPercent === null ? '—' : `${summary.peakUsedPercent}%`}
+
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2">
+                  {cards.map((card) => (
+                    <QuotaProviderCard key={card.id} card={card} displayMode={displayMode} />
+                  ))}
                 </div>
-              </div>
-            </div>
 
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2">
-              {cards.map((card) => (
-                <QuotaProviderCard key={card.id} card={card} displayMode={displayMode} />
-              ))}
-            </div>
+                <QuotaLocalUsageSection
+                  localUsage={localUsage}
+                  localStatsLoaded={localStatsLoaded}
+                />
 
-            <QuotaLocalUsageSection localUsage={localUsage} localStatsLoaded={localStatsLoaded} />
-
-            <div className="flex min-w-0 items-start gap-1.5 rounded-lg border border-border/60 bg-muted/25 px-2 py-1.5 text-[10px] leading-relaxed text-muted-foreground">
-              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500/80" />
-              <span className="min-w-0 break-words">
-                严格遵循各厂商条款：仅通过官方 CLI、本地 RPC
-                或会话回传观测额度，绝不抓取未公开接口。
-              </span>
-            </div>
+                <div className="flex min-w-0 items-start gap-1.5 rounded-lg border border-border/60 bg-muted/25 px-2 py-1.5 text-[10px] leading-relaxed text-muted-foreground">
+                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500/80" />
+                  <span className="min-w-0 break-words">
+                    严格遵循各厂商条款：仅通过官方 CLI、本地 RPC
+                    或会话回传观测额度，绝不抓取未公开接口。
+                  </span>
+                </div>
+              </>
+            )}
           </div>
 
           <div

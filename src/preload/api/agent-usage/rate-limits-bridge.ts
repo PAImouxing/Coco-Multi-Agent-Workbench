@@ -6,6 +6,7 @@ import type {
   RuntimeTargetUsageProvider,
   RuntimeTargetUsageRead
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ContextDiagnosticsSnapshot } from '../../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import type { PreloadApi } from '../../api-types'
 
 export const rateLimitsApi = {
@@ -34,6 +35,8 @@ export const rateLimitsApi = {
     explicit?: boolean
   ): Promise<RuntimeTargetUsageRead | null> =>
     ipcRenderer.invoke('rateLimits:readUsageForRuntimeTarget', target, providers, explicit),
+  getContextDiagnostics: (): Promise<ContextDiagnosticsSnapshot> =>
+    ipcRenderer.invoke('rateLimits:getContextDiagnostics'),
   onUpdate: (callback: (state: RateLimitState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: RateLimitState) => callback(state)
     ipcRenderer.on('rateLimits:update', listener)

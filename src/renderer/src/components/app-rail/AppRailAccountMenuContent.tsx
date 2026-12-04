@@ -1,7 +1,6 @@
 import React from 'react'
-import { Loader2, LogIn, LogOut, Settings } from 'lucide-react'
+import { LogOut, Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
-import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import {
@@ -42,9 +41,6 @@ export function AppRailAccountMenuContent({
   viewAtOpenRef
 }: AppRailAccountMenuContentProps): React.JSX.Element {
   const t = useTranslate()
-  const canSignIn = useAppStore((s) => s.orcaProfileAuthStatus?.configured === true)
-  const reconnect = useAppStore((s) => s.orcaProfileAuthStatus?.state === 'reconnect-required')
-  const signingIn = useAppStore((s) => Boolean(s.orcaProfileSignInProgress))
   const settingsShortcut = useOptionalShortcutLabel('app.settings')
 
   return (
@@ -68,45 +64,6 @@ export function AppRailAccountMenuContent({
         refocusTriggerIfFocusLost(triggerRef.current)
       }}
     >
-      {account ? (
-        <div className="flex min-w-0 items-center gap-2 px-1.5 py-1.5">
-          <span
-            aria-hidden
-            className={cn(
-              'flex shrink-0 items-center justify-center rounded-full bg-foreground/15 font-semibold text-foreground size-5 text-[10px]'
-            )}
-          >
-            {account.initial}
-          </span>
-          <div className="min-w-0">
-            <div className="truncate text-[13px] font-medium" title={account.name}>
-              {account.name}
-            </div>
-            {account.email && account.email !== account.name ? (
-              <div className="truncate text-[11px] text-muted-foreground" title={account.email}>
-                {account.email}
-              </div>
-            ) : null}
-          </div>
-        </div>
-      ) : canSignIn ? (
-        <DropdownMenuItem
-          disabled={signingIn}
-          onSelect={() => void useAppStore.getState().connectCurrentOrcaProfile()}
-        >
-          {signingIn ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <LogIn className="size-3.5" />
-          )}
-          {signingIn
-            ? t('auto.components.OrcaSignInProgress.signingIn', 'Signing in…')
-            : reconnect
-              ? t('auto.components.settings.orcaAccount.signInAgain', 'Sign in again')
-              : t('appRail.signIn', 'Sign in')}
-        </DropdownMenuItem>
-      ) : null}
-      {account || canSignIn ? <DropdownMenuSeparator /> : null}
       {milestones ? <MilestonesMenuItem milestones={milestones} progress="badge" /> : null}
       <DropdownMenuItem
         onSelect={onOpenSettings}
