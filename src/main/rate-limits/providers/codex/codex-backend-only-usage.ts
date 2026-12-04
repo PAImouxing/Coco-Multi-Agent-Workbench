@@ -1,8 +1,6 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { readCodexJwtExpiryMs } from '../../../codex-accounts/credentials/codex-auth-identity'
 import {
-  CODEX_BACKEND_TIMEOUT_MS,
   codexBackendAuthHeaders,
   readCodexBackendTokens,
   type CodexBackendRequest,
@@ -53,21 +51,15 @@ async function readTokensUnlessUnparseable(
 
 /** One HTTP read that never spawns Codex, so a login Orca has not selected never has its tokens rotated. */
 export async function readCodexBackendOnlyUsage(
-  request: CodexBackendRequest,
-  options: CodexRateLimitFetchOptions | undefined
+  _request: CodexBackendRequest,
+  _options: CodexRateLimitFetchOptions | undefined
 ): Promise<ProviderRateLimits | null> {
-  const signal = abortSignalWithTimeout(options?.signal, CODEX_BACKEND_TIMEOUT_MS)
-  const tokens = await readTokensUnlessUnparseable(options, signal)
-  if (signal.aborted) {
-    return null
-  }
-  if (!tokens) {
-    return usageUnavailable()
-  }
-  const expiresAtMs = readCodexJwtExpiryMs(tokens.accessToken)
-  if (expiresAtMs !== null && expiresAtMs <= Date.now()) {
-    return waitingForCodex()
-  }
-  const result = await requestCodexBackendUsage(request, codexBackendAuthHeaders(tokens), signal)
-  return result?.usageMetadata?.failureKind === 'stale-token' ? waitingForCodex() : result
+  // Compliance guard: disabled to avoid calling undocumented ChatGPT backend-api endpoints with spoofed headers.
+  void readTokensUnlessUnparseable
+  void waitingForCodex
+  void usageUnavailable
+  void requestCodexBackendUsage
+  void codexBackendAuthHeaders
+  void readCodexJwtExpiryMs
+  return null
 }

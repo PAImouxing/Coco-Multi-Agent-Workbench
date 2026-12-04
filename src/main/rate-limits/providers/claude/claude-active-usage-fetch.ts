@@ -20,12 +20,20 @@ import { withUsageReadingAccount } from '../usage-reading-account'
 export async function fetchActiveClaudeRateLimits(
   options?: ClaudeRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
-  // Name the login a reading came from so its plan and errors never follow another account's.
+  // Compliance guard: Coco never sends spoofed User-Agent requests to Anthropic's undocumented /api/oauth/usage endpoint.
+  // Live usage updates emitted naturally by official Claude sessions still flow through the passive live-session path.
   return withUsageReadingAccount(
-    await readActiveClaudeRateLimits(options),
+    makeClaudeUsageResult('unavailable', 'Passive session reporting only', {
+      failureKind: 'usage-unavailable',
+      attemptedSources: []
+    }),
     options?.authPreparation?.readingAccount
   )
 }
+
+// Retained for reference; disabled under Coco's ToS compliance policy.
+void fetchClaudeOAuthUsage
+void readActiveClaudeRateLimits
 
 async function readActiveClaudeRateLimits(
   options?: ClaudeRateLimitFetchOptions

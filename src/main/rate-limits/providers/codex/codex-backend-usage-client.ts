@@ -1,17 +1,12 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
-import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   classifyCodexRateLimitWindows,
   CODEX_SESSION_WINDOW_MINUTES,
   CODEX_WEEKLY_WINDOW_MINUTES,
   type CodexRateWindowSnapshot
 } from './codex-rate-limit-window-classification'
-import {
-  CODEX_BACKEND_TIMEOUT_MS,
-  getCodexBackendAuthHeaders,
-  type CodexBackendRequest
-} from './codex-backend-auth'
+import type { CodexBackendRequest } from './codex-backend-auth'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 import {
   mapCodexIndividualLimitWindow,
@@ -66,15 +61,12 @@ function snapshotWindowMinutes(
 }
 
 export async function fetchCodexRateLimitsViaBackend(
-  request: CodexBackendRequest,
-  options?: CodexRateLimitFetchOptions
+  _request: CodexBackendRequest,
+  _options?: CodexRateLimitFetchOptions
 ): Promise<ProviderRateLimits | null> {
-  const signal = abortSignalWithTimeout(options?.signal, CODEX_BACKEND_TIMEOUT_MS)
-  const headers = await getCodexBackendAuthHeaders(options, signal)
-  if (!headers || signal.aborted) {
-    return null
-  }
-  return requestCodexBackendUsage(request, headers, signal)
+  // Compliance guard: never call ChatGPT's undocumented /backend-api/wham/usage endpoint with a spoofed User-Agent.
+  // Codex usage is read strictly through the official local `codex app-server` JSON-RPC channel.
+  return null
 }
 
 /** One usage GET with resolved auth headers; null when the response has no usable reading. */
