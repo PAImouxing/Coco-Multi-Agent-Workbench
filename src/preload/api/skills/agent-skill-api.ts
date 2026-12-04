@@ -95,7 +95,8 @@ export type SkillsApi = {
     | { ok: false; error: string }
   >
   marketplaceUninstall: (
-    skillId: string
+    skillId: string,
+    options?: { projectDir?: string | null }
   ) => Promise<{ ok: true; skillId: string; installedPath: string } | { ok: false; error: string }>
   marketplacePreview: (args: {
     skillId: string
@@ -105,6 +106,9 @@ export type SkillsApi = {
     skillId: string
     content: string
     targetAgentIds?: string[]
+    projectDir?: string | null
+    previousProjectDir?: string | null
+    cleanOtherRoots?: boolean
   }) => Promise<
     | { ok: true; skillId: string; installedPath: string; installedPaths?: string[] }
     | { ok: false; error: string }
@@ -113,6 +117,7 @@ export type SkillsApi = {
     groupId: string
     groupName: string
     projectDir?: string | null
+    isolateWithinProject?: boolean
   }) => Promise<
     | {
         ok: true
@@ -123,19 +128,26 @@ export type SkillsApi = {
       }
     | { ok: false; error: string }
   >
-  teamGroupReadMemory: (args: { groupId: string; projectDir?: string | null }) => Promise<
+  teamGroupReadMemory: (args: {
+    groupId: string
+    projectDir?: string | null
+    isolateWithinProject?: boolean
+    skillId?: string
+  }) => Promise<
     | {
         ok: true
         paths: { memoryDir: string; baselinePath: string; stateLogPath: string }
         initialized: boolean
         baseline: string
         stateLog: string
+        skillSynced?: boolean
       }
     | { ok: false; error: string }
   >
   teamGroupSaveMemory: (args: {
     groupId: string
     projectDir?: string | null
+    isolateWithinProject?: boolean
     baseline?: string
     stateLog?: string
   }) => Promise<
@@ -146,6 +158,7 @@ export type SkillsApi = {
   teamGroupOpenMemoryDir: (args: {
     groupId: string
     projectDir?: string | null
+    isolateWithinProject?: boolean
   }) => Promise<{ ok: true } | { ok: false; error: string }>
   onInstallProgress: (callback: (progress: SkillInstallProgress) => void) => () => void
   onShareProgress: (callback: (progress: SkillShareProgress) => void) => () => void

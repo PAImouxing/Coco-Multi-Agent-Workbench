@@ -113,26 +113,44 @@ export const skillsApi = {
     ipcRenderer.invoke('skills:marketplace:listInstalled'),
   marketplaceInstall: (args: { skillId: string; rawSkillUrl: string }) =>
     ipcRenderer.invoke('skills:marketplace:install', args),
-  marketplaceUninstall: (skillId: string) =>
-    ipcRenderer.invoke('skills:marketplace:uninstall', skillId),
+  marketplaceUninstall: (skillId: string, options?: { projectDir?: string | null }) =>
+    ipcRenderer.invoke('skills:marketplace:uninstall', skillId, options),
   marketplacePreview: (args: { skillId: string; rawSkillUrl: string }) =>
     ipcRenderer.invoke('skills:marketplace:preview', args),
-  marketplaceWriteLocal: (args: { skillId: string; content: string; targetAgentIds?: string[] }) =>
-    ipcRenderer.invoke('skills:marketplace:writeLocal', args),
-  teamGroupInitMemory: (args: { groupId: string; groupName: string; projectDir?: string | null }) =>
-    ipcRenderer.invoke('skills:teamGroup:initMemory', args),
-  teamGroupReadMemory: (args: { groupId: string; projectDir?: string | null }) =>
-    ipcRenderer.invoke('skills:teamGroup:readMemory', args),
+  marketplaceWriteLocal: (args: {
+    skillId: string
+    content: string
+    targetAgentIds?: string[]
+    projectDir?: string | null
+    previousProjectDir?: string | null
+    cleanOtherRoots?: boolean
+  }) => ipcRenderer.invoke('skills:marketplace:writeLocal', args),
+  teamGroupInitMemory: (args: {
+    groupId: string
+    groupName: string
+    projectDir?: string | null
+    isolateWithinProject?: boolean
+  }) => ipcRenderer.invoke('skills:teamGroup:initMemory', args),
+  teamGroupReadMemory: (args: {
+    groupId: string
+    projectDir?: string | null
+    isolateWithinProject?: boolean
+    skillId?: string
+  }) => ipcRenderer.invoke('skills:teamGroup:readMemory', args),
   teamGroupSaveMemory: (args: {
     groupId: string
     projectDir?: string | null
+    isolateWithinProject?: boolean
     baseline?: string
     stateLog?: string
   }) => ipcRenderer.invoke('skills:teamGroup:saveMemory', args),
   teamGroupPickProjectDir: (): Promise<string | null> =>
     ipcRenderer.invoke('skills:teamGroup:pickProjectDir'),
-  teamGroupOpenMemoryDir: (args: { groupId: string; projectDir?: string | null }) =>
-    ipcRenderer.invoke('skills:teamGroup:openMemoryDir', args),
+  teamGroupOpenMemoryDir: (args: {
+    groupId: string
+    projectDir?: string | null
+    isolateWithinProject?: boolean
+  }) => ipcRenderer.invoke('skills:teamGroup:openMemoryDir', args),
   onInstallProgress: (callback: (progress: SkillInstallProgress) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: SkillInstallProgress): void =>
       callback(progress)

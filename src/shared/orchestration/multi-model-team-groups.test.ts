@@ -3,10 +3,14 @@ import {
   buildGroupLaunchPrompt,
   createTeamGroupWithStarterBots,
   deleteEmployeePermanently,
+  deleteTeamGroupAndCleanup,
   exportTeamGroupTemplateJson,
+  hasSharedProjectDir,
   importTeamGroupTemplateJson,
   normalizeMultiModelTeamWorkspace,
-  removeEmployeeFromGroup
+  removeEmployeeFromGroup,
+  syncEmployeeUpdateWithGroup,
+  syncGroupCoreRoleAgent
 } from './multi-model-team-groups'
 import { renderTeamGroupSkillMarkdown } from './multi-model-team-group-skill'
 
@@ -148,5 +152,59 @@ describe('multi-model-team-groups', () => {
 
     const invalid = importTeamGroupTemplateJson('{not valid json', migrated)
     expect(invalid.ok).toBe(false)
+  })
+
+  it('keeps core roles and starter employees in sync, cleans up owned employees on group delete, and detects shared projectDir', () => {
+    const initial = normalizeMultiModelTeamWorkspace(undefined, undefined)
+    const g1 = createTeamGroupWithStarterBots(initial, {
+      name: '研发主力群',
+      commanderAgent: 'antigravity',
+      advisorAgent: 'gemini',
+      executorAgent: 'codex',
+      projectDir: 'D:\\Work\\Shop\\'
+    })
+
+    // 1) Updating core role agent syncs the group's owned commander employee automatically
+    const syncedCommander = syncGroupCoreRoleAgent(g1.workspace, g1.group.id, 'commander', 'claude')
+    const updatedG1 = syncedCommander.groups.find((g) => g.id === g1.group.id)!
+    const commanderEmp = syncedCommander.employees.find(
+      (e) => e.ownerGroupId === g1.group.id && e.coreRole === 'commander'
+    )
+    expect(updatedG1.commanderAgent).toBe('claude')
+    expect(commanderEmp?.agentId).toBe('claude')
+
+    // 2) Editing the owned core employee agent syncs back to the group's core role
+    const backSynced = syncEmployeeUpdateWithGroup(syncedCommander, {
+      ...commanderEmp!,
+      agentId: 'cursor'
+    })
+    expect(backSynced.groups.find((g) => g.id === g1.group.id)?.commanderAgent).toBe('cursor')
+
+    // 3) Shared projectDir detection is case-insensitive and ignores trailing slashes
+    const g2 = createTeamGroupWithStarterBots(backSynced, {
+      name: '运营文案群',
+      commanderAgent: 'antigravity',
+      advisorAgent: 'gemini',
+      executorAgent: 'codex',
+      projectDir: 'd:/work/shop'
+    })
+    expect(hasSharedProjectDir(g2.workspace.groups, g1.group.id)).toBe(true)
+    expect(hasSharedProjectDir(g2.workspace.groups, g2.group.id)).toBe(true)
+
+    // 4) Deleting g2 cleans up g2-owned employees unless referenced by another group
+    const borrowedFromG2 = g2.group.memberEmployeeIds[0]!
+    const g2Exclusive = g2.group.memberEmployeeIds[1]!
+    const withBorrow = {
+      ...g2.workspace,
+      groups: g2.workspace.groups.map((g) =>
+        g.id === g1.group.id
+          ? { ...g, memberEmployeeIds: [...g.memberEmployeeIds, borrowedFromG2] }
+          : g
+      )
+    }
+    const afterDelete = deleteTeamGroupAndCleanup(withBorrow, g2.group.id)
+    expect(afterDelete.groups.some((g) => g.id === g2.group.id)).toBe(false)
+    expect(afterDelete.employees.some((e) => e.id === g2Exclusive)).toBe(false)
+    expect(afterDelete.employees.some((e) => e.id === borrowedFromG2)).toBe(true)
   })
 })

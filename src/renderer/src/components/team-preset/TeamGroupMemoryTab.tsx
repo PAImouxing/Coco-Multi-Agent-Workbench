@@ -9,14 +9,18 @@ import { Button } from '@/components/ui/button'
 
 type TeamGroupMemoryTabProps = {
   group: MultiModelTeamGroup
+  isolateWithinProject: boolean
   onUpdateProjectDir: (projectDir: string | null) => void
   onMemoryPathsChange: (paths: TeamGroupMemoryPaths | null) => void
+  onSkillSyncedChange: (synced: boolean) => void
 }
 
 export function TeamGroupMemoryTab({
   group,
+  isolateWithinProject,
   onUpdateProjectDir,
-  onMemoryPathsChange
+  onMemoryPathsChange,
+  onSkillSyncedChange
 }: TeamGroupMemoryTabProps): React.JSX.Element {
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -32,7 +36,9 @@ export function TeamGroupMemoryTab({
     try {
       const res = await window.api.skills.teamGroupReadMemory({
         groupId: group.id,
-        projectDir: group.projectDir
+        projectDir: group.projectDir,
+        isolateWithinProject,
+        skillId: group.skillId
       })
       if (!res.ok) {
         setErrorText(res.error)
@@ -45,10 +51,20 @@ export function TeamGroupMemoryTab({
       setBaseline(res.baseline)
       setStateLog(res.stateLog)
       onMemoryPathsChange(res.paths)
+      if (typeof res.skillSynced === 'boolean') {
+        onSkillSyncedChange(res.skillSynced)
+      }
     } finally {
       setLoading(false)
     }
-  }, [group.id, group.projectDir, onMemoryPathsChange])
+  }, [
+    group.id,
+    group.projectDir,
+    group.skillId,
+    isolateWithinProject,
+    onMemoryPathsChange,
+    onSkillSyncedChange
+  ])
 
   useEffect(() => {
     void loadMemory()
@@ -60,7 +76,8 @@ export function TeamGroupMemoryTab({
       const res = await window.api.skills.teamGroupInitMemory({
         groupId: group.id,
         groupName: group.name,
-        projectDir: group.projectDir
+        projectDir: group.projectDir,
+        isolateWithinProject
       })
       if (!res.ok) {
         toast.error(res.error)
@@ -83,6 +100,7 @@ export function TeamGroupMemoryTab({
       const res = await window.api.skills.teamGroupSaveMemory({
         groupId: group.id,
         projectDir: group.projectDir,
+        isolateWithinProject,
         baseline,
         stateLog
       })
@@ -107,7 +125,8 @@ export function TeamGroupMemoryTab({
   const handleOpenFolder = async (): Promise<void> => {
     const res = await window.api.skills.teamGroupOpenMemoryDir({
       groupId: group.id,
-      projectDir: group.projectDir
+      projectDir: group.projectDir,
+      isolateWithinProject
     })
     if (!res.ok) {
       toast.error(res.error)
@@ -170,9 +189,9 @@ export function TeamGroupMemoryTab({
           </div>
         </div>
         <p className="mt-2 text-[11px] text-muted-foreground">
-          绑定项目目录时落盘至 <code>.project-memory/</code> 并自动写入{' '}
-          <code>.git/info/exclude</code>（不污染团队 Git）；未绑定时自动隔离在{' '}
-          <code>~/.coco/team-groups/{group.id}/memory</code>，与其他群组完全隔离。
+          {isolateWithinProject
+            ? `检测到多个群组共用同一项目目录，已自动隔离至 .project-memory/groups/${group.id} 防止记忆互相覆盖。`
+            : `绑定项目目录时落盘至 .project-memory/ 并自动写入 .git/info/exclude（且本群技能仅写项目内、零全局污染）；未绑定时隔离在 ~/.coco/team-groups/${group.id}/memory。`}
         </p>
         {errorText ? <p className="mt-2 text-xs text-destructive">{errorText}</p> : null}
       </div>

@@ -7,11 +7,13 @@ import { Input } from '@/components/ui/input'
 type TeamGroupHeaderBarProps = {
   group: MultiModelTeamGroup
   isSynced: boolean
+  hasLegacyGlobalSkill: boolean
   busy: boolean
   onRename: (name: string) => void
   onCopyLaunchPrompt: () => void
   onExportTemplate: () => void
   onOpenImport: () => void
+  onCleanLegacySkill: () => void
   onRemoveSkill: () => void
   onApplyAndSync: () => void
   onClose: () => void
@@ -20,15 +22,19 @@ type TeamGroupHeaderBarProps = {
 export function TeamGroupHeaderBar({
   group,
   isSynced,
+  hasLegacyGlobalSkill,
   busy,
   onRename,
   onCopyLaunchPrompt,
   onExportTemplate,
   onOpenImport,
+  onCleanLegacySkill,
   onRemoveSkill,
   onApplyAndSync,
   onClose
 }: TeamGroupHeaderBarProps): React.JSX.Element {
+  const syncLabel = isSynced ? (group.projectDir ? '项目级隔离已同步' : '全局已同步') : '未同步'
+
   return (
     <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 px-5 py-3">
       <div className="flex min-w-0 items-center gap-2">
@@ -43,8 +49,20 @@ export function TeamGroupHeaderBar({
           /{group.skillId}
         </span>
         <span className="rounded bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-          {isSynced ? '已同步生效' : '未同步'}
+          {syncLabel}
         </span>
+        {hasLegacyGlobalSkill ? (
+          <Button
+            type="button"
+            variant="ghost-muted-destructive"
+            size="xs-compact"
+            disabled={busy}
+            onClick={onCleanLegacySkill}
+            title="检测到旧版全局单团队技能 coco-multi-model-team，建议清理以防与多群规则冲突"
+          >
+            清理旧版冲突技能
+          </Button>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         <Button type="button" variant="outline" size="xs" onClick={onCopyLaunchPrompt}>
