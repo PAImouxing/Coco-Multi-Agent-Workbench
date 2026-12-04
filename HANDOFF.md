@@ -1,20 +1,21 @@
 # Coco（Orca 魔改版）AI Agent 交接文档
 
-> 状态更新于 2026-12-04。当前已发布最新版本 **v1.0.10**（公开自动更新仓库 `PAImouxing/Coco-Releases`，本机已静默覆盖安装并拉起）；源码公开仓库 `PAImouxing/Coco-Multi-Agent-Workbench`（分支 `main`）最新发版提交 **`cf65a0923b2`**。
+> 状态更新于 2026-12-04。当前已发布最新版本 **v1.1.0**（公开自动更新仓库 `PAImouxing/Coco-Releases`，本机已静默覆盖安装并拉起）；源码公开仓库 `PAImouxing/Coco-Multi-Agent-Workbench`（分支 `main`）最新发版提交 **`073fd5c21c4`**。
 
 ## 0. 当前工作区状态快照（先读这里）
 
 - **项目记忆锚点**：
   - 基线：`v1.2`（[BASELINE.md](file:///D:/软件/coco/.project-memory/BASELINE.md)）
-  - 滚动日志：最新 `#26`（[STATE_LOG.md](file:///D:/软件/coco/.project-memory/STATE_LOG.md)，`#1`–`#16` 已归档至 `.project-memory/archive/STATE_LOG_202612.md`）
+  - 滚动日志：最新 `#27`（[STATE_LOG.md](file:///D:/软件/coco/.project-memory/STATE_LOG.md)，`#1`–`#16` 已归档至 `.project-memory/archive/STATE_LOG_202612.md`）
   - 本地全局规则与偏好：`C:\Users\amd\.gemini\config\rules\global-rules.md`（已加固「三问前置」）、`C:\Users\amd\.gemini\memory\preferences.md`、`lessons-learned.md`
-- **当前已发布最新安装包**：**`v1.0.10`**（[PAImouxing/Coco-Releases v1.0.10](https://github.com/PAImouxing/Coco-Releases/releases/tag/v1.0.10)，含 `coco-windows-setup.exe`（208,912,889 字节）、`latest.yml`、`.blockmap`，公网匿名核验 `latest.yml` 为 `version: 1.0.10`，本机已静默覆盖安装至 `C:\Users\amd\AppData\Local\Programs\coco\Coco.exe`）。
-- **本轮已完成并发布 `v1.0.10` 的核心改动（`#23`–`#26`）**：
-  1. **多群组物理隔离「多模型协同」工作台（`#24`）**：侧边栏升级为与 `Bots >` 同级的 `多模型协同 >` 可折叠分组 + `+` 新建；创建协同自动建群 + 自动建 3 位初始 Bot 员工 + 自动初始化群独立记忆库（在线读写 `BASELINE.md`/`STATE_LOG.md`）；融合 8 项独立群规则 + 自定义行为规则 + 独立 Bot 员工库（支持拉入原生 `Bots`）+ 一键复制启动口令 + 脱敏 JSON 导入导出（无损迁移旧配置）。
-  2. **彻底防混乱与防污染工程加固（`#25` + `#26`）**：① 绑定项目目录的群 Skill 仅写项目内目录（零全局污染）并自动去重写入 `.git/info/exclude` 不污染 `git status`，头部一键清理旧版 `coco-multi-model-team`；② 核心三岗位与初始 3 员工双向联动防 `SKILL.md` 精分；③ 换模型/换目录/删群自动清僵尸 Skill；④ 同项目多群自动隔离记忆至 `.project-memory/groups/<groupId>/`；⑤ 项目级同步绿点 + 顶部「有未同步改动」脏状态提醒 + 删群/删员工行内二次确认 + 员工库本群/公共分层 + 建群智能推荐本机已装代理模板。
-  3. **全盘体检 4 项盲区修复与自动更新实测（`#23`）**：Skill 市场自动同步写入本机已安装代理全局目录；上下文护栏开关增加已知会话核验防孤儿键；补充 Chrome 127+ `v20` 加密说明、MCP 生效提示与非 Coco 宿主降级说明；应用内自动更新 `NsisUpdater.verifySignature` 放行与公网元数据链路已实测通过。
+- **当前已发布最新安装包**：**`v1.1.0`**（[PAImouxing/Coco-Releases v1.1.0](https://github.com/PAImouxing/Coco-Releases/releases/tag/v1.1.0)，含 `coco-windows-setup.exe`（208,925,991 字节）、`latest.yml`、`.blockmap`，公网匿名核验 `latest.yml` 为 `version: 1.1.0`，本机已静默覆盖安装至 `C:\Users\amd\AppData\Local\Programs\coco\Coco.exe`）。
+- **本轮已完成并发布 `v1.1.0` 的核心改动（`#27`）**：
+  1. **模块 A（群组「单会话发起」闭环）**：自动校验并同步未同步/有改动的群技能，按 Windows 路径归一化精准复用或自动挂载绑定目录，用总指挥模型新开对话并将本群启动口令预填至输入框（`promptDelivery: 'draft'`），未安装模型拒绝静默降级并引导去环境体检中心。
+  2. **模块 B（内置「一键环境体检与自愈中心」）**：侧边栏「多模型协同」右侧新增直达入口（`activeView: 'health'`），并行检测 Git/工具链/磁盘/CLI 登录态、`api.github.com` 5 秒连通性与代理配置、旧版全局 `coco-multi-model-team` 残留冲突与群绑定目录有效性，每项红灯自带一键自愈与脱敏诊断报告导出。
+  3. **模块 C（桥接原生 `BotGroup` 真实多 Bot 群聊）**：支持一键物化并增量同步协同群与 Bot 员工为原生 `Bot` + `BotGroup` 房间，直接打开原生 `BotGroupChat` 生产级群聊；默认总指挥主导（可切仅 `@` 点名 / 全员并发），自动注入岗位读写权限边界 `seed`、拦截不支持原生 Bot 的模型并处理重名退避，删群时安全回收仅本群托管创建的原生资源。
+  4. **模块 D（右侧栏群组 Token 分布与高占用压缩提醒）**：右侧栏用量看板新增「按协同群组 / 项目分布」聚合视图，并在当前会话上下文占用达到 `>= 75%` / `>= 90%` 时于标题栏被动显示语义色徽标（点击一键复制 `/compact` 并展开上下文详情）。
 - **当前待办队列（新对话直接从这里继续）**：
-  - 等待用户在本机 `v1.0.10` 实机验收，后续可按需推进 `v1.1.0` 规划（群组一键发起协作对话、真实多 Bot 群聊协同面板、内置环境一键体检中心、项目维度 Token 成本看板等）。
+  - 等待用户在本机 `v1.1.0` 实机目视验收 A / B / C / D 四大能力，按反馈规划下一迭代。
 - **协作模式与硬红线**：
   - 用户当前处于**导演模式**（方案选型与红灯清单确认，其余自动推进），严格执行**三问前置**、独立分支开发、先红灯单测、`oxfmt` + `oxlint` + `check:code-quality:changed` + `typecheck`、绝不 `--no-verify`、单测 `--maxWorkers=1` 不并发叠加重型任务、绝不触碰本机正式版 Orca（`*\Programs\orca`、`%APPDATA%\Orca`）。
 - **隔离启动命令（本机 `cmd` 执行，严禁触碰 `%APPDATA%\Orca`）**：
