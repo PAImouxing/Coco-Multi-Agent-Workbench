@@ -116,6 +116,67 @@ export function registerSkillsHandlers(store: Store, runtime?: OrcaRuntimeServic
       })
     }
   )
+  handleMainWindowSkillIpc(
+    'skills:teamGroup:initMemory',
+    async (_event, args: { groupId: string; groupName: string; projectDir?: string | null }) => {
+      const { initTeamGroupMemory } = await import('../../team-groups/team-group-memory-store')
+      return initTeamGroupMemory({
+        groupId: typeof args?.groupId === 'string' ? args.groupId : '',
+        groupName: typeof args?.groupName === 'string' ? args.groupName : '协同群',
+        projectDir: typeof args?.projectDir === 'string' ? args.projectDir : null
+      })
+    }
+  )
+  handleMainWindowSkillIpc(
+    'skills:teamGroup:readMemory',
+    async (_event, args: { groupId: string; projectDir?: string | null }) => {
+      const { readTeamGroupMemory } = await import('../../team-groups/team-group-memory-store')
+      return readTeamGroupMemory({
+        groupId: typeof args?.groupId === 'string' ? args.groupId : '',
+        projectDir: typeof args?.projectDir === 'string' ? args.projectDir : null
+      })
+    }
+  )
+  handleMainWindowSkillIpc(
+    'skills:teamGroup:saveMemory',
+    async (
+      _event,
+      args: { groupId: string; projectDir?: string | null; baseline?: string; stateLog?: string }
+    ) => {
+      const { saveTeamGroupMemory } = await import('../../team-groups/team-group-memory-store')
+      return saveTeamGroupMemory({
+        groupId: typeof args?.groupId === 'string' ? args.groupId : '',
+        projectDir: typeof args?.projectDir === 'string' ? args.projectDir : null,
+        baseline: typeof args?.baseline === 'string' ? args.baseline : undefined,
+        stateLog: typeof args?.stateLog === 'string' ? args.stateLog : undefined
+      })
+    }
+  )
+  handleMainWindowSkillIpc('skills:teamGroup:pickProjectDir', async () => {
+    const { dialog } = await import('electron')
+    const picked = await dialog.showOpenDialog({
+      title: '选择群组绑定的项目目录',
+      properties: ['openDirectory']
+    })
+    return picked.canceled ? null : (picked.filePaths[0] ?? null)
+  })
+  handleMainWindowSkillIpc(
+    'skills:teamGroup:openMemoryDir',
+    async (_event, args: { groupId: string; projectDir?: string | null }) => {
+      const { resolveTeamGroupMemoryPaths } =
+        await import('../../team-groups/team-group-memory-store')
+      const resolved = resolveTeamGroupMemoryPaths({
+        groupId: typeof args?.groupId === 'string' ? args.groupId : '',
+        projectDir: typeof args?.projectDir === 'string' ? args.projectDir : null
+      })
+      if (!resolved.ok) {
+        return resolved
+      }
+      const { shell } = await import('electron')
+      const err = await shell.openPath(resolved.paths.memoryDir)
+      return err ? { ok: false as const, error: err } : { ok: true as const }
+    }
+  )
 
   if (!runtime) {
     return

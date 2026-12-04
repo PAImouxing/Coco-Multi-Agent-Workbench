@@ -206,6 +206,15 @@ export function createSkillsApi(): NonNullable<Partial<PreloadApi>['skills']> {
       Promise.resolve({ ok: false, error: 'Skill 市场预览仅支持桌面客户端。' }),
     marketplaceWriteLocal: () =>
       Promise.resolve({ ok: false, error: '协同技能同步仅支持桌面客户端。' }),
+    teamGroupInitMemory: () =>
+      Promise.resolve({ ok: false, error: '群记忆库初始化仅支持桌面客户端。' }),
+    teamGroupReadMemory: () =>
+      Promise.resolve({ ok: false, error: '群记忆库读取仅支持桌面客户端。' }),
+    teamGroupSaveMemory: () =>
+      Promise.resolve({ ok: false, error: '群记忆库保存仅支持桌面客户端。' }),
+    teamGroupPickProjectDir: () => Promise.resolve(null),
+    teamGroupOpenMemoryDir: () =>
+      Promise.resolve({ ok: false, error: '打开记忆目录仅支持桌面客户端。' }),
     onInstallProgress: () => () => {},
     onShareProgress: () => () => {}
   }

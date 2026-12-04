@@ -31,7 +31,12 @@ const SKILLS_IPC_CHANNELS = [
   'skills:marketplace:install',
   'skills:marketplace:uninstall',
   'skills:marketplace:preview',
-  'skills:marketplace:writeLocal'
+  'skills:marketplace:writeLocal',
+  'skills:teamGroup:initMemory',
+  'skills:teamGroup:readMemory',
+  'skills:teamGroup:saveMemory',
+  'skills:teamGroup:pickProjectDir',
+  'skills:teamGroup:openMemoryDir'
 ] as const
 
 const SKILL_DELETE_IPC_CHANNELS = ['skills:previewDelete', 'skills:delete'] as const
@@ -45,7 +50,12 @@ export function registerLazySkillsHandlers(store: Store, runtime?: OrcaRuntimeSe
         'skills:marketplace:install',
         'skills:marketplace:uninstall',
         'skills:marketplace:preview',
-        'skills:marketplace:writeLocal'
+        'skills:marketplace:writeLocal',
+        'skills:teamGroup:initMemory',
+        'skills:teamGroup:readMemory',
+        'skills:teamGroup:saveMemory',
+        'skills:teamGroup:pickProjectDir',
+        'skills:teamGroup:openMemoryDir'
       ] as const)
   registerLazyIpcHandleGroup(channels, async (ipc) => {
     const { registerSkillsHandlers } = await import('./skills')

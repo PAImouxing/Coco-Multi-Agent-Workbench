@@ -1,24 +1,36 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Check, Copy, Crown, Eye, Lightbulb, Loader2, ShieldCheck, Trash2, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Copy, Database, Eye, SlidersHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
+import { MULTI_MODEL_AGENT_OPTIONS } from '../../../../shared/orchestration/multi-model-team-preset'
 import {
-  COCO_MULTI_MODEL_TEAM_SKILL_ID,
-  MULTI_MODEL_AGENT_OPTIONS,
-  MULTI_MODEL_TEAM_PRESET_TEMPLATES,
-  normalizeMultiModelTeamPreset,
-  renderMultiModelTeamSkillMarkdown,
-  type MultiModelReviewDepth,
-  type MultiModelTeamPreset
-} from '../../../../shared/orchestration/multi-model-team-preset'
+  buildGroupLaunchPrompt,
+  createTeamGroupWithStarterBots,
+  deleteEmployeePermanently,
+  exportTeamGroupTemplateJson,
+  importTeamGroupTemplateJson,
+  normalizeMultiModelTeamWorkspace,
+  removeEmployeeFromGroup,
+  type CreateTeamGroupInput,
+  type MultiModelTeamGroup,
+  type MultiModelTeamWorkspaceState,
+  type TeamBotEmployee,
+  type TeamGroupMemoryPaths,
+  type TeamGroupRules
+} from '../../../../shared/orchestration/multi-model-team-groups'
+import { renderTeamGroupSkillMarkdown } from '../../../../shared/orchestration/multi-model-team-group-skill'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Switch } from '@/components/ui/switch'
+import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
-import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
-import { TeamRoleCard, type SelectableAgentOption } from './TeamRoleCard'
+import { TeamBotEmployeeDialog } from './TeamBotEmployeeDialog'
+import { TeamGroupCreateDialog } from './TeamGroupCreateDialog'
+import { TeamGroupHeaderBar, TeamGroupImportDialog } from './TeamGroupHeaderBar'
+import { TeamGroupLeftPanel } from './TeamGroupLeftPanel'
+import { TeamGroupMemoryTab } from './TeamGroupMemoryTab'
+import { TeamGroupRulesTab } from './TeamGroupRulesTab'
+import type { SelectableAgentOption } from './TeamRoleCard'
 
-const REVIEW_DEPTH_OPTIONS: readonly MultiModelReviewDepth[] = ['high', 'xhigh']
+type ActiveTab = 'rules' | 'memory' | 'preview'
 
 export default function MultiModelTeamPage(): React.JSX.Element {
   const settings = useAppStore((state) => state.settings)
@@ -26,20 +38,43 @@ export default function MultiModelTeamPage(): React.JSX.Element {
   const closeTeamPage = useAppStore((state) => state.closeTeamPage)
   const { detectedIds } = useDetectedAgents({ kind: 'local' })
 
-  const preset = useMemo(
-    () => normalizeMultiModelTeamPreset(settings?.multiModelTeamPreset),
-    [settings?.multiModelTeamPreset]
+  const workspace = useMemo(
+    () =>
+      normalizeMultiModelTeamWorkspace(
+        settings?.multiModelTeamWorkspace,
+        settings?.multiModelTeamPreset
+      ),
+    [settings?.multiModelTeamPreset, settings?.multiModelTeamWorkspace]
   )
-  const [synced, setSynced] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [previewOpen, setPreviewOpen] = useState(false)
+  const activeGroup = useMemo(
+    () => workspace.groups.find((g) => g.id === workspace.activeGroupId) ?? workspace.groups[0]!,
+    [workspace]
+  )
+  const inGroupEmployees = useMemo(
+    () => workspace.employees.filter((e) => activeGroup.memberEmployeeIds.includes(e.id)),
+    [activeGroup.memberEmployeeIds, workspace.employees]
+  )
 
-  useEffect(() => {
+  const [activeTab, setActiveTab] = useState<ActiveTab>('rules')
+  const [syncedSkillIds, setSyncedSkillIds] = useState<Set<string>>(() => new Set())
+  const [busy, setBusy] = useState(false)
+  const [memoryPaths, setMemoryPaths] = useState<TeamGroupMemoryPaths | null>(null)
+  const [createGroupOpen, setCreateGroupOpen] = useState(false)
+  const [employeeDialogOpen, setEmployeeDialogOpen] = useState(false)
+  const [editingEmployee, setEditingEmployee] = useState<TeamBotEmployee | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
+  const [importJson, setImportJson] = useState('')
+
+  const refreshInstalledSkills = useCallback(() => {
     void window.api.skills
       .marketplaceListInstalled()
-      .then((ids) => setSynced(ids.includes(COCO_MULTI_MODEL_TEAM_SKILL_ID)))
+      .then((ids) => setSyncedSkillIds(new Set(ids)))
       .catch(() => {})
   }, [])
+
+  useEffect(() => {
+    refreshInstalledSkills()
+  }, [refreshInstalledSkills])
 
   const agentOptions = useMemo<SelectableAgentOption[]>(() => {
     const installedIds = detectedIds ?? []
@@ -50,43 +85,153 @@ export default function MultiModelTeamPage(): React.JSX.Element {
       strength: item.strength,
       installed: installedSet.has(item.id)
     }))
-    const knownIds = new Set(list.map((item) => item.id))
-    for (const agentId of installedIds) {
-      if (!knownIds.has(agentId)) {
-        list.push({ id: agentId, label: agentId, installed: true })
-        knownIds.add(agentId)
+    const known = new Set(list.map((item) => item.id))
+    for (const id of installedIds) {
+      if (!known.has(id)) {
+        list.push({ id, label: id, installed: true })
+        known.add(id)
       }
     }
     return list
   }, [detectedIds])
 
-  const generatedMarkdown = useMemo(() => renderMultiModelTeamSkillMarkdown(preset), [preset])
+  const persistWorkspace = useCallback(
+    (next: MultiModelTeamWorkspaceState) => {
+      void updateSettings({ multiModelTeamWorkspace: next })
+    },
+    [updateSettings]
+  )
 
-  const patchPreset = (updates: Partial<MultiModelTeamPreset>): void => {
-    const next = normalizeMultiModelTeamPreset({
-      ...preset,
-      ...updates,
-      templateId: updates.templateId ?? 'custom'
+  const patchActiveGroup = (updates: Partial<MultiModelTeamGroup>): void => {
+    persistWorkspace({
+      ...workspace,
+      groups: workspace.groups.map((g) => (g.id === activeGroup.id ? { ...g, ...updates } : g))
     })
-    void updateSettings({ multiModelTeamPreset: next })
+  }
+
+  const patchActiveRules = (updates: Partial<TeamGroupRules>): void => {
+    patchActiveGroup({ rules: { ...activeGroup.rules, ...updates } })
+  }
+
+  const generatedMarkdown = useMemo(
+    () => renderTeamGroupSkillMarkdown(activeGroup, inGroupEmployees, memoryPaths),
+    [activeGroup, inGroupEmployees, memoryPaths]
+  )
+
+  const handleCreateGroup = async (input: CreateTeamGroupInput): Promise<void> => {
+    const created = createTeamGroupWithStarterBots(workspace, input)
+    await updateSettings({ multiModelTeamWorkspace: created.workspace })
+    await window.api.skills.teamGroupInitMemory({
+      groupId: created.group.id,
+      groupName: created.group.name,
+      projectDir: created.group.projectDir
+    })
+    toast.success(`已创建协同群「${created.group.name}」并自动建好 3 位初始 Bot 员工与独立记忆库`)
+  }
+
+  const handleDeleteGroup = async (group: MultiModelTeamGroup): Promise<void> => {
+    const remaining = workspace.groups.filter((g) => g.id !== group.id)
+    if (remaining.length === 0) {
+      return
+    }
+    await window.api.skills.marketplaceUninstall(group.skillId)
+    persistWorkspace({
+      ...workspace,
+      activeGroupId:
+        workspace.activeGroupId === group.id ? remaining[0]!.id : workspace.activeGroupId,
+      groups: remaining
+    })
+    refreshInstalledSkills()
+    toast.success(`已删除群组「${group.name}」配置与技能（磁盘记忆库文件已安全保留）`)
+  }
+
+  const handleSaveEmployee = (payload: Omit<TeamBotEmployee, 'id'> & { id?: string }): void => {
+    if (payload.id) {
+      persistWorkspace({
+        ...workspace,
+        employees: workspace.employees.map((e) =>
+          e.id === payload.id ? { ...e, ...payload, id: payload.id } : e
+        )
+      })
+      toast.success(`已更新员工：${payload.name}`)
+      return
+    }
+    const newId = `emp-${Date.now().toString(36)}`
+    const created: TeamBotEmployee = { ...payload, id: newId }
+    persistWorkspace({
+      ...workspace,
+      employees: [...workspace.employees, created],
+      groups: workspace.groups.map((g) =>
+        g.id === activeGroup.id ? { ...g, memberEmployeeIds: [...g.memberEmployeeIds, newId] } : g
+      )
+    })
+    toast.success(`已新建并拉入员工：${created.name}`)
+  }
+
+  const handleToggleEmployeeInGroup = (employeeId: string, inGroup: boolean): void => {
+    if (!inGroup) {
+      persistWorkspace(removeEmployeeFromGroup(workspace, activeGroup.id, employeeId))
+      return
+    }
+    patchActiveGroup({
+      memberEmployeeIds: Array.from(new Set([...activeGroup.memberEmployeeIds, employeeId]))
+    })
+  }
+
+  const handlePullNativeBot = (nativeBot: { id: string; name: string; agent?: string }): void => {
+    const newId = `emp-bot-${Date.now().toString(36)}`
+    const created: TeamBotEmployee = {
+      id: newId,
+      name: nativeBot.name,
+      roleTitle: 'Coco 原生 Bot',
+      agentId: nativeBot.agent || 'antigravity',
+      readOnly: false,
+      duties: `由 Coco 原生 Bot「${nativeBot.name}」接入协同群`,
+      customRules: '',
+      source: 'coco-bot',
+      nativeBotId: nativeBot.id
+    }
+    persistWorkspace({
+      ...workspace,
+      employees: [...workspace.employees, created],
+      groups: workspace.groups.map((g) =>
+        g.id === activeGroup.id ? { ...g, memberEmployeeIds: [...g.memberEmployeeIds, newId] } : g
+      )
+    })
+    toast.success(`已将原生 Bot「${nativeBot.name}」拉入当前群组`)
   }
 
   const handleApplyAndSync = async (): Promise<void> => {
     setBusy(true)
     try {
-      await updateSettings({ multiModelTeamPreset: preset })
+      await updateSettings({ multiModelTeamWorkspace: workspace })
+      const initRes = await window.api.skills.teamGroupInitMemory({
+        groupId: activeGroup.id,
+        groupName: activeGroup.name,
+        projectDir: activeGroup.projectDir
+      })
+      const resolvedPaths = initRes.ok ? initRes.paths : memoryPaths
+      if (initRes.ok) {
+        setMemoryPaths(initRes.paths)
+      }
       const targetAgentIds = Array.from(
-        new Set([preset.commanderAgent, preset.advisorAgent, preset.executorAgent])
+        new Set([
+          activeGroup.commanderAgent,
+          activeGroup.advisorAgent,
+          activeGroup.executorAgent,
+          ...inGroupEmployees.map((e) => e.agentId)
+        ])
       )
+      const content = renderTeamGroupSkillMarkdown(activeGroup, inGroupEmployees, resolvedPaths)
       const result = await window.api.skills.marketplaceWriteLocal({
-        skillId: COCO_MULTI_MODEL_TEAM_SKILL_ID,
-        content: generatedMarkdown,
+        skillId: activeGroup.skillId,
+        content,
         targetAgentIds
       })
       if (result.ok) {
-        setSynced(true)
-        const syncedCount = result.installedPaths?.length ?? 1
-        toast.success(`已同步协同技能至 ${syncedCount} 个代理技能目录（含 ~/.agents/skills）`)
+        refreshInstalledSkills()
+        const count = result.installedPaths?.length ?? 1
+        toast.success(`已同步本群技能 /${activeGroup.skillId} 至 ${count} 个代理目录并就绪记忆库`)
       } else {
         toast.error(result.error)
       }
@@ -95,272 +240,188 @@ export default function MultiModelTeamPage(): React.JSX.Element {
     }
   }
 
-  const handleUninstallSkill = async (): Promise<void> => {
+  const handleRemoveSkill = async (): Promise<void> => {
     setBusy(true)
     try {
-      const result = await window.api.skills.marketplaceUninstall(COCO_MULTI_MODEL_TEAM_SKILL_ID)
-      if (result.ok) {
-        setSynced(false)
-        toast.success('已移除本机多模型协同技能文件')
+      const res = await window.api.skills.marketplaceUninstall(activeGroup.skillId)
+      if (res.ok) {
+        refreshInstalledSkills()
+        toast.success(`已移除本群技能 /${activeGroup.skillId}`)
       } else {
-        toast.error(result.error)
+        toast.error(res.error)
       }
     } finally {
       setBusy(false)
     }
   }
 
-  const handleCopyMarkdown = async (): Promise<void> => {
-    await navigator.clipboard.writeText(generatedMarkdown)
-    toast.success('已复制完整调度规范 Markdown')
+  const handleCopyLaunchPrompt = async (): Promise<void> => {
+    const dir = memoryPaths?.memoryDir ?? `~/.coco/team-groups/${activeGroup.id}/memory`
+    await navigator.clipboard.writeText(buildGroupLaunchPrompt(activeGroup, dir))
+    toast.success('已复制本群启动口令，可直接粘贴到新对话激活本群（防串群）')
+  }
+
+  const handleExportTemplate = async (): Promise<void> => {
+    await navigator.clipboard.writeText(
+      exportTeamGroupTemplateJson(activeGroup, workspace.employees)
+    )
+    toast.success('已复制群配置模板 JSON（已自动剥离本机路径）')
+  }
+
+  const handleImportTemplate = (): void => {
+    const res = importTeamGroupTemplateJson(importJson, workspace)
+    if (!res.ok) {
+      toast.error(res.error)
+      return
+    }
+    persistWorkspace(res.workspace)
+    setImportJson('')
+    setImportOpen(false)
+    toast.success(`已导入协同群「${res.group.name}」`)
   }
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-background text-foreground">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 px-6 py-3.5">
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-sm font-semibold text-foreground">多模型协同</h1>
-          <span className="rounded bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-            {synced ? '已同步生效' : '未同步'}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button type="button" variant="outline" size="xs" onClick={() => setPreviewOpen(true)}>
-            <Eye className="size-3" />
-            预览规范
-          </Button>
-          {synced ? (
-            <Button
-              type="button"
-              variant="ghost-muted-destructive"
-              size="xs"
-              disabled={busy}
-              onClick={() => void handleUninstallSkill()}
-            >
-              <Trash2 className="size-3" />
-              移除技能
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="default"
-            size="xs"
-            disabled={busy}
-            onClick={() => void handleApplyAndSync()}
-          >
-            {busy ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
-            应用并同步技能
-          </Button>
-          <Button
-            type="button"
-            variant="ghost-muted"
-            size="icon-xs"
-            aria-label="关闭多模型协同"
-            onClick={closeTeamPage}
-          >
-            <X className="size-4" />
-          </Button>
-        </div>
-      </header>
+      <TeamGroupHeaderBar
+        group={activeGroup}
+        isSynced={syncedSkillIds.has(activeGroup.skillId)}
+        busy={busy}
+        onRename={(name) => patchActiveGroup({ name })}
+        onCopyLaunchPrompt={() => void handleCopyLaunchPrompt()}
+        onExportTemplate={() => void handleExportTemplate()}
+        onOpenImport={() => setImportOpen(true)}
+        onRemoveSkill={() => void handleRemoveSkill()}
+        onApplyAndSync={() => void handleApplyAndSync()}
+        onClose={closeTeamPage}
+      />
 
-      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-6 py-5">
-        <div className="mx-auto max-w-5xl space-y-6">
-          <div className="space-y-2">
-            <h2 className="text-xs font-semibold text-muted-foreground">快捷团队预设</h2>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {MULTI_MODEL_TEAM_PRESET_TEMPLATES.map((tpl) => {
-                const selected = preset.templateId === tpl.id
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => void updateSettings({ multiModelTeamPreset: tpl.preset })}
-                    className={cn(
-                      'rounded-lg border p-3.5 text-left transition-colors',
-                      selected
-                        ? 'border-foreground/30 bg-accent/25'
-                        : 'border-border/60 bg-card/60 hover:border-border hover:bg-accent/15'
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium text-foreground">{tpl.name}</span>
-                      {selected ? (
-                        <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-secondary-foreground">
-                          当前预设
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">{tpl.tagline}</p>
-                  </button>
-                )
-              })}
-            </div>
+      <div className="flex min-h-0 flex-1">
+        <TeamGroupLeftPanel
+          groups={workspace.groups}
+          activeGroup={activeGroup}
+          employees={workspace.employees}
+          syncedSkillIds={syncedSkillIds}
+          onSelectGroup={(id) => persistWorkspace({ ...workspace, activeGroupId: id })}
+          onOpenCreateGroup={() => setCreateGroupOpen(true)}
+          onDeleteGroup={(g) => void handleDeleteGroup(g)}
+          onToggleEmployeeInGroup={handleToggleEmployeeInGroup}
+          onOpenNewEmployee={() => {
+            setEditingEmployee(null)
+            setEmployeeDialogOpen(true)
+          }}
+          onEditEmployee={(emp) => {
+            setEditingEmployee(emp)
+            setEmployeeDialogOpen(true)
+          }}
+          onDeleteEmployee={(emp) => {
+            persistWorkspace(deleteEmployeePermanently(workspace, emp.id))
+            toast.success(`已永久删除员工：${emp.name}`)
+          }}
+          onPullNativeBot={handlePullNativeBot}
+        />
+
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex shrink-0 items-center gap-1 border-b border-border/50 px-5 py-2">
+            {(
+              [
+                ['rules', '成员与群规则', SlidersHorizontal],
+                ['memory', '群独立记忆库', Database],
+                ['preview', '本群规范预览', Eye]
+              ] as const
+            ).map(([tabKey, label, Icon]) => (
+              <button
+                key={tabKey}
+                type="button"
+                onClick={() => setActiveTab(tabKey)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                  activeTab === tabKey
+                    ? 'bg-accent text-accent-foreground'
+                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                )}
+              >
+                <Icon className="size-3.5" />
+                {label}
+              </button>
+            ))}
           </div>
 
-          <div className="space-y-2">
-            <h2 className="text-xs font-semibold text-muted-foreground">自定义三岗位角色</h2>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-              <TeamRoleCard
-                icon={Crown}
-                roleTitle="总指挥"
-                roleSubtitle="需求理解 · 拆解 · 前端与汇总"
-                duties="直接与你对话，拆解任务、做前端视觉与交互验收，把独立硬活派给执行代理，复核后再用简洁中文汇报。"
-                selectedAgentId={preset.commanderAgent}
-                options={agentOptions}
-                onSelectAgent={(commanderAgent) => patchPreset({ commanderAgent })}
-              />
-              <TeamRoleCard
-                icon={Lightbulb}
-                roleTitle="军师顾问"
-                roleSubtitle="大方案双路出稿 · 文案与交互"
-                duties="只读不改文件，基于你的原话独立输出方案视角，帮总指挥润色界面文案与交互引导，避免思维盲区。"
-                selectedAgentId={preset.advisorAgent}
-                options={agentOptions}
-                onSelectAgent={(advisorAgent) => patchPreset({ advisorAgent })}
-              />
-              <TeamRoleCard
-                icon={ShieldCheck}
-                roleTitle="执行与审查"
-                roleSubtitle="后端硬活 · 浏览器操控 · 两级审查"
-                duties="承接接口定死的独立后端/算法/性能模块，并在合并上线前做严格的两级代码审查，守住最后一道防线。"
-                selectedAgentId={preset.executorAgent}
-                options={agentOptions}
-                onSelectAgent={(executorAgent) => patchPreset({ executorAgent })}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-3 rounded-lg border border-border/60 bg-card/60 p-4">
-            <h2 className="text-xs font-semibold text-muted-foreground">协同调度规则</h2>
-            <div className="divide-y divide-border/50">
-              <div className="flex items-center justify-between gap-4 py-2.5">
-                <div>
-                  <p className="text-xs font-medium text-foreground">大方案双路独立出稿</p>
-                  <p className="text-[11px] text-muted-foreground">
-                    架构级大任务由总指挥与军师各自独立出稿（互不剧透），再由总指挥核实合并并标出分歧。
-                  </p>
-                </div>
-                <Switch
-                  checked={preset.dualDraftPlans}
-                  onCheckedChange={(dualDraftPlans) => patchPreset({ dualDraftPlans })}
+          <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-5 py-4">
+            <div className="mx-auto max-w-4xl">
+              {activeTab === 'rules' ? (
+                <TeamGroupRulesTab
+                  group={activeGroup}
+                  inGroupEmployees={inGroupEmployees}
+                  agentOptions={agentOptions}
+                  onPatchGroup={patchActiveGroup}
+                  onPatchRules={patchActiveRules}
+                  onEditEmployee={(emp) => {
+                    setEditingEmployee(emp)
+                    setEmployeeDialogOpen(true)
+                  }}
+                  onRemoveEmployee={(id) => handleToggleEmployeeInGroup(id, false)}
                 />
-              </div>
-
-              <div className="flex items-center justify-between gap-4 py-2.5">
-                <div>
-                  <p className="text-xs font-medium text-foreground">界面文案与交互请军师润色</p>
-                  <p className="text-[11px] text-muted-foreground">
-                    前端页面由总指挥先做一版，再请军师优化人话文案与交互流程。
-                  </p>
-                </div>
-                <Switch
-                  checked={preset.advisorCopyReview}
-                  onCheckedChange={(advisorCopyReview) => patchPreset({ advisorCopyReview })}
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-4 py-2.5">
-                <div className="space-y-1">
-                  <p className="text-xs font-medium text-foreground">
-                    合并前两级代码审查（阻断级 vs 建议级）
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    仅算错钱、丢数据、越权、发布事故类问题阻断上线；达到最大轮数后交由你拍板。
-                  </p>
-                </div>
-                <Switch
-                  checked={preset.twoTierCodeReview}
-                  onCheckedChange={(twoTierCodeReview) => patchPreset({ twoTierCodeReview })}
-                />
-              </div>
-
-              {preset.twoTierCodeReview ? (
-                <div className="flex flex-wrap items-center justify-between gap-4 py-2.5">
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-muted-foreground">最大审查轮数</span>
-                    {[1, 2, 3].map((rounds) => (
-                      <Button
-                        key={rounds}
-                        type="button"
-                        variant={preset.maxReviewRounds === rounds ? 'secondary' : 'outline'}
-                        size="xs"
-                        onClick={() => patchPreset({ maxReviewRounds: rounds })}
-                      >
-                        {rounds} 轮
-                      </Button>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-muted-foreground">默认审查深度</span>
-                    {REVIEW_DEPTH_OPTIONS.map((depth) => (
-                      <Button
-                        key={depth}
-                        type="button"
-                        variant={preset.defaultReviewDepth === depth ? 'secondary' : 'outline'}
-                        size="xs"
-                        onClick={() => patchPreset({ defaultReviewDepth: depth })}
-                      >
-                        {depth === 'high' ? 'high（敏感文件升 xhigh）' : '全量 xhigh'}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
               ) : null}
 
-              <div className="flex items-center justify-between gap-4 py-2.5">
-                <div>
-                  <p className="text-xs font-medium text-foreground">错误沉淀为硬性检查</p>
-                  <p className="text-[11px] text-muted-foreground">
-                    被纠正或审查退回一次，在同一改动里写成类型约束或守卫单测，杜绝同类问题复发。
-                  </p>
-                </div>
-                <Switch
-                  checked={preset.hardenMistakesIntoChecks}
-                  onCheckedChange={(hardenMistakesIntoChecks) =>
-                    patchPreset({ hardenMistakesIntoChecks })
-                  }
+              {activeTab === 'memory' ? (
+                <TeamGroupMemoryTab
+                  group={activeGroup}
+                  onUpdateProjectDir={(projectDir) => patchActiveGroup({ projectDir })}
+                  onMemoryPathsChange={setMemoryPaths}
                 />
-              </div>
+              ) : null}
+
+              {activeTab === 'preview' ? (
+                <div className="space-y-3 pb-10">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      专属规范路径：~/.agents/skills/{activeGroup.skillId}/SKILL.md
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(generatedMarkdown)
+                        toast.success('已复制本群完整规范 Markdown')
+                      }}
+                    >
+                      <Copy className="size-3" />
+                      复制全文
+                    </Button>
+                  </div>
+                  <pre className="whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-muted/20 p-4 font-mono text-xs leading-relaxed text-foreground/90">
+                    {generatedMarkdown}
+                  </pre>
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
       </div>
 
-      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>
-              协同技能规范预览（~/.agents/skills/{COCO_MULTI_MODEL_TEAM_SKILL_ID}/SKILL.md）
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div className="max-h-[55vh] overflow-y-auto scrollbar-sleek rounded-md border border-border/60 bg-muted/20 p-3">
-              <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-foreground/90">
-                {generatedMarkdown}
-              </pre>
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={() => void handleCopyMarkdown()}
-              >
-                <Copy className="size-3" />
-                复制全文
-              </Button>
-              <Button
-                type="button"
-                variant="default"
-                size="xs"
-                onClick={() => setPreviewOpen(false)}
-              >
-                关闭
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <TeamGroupCreateDialog
+        open={createGroupOpen}
+        onOpenChange={setCreateGroupOpen}
+        agentOptions={agentOptions}
+        onCreate={handleCreateGroup}
+      />
+
+      <TeamBotEmployeeDialog
+        open={employeeDialogOpen}
+        onOpenChange={setEmployeeDialogOpen}
+        initialEmployee={editingEmployee}
+        agentOptions={agentOptions}
+        onSave={handleSaveEmployee}
+      />
+
+      <TeamGroupImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        value={importJson}
+        onChange={setImportJson}
+        onConfirm={handleImportTemplate}
+      />
     </div>
   )
 }
