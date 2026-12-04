@@ -4,21 +4,25 @@
 
 ## 0. 当前工作区状态快照（先读这里）
 
-- **已提交基线**：`main @ e3910221197`（领先 `coco/main` 4 个提交，含批次 1–2 + T3 设置页 + Windows 插件体系 + 遗留模块清理项 2/6/48 + 品牌与版本收尾项 8/11/12/15 + 包体瘦身与依赖清理项 13/14）。**尚未 push 到远端、尚未重新出包**。
-- **未提交改动（项 17 图标矢量重做，已落盘并目视复核通过）**：
-  - `resources/logo.svg` 与 `resources/icon-source/icon.icon/Assets/logo.svg`：从 base64 位图套壳升级为真矢量 `<path>`（520 B，纯白单色路径兼容前端 `invert dark:invert-0` 深浅色自适应）；
-  - `resources/build/icon.png`（1024×1024）、`resources/icon.png`（256×256）、`resources/build/icon.ico`（6 帧：16 / 24 / 32 / 48 / 64 / 256）：基于真矢量母版离屏高精度渲染；16 / 24 / 32px 小尺寸帧采用满幅圆角方底与加粗纯白笔画特调，彻底解决任务栏/标题栏小尺寸笔画发虚偏淡问题（多尺寸对比预览图存至 `D:\软件\豆包\下载\coco-icon-preview.png`）。
+- **已提交基线**：`main @ c4c1aad7895`（领先 `coco/main` 6 个提交，含批次 1–2 + T3 设置页 + Windows 插件体系 + 遗留模块清理项 2/6/48 + 品牌与版本收尾项 8/11/12/15 + 包体瘦身与依赖清理项 13/14 + 项 17 真矢量图标重做 `a0d09274d6b` + 更新源/本机独立身份/关于弹窗文案隔离 `c4c1aad7895`）。**尚未 push 到远端**。
+- **最近改动（`c4c1aad7895`）**：
+  - **更新源与 GitHub 关联独立化**：`config/coco-branding.cjs`、`config/electron-builder.config.cjs`、`src/shared/updater/release-channel.ts`、`src/main/updater/**` 及 4 处外链残留全部切至 `PAImouxing/Coco-Multi-Agent-Workbench`；移除 `SignPath Foundation` 证书校验并设置 `verifyUpdateCodeSignature: false`（注：私有仓库匿名更新会 404，需在线一键更新时需将发布仓库设为 Public）。
+  - **本机身份与数据隔离**：`dev-instance-identity.ts` 改为 `BASE_APP_NAME = 'Coco'`、`BASE_APP_USER_MODEL_ID = 'com.coco.desktop'`；`electron-builder.config.cjs` 的 `extraMetadata` 注入 `name: 'coco'` / `productName: 'Coco'`，安装版默认数据目录落入 `%APPDATA%\Coco`，更新缓存目录为 `coco-updater`，与本机正式版 Orca / T3 Code 彻底解耦。
+  - **关于弹窗文案**：`TitlebarLeftControls.tsx` 改为 `基于 T3 Code 和 Orca 魔改`。
 - **最新验证基线**：
-  - **已实测通过**：多尺寸浅/深色背景预览图目视复核通过；`electron-vite` 桌面端生产构建通过（验证新版 `logo.svg` 打包进渲染器无异常）。
-  - **未验证**：项 17 `git commit`、Rust `windows-cli-launcher` 重新编译、`build:win` 完整出 Windows 安装包与实机安装快捷方式目视验收、远端 `git push`。
+  - **已实测通过**：
+    - `updater-daemon-protocol-guard.test.ts` 20/20 通过（`--maxWorkers=1`）；5 工程全量 `typecheck` 0 错误；`electron-vite` 生产构建通过（430 chunks，preload 沙箱校验 OK）。
+    - `build:win` 全量出包退出码 `0`（含 Rust `orca-cli-launcher`、`orca-agent-hook` 重编译 + 打包后 6 项校验全部 OK）。
+    - 产物核验：`dist\coco-windows-setup.exe`（**199.17 MB**）、`dist\win-unpacked\Coco.exe`（**238.44 MB**）、`dist\latest.yml`（`1.0.0`）；`dist\win-unpacked\resources\app-update.yml` 指向 `PAImouxing/Coco-Multi-Agent-Workbench`（`updaterCacheDirName: coco-updater`）；`dist\win-unpacked\resources\ripgrep` 仅保留 `win32-x64`。
+  - **未验证**：实机安装 `dist\coco-windows-setup.exe` 后的桌面/任务栏图标与 `%APPDATA%\Coco` 落点目视验收、远端 `git push` 与 GitHub Release 上传。
 - **隔离启动命令（本机 `cmd` 执行，严禁触碰 `%APPDATA%\Orca`）**：
   ```bat
   set "ORCA_DEV_USER_DATA_PATH=D:\软件\coco\.coco-dev-profile" && "D:\软件\coco\node_modules\electron\dist\electron.exe" "D:\软件\coco" --user-data-dir="D:\软件\coco\.coco-dev-profile"
   ```
 - **其他环境说明**：`pingdotgg/t3code v0.1.13` 已安装到 `D:\软件\t3code`；临时文件（`T3-Code-0.1.13-x64.exe`、`test-coco-launch.bat`、`coco-icon-preview.png`）统一存于 `D:\软件\豆包\下载`，待用户确认项目完结后清理。
 - **下一步队列**：
-  1. 将项 17 图标矢量重做 `git commit` 固化；
-  2. 执行 `build:win` 全量重新出 Windows 安装包（含 Rust `windows-cli-launcher` 编译 + `Coco.exe` + 瘦身 23.51 MB + 新矢量图标）并推送远端 `coco/main`（项 16）。
+  1. 实机安装 `dist\coco-windows-setup.exe` 验收图标、关于文案与独立数据目录；
+  2. 确认后执行 `git push coco main` 推送全部提交并按需更新 GitHub Release（`coco-windows-setup.exe` + `latest.yml` + `.blockmap`）。
 - **注意**：第 3、5 节记录的是 v1.0.0 发布时的历史状态；其中「自定义 AI 模块」「保留 orca-account 类型」两项已被批次 2 项 10 推翻移除，历史条目保留仅作溯源，以第 13.6 节与第 14 节现状为准。
 
 ## 1. 项目概览与隔离红线
