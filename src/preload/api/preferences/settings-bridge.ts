@@ -7,6 +7,10 @@ import type {
   WarpThemeImportPreview,
   WarpThemeImportSource
 } from '../../../shared/terminal-themes/terminal-custom-themes'
+import type {
+  ProxyConnectivityTestRequest,
+  ProxyConnectivityTestResult
+} from '../../../shared/network/proxy-connectivity-types'
 import type { PreloadApi } from '../../api-types'
 
 export const settingsApi = {
@@ -23,6 +27,11 @@ export const settingsApi = {
     ipcRenderer.invoke('settings:update-pr-bot-author-override', args),
 
   listFonts: (): Promise<string[]> => ipcRenderer.invoke('settings:listFonts'),
+
+  testProxyConnection: (
+    args?: ProxyConnectivityTestRequest
+  ): Promise<ProxyConnectivityTestResult> =>
+    ipcRenderer.invoke('settings:testProxyConnection', args),
 
   previewGhosttyImport: (
     source?: TerminalConfigImportSource

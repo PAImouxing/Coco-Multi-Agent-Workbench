@@ -5,6 +5,10 @@ import type {
 } from '../../../shared/terminal-themes/terminal-custom-themes'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type {
+  ProxyConnectivityTestRequest,
+  ProxyConnectivityTestResult
+} from '../../../shared/network/proxy-connectivity-types'
+import type {
   TerminalConfigImportPreview,
   TerminalConfigImportSource
 } from '../../../shared/terminal/appearance/terminal-config-import-preview'
@@ -19,6 +23,9 @@ export type SettingsApi = {
   }) => Promise<GlobalSettings>
   updatePRBotAuthorOverride: (args: { author: string; isBot: boolean }) => Promise<GlobalSettings>
   listFonts: () => Promise<string[]>
+  testProxyConnection?: (
+    args?: ProxyConnectivityTestRequest
+  ) => Promise<ProxyConnectivityTestResult>
   previewGhosttyImport: (
     source?: TerminalConfigImportSource
   ) => Promise<TerminalConfigImportPreview>

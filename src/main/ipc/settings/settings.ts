@@ -112,6 +112,24 @@ export function registerSettingsHandlers(
     return listSystemFontFamilies()
   })
 
+  ipcMain.handle(
+    'settings:testProxyConnection',
+    async (
+      _event,
+      args?: {
+        httpProxyUrl?: string
+        httpProxyBypassRules?: string
+      }
+    ) => {
+      const { testProxyConnectivity } = await import('../../network/proxy-connectivity-test')
+      const current = store.getSettings()
+      return testProxyConnectivity({
+        httpProxyUrl: args?.httpProxyUrl ?? current.httpProxyUrl,
+        httpProxyBypassRules: args?.httpProxyBypassRules ?? current.httpProxyBypassRules
+      })
+    }
+  )
+
   ipcMain.handle('cache:getGitHub', () => {
     return store.getGitHubCache()
   })
