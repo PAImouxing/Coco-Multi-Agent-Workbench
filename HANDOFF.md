@@ -4,21 +4,21 @@
 
 ## 0. 当前工作区状态快照（先读这里）
 
-- **已提交基线**：`main @ bd1ff97ae11`（领先 `coco/main` 3 个提交，含批次 1–2 + T3 设置页 + Windows 插件体系 + 遗留模块清理项 2/6/48 + 品牌与版本收尾项 8/11/12/15）。**尚未 push 到远端、尚未重新出包**。
-- **未提交改动（包体瘦身与依赖清理：项 13 / 14，已落盘并核验）**：
-  1. **项 13（包体瘦身 ~23.51 MB）**：`config/bundled-ripgrep-resources.cjs` 仅保留 `win32-x64`（裁掉 `darwin-arm64` / `darwin-x64` / `linux-arm64` / `linux-x64` / `win32-arm64` 共 23.51 MB）；删除 `resources/tray/orca-menu-barTemplate.png` 及 `@2x.png`，并在 `config/electron-builder.config.cjs` 的 `files` 中补充排除。
-  2. **项 14（非 Windows 依赖与 lockfile 清理）**：`package.json` 移除 `@electron/osx-sign` 及 4 个 darwin/linux `@transcribe-cpp/*` 依赖，通过 `corepack pnpm install --lockfile-only --ignore-scripts` 刷新 `pnpm-lock.yaml`（通过供应链策略校验）。
+- **已提交基线**：`main @ e3910221197`（领先 `coco/main` 4 个提交，含批次 1–2 + T3 设置页 + Windows 插件体系 + 遗留模块清理项 2/6/48 + 品牌与版本收尾项 8/11/12/15 + 包体瘦身与依赖清理项 13/14）。**尚未 push 到远端、尚未重新出包**。
+- **未提交改动（项 17 图标矢量重做，已落盘并目视复核通过）**：
+  - `resources/logo.svg` 与 `resources/icon-source/icon.icon/Assets/logo.svg`：从 base64 位图套壳升级为真矢量 `<path>`（520 B，纯白单色路径兼容前端 `invert dark:invert-0` 深浅色自适应）；
+  - `resources/build/icon.png`（1024×1024）、`resources/icon.png`（256×256）、`resources/build/icon.ico`（6 帧：16 / 24 / 32 / 48 / 64 / 256）：基于真矢量母版离屏高精度渲染；16 / 24 / 32px 小尺寸帧采用满幅圆角方底与加粗纯白笔画特调，彻底解决任务栏/标题栏小尺寸笔画发虚偏淡问题（多尺寸对比预览图存至 `D:\软件\豆包\下载\coco-icon-preview.png`）。
 - **最新验证基线**：
-  - **已实测通过**：`bundled-ripgrep-resources.cjs` 与 `electron-builder.config.cjs` 配置加载及 `assertBundledRipgrepInstalled()` 校验通过；`pnpm-lock.yaml` 供应链策略通过；上一提交 `bd1ff97ae11` 已通过精准单测（3 文件 6/6）、全量 5 工程 typecheck（0 错误）及 `electron-vite` 生产构建（27.50s）。
-  - **未验证**：Rust `windows-cli-launcher` 重新编译、真实桌面端目视验收、`git commit` / `build:win` 重新出 Windows 安装包与实测包体大小。
+  - **已实测通过**：多尺寸浅/深色背景预览图目视复核通过；`electron-vite` 桌面端生产构建通过（验证新版 `logo.svg` 打包进渲染器无异常）。
+  - **未验证**：项 17 `git commit`、Rust `windows-cli-launcher` 重新编译、`build:win` 完整出 Windows 安装包与实机安装快捷方式目视验收、远端 `git push`。
 - **隔离启动命令（本机 `cmd` 执行，严禁触碰 `%APPDATA%\Orca`）**：
   ```bat
   set "ORCA_DEV_USER_DATA_PATH=D:\软件\coco\.coco-dev-profile" && "D:\软件\coco\node_modules\electron\dist\electron.exe" "D:\软件\coco" --user-data-dir="D:\软件\coco\.coco-dev-profile"
   ```
-- **其他环境说明**：`pingdotgg/t3code v0.1.13` 已安装到 `D:\软件\t3code`；临时下载物 `D:\软件\豆包\下载\T3-Code-0.1.13-x64.exe`、`D:\软件\豆包\下载\test-coco-launch.bat` 暂留待项目完结后清理。
+- **其他环境说明**：`pingdotgg/t3code v0.1.13` 已安装到 `D:\软件\t3code`；临时文件（`T3-Code-0.1.13-x64.exe`、`test-coco-launch.bat`、`coco-icon-preview.png`）统一存于 `D:\软件\豆包\下载`，待用户确认项目完结后清理。
 - **下一步队列**：
-  1. 将本次包体瘦身与依赖清理（项 13/14）`git commit` 固化；
-  2. 推进剩余收尾项：项 17 图标矢量重做、项 9 CLI 标识符评估、项 16 推送远端与 `build:win` 重新出 Windows 安装包。
+  1. 将项 17 图标矢量重做 `git commit` 固化；
+  2. 执行 `build:win` 全量重新出 Windows 安装包（含 Rust `windows-cli-launcher` 编译 + `Coco.exe` + 瘦身 23.51 MB + 新矢量图标）并推送远端 `coco/main`（项 16）。
 - **注意**：第 3、5 节记录的是 v1.0.0 发布时的历史状态；其中「自定义 AI 模块」「保留 orca-account 类型」两项已被批次 2 项 10 推翻移除，历史条目保留仅作溯源，以第 13.6 节与第 14 节现状为准。
 
 ## 1. 项目概览与隔离红线
