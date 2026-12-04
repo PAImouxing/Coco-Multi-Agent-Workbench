@@ -22,6 +22,7 @@ import { useAiVaultOriginalPaneActions } from '../session-actions/ai-vault-origi
 import { useAiVaultSessionRowHandlers } from '../session-actions/use-ai-vault-session-row-handlers'
 import { useTranslate } from '@/i18n/use-translate'
 import { AiVaultPanelHeader } from './AiVaultPanelHeader'
+import { AiVaultAppleBubbleStack } from '../live-bubbles/AiVaultAppleBubbleStack'
 import {
   aiVaultResultCountLabel,
   AiVaultSessionListBar,
@@ -309,6 +310,8 @@ export default function AiVaultPanel({
       />
 
       {stripProgress ? <AiVaultScanProgressStrip {...stripProgress} /> : null}
+
+      {!searching ? <AiVaultAppleBubbleStack /> : null}
 
       {!searching && error ? (
         <div className="border-b border-sidebar-border px-3 py-2 text-xs text-destructive">
