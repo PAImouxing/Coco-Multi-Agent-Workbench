@@ -4,11 +4,11 @@
 
 ## 0. 当前工作区状态快照（先读这里）
 
-- **已提交基线**：`main @ c4c1aad7895`（领先 `coco/main` 6 个提交，含批次 1–2 + T3 设置页 + Windows 插件体系 + 遗留模块清理项 2/6/48 + 品牌与版本收尾项 8/11/12/15 + 包体瘦身与依赖清理项 13/14 + 项 17 真矢量图标重做 `a0d09274d6b` + 更新源/本机独立身份/关于弹窗文案隔离 `c4c1aad7895`）。**尚未 push 到远端**。
-- **最近改动（`c4c1aad7895`）**：
-  - **更新源与 GitHub 关联独立化**：`config/coco-branding.cjs`、`config/electron-builder.config.cjs`、`src/shared/updater/release-channel.ts`、`src/main/updater/**` 及 4 处外链残留全部切至 `PAImouxing/Coco-Multi-Agent-Workbench`；移除 `SignPath Foundation` 证书校验并设置 `verifyUpdateCodeSignature: false`（注：私有仓库匿名更新会 404，需在线一键更新时需将发布仓库设为 Public）。
-  - **本机身份与数据隔离**：`dev-instance-identity.ts` 改为 `BASE_APP_NAME = 'Coco'`、`BASE_APP_USER_MODEL_ID = 'com.coco.desktop'`；`electron-builder.config.cjs` 的 `extraMetadata` 注入 `name: 'coco'` / `productName: 'Coco'`，安装版默认数据目录落入 `%APPDATA%\Coco`，更新缓存目录为 `coco-updater`，与本机正式版 Orca / T3 Code 彻底解耦。
-  - **关于弹窗文案**：`TitlebarLeftControls.tsx` 改为 `基于 T3 Code 和 Orca 魔改`。
+- **已提交基线**：`main @ 9abae4d3649`（已同步推送 `coco/main`，含批次 1–2 + T3 设置页 + Windows 插件体系 + 遗留模块清理项 2/6/48 + 品牌与版本收尾项 8/11/12/15 + 包体瘦身与依赖清理项 13/14 + 项 17 真矢量图标重做 `a0d09274d6b` + 更新源/本机独立身份/关于弹窗文案隔离 `c4c1aad7895` + 合规版右侧栏额度看板与离线 Token 趋势 / 移除不可用 WSL 主机开关 `9abae4d3649`）。
+- **最近改动（`9abae4d3649`）**：
+  - **主进程合规切断**：禁用 `claude-active-usage-fetch.ts` 对 `api/oauth/usage` 的伪造 UA 主动轮询，以及 `codex-backend-usage-client.ts` / `codex-backend-only-usage.ts` 对 `chatgpt.com/backend-api/wham/usage` 的伪造 UA 回退；仅允许官方 CLI（`agy -p /usage`）、本地官方 RPC（`codex app-server`）与官方会话被动回传。
+  - **右侧栏「额度看板」（`quota` Tab）**：新增 [QuotaDashboardPanel.tsx](file:///D:/软件/coco/src/renderer/src/components/right-sidebar/quota/QuotaDashboardPanel.tsx)、[quota-dashboard-model.ts](file:///D:/软件/coco/src/renderer/src/components/right-sidebar/quota/quota-dashboard-model.ts)、[quota-local-usage-model.ts](file:///D:/软件/coco/src/renderer/src/components/right-sidebar/quota/quota-local-usage-model.ts)，支持剩余/已用切换、一键刷新官方 CLI/RPC、Antigravity 按模型组配额池、Codex 5h/7d 窗口倒计时、Claude 官方页直达，以及复用 `aiVault` 离线会话索引的今日/近 7 日 Token 柱状图与 Top 5 模型分布。
+  - **设置页清理**：移除实验性设置页中不可用的「WSL 发行版作为主机」开关行及搜索索引。
 - **最新验证基线**：
   - **已实测通过**：
     - `updater-daemon-protocol-guard.test.ts` 20/20 通过（`--maxWorkers=1`）；5 工程全量 `typecheck` 0 错误；`electron-vite` 生产构建通过（430 chunks，preload 沙箱校验 OK）。
