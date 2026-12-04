@@ -461,7 +461,7 @@ module.exports = {
     chmodUnixCliLaunchers(resourcesDir, context.electronPlatformName)
   },
   win: {
-    executableName: 'Orca',
+    executableName: 'Coco',
     // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
     // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.

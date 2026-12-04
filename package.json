@@ -1,9 +1,9 @@
 {
   "name": "orca",
-  "version": "1.4.214",
-  "description": "Next-gen IDE for parallel agentic development",
-  "homepage": "https://github.com/stablyai/orca",
-  "author": "stablyai",
+  "version": "1.0.0",
+  "description": "Coco — Next-gen IDE for parallel agentic development on Windows",
+  "homepage": "https://github.com/PAImouxing/Coco-Multi-Agent-Workbench",
+  "author": "PAImouxing",
   "bin": {
     "orca": "./out/cli/index.js",
     "orca-dev": "./config/scripts/development/launch/orca-dev.mjs"

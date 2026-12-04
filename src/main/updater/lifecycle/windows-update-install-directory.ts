@@ -1,13 +1,14 @@
 import { readdirSync } from 'node:fs'
 import { win32 } from 'node:path'
 
-const UNINSTALLER_NAME = 'Uninstall Orca.exe'
+const UNINSTALLER_NAMES = new Set(['uninstall coco.exe', 'uninstall orca.exe'])
 const INSTALL_DIRECTORIES = new Set(['locales', 'resources'])
 // Exact names for Electron's non-binary top-level files: a broad .txt/.json/.html/.log match would
 // let user documents pass, and the next RMDir /r of InstallLocation would delete them.
 const INSTALL_FILES = new Set([
+  'coco.exe',
   'orca.exe',
-  UNINSTALLER_NAME.toLowerCase(),
+  ...UNINSTALLER_NAMES,
   'icudtl.dat',
   'license.electron.txt',
   'licenses.chromium.html',
@@ -26,7 +27,9 @@ function isDedicatedOrcaInstallDirectory(directory: string): boolean {
   }
   try {
     const entries = readdirSync(directory, { withFileTypes: true })
-    if (!entries.some((entry) => entry.isFile() && entry.name === UNINSTALLER_NAME)) {
+    if (
+      !entries.some((entry) => entry.isFile() && UNINSTALLER_NAMES.has(entry.name.toLowerCase()))
+    ) {
       return false
     }
     return entries.every((entry) =>

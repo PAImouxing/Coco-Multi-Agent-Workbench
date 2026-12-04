@@ -4,37 +4,22 @@
 
 ## 0. 当前工作区状态快照（先读这里）
 
-- **已提交基线**：`coco/main @ 369c078ab58`（含批次 1–2：DevTools、Bots Linear/GitHub 组、StarNag、状态栏/侧边栏 SSH 入口、AI Provider Accounts 整页与残链清理）。**尚未 push 到远端、尚未重新出包**。
-- **未提交改动（已落盘、已编译通过，详见第 14 节）**：
-  1. **隔离启动脚本**：`启动Coco.bat` 补全 `--user-data-dir="%ROOT%\.coco-dev-profile"`。
-  2. **终端错误弹窗清理**：移除 `TerminalErrorToast.tsx` 中的「如果这种情况持续存在，请提交议题」与上游 `stablyai/orca/issues` 外链。
-  3. **T3 Code 风格设置界面改造**（优先复用 `pingdotgg/t3code` 原版源码结构与色板微调）：
-     - 居中大圆角浮层弹窗 + 底层工作区保持可见 + 毛玻璃遮罩（含防框选误触关闭）；
-     - 左侧导航栏改为 `w-60` 窄栏、去掉「返回应用」顶栏、顶部紧凑搜索框配 `/` 角标，全部保留的 1–26 板块按「基础（顶层无标题）/ 智能体 / 代码 / 连接与系统」4 组重排；
-     - 通用页右上角新增「恢复设备默认设置」按钮（二次确认，不删项目/工作区/自定义 API 令牌）；
-     - 外观页顶部移植 T3 原版 6 组 OKLCH 双圆球渐变主题卡片，左下角重命名为中文色组名（**云曜 / 绯樱 / 森屿 / 沧海 / 琥珀 / 鸢尾**），持久化 `localStorage` 并在启动与深浅色切换时自动同步；
-     - 通知页品牌字眼统一改为 `Coco`；
-     - 智能体页在提供方下方新增「自定义 API 令牌」管理区（仅走官方公开 API / SDK 或标准 OpenAI 兼容端点，本机存储键 `coco:custom-api-tokens:v1`）。
-  4. **插件页 Windows 化与热门精选分类**：
-     - 左侧导航与主标题旁 `Alpha 版` 徽标改为蓝色 **`Windows`** 徽标，插件页描述 `Orca` 改为 `Coco`；
-     - 新增统一 Windows 兼容判定引擎 `src/shared/plugins/platform/plugin-windows-compatibility.ts`（含单测），目录层（`plugin-marketplace-service.ts`）彻底剔除所有仅限 macOS / Linux 的插件；
-     - 自定义添加插件（本地目录 / Git URL）在 `plugin-install-staging.ts` 接入 manifest + 入口脚本源码强校验，不适配 Windows 直接拦截并展示中文原因；
-     - 顶部新增 **「Windows 热门精选」** 分类区（`WindowsCuratedPluginsSection.tsx`），按「智能体与效率 / 开发与 Git / 编辑器与文档 / 外观与图标」4 类展示 GitHub 官方与社区库中最新、高口碑且适配 Windows 的插件，直接复用原版卡片一键安装。
-  5. **遗留模块清理（项 2 / 项 6 / 项 48）**：
-     - **项 2（SSH 设置面板死文件回收）**：`SshTargetCard.tsx` 精简为仅导出被状态栏复用的 `STATUS_LABELS`/`statusColor`，物理删除 `settings/ssh/` 下其余 28 个死文件（含整个 `server-actions/` 目录）；
-     - **项 6（NativeChat 用量上限 Dock 摘除）**：`NativeChatStructuredSession.tsx` 摘除 `NativeChatUsageLimitActionsProvider` 并改为直接渲染 `NativeChatOrcaStopContext.Provider` + `NativeChatDock`，物理删除 11 个用量上限 Dock 死文件（`NativeChatView` chunk 瘦身 ~60 KB；Bots 侧 `BotUsageLimitMark` 与上下文圆环 `NativeChatContextUsageRing` 完好保留）；
-     - **项 48（i18n 孤儿文案回收）**：经源码精确零引用核验，从全部 11 个语言包中安全清理 1,958 条已删模块孤儿键（每语言 178 条）。
+- **已提交基线**：`main @ 93cacd7b6fe`（领先 `coco/main` 2 个提交，含批次 1–2 + T3 设置页 + Windows 插件体系 + 遗留模块清理项 2/6/48）。**尚未 push 到远端、尚未重新出包**。
+- **未提交改动（品牌与版本收尾：项 8 / 11 / 12 / 15，已落盘并通过编译与测试）**：
+  1. **项 11（版本号对齐 `1.0.0` + 插件引擎兜底）**：`package.json` 版本号对齐 `1.0.0`（`homepage`/`author` 指向 `PAImouxing`）；`src/shared/plugins/installation/plugin-host-version.ts` 新增 `UPSTREAM_ORCA_ENGINE_BASELINE = '1.4.214'` 兜底及单测，确保对外版本 `1.0.0` 同时兼容全部上游 `engines.orca <= 1.4.214` 插件。
+  2. **项 12（主程序命名 `Coco.exe`）**：`config/electron-builder.config.cjs` 改为 `executableName: 'Coco'`；`native/windows-cli-launcher/src/main.rs` 优先定位 `Coco.exe`（回退兼容 `Orca.exe`）；`src/main/updater/lifecycle/windows-update-install-directory.ts` 同时识别 `Uninstall Coco.exe` / `coco.exe` 与旧名，并补全单测。
+  3. **项 8 & 项 15（全 11 语言包品牌文案替换）**：严格保护反引号代码、URL、`orca://`、CLI 命令、`ORCA_*` 环境变量、文件名与 `{{...}}`/`{...}` 插值占位符的前提下，全 11 个语言包（`src/renderer/src/i18n/locales/*.json`）+ `en-runtime-required.json` 共安全替换 **18,228 条** `Orca` 品牌文案为 `Coco`（`zh.json` 1,597 条、0 残留）。
 - **最新验证基线**：
-  - **已实测通过**：`vitest run --config config/vitest.config.ts` 跑 `native-chat-usage-limit-dock-state.test.ts` + `plugin-windows-compatibility.test.ts`（2 文件 6/6 通过）；全量 5 工程 typecheck 0 错误（16,877 / 5,422 / 18,837 / 38 / 5,407 文件）；`electron-vite` 桌面端生产构建通过（26.04s，preload 沙箱校验 OK，430 chunks）。
-  - **未验证**：真实桌面端目视与交互验收、全量 vitest、`git commit` / `build:win` 出包；外部 API 令牌在线连通性。
+  - **已实测通过**：精准单测（`plugin-host-version.test.ts` + `windows-update-install-directory.test.ts` + `plugin-windows-compatibility.test.ts`，3 文件 6/6 通过）；全量 5 工程 typecheck **0 错误**（16,878 / 5,422 / 18,840 / 5,407 / 38 文件）；`electron-vite` 桌面端生产构建通过（27.50s，preload 沙箱校验 OK，430 chunks）。
+  - **未验证**：Rust `windows-cli-launcher` 重新编译、真实桌面端目视验收、全量 vitest、`git commit` / `build:win` 重新出包。
 - **隔离启动命令（本机 `cmd` 执行，严禁触碰 `%APPDATA%\Orca`）**：
   ```bat
   set "ORCA_DEV_USER_DATA_PATH=D:\软件\coco\.coco-dev-profile" && "D:\软件\coco\node_modules\electron\dist\electron.exe" "D:\软件\coco" --user-data-dir="D:\软件\coco\.coco-dev-profile"
   ```
 - **其他环境说明**：`pingdotgg/t3code v0.1.13` 已安装到 `D:\软件\t3code`；临时下载物 `D:\软件\豆包\下载\T3-Code-0.1.13-x64.exe`、`D:\软件\豆包\下载\test-coco-launch.bat` 暂留待项目完结后清理。
-- **下一步队列（待用户醒来复核后推进）**：
-  1. 实机目视验收新版设置页与插件页（Windows 徽标、目录过滤、4 分类热门精选、自定义不适配插件拦截），按需微调后 `git commit`；
-  2. 继续推进原 17 项拍板余项（发布收尾）：项 8 品牌文案、项 9 CLI 标识符链路评估、项 11 版本号对齐 1.0.0、项 12 exe 命名、项 13 包体瘦身、项 14 依赖与 lockfile 清理、项 15 旧文案改写、项 17 图标矢量重做、项 16 推送远端与重新出包。
+- **下一步队列**：
+  1. 按需将本次品牌与版本收尾（项 8/11/12/15）`git commit` 固化；
+  2. 推进剩余收尾项：项 13 包体瘦身（裁剪 `ripgrep` darwin/linux 二进制及残留 mac 图标）、项 14 依赖与 lockfile 清理、项 17 图标矢量重做、项 9 CLI 标识符评估、项 16 推送远端与 `build:win` 重新出 Windows 安装包。
 - **注意**：第 3、5 节记录的是 v1.0.0 发布时的历史状态；其中「自定义 AI 模块」「保留 orca-account 类型」两项已被批次 2 项 10 推翻移除，历史条目保留仅作溯源，以第 13.6 节与第 14 节现状为准。
 
 ## 1. 项目概览与隔离红线

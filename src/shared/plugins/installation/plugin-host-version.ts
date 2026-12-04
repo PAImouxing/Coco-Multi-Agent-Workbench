@@ -23,8 +23,12 @@ import { PLUGIN_HOST_API_1_8_SINCE } from '../workers/plugin-host-api-1-8'
 import { PLUGIN_HOST_API_1_9_SINCE } from '../workers/plugin-host-api-1-9'
 import { PLUGIN_HOST_API_1_10_SINCE } from '../workers/plugin-host-api-1-10'
 
+/** Upstream Orca runtime baseline that Coco 1.x is forked from, keeping upstream plugins compatible. */
+export const UPSTREAM_ORCA_ENGINE_BASELINE = '1.4.214'
+
 /** The newest "since" this build's schemas cite: everything up to it is readable here. */
 export const PLUGIN_SCHEMA_NEWEST_SINCE = [
+  UPSTREAM_ORCA_ENGINE_BASELINE,
   PLUGIN_SCHEMA_SINCE_V1,
   PLUGIN_MANIFEST_V2_SINCE,
   PLUGIN_DERIVED_PUBLISHER_SINCE,
