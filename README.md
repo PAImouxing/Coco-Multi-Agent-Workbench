@@ -114,6 +114,11 @@ corepack pnpm run typecheck
 
 ## Changelog
 
+### v1.0.7
+
+- **Left/Right Swipe-to-Dismiss Bubbles**: Both live notification bubbles and session history bubble cards in the right sidebar now support smooth pointer-following left/right swipe-to-dismiss with vertical-scroll direction locking and flick velocity thresholds.
+- **Safe Hide & One-Click Restore**: Swiping away a session history card safely hides it from the list (persisted locally without deleting session files), with an inline "Restore All" banner whenever cards are hidden.
+
 ### v1.0.6
 
 - **Right-Sidebar Apple Notification Bubble Stack & One-Click Approval**: Added an Apple Notification Center style stacked bubble dock inside the right-sidebar **Agent Session History** panel (auto-stacks multiple live items with one-click expand/collapse, zero overlay over the main chat). Live permission requests pin to the top with one-click **Allow / Deny** directly inside the bubble for structured chats (Antigravity, Claude, Codex), and one-click jump-to-focus for terminal CLI agents.
