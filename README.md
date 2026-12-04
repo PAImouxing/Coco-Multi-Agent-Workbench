@@ -114,6 +114,13 @@ corepack pnpm run typecheck
 
 ## Changelog
 
+### v1.1.0
+
+- **Real Multi-Bot Group Chat (Native `BotGroup` Bridge)**: One-click materialization and incremental sync of Multi-Model Team groups and Bot employees into native Coco `Bot` / `BotGroup` rooms with `@mentions`, hand-off loop guards, approval dock, and selectable reply modes (`Commander-led` default / `Mentions only` / `All`), plus safe managed-resource cleanup on group deletion.
+- **One-Click Single-Session Launch**: Auto-syncs dirty group skills, matches or mounts the bound project directory (Windows path-normalized), and opens the commander agent with the group launch prompt prefilled as a draft.
+- **Built-In Environment Health & Self-Heal Center**: Parallel checks for Git/toolchain/disk/CLI login, 5s GitHub & proxy connectivity probe, legacy global `coco-multi-model-team` conflict scan, one-click fixes, and auto-sanitized diagnostic report export.
+- **Team-Group Token Breakdown & Context Pressure Alerts**: Aggregates local token usage by Multi-Model Team group/project in the right sidebar, and surfaces passive `>= 75%` / `>= 90%` context pressure badges with one-click `/compact` copy.
+
 ### v1.0.10
 
 - **Isolated Multi-Group "Multi-Model Team" Workbench**: Upgraded the left-sidebar entry into a collapsible `多模型协同 >` group aligned with `Bots >`. Creating a group automatically provisions the group, 3 starter Bot employees (Coordinator, read-only Advisor, Executor/Reviewer), and an isolated memory store (`BASELINE.md` / `STATE_LOG.md` with inline editing, never overwriting existing files). Includes 8 configurable team rules, custom behavior rules, native Coco Bot pull-in, one-click launch prompt copy, and sanitized JSON template export/import (losslessly migrating legacy single-team presets).
