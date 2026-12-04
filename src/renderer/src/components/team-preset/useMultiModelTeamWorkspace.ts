@@ -26,7 +26,9 @@ import {
   buildSelectableAgentOptions,
   cleanLegacyGlobalTeamSkill,
   copyGroupLaunchPromptAction,
+  createNativeBotEmployee,
   exportGroupTemplateAction,
+  probeProjectSyncedSkillIds,
   removeTeamGroupSkillAction,
   syncActiveTeamGroupSkill
 } from './teamGroupSkillActions'
@@ -59,16 +61,24 @@ export function useMultiModelTeamWorkspace() {
   )
 
   const [syncedSkillIds, setSyncedSkillIds] = useState<Set<string>>(() => new Set())
+  const [projectSyncedSkillIds, setProjectSyncedSkillIds] = useState<Set<string>>(() => new Set())
+  const [dirtyGroupIds, setDirtyGroupIds] = useState<Set<string>>(() => new Set())
   const [activeGroupSkillSynced, setActiveGroupSkillSynced] = useState(false)
   const [busy, setBusy] = useState(false)
   const [memoryPaths, setMemoryPaths] = useState<TeamGroupMemoryPaths | null>(null)
+
+  const markDirty = (id: string): void =>
+    setDirtyGroupIds((prev) => (prev.has(id) ? prev : new Set(prev).add(id)))
+  const clearDirty = (id: string): void =>
+    setDirtyGroupIds((prev) => new Set(Array.from(prev).filter((item) => item !== id)))
 
   const refreshInstalledSkills = useCallback(() => {
     void window.api.skills
       .marketplaceListInstalled()
       .then((ids) => setSyncedSkillIds(new Set(ids)))
       .catch(() => {})
-  }, [])
+    void probeProjectSyncedSkillIds(workspace.groups).then(setProjectSyncedSkillIds)
+  }, [workspace.groups])
 
   useEffect(() => {
     refreshInstalledSkills()
@@ -105,6 +115,7 @@ export function useMultiModelTeamWorkspace() {
   )
 
   const patchActiveGroup = (updates: Partial<MultiModelTeamGroup>): void => {
+    markDirty(activeGroup.id)
     persistWorkspace({
       ...workspace,
       groups: workspace.groups.map((g) => (g.id === activeGroup.id ? { ...g, ...updates } : g))
@@ -143,6 +154,7 @@ export function useMultiModelTeamWorkspace() {
   }
 
   const handleSelectCoreRoleAgent = (role: TeamCoreRole, agentId: string): void => {
+    markDirty(activeGroup.id)
     persistWorkspace(syncGroupCoreRoleAgent(workspace, activeGroup.id, role, agentId))
   }
 
@@ -159,6 +171,7 @@ export function useMultiModelTeamWorkspace() {
   }
 
   const handleSaveEmployee = (payload: Omit<TeamBotEmployee, 'id'> & { id?: string }): void => {
+    markDirty(activeGroup.id)
     if (payload.id) {
       const existing = workspace.employees.find((e) => e.id === payload.id)
       const updated: TeamBotEmployee = { ...existing, ...payload, id: payload.id }
@@ -179,6 +192,7 @@ export function useMultiModelTeamWorkspace() {
   }
 
   const handleToggleEmployeeInGroup = (employeeId: string, inGroup: boolean): void => {
+    markDirty(activeGroup.id)
     if (!inGroup) {
       persistWorkspace(removeEmployeeFromGroup(workspace, activeGroup.id, employeeId))
       return
@@ -194,23 +208,15 @@ export function useMultiModelTeamWorkspace() {
   }
 
   const handlePullNativeBot = (nativeBot: { id: string; name: string; agent?: string }): void => {
-    const newId = `emp-bot-${Date.now().toString(36)}`
-    const created: TeamBotEmployee = {
-      id: newId,
-      name: nativeBot.name,
-      roleTitle: 'Coco 原生 Bot',
-      agentId: nativeBot.agent || 'antigravity',
-      readOnly: false,
-      duties: `由 Coco 原生 Bot「${nativeBot.name}」接入协同群`,
-      customRules: '',
-      source: 'coco-bot',
-      nativeBotId: nativeBot.id
-    }
+    markDirty(activeGroup.id)
+    const created = createNativeBotEmployee(nativeBot)
     persistWorkspace({
       ...workspace,
       employees: [...workspace.employees, created],
       groups: workspace.groups.map((g) =>
-        g.id === activeGroup.id ? { ...g, memberEmployeeIds: [...g.memberEmployeeIds, newId] } : g
+        g.id === activeGroup.id
+          ? { ...g, memberEmployeeIds: [...g.memberEmployeeIds, created.id] }
+          : g
       )
     })
     toast.success(`已将原生 Bot「${nativeBot.name}」拉入当前群组`)
@@ -229,6 +235,7 @@ export function useMultiModelTeamWorkspace() {
         onMemoryPaths: setMemoryPaths,
         onSynced: () => {
           setActiveGroupSkillSynced(true)
+          clearDirty(activeGroup.id)
           refreshInstalledSkills()
         }
       })
@@ -275,14 +282,20 @@ export function useMultiModelTeamWorkspace() {
     return true
   }
 
+  const allSyncedSkillIds = useMemo(
+    () => new Set([...syncedSkillIds, ...projectSyncedSkillIds]),
+    [projectSyncedSkillIds, syncedSkillIds]
+  )
+
   return {
     workspace,
     activeGroup,
     inGroupEmployees,
     isolateWithinProject,
     agentOptions,
-    syncedSkillIds,
+    syncedSkillIds: allSyncedSkillIds,
     activeGroupSkillSynced,
+    isActiveGroupDirty: dirtyGroupIds.has(activeGroup.id),
     hasLegacyGlobalSkill: syncedSkillIds.has(COCO_MULTI_MODEL_TEAM_SKILL_ID),
     busy,
     generatedMarkdown,

@@ -32,6 +32,7 @@ export default function MultiModelTeamPage(): React.JSX.Element {
       <TeamGroupHeaderBar
         group={team.activeGroup}
         isSynced={isSynced}
+        isDirty={team.isActiveGroupDirty}
         hasLegacyGlobalSkill={team.hasLegacyGlobalSkill}
         busy={team.busy}
         onRename={(name) => team.patchActiveGroup({ name })}

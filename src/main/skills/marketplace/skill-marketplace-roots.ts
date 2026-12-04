@@ -1,6 +1,6 @@
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { SKILL_INSTALL_PROVIDERS } from '../../../shared/skills/installation/skill-install-providers'
 
 export function defaultMarketplaceSkillsRoot(homeDir: string = homedir()): string {
@@ -96,4 +96,43 @@ export function isSkillInstalledAtTarget(
     ? allKnownWorkspaceSkillRoots(projectDir)
     : [defaultMarketplaceSkillsRoot(homeDir)]
   return roots.some((root) => existsSync(join(root, skillId, 'SKILL.md')))
+}
+
+export function appendProjectSkillGitExclude(
+  projectDir: string,
+  writtenRoots: readonly string[],
+  skillId: string
+): boolean {
+  const trimmed = projectDir.trim()
+  const gitDir = join(trimmed, '.git')
+  if (!existsSync(gitDir)) {
+    return false
+  }
+  try {
+    const infoDir = join(gitDir, 'info')
+    mkdirSync(infoDir, { recursive: true })
+    const excludePath = join(infoDir, 'exclude')
+    const current = existsSync(excludePath) ? readFileSync(excludePath, 'utf-8') : ''
+    const existingLines = new Set(current.split(/\r?\n/).map((line) => line.trim()))
+    const toAppend: string[] = []
+    for (const root of writtenRoots) {
+      const rel = relative(trimmed, join(root, skillId)).replace(/\\/g, '/').replace(/^\/+/, '')
+      if (!rel || rel.startsWith('..')) {
+        continue
+      }
+      const pattern = `${rel.replace(/\/+$/, '')}/`
+      if (!existingLines.has(pattern)) {
+        existingLines.add(pattern)
+        toAppend.push(pattern)
+      }
+    }
+    if (toAppend.length === 0) {
+      return false
+    }
+    const prefix = current.endsWith('\n') || current.length === 0 ? current : `${current}\n`
+    writeFileSync(excludePath, `${prefix}${toAppend.join('\n')}\n`, 'utf-8')
+    return true
+  } catch {
+    return false
+  }
 }

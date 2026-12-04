@@ -164,7 +164,8 @@ describe('skill-marketplace-installer', () => {
     expect(existsSync(join(fakeHome, '.claude', 'skills', 'coco-team-shop'))).toBe(false)
     expect(existsSync(join(fakeHome, '.agents', 'skills', 'coco-team-shop', 'SKILL.md'))).toBe(true)
 
-    // 3) Bind to projectDir -> writes ONLY inside projectDir and removes global copy
+    // 3) Bind to projectDir -> writes ONLY inside projectDir, appends .git/info/exclude idempotently, and removes global copy
+    mkdirSync(join(projectDir, '.git', 'info'), { recursive: true })
     const projectWrite = writeLocalMarketplaceSkill({
       skillId: 'coco-team-shop',
       content,
@@ -181,6 +182,21 @@ describe('skill-marketplace-installer', () => {
     expect(existsSync(join(projectDir, '.claude', 'skills', 'coco-team-shop', 'SKILL.md'))).toBe(
       true
     )
+    const excludeFirst = readFileSync(join(projectDir, '.git', 'info', 'exclude'), 'utf-8')
+    expect(excludeFirst).toContain('.agents/skills/coco-team-shop/')
+    expect(excludeFirst).toContain('.claude/skills/coco-team-shop/')
+
+    // Re-writing must not duplicate exclude entries
+    writeLocalMarketplaceSkill({
+      skillId: 'coco-team-shop',
+      content,
+      targetAgentIds: ['claude', 'codex'],
+      homeDir: fakeHome,
+      projectDir,
+      cleanOtherRoots: true
+    })
+    const excludeSecond = readFileSync(join(projectDir, '.git', 'info', 'exclude'), 'utf-8')
+    expect(excludeSecond.match(/\.agents\/skills\/coco-team-shop\//g)?.length).toBe(1)
 
     // 4) Uninstall with projectDir removes project-local copies cleanly
     const removed = uninstallMarketplaceSkill('coco-team-shop', undefined, {

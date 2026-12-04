@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Bot, Hash, Pencil, Plus, Trash2, UserMinus, UserPlus } from 'lucide-react'
 import { useBots } from '@/lib/bot-catalog'
 import type {
@@ -37,6 +38,7 @@ export function TeamGroupLeftPanel({
   onPullNativeBot
 }: TeamGroupLeftPanelProps): React.JSX.Element {
   const nativeBots = useBots()
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null)
   const memberSet = new Set(activeGroup.memberEmployeeIds)
   const groupNameById = new Map(groups.map((g) => [g.id, g.name]))
   const activeGroupEmployees = employees.filter(
@@ -105,14 +107,28 @@ export function TeamGroupLeftPanel({
             <Pencil className="size-2.5" />
             编辑
           </button>
-          <button
-            type="button"
-            onClick={() => onDeleteEmployee(emp)}
-            className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-destructive"
-          >
-            <Trash2 className="size-2.5" />
-            删除
-          </button>
+          {confirmDeleteKey === `emp:${emp.id}` ? (
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmDeleteKey(null)
+                onDeleteEmployee(emp)
+              }}
+              onBlur={() => setConfirmDeleteKey(null)}
+              className="inline-flex items-center gap-0.5 rounded bg-destructive/15 px-1.5 py-0.5 text-[10px] font-medium text-destructive"
+            >
+              确认永久删?
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteKey(`emp:${emp.id}`)}
+              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-destructive"
+            >
+              <Trash2 className="size-2.5" />
+              删除
+            </button>
+          )}
         </div>
       </div>
     )
@@ -168,15 +184,29 @@ export function TeamGroupLeftPanel({
                 />
               ) : null}
               {groups.length > 1 ? (
-                <button
-                  type="button"
-                  onClick={() => onDeleteGroup(group)}
-                  aria-label={`删除群组 ${group.name}`}
-                  title="删除群组（保留磁盘记忆文件）"
-                  className="hidden shrink-0 rounded p-0.5 text-muted-foreground hover:text-destructive group-hover:inline-flex"
-                >
-                  <Trash2 className="size-3" />
-                </button>
+                confirmDeleteKey === `grp:${group.id}` ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDeleteKey(null)
+                      onDeleteGroup(group)
+                    }}
+                    onBlur={() => setConfirmDeleteKey(null)}
+                    className="shrink-0 rounded bg-destructive/15 px-1.5 py-0.5 text-[10px] font-medium text-destructive"
+                  >
+                    确认删?
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteKey(`grp:${group.id}`)}
+                    aria-label={`删除群组 ${group.name}`}
+                    title="删除群组（保留磁盘记忆文件）"
+                    className="hidden shrink-0 rounded p-0.5 text-muted-foreground hover:text-destructive group-hover:inline-flex"
+                  >
+                    <Trash2 className="size-3" />
+                  </button>
+                )
               ) : null}
             </div>
           )

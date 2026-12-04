@@ -52,6 +52,48 @@ export async function exportGroupTemplateAction(
   toast.success('已复制群配置模板 JSON（已自动剥离本机路径）')
 }
 
+export function createNativeBotEmployee(nativeBot: {
+  id: string
+  name: string
+  agent?: string
+}): TeamBotEmployee {
+  return {
+    id: `emp-bot-${Date.now().toString(36)}`,
+    name: nativeBot.name,
+    roleTitle: 'Coco 原生 Bot',
+    agentId: nativeBot.agent || 'antigravity',
+    readOnly: false,
+    duties: `由 Coco 原生 Bot「${nativeBot.name}」接入协同群`,
+    customRules: '',
+    source: 'coco-bot',
+    nativeBotId: nativeBot.id
+  }
+}
+
+export async function probeProjectSyncedSkillIds(
+  groups: readonly MultiModelTeamGroup[]
+): Promise<Set<string>> {
+  const synced = new Set<string>()
+  const projectGroups = groups.filter((g) => Boolean(g.projectDir))
+  await Promise.all(
+    projectGroups.map(async (g) => {
+      try {
+        const res = await window.api.skills.teamGroupReadMemory({
+          groupId: g.id,
+          projectDir: g.projectDir,
+          skillId: g.skillId
+        })
+        if (res.ok && res.skillSynced) {
+          synced.add(g.skillId)
+        }
+      } catch {
+        // Ignore transient probe errors.
+      }
+    })
+  )
+  return synced
+}
+
 export async function syncActiveTeamGroupSkill(params: {
   workspace: MultiModelTeamWorkspaceState
   activeGroup: MultiModelTeamGroup
