@@ -71,6 +71,32 @@ function resolveMetaBool(
   return true
 }
 
+type SqliteReadableDb = {
+  prepare: (sql: string) => { get: (...params: string[]) => Record<string, unknown> | undefined }
+}
+
+function hasKnownSessionInDb(db: SqliteReadableDb, sessionId: string | null): boolean {
+  if (!sessionId || sessionId === 'all' || sessionId === 'lifetime') {
+    return false
+  }
+  const tableChecks = [
+    'SELECT 1 AS hit FROM events WHERE session_id = ? LIMIT 1',
+    'SELECT 1 AS hit FROM ghost_interceptions WHERE session_id = ? LIMIT 1',
+    'SELECT 1 AS hit FROM chunks WHERE session_id = ? LIMIT 1',
+    'SELECT 1 AS hit FROM sources WHERE session_id = ? LIMIT 1'
+  ]
+  for (const sql of tableChecks) {
+    try {
+      if (db.prepare(sql).get(sessionId)) {
+        return true
+      }
+    } catch {
+      // Optional table may not exist in older/minimal databases.
+    }
+  }
+  return false
+}
+
 export async function readStorageAndGuardrails(
   dartDir: string,
   dbPath: string,
@@ -81,32 +107,36 @@ export async function readStorageAndGuardrails(
     readGuardrailConfigFlags(dartDir)
   let cliFilterEnabled = !cliFilterDisabledByConfig
   let readDedupEnabled = !readDedupDisabledByConfig
-  const targetSid = scope === 'current' ? (sessionIds[0] ?? null) : null
+  const candidateSid = scope === 'current' ? (sessionIds[0] ?? null) : null
+  let guardrailTargetScope: ContextDiagnosticsScope = 'global'
 
-  if (fs.existsSync(dbPath) && (!cliFilterDisabledByConfig || !readDedupDisabledByConfig)) {
+  if (fs.existsSync(dbPath)) {
     try {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node:sqlite is a built-in Node runtime module exposing DatabaseSync.
       const sqlite = (await import('node:sqlite')) as {
         DatabaseSync: new (
           location: string,
           options?: { readOnly?: boolean }
-        ) => {
-          prepare: (sql: string) => { get: (...params: string[]) => { value?: string } | undefined }
+        ) => SqliteReadableDb & {
           close: () => void
         }
       }
       const db = new sqlite.DatabaseSync(dbPath, { readOnly: true })
       try {
-        const stmt = db.prepare('SELECT value FROM meta WHERE key = ?')
-        const getMeta = (key: string): string | null => {
-          const row = stmt.get(key)
-          return typeof row?.value === 'string' ? row.value : null
-        }
-        if (!cliFilterDisabledByConfig) {
-          cliFilterEnabled = resolveMetaBool(getMeta, 'cli_filter', targetSid)
-        }
-        if (!readDedupDisabledByConfig) {
-          readDedupEnabled = resolveMetaBool(getMeta, 'read_dedup', targetSid)
+        const matchedSid = hasKnownSessionInDb(db, candidateSid) ? candidateSid : null
+        guardrailTargetScope = matchedSid ? 'current' : 'global'
+        if (!cliFilterDisabledByConfig || !readDedupDisabledByConfig) {
+          const stmt = db.prepare('SELECT value FROM meta WHERE key = ?')
+          const getMeta = (key: string): string | null => {
+            const row = stmt.get(key)
+            return typeof row?.value === 'string' ? row.value : null
+          }
+          if (!cliFilterDisabledByConfig) {
+            cliFilterEnabled = resolveMetaBool(getMeta, 'cli_filter', matchedSid)
+          }
+          if (!readDedupDisabledByConfig) {
+            readDedupEnabled = resolveMetaBool(getMeta, 'read_dedup', matchedSid)
+          }
         }
       } finally {
         db.close()
@@ -124,6 +154,7 @@ export async function readStorageAndGuardrails(
     readDedupEnabled,
     cliFilterLockedByConfig: cliFilterDisabledByConfig,
     readDedupLockedByConfig: readDedupDisabledByConfig,
+    guardrailTargetScope,
     inlineCapKb
   }
 }
@@ -176,36 +207,39 @@ export async function toggleLocalContextGuardrail(
   const prefix = guardrail === 'cliFilter' ? 'cli_filter' : 'read_dedup'
   const strVal = request.enabled ? 'true' : 'false'
   const trimmedSid = typeof request.sessionId === 'string' ? request.sessionId.trim() : ''
-  const useSessionKey =
-    scope === 'current' &&
-    trimmedSid.length > 0 &&
-    trimmedSid !== 'all' &&
-    trimmedSid !== 'lifetime'
 
   try {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node:sqlite is a built-in Node runtime module exposing DatabaseSync.
     const sqlite = (await import('node:sqlite')) as {
       DatabaseSync: new (location: string) => {
         exec: (sql: string) => void
-        prepare: (sql: string) => { run: (...params: string[]) => void }
+        prepare: (sql: string) => {
+          get: (...params: string[]) => Record<string, unknown> | undefined
+          run: (...params: string[]) => void
+        }
         close: () => void
       }
     }
     const db = new sqlite.DatabaseSync(dbPath)
+    let writtenScope: ContextDiagnosticsScope = 'global'
     try {
       db.exec('PRAGMA busy_timeout = 3000;')
       db.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);')
+      const useSessionKey =
+        scope === 'current' && hasKnownSessionInDb(db, trimmedSid.length > 0 ? trimmedSid : null)
       const upsert = db.prepare(
         'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
       )
       if (useSessionKey) {
         upsert.run(`${prefix}:session:${trimmedSid}`, strVal)
+        writtenScope = 'current'
       } else {
         upsert.run(`${prefix}:global`, strVal)
         db.prepare('DELETE FROM meta WHERE key IN (?, ?)').run(
           `${prefix}:session:app`,
           `${prefix}:session:default`
         )
+        writtenScope = 'global'
       }
     } finally {
       db.close()
@@ -214,7 +248,7 @@ export async function toggleLocalContextGuardrail(
       ok: true,
       guardrail,
       enabled: request.enabled,
-      scope: useSessionKey ? 'current' : 'global'
+      scope: writtenScope
     }
   } catch (err) {
     return {

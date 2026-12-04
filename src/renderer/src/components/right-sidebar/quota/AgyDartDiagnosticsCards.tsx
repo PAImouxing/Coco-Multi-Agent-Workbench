@@ -126,6 +126,16 @@ export function AgyDartDiagnosticsCards({
               <span className="truncate text-[11.5px] font-semibold text-foreground">
                 护栏与存储健康
               </span>
+              <span
+                className="shrink-0 rounded border border-border/70 bg-muted/40 px-1 py-0.2 text-[9.5px] text-muted-foreground"
+                title={
+                  snapshot.storage.guardrailTargetScope === 'current'
+                    ? '当前对话已命中 agy-dart 会话，开关仅作用于本对话'
+                    : '当前对话未命中 agy-dart 会话（或处于全局视图），开关直接作用于全局'
+                }
+              >
+                {snapshot.storage.guardrailTargetScope === 'current' ? '本会话' : '全局'}
+              </span>
             </div>
             <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400">
               <ShieldCheck className="h-3 w-3" /> 健康
@@ -144,7 +154,7 @@ export function AgyDartDiagnosticsCards({
               title={
                 snapshot.storage.cliFilterLockedByConfig
                   ? '已在 ~/.agy-dart/config.json 中硬禁用'
-                  : `点击切换${scope === 'current' ? '当前对话' : '全局'} CLI 输出过滤（与 agy-dart 实时同步）`
+                  : `点击切换${snapshot.storage.guardrailTargetScope === 'current' ? '当前对话' : '全局'} CLI 输出过滤（与 agy-dart 实时同步）`
               }
               className={cn(
                 'cursor-pointer rounded border px-1.5 py-0.5 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55',
@@ -167,7 +177,7 @@ export function AgyDartDiagnosticsCards({
               title={
                 snapshot.storage.readDedupLockedByConfig
                   ? '已在 ~/.agy-dart/config.json 中硬禁用'
-                  : `点击切换${scope === 'current' ? '当前对话' : '全局'}二次读去重（与 agy-dart 实时同步）`
+                  : `点击切换${snapshot.storage.guardrailTargetScope === 'current' ? '当前对话' : '全局'}二次读去重（与 agy-dart 实时同步）`
               }
               className={cn(
                 'cursor-pointer rounded border px-1.5 py-0.5 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55',

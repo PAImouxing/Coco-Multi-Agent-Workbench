@@ -104,18 +104,20 @@ describe('readLocalContextDiagnostics', () => {
         CREATE TABLE ghost_interceptions (session_id TEXT, file_size INTEGER, recall_bytes INTEGER);
         CREATE TABLE chunks (session_id TEXT);
         CREATE TABLE sources (session_id TEXT);
+        INSERT INTO events VALUES ('conv-a', 1000, 200);
         INSERT INTO meta VALUES ('cli_filter:session:app', 'false');
         INSERT INTO meta VALUES ('cli_filter:session:default', 'false');
       `)
       db.close()
 
-      // 1. Scope isolation: toggling current session writes session:<id> without mutating global
+      // 1. Scope isolation: toggling current session that exists in db writes session:<id> without mutating global
       const offSession = await toggleLocalContextGuardrail(
         { guardrail: 'cliFilter', enabled: false, scope: 'current', sessionId: 'conv-a' },
         tmpDir
       )
       expect(offSession.ok).toBe(true)
       expect(offSession.enabled).toBe(false)
+      expect(offSession.scope).toBe('current')
 
       const snapA = await readLocalContextDiagnostics(
         { scope: 'current', sessionIds: ['conv-a'] },
@@ -124,6 +126,40 @@ describe('readLocalContextDiagnostics', () => {
       )
       expect(snapA.storage?.cliFilterEnabled).toBe(false)
       expect(snapA.storage?.readDedupEnabled).toBe(true)
+      expect(snapA.storage?.guardrailTargetScope).toBe('current')
+
+      // 1b. Unknown sessionId must NOT write an orphan session key; falls back to global explicitly
+      const fallbackGlobal = await toggleLocalContextGuardrail(
+        { guardrail: 'readDedup', enabled: false, scope: 'current', sessionId: 'tab-unknown' },
+        tmpDir
+      )
+      expect(fallbackGlobal.ok).toBe(true)
+      expect(fallbackGlobal.scope).toBe('global')
+      const unknownSnap = await readLocalContextDiagnostics(
+        { scope: 'current', sessionIds: ['tab-unknown'] },
+        Date.now(),
+        tmpDir
+      )
+      expect(unknownSnap.storage?.guardrailTargetScope).toBe('global')
+      expect(unknownSnap.storage?.readDedupEnabled).toBe(false)
+      const orphanCheckDb = new DatabaseSync(dbPath)
+      try {
+        expect(
+          orphanCheckDb
+            .prepare('SELECT value FROM meta WHERE key = ?')
+            .get('read_dedup:session:tab-unknown')
+        ).toBeUndefined()
+        expect(
+          orphanCheckDb.prepare('SELECT value FROM meta WHERE key = ?').get('read_dedup:global')
+            ?.value
+        ).toBe('false')
+      } finally {
+        orphanCheckDb.close()
+      }
+      await toggleLocalContextGuardrail(
+        { guardrail: 'readDedup', enabled: true, scope: 'global' },
+        tmpDir
+      )
 
       // Idempotent repeat toggle with same target value must succeed cleanly
       const offSessionRepeat = await toggleLocalContextGuardrail(

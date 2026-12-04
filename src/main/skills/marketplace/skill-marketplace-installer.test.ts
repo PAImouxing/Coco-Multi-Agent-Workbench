@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -93,5 +93,45 @@ describe('skill-marketplace-installer', () => {
     })
     expect(empty.ok).toBe(false)
     expect(existsSync(join(root, 'empty-skill'))).toBe(false)
+  })
+
+  it('syncs marketplace skill to installed provider skill roots without creating folders for absent providers', async () => {
+    const fakeHome = makeSkillsRoot()
+    mkdirSync(join(fakeHome, '.claude'), { recursive: true })
+    mkdirSync(join(fakeHome, '.gemini', 'config'), { recursive: true })
+    mkdirSync(join(fakeHome, '.cursor'), { recursive: true })
+
+    const installParams = {
+      skillId: 'docx',
+      rawSkillUrl: 'https://raw.githubusercontent.com/anthropics/skills/main/skills/docx/SKILL.md',
+      homeDir: fakeHome,
+      fetchText: async () => ({ ok: true, status: 200, text: '# docx skill\n' })
+    }
+
+    const first = await installMarketplaceSkill(installParams)
+    expect(first.ok).toBe(true)
+    if (first.ok) {
+      expect(first.installedPaths?.length).toBeGreaterThanOrEqual(4)
+    }
+
+    // Idempotent second install succeeds cleanly
+    const second = await installMarketplaceSkill(installParams)
+    expect(second.ok).toBe(true)
+
+    expect(existsSync(join(fakeHome, '.agents', 'skills', 'docx', 'SKILL.md'))).toBe(true)
+    expect(existsSync(join(fakeHome, '.claude', 'skills', 'docx', 'SKILL.md'))).toBe(true)
+    expect(existsSync(join(fakeHome, '.gemini', 'config', 'skills', 'docx', 'SKILL.md'))).toBe(true)
+    expect(existsSync(join(fakeHome, '.cursor', 'skills', 'docx', 'SKILL.md'))).toBe(true)
+    expect(existsSync(join(fakeHome, '.windsurf', 'skills', 'docx', 'SKILL.md'))).toBe(false)
+
+    const removed = uninstallMarketplaceSkill('docx', undefined, {
+      homeDir: fakeHome,
+      allKnownProviders: true
+    })
+    expect(removed.ok).toBe(true)
+    expect(existsSync(join(fakeHome, '.agents', 'skills', 'docx'))).toBe(false)
+    expect(existsSync(join(fakeHome, '.claude', 'skills', 'docx'))).toBe(false)
+    expect(existsSync(join(fakeHome, '.gemini', 'config', 'skills', 'docx'))).toBe(false)
+    expect(existsSync(join(fakeHome, '.cursor', 'skills', 'docx'))).toBe(false)
   })
 })
