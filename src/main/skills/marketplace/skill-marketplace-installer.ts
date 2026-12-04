@@ -49,6 +49,23 @@ function allKnownProviderSkillRoots(homeDir: string = homedir()): string[] {
   return Array.from(roots)
 }
 
+export function resolveInstalledProviderSkillRoots(homeDir: string = homedir()): string[] {
+  const roots = new Set<string>([defaultMarketplaceSkillsRoot(homeDir)])
+  for (const provider of SKILL_INSTALL_PROVIDERS) {
+    if (!provider.globalSegments || provider.globalSegments.length === 0) {
+      continue
+    }
+    const hostRootSegments =
+      provider.globalSegments.length > 1
+        ? provider.globalSegments.slice(0, -1)
+        : provider.globalSegments
+    if (existsSync(join(homeDir, ...hostRootSegments))) {
+      roots.add(join(homeDir, ...provider.globalSegments))
+    }
+  }
+  return Array.from(roots)
+}
+
 export function isValidMarketplaceSkillId(skillId: string): boolean {
   return SAFE_SKILL_ID_PATTERN.test(skillId)
 }
@@ -131,6 +148,7 @@ export async function installMarketplaceSkill(params: {
   skillId: string
   rawSkillUrl: string
   skillsRoot?: string
+  homeDir?: string
   fetchText?: (url: string) => Promise<MarketplaceSkillFetchResult>
 }): Promise<MarketplaceSkillActionResult> {
   if (!isValidMarketplaceSkillId(params.skillId)) {
@@ -139,7 +157,9 @@ export async function installMarketplaceSkill(params: {
   if (!isAllowedMarketplaceSkillUrl(params.rawSkillUrl)) {
     return { ok: false, error: '仅允许从 GitHub raw 仓库地址安装 SKILL.md。' }
   }
-  const skillsRoot = params.skillsRoot ?? defaultMarketplaceSkillsRoot()
+  const roots = params.skillsRoot
+    ? [params.skillsRoot]
+    : resolveInstalledProviderSkillRoots(params.homeDir)
   let fetched: MarketplaceSkillFetchResult
   try {
     const fetcher = params.fetchText ?? fetchRemoteSkillText
@@ -154,17 +174,30 @@ export async function installMarketplaceSkill(params: {
     return { ok: false, error: '远端 SKILL.md 内容为空，已取消安装。' }
   }
 
-  const skillDir = join(skillsRoot, params.skillId)
-  const targetFile = join(skillDir, 'SKILL.md')
+  const writtenPaths: string[] = []
   try {
-    mkdirSync(skillDir, { recursive: true })
-    writeFileSync(targetFile, fetched.text, 'utf-8')
-    return { ok: true, skillId: params.skillId, installedPath: targetFile }
+    for (const root of roots) {
+      const skillDir = join(root, params.skillId)
+      const targetFile = join(skillDir, 'SKILL.md')
+      mkdirSync(skillDir, { recursive: true })
+      writeFileSync(targetFile, fetched.text, 'utf-8')
+      writtenPaths.push(targetFile)
+    }
+    return {
+      ok: true,
+      skillId: params.skillId,
+      installedPath:
+        writtenPaths[0] ??
+        join(defaultMarketplaceSkillsRoot(params.homeDir), params.skillId, 'SKILL.md'),
+      installedPaths: writtenPaths
+    }
   } catch (error) {
-    try {
-      rmSync(skillDir, { recursive: true, force: true })
-    } catch {
-      // Ignore cleanup failure.
+    for (const root of roots) {
+      try {
+        rmSync(join(root, params.skillId), { recursive: true, force: true })
+      } catch {
+        // Ignore cleanup failure.
+      }
     }
     return { ok: false, error: `写入本地技能目录失败：${String(error)}` }
   }

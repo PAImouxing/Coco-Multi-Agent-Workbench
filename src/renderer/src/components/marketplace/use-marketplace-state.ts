@@ -95,7 +95,7 @@ export function useMarketplaceState() {
         })
         await refresh()
         setConnectTarget(null)
-        toast.success(`已连接插件：${item.name}`)
+        toast.success(`已连接插件：${item.name}（已写入 Coco MCP 配置，新开对话生效）`)
       } catch (error) {
         toast.error(`连接 ${item.name} 失败：${String(error)}`)
       } finally {
@@ -113,7 +113,7 @@ export function useMarketplaceState() {
         try {
           await removeMcpServer(LOCAL_RUNTIME_CLIENT_TARGET, existing.id)
           await refresh()
-          toast.success(`已断开插件：${item.name}`)
+          toast.success(`已断开插件：${item.name}（新开对话生效）`)
         } catch (error) {
           toast.error(`断开 ${item.name} 失败：${String(error)}`)
         } finally {
@@ -149,7 +149,12 @@ export function useMarketplaceState() {
           })
           if (result.ok) {
             await refresh()
-            toast.success(`已安装 Skill：${item.name}（~/.agents/skills/${item.id}）`)
+            const syncCount = result.installedPaths?.length ?? 1
+            toast.success(
+              syncCount > 1
+                ? `已安装 Skill：${item.name}（已同步至 ${syncCount} 个代理技能目录）`
+                : `已安装 Skill：${item.name}（~/.agents/skills/${item.id}）`
+            )
           } else {
             toast.error(result.error)
           }

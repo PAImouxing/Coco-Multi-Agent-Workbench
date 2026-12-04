@@ -90,7 +90,10 @@ export type SkillsApi = {
   marketplaceInstall: (args: {
     skillId: string
     rawSkillUrl: string
-  }) => Promise<{ ok: true; skillId: string; installedPath: string } | { ok: false; error: string }>
+  }) => Promise<
+    | { ok: true; skillId: string; installedPath: string; installedPaths?: string[] }
+    | { ok: false; error: string }
+  >
   marketplaceUninstall: (
     skillId: string
   ) => Promise<{ ok: true; skillId: string; installedPath: string } | { ok: false; error: string }>

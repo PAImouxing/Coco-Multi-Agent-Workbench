@@ -38,6 +38,7 @@ export type ContextDiagnosticsStorage = {
   readDedupEnabled: boolean
   cliFilterLockedByConfig: boolean
   readDedupLockedByConfig: boolean
+  guardrailTargetScope: ContextDiagnosticsScope
   inlineCapKb: number
 }
 

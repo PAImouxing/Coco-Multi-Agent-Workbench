@@ -6,7 +6,7 @@
 
 - **项目记忆锚点**：
   - 基线：`v1.2`（[BASELINE.md](file:///D:/软件/coco/.project-memory/BASELINE.md)）
-  - 滚动日志：最新 `#22`（[STATE_LOG.md](file:///D:/软件/coco/.project-memory/STATE_LOG.md)，`#1`–`#12` 已归档至 `.project-memory/archive/STATE_LOG_202612.md`）
+  - 滚动日志：最新 `#23`（[STATE_LOG.md](file:///D:/软件/coco/.project-memory/STATE_LOG.md)，`#1`–`#13` 已归档至 `.project-memory/archive/STATE_LOG_202612.md`）
   - 本地全局规则与偏好：`C:\Users\amd\.gemini\config\rules\global-rules.md`（已加固「三问前置」）、`C:\Users\amd\.gemini\memory\preferences.md`、`lessons-learned.md`
 - **当前已发布最新安装包**：**`v1.0.9`**（[PAImouxing/Coco-Releases v1.0.9](https://github.com/PAImouxing/Coco-Releases/releases/tag/v1.0.9)，含 `coco-windows-setup.exe`、`latest.yml`、`.blockmap`，公网匿名核验 `latest.yml` 为 `version: 1.0.9`，本机已静默覆盖安装至 `C:\Users\amd\AppData\Local\Programs\coco\Coco.exe`）。
 - **本轮已完成并发布 `v1.0.9` 的核心改动**：
@@ -14,8 +14,11 @@
   2. **独立「多模型协同」预设模块（`d0ffd40f49b` + `054639959b1`）**：锚定在 `Bots` 正上方，内置三强/双模型快捷模板与三岗位自由选配，一键同步写入 `~/.agents/skills` 及各所选代理真实技能目录并自带 Coco 原生 `orchestration` 编排契约。
   3. **全仓库可见 `Orca` 残留彻底清理（`b9c3bea7024`）**：空状态正中央大字 `ORCA` → `COCO`（全部 11 个语言包），清理 Windows 系统托盘提示、主窗口默认标题、首次最小化托盘通知、推送标题与主进程 fallback 残留，清掉 `de.json`/`ko.json` 39 条漏网并修复 `zh.json` `仅 Coco.yaml` / `已已检测` 两处误伤，新增 `src/shared/branding/coco-branding-surfaces.test.ts` 防复发护栏。
   4. **发版 `v1.0.9`（`a509922e521`）**：同步更新 `package.json`、`CHANGELOG.md`、`README.md`、`docs/readme/README.zh-CN.md`，Windows 生产打包 6 项校验 OK，发布至 `Coco-Releases` 并本机静默覆盖安装。
+- **已合回推送 `coco/main`、暂未打包 `v1.0.10` 的改动**：
+  - **全盘复盘 4 项盲区修复（`#23`）**：① Skill 市场自动同步写入 `~/.agents/skills` 及本机已安装代理全局目录（不给未安装代理乱建目录）；② 上下文护栏开关增加 `hasKnownSessionInDb()` 核验，未命中 `agy-dart` 会话自动切全局并标注 `本会话`/`全局`，防孤儿键；③ 自定义 Chrome 目录补充 Windows Chrome 127+ `v20` 加密提示；④ 多模型协同 `SKILL.md` 第 7 节补非 Coco 宿主原生子代理降级说明，MCP 市场连接/断开提示明确告知“新开对话生效”。
+  - **应用内自动更新链路已实测通过**：`app-update.yml` 未设 `publisherName`，`NsisUpdater.verifySignature` 直接放行不卡签名，公网 `latest.yml` / `SHA-512` / 安装包 `HEAD 200` 全一致。
 - **当前待办队列（新对话直接从这里继续）**：
-  - 当前队列已清空，等待用户在本机 `v1.0.9` 实机体验「CLI 过滤 / 读去重」真开关、「多模型协同」预设与空状态 `COCO` 清理效果后提出新需求。
+  - 等待用户指示是否将 `#23` 盲区修复打包发布 `v1.0.10` 并本机静默覆盖安装，或继续叠加新需求。
 - **协作模式与硬红线**：
   - 用户当前处于**导演模式**（方案选型与红灯清单确认，其余自动推进），严格执行**三问前置**、独立分支开发、先红灯单测、`oxfmt` + `oxlint` + `check:code-quality:changed` + `typecheck`、绝不 `--no-verify`、单测 `--maxWorkers=1` 不并发叠加重型任务、绝不触碰本机正式版 Orca（`*\Programs\orca`、`%APPDATA%\Orca`）。
 - **隔离启动命令（本机 `cmd` 执行，严禁触碰 `%APPDATA%\Orca`）**：
@@ -62,7 +65,7 @@
     $env:PATH = "$env:LOCALAPPDATA\Programs\Python\Python312;C:\Program Files\Git\cmd;$env:PATH"
     node config/scripts/native-build/node-addons/rebuild-native-deps.mjs
     ```
-  - Windows 一键打包：复用 `D:\软件\豆包\下载\coco-icon\build-package.cmd`（CRLF + GBK 编码，日志走英文路径 `D:\coco-build.log`）；链路为 `build:win` = typecheck → desktop assets → ensure electron runtime → electron-builder `--win`。
+  - Windows 一键打包：加载 `vcvars64.bat` 与 `pnpm.cmd` shim（`@corepack pnpm %*`）后在 `D:\软件\coco` 下执行 `pnpm run build:win`（链路：typecheck → desktop assets → ensure electron runtime → electron-builder `--win`，切勿把 `call vcvars64.bat` 与 `set PATH=` 写在同一行 `cmd /c` 内）。
   - 隔离启动：双击或运行 `D:\软件\coco\启动Coco.bat`。
 
 ## 3. 已完成改动（v1.0.0 发布基线，均已提交并推送 `coco/main`）

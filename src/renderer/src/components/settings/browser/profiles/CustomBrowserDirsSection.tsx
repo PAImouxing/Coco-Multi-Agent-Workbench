@@ -133,6 +133,13 @@ export function CustomBrowserDirsSection({
           })}
         </div>
       ) : null}
+
+      <p className="text-[10.5px] leading-relaxed text-muted-foreground">
+        {t(
+          'coco.settings.browser.customDirs.v20Notice',
+          '提示：Windows 上 Chrome 127+ 默认启用 v20 应用绑定加密（App-Bound Encryption），导入时会自动跳过受 v20 保护的登录态 Cookie；若 Google 等账号未能导入，建议直接在 Coco 内置浏览器登录一次（各配置文件独立持久化）。'
+        )}
+      </p>
     </div>
   )
 }
