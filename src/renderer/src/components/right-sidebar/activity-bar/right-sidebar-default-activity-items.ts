@@ -1,7 +1,6 @@
 import {
   Activity,
   Files,
-  Gauge,
   GitBranch,
   House,
   ListChecks,
@@ -91,12 +90,6 @@ export function getDefaultRightSidebarActivityItems({
       id: 'vault',
       icon: AgentSessionHistoryIcon,
       title: t('auto.components.right.sidebar.index.aiVaultSessionHistory', 'Agents'),
-      shortcut: ''
-    },
-    {
-      id: 'quota',
-      icon: Gauge,
-      title: t('coco.rightSidebar.quota.tabTitle', '额度看板'),
       shortcut: ''
     },
     {

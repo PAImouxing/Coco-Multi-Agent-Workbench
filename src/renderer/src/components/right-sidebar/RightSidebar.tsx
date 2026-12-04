@@ -54,6 +54,7 @@ import { useWindowWidth } from './layout/use-window-width'
 import { useBotPanelMemory } from '../bots/use-bot-panel-memory'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { RightSidebarQuotaDock } from './quota/RightSidebarQuotaDock'
 
 function RightSidebarInner(): React.JSX.Element {
   const t = useTranslate()
@@ -338,6 +339,7 @@ function RightSidebarInner(): React.JSX.Element {
               arrangementItems={orderedItems}
               hiddenActiveItem={hiddenActiveItem}
               isBotPage={isBotPage}
+              topSlot={<RightSidebarQuotaDock open={rightSidebarOpen} />}
             />
           ) : (
             /* The 40px activity bar absorbs part of the 138px window-control overlay; inset the header by the remaining 98px. */
@@ -351,6 +353,7 @@ function RightSidebarInner(): React.JSX.Element {
             </div>
           )}
 
+          {activityBarPosition === 'side' && <RightSidebarQuotaDock open={rightSidebarOpen} />}
           {panelContent}
         </div>
 

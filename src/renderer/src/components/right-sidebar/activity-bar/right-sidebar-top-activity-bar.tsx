@@ -33,11 +33,13 @@ export function RightSidebarTopActivityBar({
   onChangeActivityBarPosition,
   arrangementItems,
   hiddenActiveItem,
-  isBotPage = false
+  isBotPage = false,
+  topSlot
 }: {
   arrangementItems: ActivityBarItem[]
   hiddenActiveItem?: ActivityBarItem
   isBotPage?: boolean
+  topSlot?: React.ReactNode
   hasDesktopWindowChrome: boolean
   topActivityStripRef: (node: HTMLDivElement | null) => void
   topActivityLayout: TopActivityBarLayout<ActivityBarItem>
@@ -130,6 +132,7 @@ export function RightSidebarTopActivityBar({
           </TooltipProvider>
         )}
       </div>
+      {topSlot}
       {hasDesktopWindowChrome && (
         <TooltipProvider>
           <ContextMenuTrigger
