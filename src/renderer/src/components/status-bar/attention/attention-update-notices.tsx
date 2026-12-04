@@ -24,15 +24,36 @@ export type AttentionUpdateNotice = Readonly<{
 
 const ICON = 'size-3.5 shrink-0'
 
-/** The app update card's states the status bar has always surfaced: downloading, ready, failed. */
+/** The app update card's states surfaced in the status bar: available, downloading, ready, failed. */
 export function appUpdateNotice(
   status: AppState['updateStatus'],
   t: Translate
 ): AttentionUpdateNotice | null {
-  if (status.state !== 'downloading' && status.state !== 'downloaded' && status.state !== 'error') {
+  if (
+    status.state !== 'available' &&
+    status.state !== 'downloading' &&
+    status.state !== 'downloaded' &&
+    status.state !== 'error'
+  ) {
     return null
   }
-  const name = t('statusBar.attention.orca', 'Orca')
+  if (status.state === 'available' && status.automaticDownload) {
+    return null
+  }
+  const name = t('statusBar.attention.coco', 'Coco')
+  if (status.state === 'available') {
+    return {
+      id: 'app',
+      name,
+      icon: <Download className={`${ICON} text-muted-foreground`} />,
+      status: `v${status.version}`,
+      tooltip: t('auto.components.UpdateCard.05ad78a6d1', 'Coco v{{value0}} is ready.', {
+        value0: status.version
+      }),
+      attention: true,
+      count: 1
+    }
+  }
   if (status.state === 'downloading') {
     const pct = Math.max(0, Math.min(100, Math.round(status.percent)))
     return {
@@ -42,7 +63,7 @@ export function appUpdateNotice(
       status: `${pct}%`,
       tooltip: t(
         'auto.components.status.bar.UpdateStatusSegment.248ee5d8ef',
-        'Orca v{{value0}} downloading… {{value1}}%',
+        'Coco v{{value0}} downloading… {{value1}}%',
         { value0: status.version, value1: pct }
       ),
       attention: false,
@@ -72,7 +93,7 @@ export function appUpdateNotice(
       status: t('updates.installBlock.preparingLabel', 'Preparing update'),
       tooltip: t(
         'updates.installBlock.preparingSummary',
-        'Checking running Orca instances before restarting.'
+        'Checking running Coco instances before restarting.'
       ),
       attention: false,
       count: 1

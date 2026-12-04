@@ -355,6 +355,7 @@ export function StatusBarAttentionPillPresenter({
 function openUpdate(id: AttentionUpdateId): void {
   const state = useAppStore.getState()
   if (id === 'app') {
+    state.clearDismissedUpdateVersion()
     state.setUpdateCardCollapsed(false)
   } else if (id === 'servers') {
     state.setRemoteServerUpdateDialogOpen(true)

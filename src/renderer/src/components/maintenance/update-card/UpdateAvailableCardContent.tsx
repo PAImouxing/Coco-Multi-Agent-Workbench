@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { Minus, X } from 'lucide-react'
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import { Button } from '../../ui/button'
 import { useAppStore } from '../../../store/index'
@@ -16,7 +16,7 @@ function ExternallyManagedNote(): React.JSX.Element {
     <p className="text-xs leading-relaxed text-muted-foreground">
       {t(
         'auto.components.UpdateCard.7f1a4c9e02',
-        'Your system package manager installed Orca, so update it from there — Orca cannot install this release itself.'
+        'Your system package manager installed Coco, so update it from there — Coco cannot install this release itself.'
       )}
     </p>
   )
@@ -31,6 +31,7 @@ export function UpdateAvailableRichContent({
   onMediaError,
   onMediaLoad,
   onUpdate,
+  onCollapse,
   onClose,
   externallyManaged = false
 }: {
@@ -42,6 +43,7 @@ export function UpdateAvailableRichContent({
   onMediaError: () => void
   onMediaLoad: () => void
   onUpdate: () => void
+  onCollapse: () => void
   onClose: () => void
   externallyManaged?: boolean
 }): React.JSX.Element {
@@ -54,15 +56,28 @@ export function UpdateAvailableRichContent({
         <h3 className="text-sm font-semibold">
           {t('auto.components.UpdateCard.f58b5c57a6', 'New:')} {release.title}
         </h3>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 shrink-0 min-w-[44px] min-h-[44px] -m-2"
-          onClick={onClose}
-          aria-label={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
-        >
-          <X className="size-3.5" />
-        </Button>
+        <div className="flex items-center gap-0.5 shrink-0 -m-1.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7 shrink-0"
+            onClick={onCollapse}
+            title={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
+            aria-label={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
+          >
+            <Minus className="size-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7 shrink-0"
+            onClick={onClose}
+            title={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
+            aria-label={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
+          >
+            <X className="size-3.5" />
+          </Button>
+        </div>
       </div>
       {showMedia && (
         <div className="relative overflow-hidden rounded-md">
@@ -123,12 +138,14 @@ export function UpdateAvailableSimpleContent({
   version,
   releaseUrl,
   onUpdate,
+  onCollapse,
   onClose,
   externallyManaged = false
 }: {
   version: string
   releaseUrl?: string
   onUpdate: () => void
+  onCollapse: () => void
   onClose: () => void
   externallyManaged?: boolean
 }): React.JSX.Element {
@@ -141,18 +158,31 @@ export function UpdateAvailableSimpleContent({
         <h3 className="text-sm font-semibold">
           {t('auto.components.UpdateCard.9abc59f814', 'Update Available')}
         </h3>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 shrink-0 min-w-[44px] min-h-[44px] -m-2"
-          onClick={onClose}
-          aria-label={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
-        >
-          <X className="size-3.5" />
-        </Button>
+        <div className="flex items-center gap-0.5 shrink-0 -m-1.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7 shrink-0"
+            onClick={onCollapse}
+            title={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
+            aria-label={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
+          >
+            <Minus className="size-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7 shrink-0"
+            onClick={onClose}
+            title={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
+            aria-label={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
+          >
+            <X className="size-3.5" />
+          </Button>
+        </div>
       </div>
       <p className="text-sm text-muted-foreground">
-        {t('auto.components.UpdateCard.05ad78a6d1', 'Orca v{{value0}} is ready.', {
+        {t('auto.components.UpdateCard.05ad78a6d1', 'Coco v{{value0}} is ready.', {
           value0: version
         })}
       </p>

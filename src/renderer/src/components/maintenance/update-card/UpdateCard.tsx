@@ -231,6 +231,7 @@ export function UpdateCard(): React.JSX.Element | null {
     }
     event.preventDefault()
     if (
+      status.state === 'available' ||
       status.state === 'downloading' ||
       status.state === 'downloaded' ||
       status.state === 'error'
@@ -310,7 +311,7 @@ export function UpdateCard(): React.JSX.Element | null {
         aria-live="polite"
         tabIndex={-1}
         onKeyDown={handleKeyDown}
-        className={`py-0 gap-0 ${animationClass}`}
+        className={`py-0 gap-0 !border-border/25 ${animationClass}`}
       >
         {cardContent}
       </Card>

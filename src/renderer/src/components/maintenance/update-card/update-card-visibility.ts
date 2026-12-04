@@ -42,7 +42,10 @@ export function isUpdateCardVisible({
   }
   return !(
     collapsed &&
-    (status.state === 'downloading' || status.state === 'downloaded' || status.state === 'error')
+    (status.state === 'available' ||
+      status.state === 'downloading' ||
+      status.state === 'downloaded' ||
+      status.state === 'error')
   )
 }
 
