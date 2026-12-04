@@ -68,6 +68,39 @@ export function registerSkillsHandlers(store: Store, runtime?: OrcaRuntimeServic
     async (_event, target?: SkillDiscoveryTarget): Promise<SkillDiscoveryResult> => discover(target)
   )
 
+  handleMainWindowSkillIpc('skills:marketplace:listInstalled', async (): Promise<string[]> => {
+    const { listInstalledMarketplaceSkillIds } =
+      await import('../../skills/marketplace/skill-marketplace-installer')
+    return listInstalledMarketplaceSkillIds()
+  })
+  handleMainWindowSkillIpc(
+    'skills:marketplace:install',
+    async (_event, args: { skillId: string; rawSkillUrl: string }) => {
+      const { installMarketplaceSkill } =
+        await import('../../skills/marketplace/skill-marketplace-installer')
+      return installMarketplaceSkill({
+        skillId: typeof args?.skillId === 'string' ? args.skillId : '',
+        rawSkillUrl: typeof args?.rawSkillUrl === 'string' ? args.rawSkillUrl : ''
+      })
+    }
+  )
+  handleMainWindowSkillIpc('skills:marketplace:uninstall', async (_event, skillId: string) => {
+    const { uninstallMarketplaceSkill } =
+      await import('../../skills/marketplace/skill-marketplace-installer')
+    return uninstallMarketplaceSkill(typeof skillId === 'string' ? skillId : '')
+  })
+  handleMainWindowSkillIpc(
+    'skills:marketplace:preview',
+    async (_event, args: { skillId: string; rawSkillUrl: string }) => {
+      const { previewMarketplaceSkill } =
+        await import('../../skills/marketplace/skill-marketplace-installer')
+      return previewMarketplaceSkill({
+        skillId: typeof args?.skillId === 'string' ? args.skillId : '',
+        rawSkillUrl: typeof args?.rawSkillUrl === 'string' ? args.rawSkillUrl : ''
+      })
+    }
+  )
+
   if (!runtime) {
     return
   }

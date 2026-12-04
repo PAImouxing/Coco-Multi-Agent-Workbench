@@ -197,6 +197,13 @@ export function createSkillsApi(): NonNullable<Partial<PreloadApi>['skills']> {
     deletePackage: () =>
       Promise.reject(new Error('Skill package management requires the desktop app.')),
     listWslDistros: () => Promise.resolve([]),
+    marketplaceListInstalled: () => Promise.resolve([]),
+    marketplaceInstall: () =>
+      Promise.resolve({ ok: false, error: 'Skill 市场安装仅支持桌面客户端。' }),
+    marketplaceUninstall: () =>
+      Promise.resolve({ ok: false, error: 'Skill 市场卸载仅支持桌面客户端。' }),
+    marketplacePreview: () =>
+      Promise.resolve({ ok: false, error: 'Skill 市场预览仅支持桌面客户端。' }),
     onInstallProgress: () => () => {},
     onShareProgress: () => () => {}
   }

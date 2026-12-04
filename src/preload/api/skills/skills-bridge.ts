@@ -109,6 +109,14 @@ export const skillsApi = {
     ipcRenderer.invoke('skills:deletePackage', packageId),
   listWslDistros: (environmentId?: string): Promise<string[]> =>
     ipcRenderer.invoke('skills:listWslDistros', environmentId),
+  marketplaceListInstalled: (): Promise<string[]> =>
+    ipcRenderer.invoke('skills:marketplace:listInstalled'),
+  marketplaceInstall: (args: { skillId: string; rawSkillUrl: string }) =>
+    ipcRenderer.invoke('skills:marketplace:install', args),
+  marketplaceUninstall: (skillId: string) =>
+    ipcRenderer.invoke('skills:marketplace:uninstall', skillId),
+  marketplacePreview: (args: { skillId: string; rawSkillUrl: string }) =>
+    ipcRenderer.invoke('skills:marketplace:preview', args),
   onInstallProgress: (callback: (progress: SkillInstallProgress) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: SkillInstallProgress): void =>
       callback(progress)

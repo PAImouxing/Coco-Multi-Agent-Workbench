@@ -155,6 +155,20 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       set((state) => ({
         activeView: state.previousViewBeforePlugins
       })),
+    openMarketplacePage: (tab = 'plugins') =>
+      set((state) => ({
+        activeView: 'marketplace',
+        marketplaceTab: tab,
+        previousViewBeforeMarketplace:
+          state.activeView === 'marketplace'
+            ? state.previousViewBeforeMarketplace
+            : state.activeView
+      })),
+    setMarketplaceTab: (tab) => set({ marketplaceTab: tab }),
+    closeMarketplacePage: () =>
+      set((state) => ({
+        activeView: state.previousViewBeforeMarketplace
+      })),
     setNewWorkspaceDraft: (draft) => set({ newWorkspaceDraft: draft }),
     clearNewWorkspaceDraft: () => set({ newWorkspaceDraft: null })
   }

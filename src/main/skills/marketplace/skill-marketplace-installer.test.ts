@@ -1,0 +1,97 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  installMarketplaceSkill,
+  listInstalledMarketplaceSkillIds,
+  uninstallMarketplaceSkill
+} from './skill-marketplace-installer'
+
+const tempDirs: string[] = []
+
+function makeSkillsRoot(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'coco-skill-market-'))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+describe('skill-marketplace-installer', () => {
+  it('installs SKILL.md into <skillsRoot>/<skillId>/SKILL.md, lists it, and uninstalls cleanly', async () => {
+    const root = makeSkillsRoot()
+    const content =
+      '---\nname: systematic-debugging\ndescription: Debug systematically\n---\n# Steps\n1. Repro\n'
+
+    const installed = await installMarketplaceSkill({
+      skillId: 'systematic-debugging',
+      rawSkillUrl:
+        'https://raw.githubusercontent.com/obra/superpowers/main/skills/systematic-debugging/SKILL.md',
+      skillsRoot: root,
+      fetchText: async () => ({ ok: true, status: 200, text: content })
+    })
+
+    expect(installed.ok).toBe(true)
+    const targetFile = join(root, 'systematic-debugging', 'SKILL.md')
+    expect(existsSync(targetFile)).toBe(true)
+    expect(readFileSync(targetFile, 'utf-8')).toBe(content)
+    expect(listInstalledMarketplaceSkillIds(root)).toEqual(['systematic-debugging'])
+
+    const removed = uninstallMarketplaceSkill('systematic-debugging', root)
+    expect(removed.ok).toBe(true)
+    expect(existsSync(join(root, 'systematic-debugging'))).toBe(false)
+    expect(listInstalledMarketplaceSkillIds(root)).toEqual([])
+  })
+
+  it('rejects path-traversal or malformed skill IDs and non-GitHub raw URLs', async () => {
+    const root = makeSkillsRoot()
+
+    const badId = await installMarketplaceSkill({
+      skillId: '../evil',
+      rawSkillUrl: 'https://raw.githubusercontent.com/obra/superpowers/main/skills/a/SKILL.md',
+      skillsRoot: root,
+      fetchText: async () => ({ ok: true, status: 200, text: '# ok' })
+    })
+    expect(badId.ok).toBe(false)
+
+    const badUrl = await installMarketplaceSkill({
+      skillId: 'good-id',
+      rawSkillUrl: 'https://example.com/SKILL.md',
+      skillsRoot: root,
+      fetchText: async () => ({ ok: true, status: 200, text: '# ok' })
+    })
+    expect(badUrl.ok).toBe(false)
+    expect(uninstallMarketplaceSkill('../evil', root).ok).toBe(false)
+  })
+
+  it('returns clear error and leaves no partial directory when remote fetch fails or returns empty content', async () => {
+    const root = makeSkillsRoot()
+
+    const failed = await installMarketplaceSkill({
+      skillId: 'broken-skill',
+      rawSkillUrl:
+        'https://raw.githubusercontent.com/anthropics/skills/main/skills/broken/SKILL.md',
+      skillsRoot: root,
+      fetchText: async () => ({ ok: false, status: 404, text: '' })
+    })
+    expect(failed.ok).toBe(false)
+    expect(existsSync(join(root, 'broken-skill'))).toBe(false)
+
+    const empty = await installMarketplaceSkill({
+      skillId: 'empty-skill',
+      rawSkillUrl: 'https://raw.githubusercontent.com/anthropics/skills/main/skills/empty/SKILL.md',
+      skillsRoot: root,
+      fetchText: async () => ({ ok: true, status: 200, text: '   ' })
+    })
+    expect(empty.ok).toBe(false)
+    expect(existsSync(join(root, 'empty-skill'))).toBe(false)
+  })
+})

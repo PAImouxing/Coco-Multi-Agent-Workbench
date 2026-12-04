@@ -141,6 +141,7 @@ export type UiViewHistory =
   | 'space'
   | 'skills'
   | 'plugins'
+  | 'marketplace'
   | 'artifacts'
   | 'mobile'
 
@@ -191,6 +192,8 @@ export type UISliceCore = {
   previousViewBeforeSkills: Exclude<UiViewHistory, 'skills'>
   previousViewBeforeMobile: Exclude<UiViewHistory, 'mobile'>
   previousViewBeforePlugins: Exclude<UiViewHistory, 'plugins'>
+  previousViewBeforeMarketplace: Exclude<UiViewHistory, 'marketplace'>
+  marketplaceTab: 'plugins' | 'skills'
   previousViewBeforeArtifacts: Exclude<UiViewHistory, 'artifacts'>
   setActiveView: (view: UISliceCore['activeView']) => void
   taskPageData: TaskPageData
@@ -251,6 +254,9 @@ export type UISliceCore = {
   closeMobilePage: () => void
   openPluginsPage: () => void
   closePluginsPage: () => void
+  openMarketplacePage: (tab?: 'plugins' | 'skills') => void
+  setMarketplaceTab: (tab: 'plugins' | 'skills') => void
+  closeMarketplacePage: () => void
   setNewWorkspaceDraft: (draft: NonNullable<UISliceCore['newWorkspaceDraft']>) => void
   clearNewWorkspaceDraft: () => void
   pendingRevealWorktree: PendingSidebarWorktreeReveal | null

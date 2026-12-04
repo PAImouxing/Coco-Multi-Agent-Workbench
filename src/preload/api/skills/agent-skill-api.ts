@@ -86,6 +86,18 @@ export type SkillsApi = {
   revokeShare: (shareId: string) => Promise<SkillCloudOperation<void>>
   deletePackage: (packageId: string) => Promise<SkillCloudOperation<void>>
   listWslDistros: (environmentId?: string) => Promise<string[]>
+  marketplaceListInstalled: () => Promise<string[]>
+  marketplaceInstall: (args: {
+    skillId: string
+    rawSkillUrl: string
+  }) => Promise<{ ok: true; skillId: string; installedPath: string } | { ok: false; error: string }>
+  marketplaceUninstall: (
+    skillId: string
+  ) => Promise<{ ok: true; skillId: string; installedPath: string } | { ok: false; error: string }>
+  marketplacePreview: (args: {
+    skillId: string
+    rawSkillUrl: string
+  }) => Promise<{ ok: true; content: string } | { ok: false; error: string }>
   onInstallProgress: (callback: (progress: SkillInstallProgress) => void) => () => void
   onShareProgress: (callback: (progress: SkillShareProgress) => void) => () => void
 }
