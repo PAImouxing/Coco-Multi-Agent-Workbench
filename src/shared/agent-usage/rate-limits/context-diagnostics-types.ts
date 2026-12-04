@@ -36,7 +36,26 @@ export type ContextDiagnosticsStorage = {
   dbBytes: number
   cliFilterEnabled: boolean
   readDedupEnabled: boolean
+  cliFilterLockedByConfig: boolean
+  readDedupLockedByConfig: boolean
   inlineCapKb: number
+}
+
+export type ContextGuardrailKind = 'cliFilter' | 'readDedup'
+
+export type ContextGuardrailToggleRequest = {
+  guardrail: ContextGuardrailKind
+  enabled: boolean
+  scope: ContextDiagnosticsScope
+  sessionId?: string | null
+}
+
+export type ContextGuardrailToggleResult = {
+  ok: boolean
+  guardrail: ContextGuardrailKind
+  enabled: boolean
+  scope: ContextDiagnosticsScope
+  error?: string
 }
 
 export type ContextDiagnosticsSnapshot = {

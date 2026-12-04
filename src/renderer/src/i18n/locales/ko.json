@@ -3227,7 +3227,7 @@
       },
       "Landing": {
         "f9eaa9e12d": "프로젝트 추가",
-        "6ca6ff404e": "Coco",
+        "6ca6ff404e": "COCO",
         "520304a067": "Coco 로고",
         "c1cf168479": "숨기기",
         "00cee697c1": "GitHub 계정을 연결하려면 터미널에서 \"gh auth login\"을 실행하세요.",
@@ -24366,7 +24366,7 @@
     "launchFailedGenericDetail": "시스템이 시작을 거부했습니다. 메모리를 확보하거나 다른 앱을 종료한 다음 다시 시도를 클릭하세요. 계속 발생하면 Coco를 다시 설치하세요.",
     "lowCommitMessage": "Windows의 메모리가 부족합니다.",
     "lowCommitDetail": "Windows에는 앱용 메모리가 {{availableMB}} MB밖에 남아 있지 않으므로 다시 로드한 후 다시 메모리가 부족합니다.",
-    "lowCommitAdvice": "사용하지 않는 앱이나 ORCA 워크스페이스를 닫거나 Windows 페이지 파일 크기를 늘려 메모리를 확보한 다음 다시 로드 를 클릭합니다."
+    "lowCommitAdvice": "사용하지 않는 앱이나 Coco 워크스페이스를 닫거나 Windows 페이지 파일 크기를 늘려 메모리를 확보한 다음 다시 로드 를 클릭합니다."
   },
   "sessionSearch": {
     "panel": {
@@ -24845,22 +24845,22 @@
     "sessionSaveFailure": {
       "title": "터미널 세션을 저장할 수 없습니다",
       "capacity": "이 터미널을 저장하는 기기가 전체 스토리지 또는 초과된 스토리지 할당량을 보고했습니다. 해당 기기의 여유 공간을 확보한 다음 다시 시도하세요.",
-      "unknown": "ORCA는 터미널 상태를 저장할 수 없습니다. 다시 시도하세요. 이 문제가 계속되면 원인을 파악할 수 있도록 지원팀과 ORCA 로그를 공유하세요."
+      "unknown": "Coco는 터미널 상태를 저장할 수 없습니다. 다시 시도하세요. 이 문제가 계속되면 원인을 파악할 수 있도록 지원팀과 Coco 로그를 공유하세요."
     },
     "codexTerminalServerIsolationNotice": {
-      "title": "ORCA는 이제 공유 서버 없이 CODEX를 실행합니다",
+      "title": "Coco는 이제 공유 서버 없이 CODEX를 실행합니다",
       "description": "이를 통해 에이전트 상태를 더욱 안정적으로 유지할 수 있습니다. 설정에서 다시 켤 수 있습니다.",
       "openSettings": "설정 열기 "
     },
     "codexSharedSettingsNotice": {
       "title": "Coco의 Codex는 이제 ~/.codex를 사용합니다",
-      "description": "Codex는 폴더를 신뢰하거나 명령을 승인하도록 다시 요청할 수 있습니다. ORCA에서만 추가한 MCP 서버를 다시 추가합니다.",
+      "description": "Codex는 폴더를 신뢰하거나 명령을 승인하도록 다시 요청할 수 있습니다. Coco에서만 추가한 MCP 서버를 다시 추가합니다.",
       "dismiss": "닫기"
     },
     "codexSharedServerBanner": {
       "title": "이 Codex는 다른 Codex 탭과 서버를 공유합니다",
       "body": "세션이 예기치 않게 종료될 수 있으며 에이전트 상태가 잘못되었을 수 있습니다.",
-      "openedBeforeUpdateBody": "이 터미널은 ORCA가 각 Codex에게 자체 서버를 제공하기 전에 열렸습니다.",
+      "openedBeforeUpdateBody": "이 터미널은 Coco가 각 Codex에게 자체 서버를 제공하기 전에 열렸습니다.",
       "oldTerminalDialogTitle": "이 Codex가 서버를 공유하는 이유",
       "oldTerminalDialogRisk": "서버를 공유하는 Codex 세션은 함께 종료될 수 있으며 에이전트 상태가 잘못될 수 있습니다.",
       "oldTerminalDialogCause": "이전 터미널은 여전히 Codex 서버를 공유합니다. 새 터미널을 열어 별도의 서버에서 Codex를 실행합니다.",

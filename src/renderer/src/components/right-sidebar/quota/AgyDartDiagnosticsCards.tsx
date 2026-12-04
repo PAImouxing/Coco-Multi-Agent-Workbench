@@ -1,18 +1,26 @@
 import React from 'react'
 import { Database, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { cn } from '@/lib/class-names'
 import type {
   ContextDiagnosticsScope,
-  ContextDiagnosticsSnapshot
+  ContextDiagnosticsSnapshot,
+  ContextGuardrailKind
 } from '../../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import { formatByteSize, formatDurationShort } from './context-diagnostics-model'
 import { formatCompactTokens } from './quota-local-usage-model'
 
 export function AgyDartDiagnosticsCards({
   scope,
-  snapshot
+  snapshot,
+  togglingGuardrail,
+  guardrailError,
+  onToggleGuardrail
 }: {
   scope: ContextDiagnosticsScope
   snapshot: ContextDiagnosticsSnapshot | null
+  togglingGuardrail?: ContextGuardrailKind | null
+  guardrailError?: string | null
+  onToggleGuardrail?: (guardrail: ContextGuardrailKind, nextEnabled: boolean) => void
 }): React.JSX.Element | null {
   if (!snapshot?.agyDartInstalled) {
     return null
@@ -124,12 +132,52 @@ export function AgyDartDiagnosticsCards({
             </span>
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
-            <span className="rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 text-foreground">
+            <button
+              type="button"
+              disabled={
+                !onToggleGuardrail ||
+                togglingGuardrail !== null ||
+                snapshot.storage.cliFilterLockedByConfig
+              }
+              aria-pressed={snapshot.storage.cliFilterEnabled}
+              onClick={() => onToggleGuardrail?.('cliFilter', !snapshot.storage!.cliFilterEnabled)}
+              title={
+                snapshot.storage.cliFilterLockedByConfig
+                  ? '已在 ~/.agy-dart/config.json 中硬禁用'
+                  : `点击切换${scope === 'current' ? '当前对话' : '全局'} CLI 输出过滤（与 agy-dart 实时同步）`
+              }
+              className={cn(
+                'cursor-pointer rounded border px-1.5 py-0.5 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55',
+                snapshot.storage.cliFilterEnabled
+                  ? 'border-primary/40 bg-primary/12 text-primary hover:bg-primary/20'
+                  : 'border-border/70 bg-muted/40 text-muted-foreground hover:bg-accent hover:text-foreground'
+              )}
+            >
               CLI 过滤：{snapshot.storage.cliFilterEnabled ? '开' : '关'}
-            </span>
-            <span className="rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 text-foreground">
+            </button>
+            <button
+              type="button"
+              disabled={
+                !onToggleGuardrail ||
+                togglingGuardrail !== null ||
+                snapshot.storage.readDedupLockedByConfig
+              }
+              aria-pressed={snapshot.storage.readDedupEnabled}
+              onClick={() => onToggleGuardrail?.('readDedup', !snapshot.storage!.readDedupEnabled)}
+              title={
+                snapshot.storage.readDedupLockedByConfig
+                  ? '已在 ~/.agy-dart/config.json 中硬禁用'
+                  : `点击切换${scope === 'current' ? '当前对话' : '全局'}二次读去重（与 agy-dart 实时同步）`
+              }
+              className={cn(
+                'cursor-pointer rounded border px-1.5 py-0.5 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55',
+                snapshot.storage.readDedupEnabled
+                  ? 'border-primary/40 bg-primary/12 text-primary hover:bg-primary/20'
+                  : 'border-border/70 bg-muted/40 text-muted-foreground hover:bg-accent hover:text-foreground'
+              )}
+            >
               读去重：{snapshot.storage.readDedupEnabled ? '开' : '关'}
-            </span>
+            </button>
             <span className="rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 text-muted-foreground">
               {snapshot.storage.engineLabel} · {formatByteSize(snapshot.storage.dbBytes)}
             </span>
@@ -137,6 +185,9 @@ export function AgyDartDiagnosticsCards({
               内联上限 {snapshot.storage.inlineCapKb} KB
             </span>
           </div>
+          {guardrailError ? (
+            <div className="mt-1.5 break-words text-[10px] text-destructive">{guardrailError}</div>
+          ) : null}
         </section>
       ) : null}
     </>

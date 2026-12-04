@@ -6,9 +6,11 @@ import type {
   ContextDiagnosticsSafety,
   ContextDiagnosticsSavings,
   ContextDiagnosticsScope,
-  ContextDiagnosticsSnapshot,
-  ContextDiagnosticsStorage
+  ContextDiagnosticsSnapshot
 } from '../../shared/agent-usage/rate-limits/context-diagnostics-types'
+import { readStorageAndGuardrails, toggleLocalContextGuardrail } from './context-guardrail-store'
+
+export { toggleLocalContextGuardrail }
 
 type SafetyBucket = {
   precheckCalls?: number
@@ -29,14 +31,6 @@ type SafetyAuditStateFile = {
 
 const SAFETY_WINDOW_HOURS = 5
 const SAFETY_PRECHECK_LIMIT = 4400
-
-function safeStatSize(filePath: string): number {
-  try {
-    return fs.statSync(filePath).size
-  } catch {
-    return 0
-  }
-}
 
 function readSafetyAudit(statePath: string, nowMs: number): ContextDiagnosticsSafety | null {
   if (!fs.existsSync(statePath)) {
@@ -200,37 +194,6 @@ async function readSqliteSavings(
   }
 }
 
-function readStorageAndGuardrails(dartDir: string, dbPath: string): ContextDiagnosticsStorage {
-  let cliFilterEnabled = true
-  let readDedupEnabled = true
-  let inlineCapKb = 7.9
-  try {
-    const cfgPath = path.join(dartDir, 'config.json')
-    if (fs.existsSync(cfgPath)) {
-      const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as Record<string, unknown>
-      if (typeof cfg.cliFilter === 'boolean') {
-        cliFilterEnabled = cfg.cliFilter
-      }
-      if (typeof cfg.readDedup === 'boolean') {
-        readDedupEnabled = cfg.readDedup
-      }
-      if (typeof cfg.maxOutputBytes === 'number' && cfg.maxOutputBytes > 0) {
-        inlineCapKb = Math.round((cfg.maxOutputBytes / 1024) * 10) / 10
-      }
-    }
-  } catch {
-    // Keep defaults on malformed optional config.
-  }
-  const dbBytes = safeStatSize(dbPath) + safeStatSize(`${dbPath}-wal`)
-  return {
-    engineLabel: 'SQLite (WAL)',
-    dbBytes,
-    cliFilterEnabled,
-    readDedupEnabled,
-    inlineCapKb
-  }
-}
-
 export async function readLocalContextDiagnostics(
   query?: ContextDiagnosticsQuery,
   nowMs = Date.now(),
@@ -254,9 +217,12 @@ export async function readLocalContextDiagnostics(
     }
   }
 
-  const [savings, safety] = await Promise.all([
+  const [savings, safety, storage] = await Promise.all([
     readSqliteSavings(dbPath, scope, sessionIds),
-    scope === 'global' ? Promise.resolve(readSafetyAudit(safetyPath, nowMs)) : Promise.resolve(null)
+    scope === 'global'
+      ? Promise.resolve(readSafetyAudit(safetyPath, nowMs))
+      : Promise.resolve(null),
+    readStorageAndGuardrails(dartDir, dbPath, scope, sessionIds)
   ])
   return {
     collectedAt: nowMs,
@@ -264,6 +230,6 @@ export async function readLocalContextDiagnostics(
     agyDartInstalled: true,
     savings,
     safety,
-    storage: readStorageAndGuardrails(dartDir, dbPath)
+    storage
   }
 }

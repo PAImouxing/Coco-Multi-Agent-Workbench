@@ -3,7 +3,8 @@ import { Bell, BellOff, Check, Copy, Timer } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import type {
   ContextDiagnosticsScope,
-  ContextDiagnosticsSnapshot
+  ContextDiagnosticsSnapshot,
+  ContextGuardrailKind
 } from '../../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import {
   buildHandoffBriefMarkdown,
@@ -25,11 +26,17 @@ function readTtlRemindPref(): boolean {
 export function ContextDiagnosticsView({
   scope,
   overview,
-  snapshot
+  snapshot,
+  togglingGuardrail,
+  guardrailError,
+  onToggleGuardrail
 }: {
   scope: ContextDiagnosticsScope
   overview: ActiveSessionContextOverview
   snapshot: ContextDiagnosticsSnapshot | null
+  togglingGuardrail?: ContextGuardrailKind | null
+  guardrailError?: string | null
+  onToggleGuardrail?: (guardrail: ContextGuardrailKind, nextEnabled: boolean) => void
 }): React.JSX.Element {
   const [ttlRemind, setTtlRemind] = useState<boolean>(readTtlRemindPref)
   const [copied, setCopied] = useState(false)
@@ -209,7 +216,13 @@ export function ContextDiagnosticsView({
         </p>
       </section>
 
-      <AgyDartDiagnosticsCards scope={scope} snapshot={snapshot} />
+      <AgyDartDiagnosticsCards
+        scope={scope}
+        snapshot={snapshot}
+        togglingGuardrail={togglingGuardrail}
+        guardrailError={guardrailError}
+        onToggleGuardrail={onToggleGuardrail}
+      />
     </div>
   )
 }

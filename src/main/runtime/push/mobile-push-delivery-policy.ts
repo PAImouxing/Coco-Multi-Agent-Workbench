@@ -47,11 +47,11 @@ export function buildMobilePushNotificationPayload(
       ...(event.notificationId
         ? { notificationId: redactedMobilePushNotificationId(event.notificationId) }
         : {}),
-      title: 'Orca',
+      title: 'Coco',
       body:
         event.source === 'agent-task-complete'
-          ? 'An agent finished. Open Orca to view.'
-          : 'An agent needs your attention. Open Orca to view.'
+          ? 'An agent finished. Open Coco to view.'
+          : 'An agent needs your attention. Open Coco to view.'
     }
   }
   return {

@@ -8,7 +8,9 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   ContextDiagnosticsQuery,
-  ContextDiagnosticsSnapshot
+  ContextDiagnosticsSnapshot,
+  ContextGuardrailToggleRequest,
+  ContextGuardrailToggleResult
 } from '../../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import type { PreloadApi } from '../../api-types'
 
@@ -40,6 +42,10 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:readUsageForRuntimeTarget', target, providers, explicit),
   getContextDiagnostics: (query?: ContextDiagnosticsQuery): Promise<ContextDiagnosticsSnapshot> =>
     ipcRenderer.invoke('rateLimits:getContextDiagnostics', query),
+  toggleContextGuardrail: (
+    request: ContextGuardrailToggleRequest
+  ): Promise<ContextGuardrailToggleResult> =>
+    ipcRenderer.invoke('rateLimits:toggleContextGuardrail', request),
   onUpdate: (callback: (state: RateLimitState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: RateLimitState) => callback(state)
     ipcRenderer.on('rateLimits:update', listener)
