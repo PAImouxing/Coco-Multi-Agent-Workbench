@@ -22,6 +22,7 @@ import {
 import { renderTeamGroupSkillMarkdown } from '../../../../shared/orchestration/multi-model-team-group-skill'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useAppStore } from '@/store/index'
+import { cleanupTeamGroupNativeRoomOnDelete } from './teamGroupNativeRoomActions'
 import {
   buildSelectableAgentOptions,
   cleanLegacyGlobalTeamSkill,
@@ -148,6 +149,7 @@ export function useMultiModelTeamWorkspace() {
       return
     }
     await window.api.skills.marketplaceUninstall(group.skillId, { projectDir: group.projectDir })
+    await cleanupTeamGroupNativeRoomOnDelete(workspace, group.id)
     persistWorkspace(deleteTeamGroupAndCleanup(workspace, group.id))
     refreshInstalledSkills()
     toast.success(`已删除群组「${group.name}」、专属员工与技能（磁盘记忆库文件已安全保留）`)
@@ -302,6 +304,7 @@ export function useMultiModelTeamWorkspace() {
     busy,
     generatedMarkdown,
     closeTeamPage,
+    persistWorkspace,
     setMemoryPaths,
     setActiveGroupSkillSynced,
     selectGroup: (id: string) => persistWorkspace({ ...workspace, activeGroupId: id }),

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { launchTeamGroupFromApp } from './teamGroupLaunchActions'
+import { openOrSyncTeamGroupNativeRoom } from './teamGroupNativeRoomActions'
 import { TeamBotEmployeeDialog } from './TeamBotEmployeeDialog'
 import { TeamGroupCreateDialog } from './TeamGroupCreateDialog'
 import { TeamGroupHeaderBar, TeamGroupImportDialog } from './TeamGroupHeaderBar'
@@ -52,7 +53,18 @@ export default function MultiModelTeamPage(): React.JSX.Element {
             detectedAgentIds: team.detectedIds,
             memoryDir: team.memoryPaths?.memoryDir,
             syncGroup: team.handleApplyAndSync,
-            onOpenHealthCenter: () => useAppStore.getState().setActiveView('health')
+            onOpenHealthCenter: () => useAppStore.getState().openHealthPage()
+          })
+        }
+        onOpenNativeRoom={() =>
+          void openOrSyncTeamGroupNativeRoom({
+            workspace: team.workspace,
+            groupId: team.activeGroup.id,
+            isSynced,
+            isDirty: team.isActiveGroupDirty,
+            memoryDir: team.memoryPaths?.memoryDir,
+            syncGroupSkill: team.handleApplyAndSync,
+            persistWorkspace: team.persistWorkspace
           })
         }
         onClose={team.closeTeamPage}
@@ -114,6 +126,7 @@ export default function MultiModelTeamPage(): React.JSX.Element {
                   inGroupEmployees={team.inGroupEmployees}
                   agentOptions={team.agentOptions}
                   onSelectCoreRoleAgent={team.handleSelectCoreRoleAgent}
+                  onChangeReplyMode={(chatReplyMode) => team.patchActiveGroup({ chatReplyMode })}
                   onPatchRules={team.patchActiveRules}
                   onEditEmployee={(emp) => {
                     setEditingEmployee(emp)
