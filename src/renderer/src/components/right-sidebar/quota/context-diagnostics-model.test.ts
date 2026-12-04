@@ -83,4 +83,55 @@ describe('context-diagnostics-model', () => {
     const brief = buildHandoffBriefMarkdown(overview, null)
     expect(brief).toContain('Coco 对话交接简报')
   })
+
+  it('strictly isolates current conversation in current scope without leaking other clients', () => {
+    const now = Date.parse('2026-12-04T01:40:00Z')
+    const sessions = [
+      {
+        sessionId: 'ide-other-conv',
+        agent: 'antigravity',
+        model: 'gemini-2.5-pro',
+        totalTokens: 220_000,
+        messageCount: 30,
+        updatedAt: '2026-12-04T01:39:00Z',
+        modifiedAt: '2026-12-04T01:39:00Z'
+      },
+      {
+        sessionId: 'coco-active-conv',
+        agent: 'codex',
+        model: 'gpt-6.2-sol',
+        totalTokens: 42_000,
+        messageCount: 6,
+        updatedAt: '2026-12-04T01:37:00Z',
+        modifiedAt: '2026-12-04T01:37:00Z'
+      }
+    ] as const
+
+    const matched = buildActiveSessionContextOverview(sessions, now, {
+      scope: 'current',
+      activeConversation: {
+        isChatTab: true,
+        sessionIds: ['coco-active-conv'],
+        agent: 'codex',
+        label: 'Codex Chat'
+      }
+    })
+    expect(matched.hasSession).toBe(true)
+    expect(matched.tokensReported).toBe(true)
+    expect(matched.usedTokens).toBe(42_000)
+
+    const unmatched = buildActiveSessionContextOverview(sessions, now, {
+      scope: 'current',
+      activeConversation: {
+        isChatTab: true,
+        sessionIds: ['brand-new-empty-conv'],
+        agent: 'antigravity',
+        label: 'Antigravity Chat'
+      }
+    })
+    expect(unmatched.hasSession).toBe(true)
+    expect(unmatched.tokensReported).toBe(false)
+    expect(unmatched.usedTokens).toBe(0)
+    expect(unmatched.sessionTitle).toBe('Antigravity Chat')
+  })
 })

@@ -1,12 +1,17 @@
 import React from 'react'
 import { Database, ShieldAlert, ShieldCheck } from 'lucide-react'
-import type { ContextDiagnosticsSnapshot } from '../../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
+import type {
+  ContextDiagnosticsScope,
+  ContextDiagnosticsSnapshot
+} from '../../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import { formatByteSize, formatDurationShort } from './context-diagnostics-model'
 import { formatCompactTokens } from './quota-local-usage-model'
 
 export function AgyDartDiagnosticsCards({
+  scope,
   snapshot
 }: {
+  scope: ContextDiagnosticsScope
   snapshot: ContextDiagnosticsSnapshot | null
 }): React.JSX.Element | null {
   if (!snapshot?.agyDartInstalled) {
@@ -18,7 +23,7 @@ export function AgyDartDiagnosticsCards({
         <section className="min-w-0 rounded-lg border border-border/80 bg-card/60 p-2.5">
           <div className="flex min-w-0 items-center justify-between gap-1.5">
             <span className="truncate text-[11.5px] font-semibold text-foreground">
-              上下文节省率
+              {scope === 'current' ? '本对话上下文节省率' : '本机累计上下文节省率'}
             </span>
             <span className="shrink-0 text-[10.5px] font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
               已省 {snapshot.savings.savingsPercent}%
@@ -57,13 +62,13 @@ export function AgyDartDiagnosticsCards({
         </section>
       ) : null}
 
-      {snapshot.safety ? (
+      {scope === 'global' && snapshot.safety ? (
         <section className="min-w-0 rounded-lg border border-border/80 bg-card/60 p-2.5">
           <div className="flex min-w-0 items-center justify-between gap-1.5">
             <div className="flex min-w-0 items-center gap-1.5">
               <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-500" />
               <span className="truncate text-[11.5px] font-semibold text-foreground">
-                后台安检监测
+                后台安检监测（本机全局）
               </span>
             </div>
             <span className="shrink-0 text-[10px] text-muted-foreground">

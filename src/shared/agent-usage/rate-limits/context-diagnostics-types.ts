@@ -1,3 +1,10 @@
+export type ContextDiagnosticsScope = 'current' | 'global'
+
+export type ContextDiagnosticsQuery = {
+  scope?: ContextDiagnosticsScope
+  sessionIds?: string[]
+}
+
 export type ContextDiagnosticsSavings = {
   rawBytes: number
   returnedBytes: number
@@ -34,6 +41,7 @@ export type ContextDiagnosticsStorage = {
 
 export type ContextDiagnosticsSnapshot = {
   collectedAt: number
+  scope: ContextDiagnosticsScope
   agyDartInstalled: boolean
   savings: ContextDiagnosticsSavings | null
   safety: ContextDiagnosticsSafety | null

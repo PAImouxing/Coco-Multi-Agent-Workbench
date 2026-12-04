@@ -3,7 +3,8 @@ import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai
 export type LocalUsageSessionLike = Pick<
   AiVaultSession,
   'agent' | 'model' | 'totalTokens' | 'messageCount' | 'updatedAt' | 'modifiedAt'
->
+> &
+  Partial<Pick<AiVaultSession, 'id' | 'sessionId' | 'title'>>
 
 export type LocalDailyUsageBar = {
   dateKey: string

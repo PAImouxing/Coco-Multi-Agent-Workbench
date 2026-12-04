@@ -1,5 +1,49 @@
-import type { ContextDiagnosticsSnapshot } from '../../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
+import type {
+  ContextDiagnosticsScope,
+  ContextDiagnosticsSnapshot
+} from '../../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import { formatCompactTokens, type LocalUsageSessionLike } from './quota-local-usage-model'
+
+export type ActiveConversationRef = {
+  isChatTab: boolean
+  sessionIds: readonly string[]
+  agent: string | null
+  label: string | null
+}
+
+export function resolveActiveConversationFromTab(
+  frontTab: {
+    contentType?: string
+    entityId?: string
+    agentSessionAgent?: string
+    customLabel?: string | null
+    generatedLabel?: string | null
+    label?: string
+    aiVaultTitle?: { sessionId?: string; agent?: string; title?: string } | null
+  } | null
+): ActiveConversationRef {
+  const isChatTab = frontTab?.contentType === 'agent-session' || frontTab?.contentType === 'room'
+  const sessionIds = isChatTab
+    ? Array.from(
+        new Set(
+          [frontTab?.aiVaultTitle?.sessionId, frontTab?.entityId].filter(
+            (v): v is string => typeof v === 'string' && v.trim().length > 0
+          )
+        )
+      )
+    : []
+  return {
+    isChatTab,
+    sessionIds,
+    agent: frontTab?.agentSessionAgent ?? frontTab?.aiVaultTitle?.agent ?? null,
+    label:
+      frontTab?.customLabel ??
+      frontTab?.aiVaultTitle?.title ??
+      frontTab?.generatedLabel ??
+      frontTab?.label ??
+      null
+  }
+}
 
 export type ActiveSessionContextOverview = {
   hasSession: boolean
@@ -43,34 +87,86 @@ function parseTimestamp(value: string | null | undefined): number | null {
 
 export function buildActiveSessionContextOverview(
   sessions: readonly LocalUsageSessionLike[],
-  nowMs = Date.now()
-): ActiveSessionContextOverview {
-  let latest: LocalUsageSessionLike | null = null
-  let latestMs = -1
-  let latestWithTokens: LocalUsageSessionLike | null = null
-  let latestWithTokensMs = -1
-  const recentWindowMs = 24 * 60 * 60 * 1000
-
-  for (const session of sessions) {
-    const ts = parseTimestamp(session.updatedAt) ?? parseTimestamp(session.modifiedAt) ?? 0
-    if (ts >= latestMs) {
-      latestMs = ts
-      latest = session
-    }
-    const hasReportedTokens =
-      typeof session.totalTokens === 'number' &&
-      Number.isFinite(session.totalTokens) &&
-      session.totalTokens > 0
-    if (hasReportedTokens && ts >= latestWithTokensMs) {
-      latestWithTokensMs = ts
-      latestWithTokens = session
-    }
+  nowMs = Date.now(),
+  options?: {
+    scope?: ContextDiagnosticsScope
+    activeConversation?: ActiveConversationRef | null
   }
+): ActiveSessionContextOverview {
+  const scope: ContextDiagnosticsScope = options?.scope ?? 'global'
+  const activeConversation = options?.activeConversation ?? null
+  let chosen: LocalUsageSessionLike | null = null
+  let chosenMs = -1
 
-  // Avoid letting a freshly created empty 0-token session hide an active recent session with real token usage.
-  const chosen =
-    latestWithTokens && nowMs - latestWithTokensMs <= recentWindowMs ? latestWithTokens : latest
-  const chosenMs = chosen === latestWithTokens ? latestWithTokensMs : latestMs
+  if (scope === 'current') {
+    const idSet = new Set(
+      (activeConversation?.sessionIds ?? []).map((id) => id.trim()).filter(Boolean)
+    )
+    if (activeConversation?.isChatTab && idSet.size > 0) {
+      for (const session of sessions) {
+        const sid = session.sessionId?.trim()
+        const id = session.id?.trim()
+        if ((sid && idSet.has(sid)) || (id && idSet.has(id))) {
+          const ts = parseTimestamp(session.updatedAt) ?? parseTimestamp(session.modifiedAt) ?? 0
+          if (ts >= chosenMs) {
+            chosen = session
+            chosenMs = ts
+          }
+        }
+      }
+    }
+    if (!chosen) {
+      const label = activeConversation?.isChatTab
+        ? (activeConversation.label ?? '当前对话')
+        : '当前标签页不是对话'
+      const agent = activeConversation?.agent ?? '—'
+      return {
+        hasSession: Boolean(activeConversation?.isChatTab),
+        tokensReported: false,
+        messageCount: 0,
+        sessionTitle: label,
+        agent,
+        model: '—',
+        usedTokens: 0,
+        windowTokens: inferWindowTokens('', agent),
+        usagePercent: 0,
+        level: 'normal',
+        updatedAtMs: null,
+        cacheTtlTotalSec: DEFAULT_CACHE_TTL_SEC,
+        cacheTtlRemainSec: 0,
+        cacheTtlPercent: 0,
+        cacheState: 'cold',
+        adviceText: null
+      }
+    }
+  } else {
+    let latest: LocalUsageSessionLike | null = null
+    let latestMs = -1
+    let latestWithTokens: LocalUsageSessionLike | null = null
+    let latestWithTokensMs = -1
+    const recentWindowMs = 24 * 60 * 60 * 1000
+
+    for (const session of sessions) {
+      const ts = parseTimestamp(session.updatedAt) ?? parseTimestamp(session.modifiedAt) ?? 0
+      if (ts >= latestMs) {
+        latestMs = ts
+        latest = session
+      }
+      const hasReportedTokens =
+        typeof session.totalTokens === 'number' &&
+        Number.isFinite(session.totalTokens) &&
+        session.totalTokens > 0
+      if (hasReportedTokens && ts >= latestWithTokensMs) {
+        latestWithTokensMs = ts
+        latestWithTokens = session
+      }
+    }
+
+    // Avoid letting a freshly created empty 0-token session hide an active recent session with real token usage.
+    chosen =
+      latestWithTokens && nowMs - latestWithTokensMs <= recentWindowMs ? latestWithTokens : latest
+    chosenMs = chosen === latestWithTokens ? latestWithTokensMs : latestMs
+  }
 
   if (!chosen) {
     return {

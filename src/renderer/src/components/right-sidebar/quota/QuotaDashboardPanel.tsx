@@ -1,8 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Gauge, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { cn } from '@/lib/class-names'
-import type { ContextDiagnosticsSnapshot } from '../../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
+import type {
+  ContextDiagnosticsScope,
+  ContextDiagnosticsSnapshot
+} from '../../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import {
   buildQuotaProviderCards,
   formatUpdatedAgo,
@@ -10,10 +14,14 @@ import {
   type QuotaDisplayMode
 } from './quota-dashboard-model'
 import { buildLocalUsageReport, type LocalUsageSessionLike } from './quota-local-usage-model'
-import { buildActiveSessionContextOverview } from './context-diagnostics-model'
+import {
+  buildActiveSessionContextOverview,
+  resolveActiveConversationFromTab
+} from './context-diagnostics-model'
 import { QUOTA_TEXT_TONE_CLASS, QuotaProviderCard } from './QuotaProviderCard'
 import { QuotaLocalUsageSection } from './QuotaLocalUsageSection'
 import { ContextDiagnosticsView } from './ContextDiagnosticsView'
+import { QuotaDockMiniToggle } from './QuotaDockMiniToggle'
 import {
   clampQuotaDockHeight,
   QUOTA_DOCK_COLLAPSED_STORAGE_KEY,
@@ -26,8 +34,10 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
   const rateLimits = useAppStore((s) => s.rateLimits)
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
   const refreshRateLimits = useAppStore((s) => s.refreshRateLimits)
+  const frontTab = useAppStore(selectFrontTab)
   const [displayMode, setDisplayMode] = useState<QuotaDisplayMode>('remaining')
   const [activeSection, setActiveSection] = useState<'quota' | 'context'>('quota')
+  const [contextScope, setContextScope] = useState<ContextDiagnosticsScope>('current')
   const [refreshing, setRefreshing] = useState(false)
   const [collapsed, setCollapsed] = useState<boolean>(readStoredCollapsed)
   const [dockHeight, setDockHeight] = useState<number>(readStoredDockHeight)
@@ -51,16 +61,21 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
     }
   }, [])
 
+  const activeConversation = useMemo(() => resolveActiveConversationFromTab(frontTab), [frontTab])
+
   const loadContextDiagnostics = useCallback(async () => {
     try {
-      const snap = await window.api.rateLimits.getContextDiagnostics?.()
+      const snap = await window.api.rateLimits.getContextDiagnostics?.({
+        scope: contextScope,
+        sessionIds: [...activeConversation.sessionIds]
+      })
       if (snap) {
         setContextDiagnostics(snap)
       }
     } catch {
       // Ignore optional local diagnostics errors.
     }
-  }, [])
+  }, [activeConversation.sessionIds, contextScope])
 
   useEffect(() => {
     void fetchRateLimits()
@@ -183,8 +198,12 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
     [localSessions, nowMs]
   )
   const contextOverview = useMemo(
-    () => buildActiveSessionContextOverview(localSessions, nowMs),
-    [localSessions, nowMs]
+    () =>
+      buildActiveSessionContextOverview(localSessions, nowMs, {
+        scope: contextScope,
+        activeConversation
+      }),
+    [activeConversation, contextScope, localSessions, nowMs]
   )
 
   return (
@@ -248,32 +267,24 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
 
         <div className="flex shrink-0 items-center gap-1">
           {!collapsed && activeSection === 'quota' ? (
-            <div className="inline-flex rounded-md border border-border/80 bg-muted/40 p-0.5 text-[10px]">
-              <button
-                type="button"
-                onClick={() => setDisplayMode('remaining')}
-                className={cn(
-                  'rounded px-1.5 py-0.5 font-medium transition-colors',
-                  displayMode === 'remaining'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                剩余
-              </button>
-              <button
-                type="button"
-                onClick={() => setDisplayMode('used')}
-                className={cn(
-                  'rounded px-1.5 py-0.5 font-medium transition-colors',
-                  displayMode === 'used'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                已用
-              </button>
-            </div>
+            <QuotaDockMiniToggle
+              value={displayMode}
+              onChange={setDisplayMode}
+              options={[
+                { value: 'remaining', label: '剩余' },
+                { value: 'used', label: '已用' }
+              ]}
+            />
+          ) : null}
+          {!collapsed && activeSection === 'context' ? (
+            <QuotaDockMiniToggle
+              value={contextScope}
+              onChange={setContextScope}
+              options={[
+                { value: 'current', label: '当前', title: '仅查看当前激活对话' },
+                { value: 'global', label: '全局', title: '查看本机全局累计与后台安检' }
+              ]}
+            />
           ) : null}
 
           <button
@@ -293,7 +304,11 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
         <>
           <div className="scrollbar-sleek min-h-0 flex-1 space-y-2.5 overflow-x-hidden overflow-y-auto px-2.5 py-2.5">
             {activeSection === 'context' ? (
-              <ContextDiagnosticsView overview={contextOverview} snapshot={contextDiagnostics} />
+              <ContextDiagnosticsView
+                scope={contextScope}
+                overview={contextOverview}
+                snapshot={contextDiagnostics}
+              />
             ) : (
               <>
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(104px,1fr))] gap-1.5">

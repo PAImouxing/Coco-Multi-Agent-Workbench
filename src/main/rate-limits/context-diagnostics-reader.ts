@@ -2,8 +2,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type {
+  ContextDiagnosticsQuery,
   ContextDiagnosticsSafety,
   ContextDiagnosticsSavings,
+  ContextDiagnosticsScope,
   ContextDiagnosticsSnapshot,
   ContextDiagnosticsStorage
 } from '../../shared/agent-usage/rate-limits/context-diagnostics-types'
@@ -108,9 +110,45 @@ function readSafetyAudit(statePath: string, nowMs: number): ContextDiagnosticsSa
   }
 }
 
-async function readSqliteSavings(dbPath: string): Promise<ContextDiagnosticsSavings | null> {
+function emptySavings(): ContextDiagnosticsSavings {
+  return {
+    rawBytes: 0,
+    returnedBytes: 0,
+    savedBytes: 0,
+    savedTokens: 0,
+    savingsPercent: 0,
+    indexedChunks: 0,
+    indexedSources: 0,
+    interceptionsCount: 0
+  }
+}
+
+function normalizeSessionIds(sessionIds?: string[]): string[] {
+  if (!Array.isArray(sessionIds)) {
+    return []
+  }
+  const unique = new Set<string>()
+  for (const raw of sessionIds) {
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim()
+      if (trimmed.length > 0) {
+        unique.add(trimmed)
+      }
+    }
+  }
+  return Array.from(unique).slice(0, 16)
+}
+
+async function readSqliteSavings(
+  dbPath: string,
+  scope: ContextDiagnosticsScope,
+  sessionIds: string[]
+): Promise<ContextDiagnosticsSavings | null> {
   if (!fs.existsSync(dbPath)) {
     return null
+  }
+  if (scope === 'current' && sessionIds.length === 0) {
+    return emptySavings()
   }
   try {
     const sqlite = (await import('node:sqlite')) as {
@@ -118,24 +156,29 @@ async function readSqliteSavings(dbPath: string): Promise<ContextDiagnosticsSavi
         location: string,
         options?: { readOnly?: boolean }
       ) => {
-        prepare: (sql: string) => { get: () => Record<string, number | null> | undefined }
+        prepare: (sql: string) => {
+          get: (...params: string[]) => Record<string, number | null> | undefined
+        }
         close: () => void
       }
     }
     const db = new sqlite.DatabaseSync(dbPath, { readOnly: true })
     try {
+      const whereClause =
+        scope === 'current' ? ` WHERE session_id IN (${sessionIds.map(() => '?').join(', ')})` : ''
+      const params = scope === 'current' ? sessionIds : []
       const ev = db
         .prepare(
-          'SELECT COALESCE(SUM(sandbox_bytes), 0) AS raw_b, COALESCE(SUM(returned_bytes), 0) AS ret_b FROM events'
+          `SELECT COALESCE(SUM(sandbox_bytes), 0) AS raw_b, COALESCE(SUM(returned_bytes), 0) AS ret_b FROM events${whereClause}`
         )
-        .get()
+        .get(...params)
       const gh = db
         .prepare(
-          'SELECT COUNT(*) AS cnt, COALESCE(SUM(file_size), 0) AS fs_b, COALESCE(SUM(recall_bytes), 0) AS rc_b FROM ghost_interceptions'
+          `SELECT COUNT(*) AS cnt, COALESCE(SUM(file_size), 0) AS fs_b, COALESCE(SUM(recall_bytes), 0) AS rc_b FROM ghost_interceptions${whereClause}`
         )
-        .get()
-      const chunks = db.prepare('SELECT COUNT(*) AS c FROM chunks').get()
-      const sources = db.prepare('SELECT COUNT(*) AS c FROM sources').get()
+        .get(...params)
+      const chunks = db.prepare(`SELECT COUNT(*) AS c FROM chunks${whereClause}`).get(...params)
+      const sources = db.prepare(`SELECT COUNT(*) AS c FROM sources${whereClause}`).get(...params)
       const rawBytes = Number(ev?.raw_b ?? 0) + Number(gh?.fs_b ?? 0)
       const returnedBytes = Number(ev?.ret_b ?? 0) + Number(gh?.rc_b ?? 0)
       const savedBytes = Math.max(0, rawBytes - returnedBytes)
@@ -189,9 +232,13 @@ function readStorageAndGuardrails(dartDir: string, dbPath: string): ContextDiagn
 }
 
 export async function readLocalContextDiagnostics(
-  nowMs = Date.now()
+  query?: ContextDiagnosticsQuery,
+  nowMs = Date.now(),
+  dartDirOverride?: string
 ): Promise<ContextDiagnosticsSnapshot> {
-  const dartDir = path.join(os.homedir(), '.agy-dart')
+  const scope: ContextDiagnosticsScope = query?.scope === 'global' ? 'global' : 'current'
+  const sessionIds = normalizeSessionIds(query?.sessionIds)
+  const dartDir = dartDirOverride ?? path.join(os.homedir(), '.agy-dart')
   const dbPath = path.join(dartDir, 'context.db')
   const safetyPath = path.join(dartDir, 'safety-audit-state.json')
   const installed = fs.existsSync(dartDir) && (fs.existsSync(dbPath) || fs.existsSync(safetyPath))
@@ -199,6 +246,7 @@ export async function readLocalContextDiagnostics(
   if (!installed) {
     return {
       collectedAt: nowMs,
+      scope,
       agyDartInstalled: false,
       savings: null,
       safety: null,
@@ -207,11 +255,12 @@ export async function readLocalContextDiagnostics(
   }
 
   const [savings, safety] = await Promise.all([
-    readSqliteSavings(dbPath),
-    Promise.resolve(readSafetyAudit(safetyPath, nowMs))
+    readSqliteSavings(dbPath, scope, sessionIds),
+    scope === 'global' ? Promise.resolve(readSafetyAudit(safetyPath, nowMs)) : Promise.resolve(null)
   ])
   return {
     collectedAt: nowMs,
+    scope,
     agyDartInstalled: true,
     savings,
     safety,

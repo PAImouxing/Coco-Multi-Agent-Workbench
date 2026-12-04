@@ -9,6 +9,7 @@ import type { GlobalSettings } from '../../shared/settings/global-settings-types
 import { getSelectedClaudeAccountIdForTarget } from '../claude-accounts/selection/runtime-selection'
 import { getSelectedCodexAccountIdForTarget } from '../codex-accounts/account-management/runtime-selection'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import type { ContextDiagnosticsQuery } from '../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import { readLocalContextDiagnostics } from '../rate-limits/context-diagnostics-reader'
 
 export function registerRateLimitHandlers(
@@ -18,7 +19,9 @@ export function registerRateLimitHandlers(
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('rateLimits:get', () => rateLimits.getState())
-  ipc.handle('rateLimits:getContextDiagnostics', () => readLocalContextDiagnostics())
+  ipc.handle('rateLimits:getContextDiagnostics', (_event, query?: ContextDiagnosticsQuery) =>
+    readLocalContextDiagnostics(query)
+  )
   ipc.handle('rateLimits:refresh', (_event, displayedAccounts?: RuntimeTargetUsageProvider[]) =>
     rateLimits.refresh(Array.isArray(displayedAccounts) ? displayedAccounts : [])
   )

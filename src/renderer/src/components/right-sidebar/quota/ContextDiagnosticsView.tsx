@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Bell, BellOff, Check, Copy, Timer } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import type { ContextDiagnosticsSnapshot } from '../../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
+import type {
+  ContextDiagnosticsScope,
+  ContextDiagnosticsSnapshot
+} from '../../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import {
   buildHandoffBriefMarkdown,
   type ActiveSessionContextOverview
@@ -20,9 +23,11 @@ function readTtlRemindPref(): boolean {
 }
 
 export function ContextDiagnosticsView({
+  scope,
   overview,
   snapshot
 }: {
+  scope: ContextDiagnosticsScope
   overview: ActiveSessionContextOverview
   snapshot: ContextDiagnosticsSnapshot | null
 }): React.JSX.Element {
@@ -87,7 +92,7 @@ export function ContextDiagnosticsView({
       <section className="min-w-0 rounded-lg border border-border/80 bg-card/60 p-2.5">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5">
           <span className="truncate text-[11.5px] font-semibold text-foreground">
-            本次对话上下文总览
+            {scope === 'current' ? '当前对话上下文总览' : '最近活跃对话上下文总览'}
           </span>
           <div className="flex shrink-0 items-center gap-1">
             <button
@@ -131,7 +136,9 @@ export function ContextDiagnosticsView({
               </>
             ) : (
               <span className="text-[13px] font-medium text-muted-foreground">
-                待上报 · {overview.messageCount} 条消息
+                {overview.hasSession
+                  ? `待上报 · ${overview.messageCount} 条消息`
+                  : '未选中对话标签页'}
               </span>
             )}
           </div>
@@ -162,7 +169,7 @@ export function ContextDiagnosticsView({
           className="mt-1 truncate text-[10px] text-muted-foreground"
           title={overview.sessionTitle}
         >
-          活跃会话：{overview.sessionTitle}
+          {scope === 'current' ? '当前对话' : '活跃会话'}：{overview.sessionTitle}
         </div>
 
         {overview.adviceText ? (
@@ -202,7 +209,7 @@ export function ContextDiagnosticsView({
         </p>
       </section>
 
-      <AgyDartDiagnosticsCards snapshot={snapshot} />
+      <AgyDartDiagnosticsCards scope={scope} snapshot={snapshot} />
     </div>
   )
 }
