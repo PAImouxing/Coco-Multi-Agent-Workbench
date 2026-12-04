@@ -376,6 +376,8 @@ export function BrowserPane({
         <SettingsGroup>
           {showCookies ? (
             <BrowserSessionCookiesSection
+              settings={settings}
+              updateSettings={updateSettings}
               defaultProfile={defaultProfile}
               nonDefaultProfiles={nonDefaultProfiles}
               detectedBrowsers={detectedBrowsers}

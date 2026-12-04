@@ -1,4 +1,3 @@
-import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserDetectProfilesResult,
   BrowserProfileCreateResult,
@@ -257,6 +256,7 @@ export class RuntimeBrowserProfiles {
       // Expose display metadata only; retain paths/keychain identifiers on the server.
       browsers: det.detectInstalledBrowsers().map((browser) => ({
         family: browser.family,
+        ...(browser.sourceId ? { sourceId: browser.sourceId } : {}),
         label: browser.label,
         profiles: browser.profiles,
         selectedProfile: browser.selectedProfile
@@ -268,55 +268,11 @@ export class RuntimeBrowserProfiles {
     profileId: string
     browserFamily: string
     browserProfile?: string
+    customSourceId?: string
     supportsPartitionSkippedCookies?: true
   }): Promise<BrowserProfileImportFromBrowserResult> {
-    const profile = browserSessionRegistry.getProfile(params.profileId)
-    if (!profile) {
-      return browserCookieImportFailure('profileNotFound')
-    }
-    if (
-      params.browserProfile &&
-      (/[/\\]/.test(params.browserProfile) || params.browserProfile.includes('..'))
-    ) {
-      return browserCookieImportFailure('invalidBrowserProfile')
-    }
-
-    const [det, imp] = await Promise.all([
-      import('../../../browser/cookies/sources/browser-cookie-detection'),
-      import('../../../browser/cookies/browser-cookie-import')
-    ])
-    const browsers = det.detectInstalledBrowsers()
-    let browser = browsers.find((candidate) => candidate.family === params.browserFamily)
-    if (!browser) {
-      return browserCookieImportFailure('browserNotFound')
-    }
-
-    if (params.browserProfile && params.browserProfile !== browser.selectedProfile) {
-      const reselected = det.selectBrowserProfile(browser, params.browserProfile)
-      if (!reselected) {
-        return browserCookieImportFailure('browserProfileDatabaseMissing', {
-          profile: params.browserProfile
-        })
-      }
-      browser = reselected
-    }
-
-    const result = await imp.importCookiesFromBrowser(browser, profile.partition, {
-      canReportPartitionSkippedCookies: params.supportsPartitionSkippedCookies === true
-    })
-    if (!result.ok) {
-      return result
-    }
-
-    const profileName =
-      browser.profiles.find((candidate) => candidate.directory === browser.selectedProfile)?.name ??
-      browser.selectedProfile
-    browserSessionRegistry.updateProfileSource(params.profileId, {
-      browserFamily: browser.family,
-      profileName,
-      importedAt: Date.now()
-    })
-    return { ...result, profileId: params.profileId, executorRuntimeId: this.host.getRuntimeId() }
+    const { runBrowserProfileImportFromBrowser } = await import('./browser-profile-import-command')
+    return runBrowserProfileImportFromBrowser(params, this.host.getRuntimeId())
   }
 
   async browserProfileClearGoogleCookies(params: { profileId: string; executorRuntimeId: string }) {

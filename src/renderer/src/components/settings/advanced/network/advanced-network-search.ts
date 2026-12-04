@@ -10,19 +10,10 @@ export const getAdvancedNetworkSearchEntries = createLocalizedCatalog((): Settin
       'Network'
     ),
     description: translate(
-      'auto.components.settings.AdvancedNetworkSettingsSection.823e0f15b1',
-      'Proxy URL for Orca network requests and local terminal children.'
+      'auto.components.settings.AdvancedNetworkSettingsSection.nodeDistMirrorDescription',
+      'Optional base URL for downloading Node.js binaries in isolated environments.'
     ),
     keywords: [
-      ...translateSearchKeyword('auto.components.settings.general.search.20b711ac9e', 'proxy'),
-      ...translateSearchKeyword('auto.components.settings.general.search.8f03d44672', 'http_proxy'),
-      ...translateSearchKeyword(
-        'auto.components.settings.general.search.b9096a44cf',
-        'https_proxy'
-      ),
-      ...translateSearchKeyword('auto.components.settings.general.search.91a46caafc', 'no_proxy'),
-      ...translateSearchKeyword('auto.components.settings.general.search.3a73054565', 'bypass'),
-      ...translateSearchKeyword('auto.components.settings.general.search.3566fce83f', 'localhost'),
       ...translateSearchKeyword('auto.components.settings.general.search.c56cb6f1c2', 'network'),
       ...translateSearchKeyword('auto.components.settings.general.search.nodeDistMirror', 'mirror'),
       ...translateSearchKeyword('auto.components.settings.general.search.nodeDistNodejs', 'nodejs')

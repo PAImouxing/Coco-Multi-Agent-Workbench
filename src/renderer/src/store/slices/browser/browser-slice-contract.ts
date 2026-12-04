@@ -296,6 +296,7 @@ export type BrowserSlice = {
   clearBrowserSessionImportState: () => void
   detectedBrowsers: {
     family: string
+    sourceId?: string
     label: string
     profiles: { name: string; directory: string }[]
     selectedProfile: string
@@ -308,7 +309,8 @@ export type BrowserSlice = {
     profileId: string,
     browserFamily: string,
     browserProfile?: string,
-    pageRoute?: BrowserPageCookieImportRoute | null
+    pageRoute?: BrowserPageCookieImportRoute | null,
+    customSourceId?: string
   ) => Promise<BrowserCookieImportExecutionResult>
   /** Clears every store of one host's profile: a paired server's on both machines. `pairingRevision` is the one the person confirmed. */
   clearBrowserProfileCookies: (target: {

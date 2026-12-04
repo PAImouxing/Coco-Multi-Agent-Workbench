@@ -220,11 +220,19 @@ export type BrowserApi = {
     environmentId: string
   }) => Promise<DetectedBrowserInfo[] | null>
   sessionImportFromBrowser: (
-    args: BrowserProfileCookieImportArgs & { browserFamily: string; browserProfile?: string }
+    args: BrowserProfileCookieImportArgs & {
+      browserFamily: string
+      browserProfile?: string
+      customSourceId?: string
+    }
   ) => Promise<BrowserCookieImportResult>
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionImportFromBrowserForClientHost: (
-    args: BrowserClientHostCookieImportArgs & { browserFamily: string; browserProfile?: string }
+    args: BrowserClientHostCookieImportArgs & {
+      browserFamily: string
+      browserProfile?: string
+      customSourceId?: string
+    }
   ) => Promise<BrowserCookieImportResult | null>
   /** Import sources of a paired server's or SSH host's jars on this desktop, keyed by browser profile ID. */
   sessionClientRouteImportSources: (
@@ -288,6 +296,7 @@ export type DetectedBrowserProfileInfo = {
 
 export type DetectedBrowserInfo = {
   family: BrowserSessionProfileSource['browserFamily']
+  sourceId?: string
   label: string
   profiles: DetectedBrowserProfileInfo[]
   selectedProfile: string

@@ -120,13 +120,10 @@ export async function getLinuxEncryptionKey(
 }
 
 export async function getWindowsEncryptionKey(
-  browser: Pick<DetectedBrowser, 'family'>
+  browser: Pick<DetectedBrowser, 'family' | 'userDataDir'>
 ): Promise<EncryptionKeyResult | null> {
   const browserDef = CHROMIUM_BROWSERS.find((b) => b.family === browser.family)
-  if (!browserDef) {
-    return null
-  }
-  const root = browserRootPath(browserDef)
+  const root = browser.userDataDir ?? (browserDef ? browserRootPath(browserDef) : null)
   if (!root) {
     return null
   }

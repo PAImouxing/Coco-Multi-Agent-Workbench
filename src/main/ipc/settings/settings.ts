@@ -8,6 +8,7 @@ import { applyAutomaticUpdatesSetting } from '../../updater/updater-service-slot
 import { readSettingsWithRuntimeEnvironmentPreference } from '../runtime-environments/catalog/runtime-environment-preference'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import { keepMainRecordedPREntries } from '../../github/pull-requests/refresh/main-recorded-pr-entries'
+import { setCustomBrowserUserDataDirs } from '../../browser/cookies/sources/custom-browser-user-data-dirs-store'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
 
@@ -16,6 +17,7 @@ export function registerSettingsHandlers(
   agentAwakeService?: AgentAwakeService
 ): void {
   registerLazySettingsImportAndAppIconHandlers(store)
+  setCustomBrowserUserDataDirs(store.getSettings().customBrowserUserDataDirs)
   ipcMain.handle(
     'agentAwake:getStatus',
     () => agentAwakeService?.getStatus() ?? { mode: 'off', active: false }
@@ -28,9 +30,12 @@ export function registerSettingsHandlers(
     }
   })
 
-  store.onSettingsChanged((updates, _settings, originWebContentsId) => {
+  store.onSettingsChanged((updates, settings, originWebContentsId) => {
     if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
       applyAutomaticUpdatesSetting()
+    }
+    if ('customBrowserUserDataDirs' in updates) {
+      setCustomBrowserUserDataDirs(settings.customBrowserUserDataDirs)
     }
     for (const window of BrowserWindow.getAllWindows()) {
       const isOrigin =

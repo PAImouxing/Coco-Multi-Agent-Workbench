@@ -29,6 +29,7 @@ import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/brow
 
 type DetectedBrowser = {
   family: string
+  sourceId?: string
   label: string
   profiles: { name: string; directory: string }[]
   selectedProfile: string
@@ -63,23 +64,29 @@ export function BrowserProfileRow({
 
   const handleImportFromBrowser = async (
     browserFamily: string,
-    browserProfile?: string
+    browserProfile?: string,
+    customSourceId?: string
   ): Promise<void> => {
     const result = await useAppStore
       .getState()
-      .importCookiesFromBrowser(profile.id, browserFamily, browserProfile)
+      .importCookiesFromBrowser(profile.id, browserFamily, browserProfile, null, customSourceId)
     if (result.ok) {
-      const browser = detectedBrowsers.find((b) => b.family === browserFamily)
+      const browser = customSourceId
+        ? detectedBrowsers.find((b) => b.sourceId === customSourceId)
+        : detectedBrowsers.find((b) => !b.sourceId && b.family === browserFamily)
+      const matchedProfileName = browserProfile
+        ? (browser?.profiles.find((bp) => bp.directory === browserProfile)?.name ?? browserProfile)
+        : undefined
       emitBrowserCookieImportToast(
         result.summary,
-        browserProfile
+        matchedProfileName
           ? t(
               'auto.components.settings.BrowserProfileRow.a3f8c2d1e0b4',
               'Imported {{value0}} cookies from {{value1}} ({{value2}}) into {{value3}}.',
               {
                 value0: result.summary.importedCookies,
                 value1: browser?.label ?? browserFamily,
-                value2: browserProfile,
+                value2: matchedProfileName,
                 value3: translateBrowserSessionProfileLabel(profile.label, profile.id)
               }
             )
@@ -180,9 +187,10 @@ export function BrowserProfileRow({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <BrowserCookieImportMachineNotice settingsSshRoute={sshRoute} />
-            {detectedBrowsers.map((browser) =>
-              browser.profiles.length > 1 ? (
-                <DropdownMenuSub key={browser.family}>
+            {detectedBrowsers.map((browser) => {
+              const browserKey = browser.sourceId ?? browser.family
+              return browser.profiles.length > 1 ? (
+                <DropdownMenuSub key={browserKey}>
                   <DropdownMenuSubTrigger>
                     {t('auto.components.settings.BrowserProfileRow.c5a273a809', 'From {{value0}}', {
                       value0: browser.label
@@ -194,7 +202,11 @@ export function BrowserProfileRow({
                         <DropdownMenuItem
                           key={bp.directory}
                           onSelect={() =>
-                            void handleImportFromBrowser(browser.family, bp.directory)
+                            void handleImportFromBrowser(
+                              browser.family,
+                              bp.directory,
+                              browser.sourceId
+                            )
                           }
                         >
                           {bp.name}
@@ -205,15 +217,24 @@ export function BrowserProfileRow({
                 </DropdownMenuSub>
               ) : (
                 <DropdownMenuItem
-                  key={browser.family}
-                  onSelect={() => void handleImportFromBrowser(browser.family)}
+                  key={browserKey}
+                  onSelect={() =>
+                    void handleImportFromBrowser(
+                      browser.family,
+                      browser.profiles[0]?.directory,
+                      browser.sourceId
+                    )
+                  }
                 >
                   {t('auto.components.settings.BrowserProfileRow.c5a273a809', 'From {{value0}}', {
-                    value0: browser.label
+                    value0:
+                      browser.profiles[0]?.name && browser.profiles[0].name !== 'Default'
+                        ? `${browser.label} (${browser.profiles[0].name})`
+                        : browser.label
                   })}
                 </DropdownMenuItem>
               )
-            )}
+            })}
             {detectedBrowsers.length > 0 && <DropdownMenuSeparator />}
             <DropdownMenuItem onSelect={() => void handleImportFromFile()}>
               {t('auto.components.settings.BrowserProfileRow.bd7d68f138', 'From file…')}

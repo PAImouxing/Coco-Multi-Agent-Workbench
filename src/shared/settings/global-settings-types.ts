@@ -1,6 +1,7 @@
 import type { AgentLaunchChoices } from '../agent-launch/choices/agent-launch-choices'
 import type { TelemetrySettings } from '../telemetry/telemetry-settings-types'
 import type { BrowserProfileScope } from '../browser/profiles/browser-profile-scope'
+import type { CustomBrowserUserDataDir } from '../browser/profiles/custom-browser-user-data-dir'
 import type { GlobalSettingsBase } from './global-settings-base'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { OrcaWorkspaceLayout } from '../worktree/paths/orca-workspace-layout'
@@ -498,4 +499,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   voiceDictationModeDefaultedToAuto?: boolean
   /** Transcript full-text search consent + retention. Absent means off; nothing indexes until the user opts in. */
   aiVaultSearch?: AiVaultSearchSettings
+  /** Coco: user-selected Chromium/Chrome User Data directories (portable / multi-instance --user-data-dir) for cookie import. */
+  customBrowserUserDataDirs?: CustomBrowserUserDataDir[]
 }

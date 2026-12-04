@@ -9,6 +9,8 @@ export type BrowserProfile = {
 
 export type DetectedBrowser = {
   family: BrowserSessionProfileSource['browserFamily']
+  sourceId?: string
+  userDataDir?: string
   label: string
   cookiesPath: string
   keychainService?: string
@@ -148,7 +150,20 @@ export function discoverProfiles(browserRoot: string): BrowserProfile[] {
       if (!isSafeBrowserProfileDirectory(dir)) {
         continue
       }
-      const profileName = (info as { name?: string })?.name ?? dir
+      const profileInfo = info && typeof info === 'object' ? info : null
+      const rawName =
+        profileInfo && 'name' in profileInfo && typeof profileInfo.name === 'string'
+          ? profileInfo.name.trim()
+          : ''
+      const rawEmail =
+        profileInfo && 'user_name' in profileInfo && typeof profileInfo.user_name === 'string'
+          ? profileInfo.user_name.trim()
+          : ''
+      const baseName = rawName || dir
+      const profileName =
+        rawEmail && !baseName.toLowerCase().includes(rawEmail.toLowerCase())
+          ? `${baseName} (${rawEmail})`
+          : baseName
       profiles.push({ name: profileName, directory: dir })
     }
     return profiles.length > 0 ? profiles : [{ name: 'Default', directory: 'Default' }]

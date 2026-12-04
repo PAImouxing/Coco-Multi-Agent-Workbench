@@ -221,6 +221,7 @@ export type BrowserDetectedProfileInfo = { name: string; directory: string }
 
 export type BrowserDetectedInfo = {
   family: BrowserSessionProfileSource['browserFamily']
+  sourceId?: string
   label: string
   profiles: BrowserDetectedProfileInfo[]
   selectedProfile: string

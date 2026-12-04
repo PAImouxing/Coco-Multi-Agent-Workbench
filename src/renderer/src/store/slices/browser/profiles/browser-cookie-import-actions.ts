@@ -23,13 +23,20 @@ export function createBrowserCookieImportActions(
   get: BrowserSliceGet
 ): Pick<BrowserSlice, 'importCookiesFromBrowser' | 'clearBrowserProfileCookies'> {
   return {
-    importCookiesFromBrowser: async (profileId, browserFamily, browserProfile?, pageRoute?) => {
+    importCookiesFromBrowser: async (
+      profileId,
+      browserFamily,
+      browserProfile?,
+      pageRoute?,
+      customSourceId?
+    ) => {
       if (pageRoute?.kind === 'ssh') {
         return importSshPageCookies(get, pageRoute, () =>
           window.api.browser.sessionImportFromBrowser({
             profileId,
             browserFamily,
             browserProfile,
+            ...(customSourceId ? { customSourceId } : {}),
             sshTargetId: pageRoute.sshTargetId
           })
         )
@@ -62,7 +69,8 @@ export function createBrowserCookieImportActions(
               pageRoute
             ),
             browserFamily,
-            browserProfile
+            browserProfile,
+            ...(customSourceId ? { customSourceId } : {})
           })
           ranOnClient = clientHostResult != null
           const pairingRevision = captureRuntimeEnvironmentRequestRevision(runtimeEnvironmentId)
@@ -71,7 +79,13 @@ export function createBrowserCookieImportActions(
             (await callRuntimeRpc<BrowserProfileImportFromBrowserResult>(
               { kind: 'environment', environmentId: runtimeEnvironmentId },
               'browser.profileImportFromBrowser',
-              { profileId, browserFamily, browserProfile, supportsPartitionSkippedCookies: true },
+              {
+                profileId,
+                browserFamily,
+                browserProfile,
+                ...(customSourceId ? { customSourceId } : {}),
+                supportsPartitionSkippedCookies: true
+              },
               { timeoutMs: 30_000, expectedEnvironmentPairingRevision: pairingRevision }
             ))
           if (result.ok) {
@@ -135,6 +149,7 @@ export function createBrowserCookieImportActions(
             profileId,
             browserFamily,
             browserProfile,
+            ...(customSourceId ? { customSourceId } : {}),
             ...(parsedHostId?.kind === 'ssh' ? { sshTargetId: parsedHostId.targetId } : {})
           }
         )

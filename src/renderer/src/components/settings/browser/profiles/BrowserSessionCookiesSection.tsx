@@ -4,11 +4,13 @@ import type { BrowserSessionHostOption } from './browser-session-host-selection'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { Plus } from 'lucide-react'
 import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { BrowserProfileRow, type BrowserProfileRowProps } from './BrowserProfileRow'
+import { CustomBrowserDirsSection } from './CustomBrowserDirsSection'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -17,6 +19,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 
 type BrowserSessionCookiesSectionProps = {
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   defaultProfile: BrowserSessionProfile | undefined
   nonDefaultProfiles: BrowserSessionProfile[]
   detectedBrowsers: BrowserProfileRowProps['detectedBrowsers']
@@ -31,6 +35,8 @@ type BrowserSessionCookiesSectionProps = {
 }
 
 export function BrowserSessionCookiesSection({
+  settings,
+  updateSettings,
   defaultProfile,
   nonDefaultProfiles,
   detectedBrowsers,
@@ -185,6 +191,12 @@ export function BrowserSessionCookiesSection({
           />
         ))}
       </div>
+      <CustomBrowserDirsSection
+        settings={settings}
+        updateSettings={updateSettings}
+        detectedBrowsers={detectedBrowsers}
+      />
+
       <div className="flex items-center justify-between gap-3 pt-3">
         <div className="min-w-0 space-y-0.5">
           <Label>{t('browser.profileCookieClear.label', 'Cookies')}</Label>
@@ -215,6 +227,12 @@ export function BrowserSessionCookiesSection({
             {t(
               'browser.googleCookieClear.explanation',
               "Google ties its sign-ins to the browser they were made in, so Orca doesn't import Google cookies from other browsers. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the active profile, then sign in to Google again in Orca. Other sites stay signed in."
+            )}
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            {t(
+              'coco.settings.browser.multiGoogleHint',
+              '如需同时使用多个 Google 账号，建议点右上角「+ 添加配置文件」为每个账号建立独立档案，在 Coco 内置浏览器中分别登录一次即可长期保持并一键切换。'
             )}
           </p>
           {googleCookieClear.available === false ? (

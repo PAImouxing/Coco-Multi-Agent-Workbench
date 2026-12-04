@@ -243,6 +243,7 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
         profileId: string
         browserFamily: string
         browserProfile?: string
+        customSourceId?: string
         sshTargetId?: unknown
       }
     ): Promise<BrowserCookieImportResult> => {
@@ -294,6 +295,7 @@ function sshRouteTargetId(args: { sshTargetId?: unknown }): string | null {
 
 type DetectedBrowserPickerEntry = {
   family: string
+  sourceId?: string
   label: string
   profiles: { name: string; directory: string }[]
   selectedProfile: string
@@ -303,6 +305,7 @@ type DetectedBrowserPickerEntry = {
 function detectedBrowserPickerEntries(): DetectedBrowserPickerEntry[] {
   return detectInstalledBrowsers().map((browser) => ({
     family: browser.family,
+    ...(browser.sourceId ? { sourceId: browser.sourceId } : {}),
     label: browser.label,
     profiles: browser.profiles,
     selectedProfile: browser.selectedProfile
