@@ -1,26 +1,20 @@
 # Coco（Orca 魔改版）AI Agent 交接文档
 
-> 状态更新于 2026-12-04。当前已发布最新版本 **v1.0.9**（公开自动更新仓库 `PAImouxing/Coco-Releases`，本机已静默覆盖安装并拉起）；源码公开仓库 `PAImouxing/Coco-Multi-Agent-Workbench`（分支 `main`）最新提交 **`a509922e521`**。
+> 状态更新于 2026-12-04。当前已发布最新版本 **v1.0.10**（公开自动更新仓库 `PAImouxing/Coco-Releases`，本机已静默覆盖安装并拉起）；源码公开仓库 `PAImouxing/Coco-Multi-Agent-Workbench`（分支 `main`）最新发版提交 **`cf65a0923b2`**。
 
 ## 0. 当前工作区状态快照（先读这里）
 
 - **项目记忆锚点**：
   - 基线：`v1.2`（[BASELINE.md](file:///D:/软件/coco/.project-memory/BASELINE.md)）
-  - 滚动日志：最新 `#25`（[STATE_LOG.md](file:///D:/软件/coco/.project-memory/STATE_LOG.md)，`#1`–`#15` 已归档至 `.project-memory/archive/STATE_LOG_202612.md`）
+  - 滚动日志：最新 `#26`（[STATE_LOG.md](file:///D:/软件/coco/.project-memory/STATE_LOG.md)，`#1`–`#16` 已归档至 `.project-memory/archive/STATE_LOG_202612.md`）
   - 本地全局规则与偏好：`C:\Users\amd\.gemini\config\rules\global-rules.md`（已加固「三问前置」）、`C:\Users\amd\.gemini\memory\preferences.md`、`lessons-learned.md`
-- **当前已发布最新安装包**：**`v1.0.9`**（[PAImouxing/Coco-Releases v1.0.9](https://github.com/PAImouxing/Coco-Releases/releases/tag/v1.0.9)，含 `coco-windows-setup.exe`、`latest.yml`、`.blockmap`，公网匿名核验 `latest.yml` 为 `version: 1.0.9`，本机已静默覆盖安装至 `C:\Users\amd\AppData\Local\Programs\coco\Coco.exe`）。
-- **本轮已完成并发布 `v1.0.9` 的核心改动**：
-  1. **右侧栏上下文护栏真开关（`b9c3bea7024`）**：抽离 `src/main/rate-limits/context-guardrail-store.ts`，按 `agy-dart` 原生规则读写 `~/.agy-dart/context.db` 的 `meta` 表（`cli_filter` / `read_dedup`，支持当前对话与全局作用域、清理 `session:app`/`session:default`、`PRAGMA busy_timeout = 3000` 及 `config.json` 硬禁用 Fail Fast 拦截），补齐 IPC / Preload / 前端可点击开关，与 `agy-dart` 面板实时双向同步。
-  2. **独立「多模型协同」预设模块（`d0ffd40f49b` + `054639959b1`）**：锚定在 `Bots` 正上方，内置三强/双模型快捷模板与三岗位自由选配，一键同步写入 `~/.agents/skills` 及各所选代理真实技能目录并自带 Coco 原生 `orchestration` 编排契约。
-  3. **全仓库可见 `Orca` 残留彻底清理（`b9c3bea7024`）**：空状态正中央大字 `ORCA` → `COCO`（全部 11 个语言包），清理 Windows 系统托盘提示、主窗口默认标题、首次最小化托盘通知、推送标题与主进程 fallback 残留，清掉 `de.json`/`ko.json` 39 条漏网并修复 `zh.json` `仅 Coco.yaml` / `已已检测` 两处误伤，新增 `src/shared/branding/coco-branding-surfaces.test.ts` 防复发护栏。
-  4. **发版 `v1.0.9`（`a509922e521`）**：同步更新 `package.json`、`CHANGELOG.md`、`README.md`、`docs/readme/README.zh-CN.md`，Windows 生产打包 6 项校验 OK，发布至 `Coco-Releases` 并本机静默覆盖安装。
-- **已合回推送 `coco/main`、暂未打包 `v1.0.10` 的改动**：
-  - **全盘复盘 4 项盲区修复（`#23`）**：① Skill 市场自动同步写入 `~/.agents/skills` 及本机已安装代理全局目录；② 上下文护栏开关增加 `hasKnownSessionInDb()` 核验防孤儿键并标注 `本会话`/`全局`；③ 自定义 Chrome 目录补充 Windows Chrome 127+ `v20` 加密提示；④ 多模型协同 `SKILL.md` 补非 Coco 宿主降级说明，MCP 连接/断开提示告知“新开对话生效”。
-  - **多群组隔离「多模型协同」工作台升级（`#24`）**：左侧栏升级为与 `Bots >` 同级的 `多模型协同 >` 可折叠分组 + `+` 新建；创建协同自动建群 + 自动建 3 位初始 Bot 员工 + 自动初始化群独立记忆库；融合桌面模板全部 8 项独立群规则 + 自定义行为规则 + 在线读写 `BASELINE.md`/`STATE_LOG.md` + 独立 Bot 员工库（含拉入 Coco 原生 Bots）+ 一键复制启动口令 + 导出/导入脱敏 JSON 模板。
-  - **多群组 5 项彻底防混乱改造（`#25`）**：① 绑定项目目录的群 Skill 仅写入项目级目录（`.agents/skills` 及代理 `workspaceSegments`，零全局污染），提供一键清理旧版全局 `coco-multi-model-team`；② 核心三岗位与初始 3 员工双向联动防 `SKILL.md` 精分；③ 同步前自动清除旧代理/旧目录僵尸 Skill；④ 同项目多群自动隔离记忆至 `.project-memory/groups/<groupId>/`；⑤ 员工库分层（本群员工 vs 公共/其他群员工）且删群联动清理专属员工。
-  - **应用内自动更新链路已实测通过**：`app-update.yml` 未设 `publisherName`，`NsisUpdater.verifySignature` 直接放行不卡签名，公网 `latest.yml` / `SHA-512` / 安装包 `HEAD 200` 全一致。
+- **当前已发布最新安装包**：**`v1.0.10`**（[PAImouxing/Coco-Releases v1.0.10](https://github.com/PAImouxing/Coco-Releases/releases/tag/v1.0.10)，含 `coco-windows-setup.exe`（208,912,889 字节）、`latest.yml`、`.blockmap`，公网匿名核验 `latest.yml` 为 `version: 1.0.10`，本机已静默覆盖安装至 `C:\Users\amd\AppData\Local\Programs\coco\Coco.exe`）。
+- **本轮已完成并发布 `v1.0.10` 的核心改动（`#23`–`#26`）**：
+  1. **多群组物理隔离「多模型协同」工作台（`#24`）**：侧边栏升级为与 `Bots >` 同级的 `多模型协同 >` 可折叠分组 + `+` 新建；创建协同自动建群 + 自动建 3 位初始 Bot 员工 + 自动初始化群独立记忆库（在线读写 `BASELINE.md`/`STATE_LOG.md`）；融合 8 项独立群规则 + 自定义行为规则 + 独立 Bot 员工库（支持拉入原生 `Bots`）+ 一键复制启动口令 + 脱敏 JSON 导入导出（无损迁移旧配置）。
+  2. **彻底防混乱与防污染工程加固（`#25` + `#26`）**：① 绑定项目目录的群 Skill 仅写项目内目录（零全局污染）并自动去重写入 `.git/info/exclude` 不污染 `git status`，头部一键清理旧版 `coco-multi-model-team`；② 核心三岗位与初始 3 员工双向联动防 `SKILL.md` 精分；③ 换模型/换目录/删群自动清僵尸 Skill；④ 同项目多群自动隔离记忆至 `.project-memory/groups/<groupId>/`；⑤ 项目级同步绿点 + 顶部「有未同步改动」脏状态提醒 + 删群/删员工行内二次确认 + 员工库本群/公共分层 + 建群智能推荐本机已装代理模板。
+  3. **全盘体检 4 项盲区修复与自动更新实测（`#23`）**：Skill 市场自动同步写入本机已安装代理全局目录；上下文护栏开关增加已知会话核验防孤儿键；补充 Chrome 127+ `v20` 加密说明、MCP 生效提示与非 Coco 宿主降级说明；应用内自动更新 `NsisUpdater.verifySignature` 放行与公网元数据链路已实测通过。
 - **当前待办队列（新对话直接从这里继续）**：
-  - 等待用户指示是否将 `#23` + `#24` + `#25` 打包发布 `v1.0.10` 并本机静默覆盖安装，或继续叠加新需求。
+  - 等待用户在本机 `v1.0.10` 实机验收，后续可按需推进 `v1.1.0` 规划（群组一键发起协作对话、真实多 Bot 群聊协同面板、内置环境一键体检中心、项目维度 Token 成本看板等）。
 - **协作模式与硬红线**：
   - 用户当前处于**导演模式**（方案选型与红灯清单确认，其余自动推进），严格执行**三问前置**、独立分支开发、先红灯单测、`oxfmt` + `oxlint` + `check:code-quality:changed` + `typecheck`、绝不 `--no-verify`、单测 `--maxWorkers=1` 不并发叠加重型任务、绝不触碰本机正式版 Orca（`*\Programs\orca`、`%APPDATA%\Orca`）。
 - **隔离启动命令（本机 `cmd` 执行，严禁触碰 `%APPDATA%\Orca`）**：
