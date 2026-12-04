@@ -1,14 +1,51 @@
 import React from 'react'
 import { BarChart3 } from 'lucide-react'
+import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
 import { formatCompactTokens, type LocalUsageReport } from './quota-local-usage-model'
+import type { ContextPressureEvaluation, TeamGroupTokenUsageRow } from './quota-team-group-model'
+
+export function ContextPressureBadge({
+  pressure,
+  onOpenContext
+}: {
+  pressure: ContextPressureEvaluation
+  onOpenContext: () => void
+}): React.JSX.Element | null {
+  if (pressure.level === 'normal') {
+    return null
+  }
+  const cls =
+    pressure.level === 'critical'
+      ? 'bg-destructive/15 text-destructive hover:bg-destructive/25'
+      : 'bg-primary/15 text-primary hover:bg-primary/25'
+  return (
+    <button
+      type="button"
+      title={`${pressure.hint}（点击复制 /compact 并查看详情）`}
+      onClick={(e) => {
+        e.stopPropagation()
+        void navigator.clipboard.writeText('/compact')
+        toast.info(`已复制 /compact（${pressure.hint}）`)
+        onOpenContext()
+      }}
+      className={`ml-0.5 rounded px-1 py-0.25 text-[9.5px] font-semibold tabular-nums transition-colors ${cls}`}
+    >
+      {pressure.label}
+    </button>
+  )
+}
+
+const EMPTY_TEAM_GROUP_USAGE: readonly TeamGroupTokenUsageRow[] = []
 
 export function QuotaLocalUsageSection({
   localUsage,
-  localStatsLoaded
+  localStatsLoaded,
+  teamGroupUsage = EMPTY_TEAM_GROUP_USAGE
 }: {
   localUsage: LocalUsageReport
   localStatsLoaded: boolean
+  teamGroupUsage?: readonly TeamGroupTokenUsageRow[]
 }): React.JSX.Element {
   return (
     <section className="min-w-0 rounded-lg border border-border/80 bg-card/60 p-2.5">
@@ -104,6 +141,33 @@ export function QuotaLocalUsageSection({
         </div>
       ) : localStatsLoaded ? (
         <p className="mt-2 text-[10.5px] text-muted-foreground">暂无本机会话消耗记录。</p>
+      ) : null}
+
+      {teamGroupUsage.length > 0 ? (
+        <div className="mt-3 space-y-1.5 border-t border-border/50 pt-2.5">
+          <div className="truncate text-[10px] font-medium text-muted-foreground">
+            按协同群组 / 项目分布
+          </div>
+          {teamGroupUsage.slice(0, 5).map((row) => (
+            <div key={row.groupId} className="min-w-0 space-y-1">
+              <div className="flex min-w-0 items-center justify-between gap-2 text-[10.5px]">
+                <span className="min-w-0 flex-1 truncate text-foreground/90" title={row.groupName}>
+                  {row.groupName}
+                </span>
+                <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                  {row.tokens > 0 ? formatCompactTokens(row.tokens) : `${row.sessions} 会话`}
+                  {row.topAgents[0] ? ` · ${row.topAgents[0].agent}` : ''}
+                </span>
+              </div>
+              <div className="h-1 w-full overflow-hidden rounded-full bg-muted/80">
+                <div
+                  className="h-full rounded-full bg-primary/60"
+                  style={{ width: `${row.sharePercent}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
       ) : null}
     </section>
   )

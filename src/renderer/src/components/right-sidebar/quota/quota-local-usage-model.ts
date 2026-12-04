@@ -4,7 +4,7 @@ export type LocalUsageSessionLike = Pick<
   AiVaultSession,
   'agent' | 'model' | 'totalTokens' | 'messageCount' | 'updatedAt' | 'modifiedAt'
 > &
-  Partial<Pick<AiVaultSession, 'id' | 'sessionId' | 'title'>>
+  Partial<Pick<AiVaultSession, 'id' | 'sessionId' | 'title' | 'cwd' | 'cwdAliases'>>
 
 export type LocalDailyUsageBar = {
   dateKey: string
