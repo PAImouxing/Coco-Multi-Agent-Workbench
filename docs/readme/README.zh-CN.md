@@ -4,264 +4,110 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="许可证: MIT" />
-  <img src="https://img.shields.io/badge/Windows-4493F8?style=flat-square" alt="支持平台：Windows" />
+  <img src="https://img.shields.io/badge/Windows-x64-4493F8?style=flat" alt="支持平台：Windows x64" />
+  <img src="https://img.shields.io/badge/%E5%90%88%E8%A7%84%E9%A2%9D%E5%BA%A6%E7%9C%8B%E6%9D%BF-ToS--Compliant-10B981?style=flat" alt="合规额度看板" />
 </p>
 
 <p align="center">
-  <sub><a href="../../README.md">English</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a></sub>
+  <sub><a href="../../README.md">English</a> · <strong>简体中文</strong></sub>
 </p>
 
-<h2 align="center">智能体 IDE 里的 Bots。</h2>
+<h2 align="center">面向 Windows 的独立多智能体编程工作台</h2>
 
 <p align="center">
-Coco 是基于上游 <a href="https://github.com/stablyai/orca">Orca</a> 代码库定制维护的私有多智能体工作台。自带你需要的一切：你的 Claude Code 或 Codex、本地或远程机器、你的工具。从 Slack 或手机发起提问；需要你介入时，它就在一个标签页之外。
+  <strong>Coco</strong> 是基于 <a href="https://github.com/stablyai/orca">Orca</a> 并结合
+  <a href="https://github.com/pingdotgg/t3code">T3 Code</a> 理念定制的独立桌面客户端。
+  直接使用你本机已登录的编码智能体（Antigravity、Codex、Claude Code 等任意 CLI 代理），
+  在同一工作台中完成多 Worktree 并行开发、原生 Diff 审阅、合规额度观测与本机离线 Token 消耗分析。
 </p>
 
-<h3 align="center"><a href="https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases"><ins>下载 Coco</ins></a></h3>
-
-<p align="center">
-  <img src="../assets/readme-hero.jpg" alt="Coco 桌面应用在并行 worktree 中运行协调智能体，角落里是 Coco 移动应用" width="960" />
-</p>
-
-## 特性
-
-<table>
-<tr>
-<td width="50%" valign="middle">
-
-### Coco Bots
-
-在 Slack、Linear 或 GitHub 里让一个 bot 去修 bug，回来时已经是一个通过测试的 PR。它跑在你自己的 Claude Code 或 Codex 上；在 Coco 里打开它的 worktree，即可评审或直接接手。
-
-</td>
-<td width="50%">
-  <picture><source srcset="../assets/readme-features/bots.webp" type="image/webp"><img src="../assets/readme-features/bots.poster.jpg" alt="Coco 中一个 bot 用两个 worker 修好了结账 bug，关联了 PR，并在等待提问" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### 对话或终端
-
-在对话界面或原始 CLI 中运行任意智能体，两种形态之间切换不会丢失上下文。
-
-</td>
-<td width="50%">
-  <picture><source srcset="../assets/readme-features/chat-or-terminal.webp" type="image/webp"><img src="../assets/readme-features/chat-or-terminal.poster.jpg" alt="同一段智能体对话在对话界面与终端中并排呈现" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### 编排智能体
-
-把一个大任务交给一个智能体；它拆分工作、在各自的 worktree 中启动 worker 智能体，再把结果汇总回来。
-
-</td>
-<td width="50%">
-  <picture><source srcset="../assets/readme-features/orchestration.webp" type="image/webp"><img src="../assets/readme-features/orchestration.poster.jpg" alt="协调智能体在两个 worker 智能体之间拆分任务并汇报结果" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### 随处运行
-
-连接远程 Coco 服务、在任意 SSH 主机上工作，或为某个 worktree 分配独立云虚拟机。合上笔记本后，智能体仍在继续运行。
-
-</td>
-<td width="50%">
-  <picture><source srcset="../assets/readme-features/remote.webp" type="image/webp"><img src="../assets/readme-features/remote.poster.jpg" alt="为新 worktree 选择运行机器：本机、SSH 主机或按 worktree 分配的环境" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### 移动应用
-
-把 Coco 与移动应用配对：智能体需要你时收到通知，在对话里回复，离开工位也能推动任意机器上的工作。
-
-</td>
-<td width="50%">
-  <picture><source srcset="../assets/readme-features/mobile-companion.webp" type="image/webp"><img src="../assets/readme-features/mobile-companion.poster.jpg" alt="Coco 移动应用收到 Claude 需要输入的通知，打开会话并回复，智能体随即打开 PR" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### 评审 AI 产出
-
-评审 diff、在具体改动行上留言，把聚焦的反馈发回给智能体。
-
-</td>
-<td width="50%">
-  <picture><source srcset="../assets/readme-features/annotate-ai-diffs.webp" type="image/webp"><img src="../assets/readme-features/annotate-ai-diffs.poster.jpg" alt="在某条改动 diff 行上发出一条评论" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Git 集成
-
-从 diff 起草提交信息与 PR，再把失败的检查或 PR 评审意见发回给智能体去修复。
-
-</td>
-<td width="50%">
-  <picture><source srcset="../assets/readme-features/git-integration.webp" type="image/webp"><img src="../assets/readme-features/git-integration.poster.jpg" alt="起草提交与 PR，再把评审意见发回给智能体" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### 并行 Worktree
-
-快速把任务拆到相互隔离的环境中，多个智能体可以并排工作、互不干扰。
-
-</td>
-<td width="50%">
-  <picture><source srcset="../assets/readme-features/parallel-worktrees.webp" type="image/webp"><img src="../assets/readme-features/parallel-worktrees.poster.jpg" alt="新建一个带独立智能体的 worktree，与其他运行中的 worktree 并列" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### 设计模式
-
-在 Coco 内置浏览器里点击任意元素，复制它的 HTML、样式与选择器，直接粘贴到智能体对话中。
-
-</td>
-<td width="50%">
-  <picture><source srcset="../assets/readme-features/design-mode.webp" type="image/webp"><img src="../assets/readme-features/design-mode.poster.jpg" alt="在 Coco 浏览器里选中一个按钮并发送到智能体对话" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### 原生集成 GitHub 与 Linear
-
-在一处查看 GitHub 与 Linear 任务，准备好后为每个任务启动一个工作区。
-
-</td>
-<td width="50%">
-  <picture><source srcset="../assets/readme-features/github-linear-tasks.webp" type="image/webp"><img src="../assets/readme-features/github-linear-tasks.poster.jpg" alt="Coco 中的 GitHub 与 Linear 任务，从 Linear issue 启动了工作区" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Coco CLI
-
-你在 Coco 里能做的事，智能体同样能做：创建 worktree、启动 worker、驱动浏览器与桌面应用、编排自动化，全部可在命令行完成。
-
-</td>
-<td width="50%">
-  <picture><source srcset="../assets/readme-features/orca-cli.webp" type="image/webp"><img src="../assets/readme-features/orca-cli.poster.jpg" alt="智能体通过 CLI 在新 worktree 中启动 worker" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### 插件
-
-来自社区的主题、编辑器、语言与面板，点一下即可安装。
-
-</td>
-<td width="50%">
-  <picture><source srcset="../assets/readme-features/plugins.webp" type="image/webp"><img src="../assets/readme-features/plugins.poster.jpg" alt="从插件目录安装一个主题" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### 任意分屏
-
-把智能体、终端、浏览器与 diff 按任务需要并排摆成分屏窗格。
-
-</td>
-<td width="50%">
-  <picture><source srcset="../assets/readme-features/split-anything.webp" type="image/webp"><img src="../assets/readme-features/split-anything.poster.jpg" alt="把标签页拖入分屏窗格，并排呈现智能体、浏览器、终端与 diff" width="100%" /></picture>
-</td>
-</tr>
-</table>
-
-**开箱即用的还有：**
-
-- **Bot 定时与触发**：每个工作日 9 点跑一个 bot，或在 PR 打开、检查失败、Webhook 触发时运行。
-- **Markdown 记忆**：bot 的设定与记忆是纯 Markdown 文件（`SOUL.md`、`MEMORY.md`），可读可改。
-- **拖文件给智能体**：从资源管理器拖文件，或把桌面图片直接拖进智能体提示。
-- **快速跳转**：一个快捷键跳到任意仓库与主机上的工作区或标签页。
-- **富预览**：在工作区中直接打开图片、PDF 与 Markdown，与产出它的智能体并排。
-- **移动模拟器**：在智能体旁边跑 iOS 模拟器或 Android 模拟器，让它自己点、自己输入、自己检查。
-- **语音输入**：按快捷键说话，Coco 把内容录入智能体提示或终端。
-- **用量与账号**：查看智能体额度用量与重置时间，无需退出即可切换账号。
-- **自动化**：在任意仓库编排定时任务：夜间依赖升级、每周 triage、不稳定测试清扫。
-- **Computer Use**：没有 CLI 或 API 时，智能体可以查看并驱动桌面应用与外部浏览器。
-- **更新日志**：Coco 自有改动见 [CHANGELOG](../../CHANGELOG.md)。
+<h3 align="center">
+  <a href="https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases"><ins>下载 Windows 安装包</ins></a>
+</h3>
 
 ---
 
-## 支持的智能体
+## 核心特性
 
-适配**任意 CLI 智能体** —— 只要能在终端里运行，就能在 Coco 里运行。
+| 特性                             | 说明                                                                                                                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **顶部常驻自适应额度看板**       | 独立固定在右侧栏顶部（原「文件 / 代理会话历史」区域整体下移），支持一键折叠/展开、底部水平分隔线自由拖拽调高度，并随右侧栏宽度自动响应式重排，窄栏不溢出、宽栏自动舒展。 |
+| **严格遵循官方条款（ToS 合规）** | 彻底切断伪造 `User-Agent` 与未公开私有接口抓取；仅通过官方 CLI（`agy`）、官方本地 RPC（`codex app-server`）或会话被动回传观测额度，并提供官方账单页直达入口。            |
+| **纯离线本机 Token 消耗趋势**    | 借鉴 `ccusage` 思路，零额外扫盘开销直接汇总本机会话日志，展示今日 / 近 7 日 Token 与会话统计、7 日柱状图及按模型 Top 5 分布。                                            |
+| **多智能体并行 Git Worktree**    | 一键将不同任务拆分到隔离的 Git Worktree 中，让多个编码智能体并行开发、构建与测试，互不干扰。                                                                             |
+| **Chat UI 与原生终端无缝切换**   | 既可在结构化对话界面中操控智能体，也可随时切回原始 CLI 终端，上下文完整保留。                                                                                            |
+| **原生 Diff 审阅与 Git 闭环**    | 直接在客户端内审阅变更代码、按行批注并回传智能体修复，支持快速生成 Commit 与 PR。                                                                                        |
+| **自由分屏与内置浏览器拾取**     | 智能体、终端、代码编辑器、Diff 与内置浏览器任意分屏组合，支持 Design Mode 拾取页面元素与样式发给智能体。                                                                 |
+| **完全独立的 Windows 客户端**    | 独立安装目录（`%LOCALAPPDATA%\Programs\coco`）、独立应用身份（`com.coco.desktop`）、独立数据目录（`%APPDATA%\Coco`）与独立更新源，与本机其他客户端零冲突。               |
+
+---
+
+## Coco 专属定制亮点
+
+相比上游默认版本，Coco 重点强化了 Windows 体验与合规可控性：
+
+- **独立常驻额度分栏**：打开右侧栏即可直接查看额度与消耗趋势，自动记忆折叠状态与面板高度。
+- **合规底座加固**：移除 Claude / Codex 两条非官方私有接口主动轮询路径，所有数据来源透明可审计。
+- **品牌与运行环境彻底隔离**：完全切断与上游仓库的自动更新、外链与 Windows 应用标识耦合。
+- **设置项精简去噪**：清理 Windows 独立构建下缺少服务端模板而报错的实验性开关（如不可用的 WSL 主机项）。
+
+---
+
+## 支持的编码智能体
+
+兼容你本机安装的**任意终端 CLI 编码智能体**：
 
 <p>
-  <a href="https://docs.anthropic.com/claude/docs/claude-code"><kbd><img src="../assets/claude-logo.svg" alt="Claude Code logo" width="16" valign="middle" /> Claude Code</kbd></a> &nbsp;
-  <a href="https://github.com/openai/codex"><kbd><img src="https://www.google.com/s2/favicons?domain=openai.com&sz=64" alt="Codex logo" width="16" valign="middle" /> Codex</kbd></a> &nbsp;
-  <a href="https://x.ai/cli"><kbd><img src="https://www.google.com/s2/favicons?domain=x.ai&sz=64" alt="Grok logo" width="16" valign="middle" /> Grok</kbd></a> &nbsp;
-  <a href="https://cursor.com/cli"><kbd><img src="https://www.google.com/s2/favicons?domain=cursor.com&sz=64" alt="Cursor logo" width="16" valign="middle" /> Cursor</kbd></a> &nbsp;
-  <a href="https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli"><kbd><img src="https://www.google.com/s2/favicons?domain=github.com&sz=64" alt="GitHub Copilot logo" width="16" valign="middle" /> GitHub Copilot</kbd></a> &nbsp;
-  <a href="https://dev.meta.ai/docs/muse-code"><kbd><img src="../../src/shared/agent-icons/muse.png" alt="Muse logo" width="16" valign="middle" /> Muse</kbd></a> &nbsp;
-  <a href="https://deepseek-harness.github.io/deepseek-harness/"><kbd><img src="../../src/shared/agent-icons/dsh.png" alt="DeepSeek Harness logo" width="16" valign="middle" /> DeepSeek Harness</kbd></a> &nbsp;
-  <a href="https://zcode.z.ai/en/docs"><kbd><img src="../../src/shared/agent-icons/zcode.png" alt="ZCode logo" width="16" valign="middle" /> ZCode</kbd></a> &nbsp;
-  <a href="https://opencode.ai/docs/cli/"><kbd><img src="https://www.google.com/s2/favicons?domain=opencode.ai&sz=64" alt="OpenCode logo" width="16" valign="middle" /> OpenCode</kbd></a> &nbsp;
-  <a href="https://ampcode.com/manual#install"><kbd><img src="https://www.google.com/s2/favicons?domain=ampcode.com&sz=64" alt="Amp logo" width="16" valign="middle" /> Amp</kbd></a> &nbsp;
-  <a href="https://openclaude.gitlawb.com/"><kbd><img src="../../resources/openclaude-logo.png" alt="OpenClaude logo" width="16" valign="middle" /> OpenClaude</kbd></a> &nbsp;
-  <a href="https://antigravity.google/docs/getting-started?tab=cli"><kbd><img src="https://www.google.com/s2/favicons?domain=antigravity.google&sz=64" alt="Antigravity logo" width="16" valign="middle" /> Antigravity</kbd></a> &nbsp;
-  <a href="https://pi.dev"><kbd><img src="https://pi.dev/favicon.svg" alt="Pi logo" width="16" valign="middle" /> Pi</kbd></a> &nbsp;
-  <a href="https://omp.sh"><kbd><img src="https://omp.sh/favicon.svg" alt="oh-my-pi logo" width="16" valign="middle" /> oh-my-pi</kbd></a> &nbsp;
-  <a href="https://hermes-agent.nousresearch.com/docs/"><kbd><img src="https://www.google.com/s2/favicons?domain=nousresearch.com&sz=64" alt="Hermes Agent logo" width="16" valign="middle" /> Hermes Agent</kbd></a> &nbsp;
-  <a href="https://devin.ai/cli"><kbd><img src="https://www.google.com/s2/favicons?domain=devin.ai&sz=64" alt="Devin logo" width="16" valign="middle" /> Devin</kbd></a> &nbsp;
-  <a href="https://goose-docs.ai/docs/quickstart/"><kbd><img src="https://www.google.com/s2/favicons?domain=goose-docs.ai&sz=64" alt="Goose logo" width="16" valign="middle" /> Goose</kbd></a> &nbsp;
-  <a href="https://docs.augmentcode.com/cli/overview"><kbd><img src="https://www.google.com/s2/favicons?domain=augmentcode.com&sz=64" alt="Auggie logo" width="16" valign="middle" /> Auggie</kbd></a> &nbsp;
-  <a href="https://github.com/autohandai/code-cli"><kbd><img src="https://www.google.com/s2/favicons?domain=autohand.ai&sz=64" alt="Autohand Code logo" width="16" valign="middle" /> Autohand Code</kbd></a> &nbsp;
-  <a href="https://github.com/charmbracelet/crush"><kbd><img src="https://www.google.com/s2/favicons?domain=charm.sh&sz=64" alt="Charm logo" width="16" valign="middle" /> Charm</kbd></a> &nbsp;
-  <a href="https://docs.cline.bot/cline-cli/overview"><kbd><img src="https://www.google.com/s2/favicons?domain=cline.bot&sz=64" alt="Cline logo" width="16" valign="middle" /> Cline</kbd></a> &nbsp;
-  <a href="https://www.codebuddy.ai/cli"><kbd><img src="https://www.google.com/s2/favicons?domain=codebuddy.ai&sz=64" alt="CodeBuddy logo" width="16" valign="middle" /> CodeBuddy</kbd></a> &nbsp;
-  <a href="https://www.codebuff.com/docs/help/quick-start"><kbd><img src="https://www.google.com/s2/favicons?domain=codebuff.com&sz=64" alt="Codebuff logo" width="16" valign="middle" /> Codebuff</kbd></a> &nbsp;
-  <a href="https://freebuff.com"><kbd><img src="../../src/shared/agent-icons/freebuff.png" alt="Freebuff logo" width="16" valign="middle" /> Freebuff</kbd></a> &nbsp;
-  <a href="https://commandcode.ai/docs/quickstart"><kbd><img src="https://www.google.com/s2/favicons?domain=commandcode.ai&sz=64" alt="Command Code logo" width="16" valign="middle" /> Command Code</kbd></a> &nbsp;
-  <a href="https://docs.continue.dev/cli/quickstart"><kbd><img src="https://www.google.com/s2/favicons?domain=continue.dev&sz=64" alt="Continue logo" width="16" valign="middle" /> Continue</kbd></a> &nbsp;
-  <a href="https://docs.factory.ai/cli/getting-started/quickstart"><kbd><img src="../assets/droid-logo.svg" alt="Droid logo" width="16" valign="middle" /> Droid</kbd></a> &nbsp;
-  <a href="https://kilo.ai/docs/cli"><kbd><img src="https://raw.githubusercontent.com/Kilo-Org/kilocode/main/packages/kilo-vscode/assets/icons/kilo-light.svg" alt="Kilocode logo" width="16" valign="middle" /> Kilocode</kbd></a> &nbsp;
-  <a href="https://www.kimi.com/code/docs/en/kimi-code-cli/getting-started.html"><kbd><img src="https://www.google.com/s2/favicons?domain=moonshot.cn&sz=64" alt="Kimi logo" width="16" valign="middle" /> Kimi</kbd></a> &nbsp;
-  <a href="https://kiro.dev/docs/cli/"><kbd><img src="https://www.google.com/s2/favicons?domain=kiro.dev&sz=64" alt="Kiro logo" width="16" valign="middle" /> Kiro</kbd></a> &nbsp;
-  <a href="https://github.com/mistralai/mistral-vibe"><kbd><img src="https://www.google.com/s2/favicons?domain=mistral.ai&sz=64" alt="Mistral Vibe logo" width="16" valign="middle" /> Mistral Vibe</kbd></a> &nbsp;
-  <a href="https://github.com/QwenLM/qwen-code"><kbd><img src="https://www.google.com/s2/favicons?domain=qwenlm.github.io&sz=64" alt="Qwen Code logo" width="16" valign="middle" /> Qwen Code</kbd></a> &nbsp;
-  <a href="https://support.atlassian.com/rovo/docs/install-and-run-rovo-dev-cli-on-your-device/"><kbd><img src="https://www.google.com/s2/favicons?domain=atlassian.com&sz=64" alt="Rovo Dev logo" width="16" valign="middle" /> Rovo Dev</kbd></a> &nbsp;
-  <kbd>+ 任何 CLI 智能体</kbd>
+  <a href="https://antigravity.google/docs/getting-started?tab=cli"><kbd>Antigravity</kbd></a> &nbsp;
+  <a href="https://github.com/openai/codex"><kbd>Codex</kbd></a> &nbsp;
+  <a href="https://docs.anthropic.com/claude/docs/claude-code"><kbd>Claude Code</kbd></a> &nbsp;
+  <a href="https://cursor.com/cli"><kbd>Cursor CLI</kbd></a> &nbsp;
+  <a href="https://opencode.ai/docs/cli/"><kbd>OpenCode</kbd></a> &nbsp;
+  <a href="https://docs.cline.bot/cline-cli/overview"><kbd>Cline</kbd></a> &nbsp;
+  <a href="https://github.com/QwenLM/qwen-code"><kbd>Qwen Code</kbd></a> &nbsp;
+  <a href="https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli"><kbd>GitHub Copilot CLI</kbd></a> &nbsp;
+  <kbd>+ 任意终端 CLI 智能体</kbd>
 </p>
 
 ---
 
-## 安装
+## 安装方式
 
-### 桌面端 — Windows
+### Windows（x64）
 
-构建产物发布在本仓库的 [Releases 页面](https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases)。
-
----
-
-## 社区与支持
-
-- **反馈与想法：** 缺少什么功能？在本仓库[提交 issue](https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/issues)。
-- **支持我们：** 给这个仓库点 [Star](https://github.com/PAImouxing/Coco-Multi-Agent-Workbench) 关注后续发布。
+1. 前往 [Releases 页面](https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases) 下载 `coco-windows-setup.exe`。
+2. 双击运行安装（或使用 `/S` 参数静默覆盖升级）。
+3. 默认安装至 `%LOCALAPPDATA%\Programs\coco\Coco.exe`，配置与数据保存在 `%APPDATA%\Coco`。
 
 ---
 
-## 开发
+## 本地开发与校验
 
-想贡献代码或在本地运行？请参阅 [CONTRIBUTING.md](../../.github/CONTRIBUTING.md) 指南。
+### 环境依赖
 
-## 许可证
+- **Windows 10/11（x64）**
+- **Node.js `v24.x`**（实测 `v24.22.3`）+ **pnpm**（Corepack）
+- **Visual Studio 2022 Build Tools**（C++ 组件）与 **Python 3.12**（编译原生模块）
 
-Coco 是基于上游 [Orca](https://github.com/stablyai/orca) 的定制构建，遵循 [MIT 许可证](../../LICENSE) 自由开源；上游版权归原作者所有。
+### 常用命令
+
+```powershell
+# 安装依赖
+corepack pnpm install
+
+# 全量 TypeScript 类型检查
+corepack pnpm run typecheck
+
+# 精准运行额度看板单元测试（控制并发与内存）
+.\node_modules\.bin\vitest.cmd run src/renderer/src/components/right-sidebar/quota --maxWorkers=1
+```
+
+> **隔离提示**：在本机同时存在安装版 Coco 时，开发态启动请务必附带 `--user-data-dir=".coco-dev-profile"`，避免污染日常使用数据。
+
+---
+
+## 致谢与开源协议
+
+- 基于 [Orca](https://github.com/stablyai/orca) 并参考 [T3 Code](https://github.com/pingdotgg/t3code) 魔改。
+- 离线 Token 消耗趋势模块设计灵感参考自 [ccusage](https://github.com/ryoppippi/ccusage)。
+- 遵循 [MIT License](../../LICENSE) 开源协议，上游代码版权归原作者所有。

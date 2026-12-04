@@ -4,271 +4,112 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" />
-  <img src="https://img.shields.io/badge/Windows-4493F8?style=flat-square" alt="Supported platform: Windows" />
+  <img src="https://img.shields.io/badge/Windows-x64-4493F8?style=flat" alt="Platform: Windows x64" />
+  <img src="https://img.shields.io/badge/ToS--Compliant-Quota%20Dashboard-10B981?style=flat" alt="ToS-Compliant Quota Dashboard" />
 </p>
 
 <p align="center">
-  <sub><a href="docs/readme/README.zh-CN.md">中文</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.pt.md">Português</a> · <a href="docs/readme/README.tr.md">Türkçe</a> · <a href="docs/readme/README.ru.md">Русский</a></sub>
+  <sub><strong>English</strong> · <a href="docs/readme/README.zh-CN.md">简体中文</a></sub>
 </p>
 
-<h2 align="center">Bots inside your agent IDE.</h2>
+<h2 align="center">A standalone multi-agent coding workbench for Windows.</h2>
 
 <p align="center">
-Coco is a privately maintained, rebranded multi-agent workbench built on top of the
-upstream <a href="https://github.com/stablyai/orca">Orca</a> codebase. Bring your own
-everything: your Claude Code or Codex, your local or remote machines, your tools.
-Ask from Slack or your phone. When it needs you, it's one tab away.
+  <strong>Coco</strong> is a customized desktop workbench built on top of
+  <a href="https://github.com/stablyai/orca">Orca</a> and inspired by
+  <a href="https://github.com/pingdotgg/t3code">T3 Code</a>.
+  Bring your own authenticated CLI agents (Antigravity, Codex, Claude Code, and more),
+  orchestrate parallel worktrees, review diffs natively, and monitor real-time quotas
+  and offline token usage — all in one isolated Windows client.
 </p>
 
-<h3 align="center"><a href="https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases"><ins>Download Coco</ins></a></h3>
+<h3 align="center">
+  <a href="https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases"><ins>Download Windows Installer</ins></a>
+</h3>
 
-<p align="center">
-  <img src="docs/assets/readme-hero.jpg" alt="Coco desktop app with a coordinator agent running worker agents in parallel workspaces, and the Coco mobile app in the corner" width="960" />
-</p>
+---
 
-## Features
+## Core Features
 
-<table>
-<tr>
-<td width="50%" valign="middle">
+| Feature                            | What Coco Gives You                                                                                                                                                                                                          |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Always-On Quota Dashboard**      | Pinned independently at the top of the right sidebar (above Files & Agent Session History), with one-click collapse/expand, a draggable height splitter, and automatic width-responsive layout from narrow to wide sidebars. |
+| **Strict ToS-Compliant Telemetry** | Zero spoofed headers, zero reverse-engineered private endpoints. Quotas are read strictly via official CLIs (`agy`), official local RPC (`codex app-server`), or passive session responses.                                  |
+| **Offline Local Token Trends**     | Inspired by `ccusage`, aggregates your local agent session logs with zero extra disk-scan overhead to show today's & 7-day token/session totals, a 7-day bar chart, and Top 5 model usage distribution.                      |
+| **Parallel Git Worktrees**         | Spin up isolated worktrees for separate tasks so multiple coding agents edit, build, and test side by side without stepping on each other.                                                                                   |
+| **Chat UI & Raw Terminal**         | Run any CLI coding agent in a structured Chat UI or raw terminal, and switch seamlessly without losing conversation context.                                                                                                 |
+| **Native Diff Review & Git Flow**  | Inspect file diffs, annotate specific changed lines to send targeted feedback back to an agent, draft commits, and manage pull requests in one place.                                                                        |
+| **Flexible Split Workspace**       | Arrange agents, terminals, editors, diffs, and the built-in browser side by side in custom split panes, with Design Mode element picking.                                                                                    |
+| **Fully Isolated Windows App**     | Dedicated install path (`%LOCALAPPDATA%\Programs\coco`), app identity (`com.coco.desktop`), user data directory (`%APPDATA%\Coco`), and updater config — zero conflict with upstream Orca or other desktop tools.            |
 
-### Coco Bots
+---
 
-Ask a bot in Slack, Linear, or GitHub to fix a bug, and come back to a tested pull request. It runs on your own Claude Code or Codex. Open its work in Coco to review it or step in.
+## What's Customized in Coco
 
-</td>
-<td width="50%">
-  <picture><source srcset="docs/assets/readme-features/bots.webp" type="image/webp"><img src="docs/assets/readme-features/bots.poster.jpg" alt="A bot in Coco that fixed a checkout bug with two workers, linked the pull request, and is waiting on a question under Needs you" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
+Compared with upstream defaults, Coco focuses on clean Windows ergonomics and strict compliance:
 
-### Chat or Terminal
-
-Run any agent in Chat UI or as the raw CLI, and move a conversation between the two without losing context.
-
-</td>
-<td width="50%">
-  <picture><source srcset="docs/assets/readme-features/chat-or-terminal.webp" type="image/webp"><img src="docs/assets/readme-features/chat-or-terminal.poster.jpg" alt="The same agent conversation in Chat UI and in the terminal, side by side" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Orchestrate Agents
-
-Hand a big task to one agent. It splits the work, starts worker agents in their own workspaces, and brings their results back to you.
-
-</td>
-<td width="50%">
-  <picture><source srcset="docs/assets/readme-features/orchestration.webp" type="image/webp"><img src="docs/assets/readme-features/orchestration.poster.jpg" alt="A coordinator agent splitting a task between two worker agents and reporting their results" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Run Anywhere
-
-Pair a Remote Coco Server, work on any SSH host, or give a worktree its own cloud VM. Your agents keep running when your laptop sleeps.
-
-</td>
-<td width="50%">
-  <picture><source srcset="docs/assets/readme-features/remote.webp" type="image/webp"><img src="docs/assets/readme-features/remote.poster.jpg" alt="Choosing which machine a new worktree runs on, from this computer to an SSH host or a per-workspace environment" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Mobile App
-
-Pair Coco with the mobile app to get pinged when an agent needs you, reply in chat, and keep work moving on any of your machines when you are away from your desk.
-
-</td>
-<td width="50%">
-  <picture><source srcset="docs/assets/readme-features/mobile-companion.webp" type="image/webp"><img src="docs/assets/readme-features/mobile-companion.poster.jpg" alt="The Coco mobile app getting a notification that Claude needs input, opening the session, and replying so the agent opens the PR" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Review AI Output
-
-Review diffs, leave notes on exact changed lines, and send focused feedback back to an agent.
-
-</td>
-<td width="50%">
-  <picture><source srcset="docs/assets/readme-features/annotate-ai-diffs.webp" type="image/webp"><img src="docs/assets/readme-features/annotate-ai-diffs.poster.jpg" alt="A note on a changed diff line sent back to the agent" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Git Integration
-
-Draft commit messages and pull requests from the diff, then send failing checks or PR review comments back to an agent to fix.
-
-</td>
-<td width="50%">
-  <picture><source srcset="docs/assets/readme-features/git-integration.webp" type="image/webp"><img src="docs/assets/readme-features/git-integration.poster.jpg" alt="Drafting a commit and pull request, then sending a review comment back to the agent" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Parallel Worktrees
-
-Quickly split tasks into isolated environments, so multiple agents can work side by side without interfering with each other.
-
-</td>
-<td width="50%">
-  <picture><source srcset="docs/assets/readme-features/parallel-worktrees.webp" type="image/webp"><img src="docs/assets/readme-features/parallel-worktrees.poster.jpg" alt="Creating a new worktree with its own agent next to other running worktrees" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Design Mode
-
-Click any element in Coco's browser to copy its HTML, styles, and selector, then paste it into your agent's chat.
-
-</td>
-<td width="50%">
-  <picture><source srcset="docs/assets/readme-features/design-mode.webp" type="image/webp"><img src="docs/assets/readme-features/design-mode.poster.jpg" alt="Picking a button in Coco's browser and sending it to the agent's chat" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### GitHub &amp; Linear, Native
-
-See your GitHub and Linear tasks in one place, and start a workspace for each when you're ready to build.
-
-</td>
-<td width="50%">
-  <picture><source srcset="docs/assets/readme-features/github-linear-tasks.webp" type="image/webp"><img src="docs/assets/readme-features/github-linear-tasks.poster.jpg" alt="GitHub and Linear issues in Coco, with a workspace started from a Linear issue" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Coco CLI
-
-Anything you can do in Coco, your agents can do too: create worktrees, start workers, drive the browser and desktop apps, and schedule automations, all from the command line.
-
-</td>
-<td width="50%">
-  <picture><source srcset="docs/assets/readme-features/orca-cli.webp" type="image/webp"><img src="docs/assets/readme-features/orca-cli.poster.jpg" alt="An agent running the CLI to create a worker in a new worktree" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Plugins
-
-Themes, editors, languages, and panels from the community, installed in a click.
-
-</td>
-<td width="50%">
-  <picture><source srcset="docs/assets/readme-features/plugins.webp" type="image/webp"><img src="docs/assets/readme-features/plugins.poster.jpg" alt="Installing a theme from the plugin catalog" width="100%" /></picture>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Split Anything
-
-Put agents, terminals, browsers, and diffs side by side in split panes shaped to the task.
-
-</td>
-<td width="50%">
-  <picture><source srcset="docs/assets/readme-features/split-anything.webp" type="image/webp"><img src="docs/assets/readme-features/split-anything.poster.jpg" alt="Dragging tabs into split panes with an agent, browser, terminal, and diff" width="100%" /></picture>
-</td>
-</tr>
-</table>
-
-**Also in the box:**
-
-- **Bot Schedules &amp; Triggers**: run a bot every weekday at 9, or when a pull request opens, a check fails, or a webhook fires.
-- **Bot Memory in Markdown**: a bot's soul and memory are plain Markdown files (`SOUL.md`, `MEMORY.md`) you can read and edit.
-- **Drag Files to Agents**: drag files from the explorer, or images from your desktop, straight into an agent's prompt.
-- **Jump Anywhere**: one shortcut jumps to any workspace or tab across every repo and host.
-- **Rich Previews**: open images, PDFs, and Markdown right in the workspace, next to the agent that made them.
-- **Mobile Emulator**: run an iOS Simulator or Android emulator beside your agent, and let it tap, type, and check its own work.
-- **Dictation**: press a shortcut and talk. Coco types what you say into the agent's prompt or terminal.
-- **Usage &amp; Accounts**: see how much of your agent limits you've used and when they reset, and switch accounts without logging out.
-- **Automations**: schedule prompts to run on any repo: nightly dependency bumps, weekly triage, flaky-test sweeps.
-- **Computer Use**: when there's no CLI or API, agents can see and drive desktop apps and external browsers.
-- **Release notes**: see the [changelog](./CHANGELOG.md) for Coco-specific changes.
+- **Top-Docked Responsive Quota Panel**: Always visible when the right sidebar opens, with persisted height & collapse state and adaptive multi-column cards.
+- **Hardened Rate-Limit Compliance**: Disabled non-official private usage polling (such as spoofed `User-Agent` endpoints for Claude/Codex) while preserving official CLI/RPC status and direct official billing links.
+- **Independent Branding & Identity**: Decoupled Windows AUMID, AppData storage, updater repository target, and About metadata from upstream projects.
+- **Clean Windows Settings**: Removed broken non-Windows/missing-server experimental toggles (such as the unavailable WSL host switch).
 
 ---
 
 ## Supported Agents
 
-Works with **any CLI agent** — if it runs in a terminal, it runs in Coco.
+Works with **any CLI coding agent** installed on your machine — if it runs in a terminal, it runs in Coco:
 
 <p>
-  <a href="https://docs.anthropic.com/claude/docs/claude-code"><kbd><img src="docs/assets/claude-logo.svg" alt="Claude Code logo" width="16" valign="middle" /> Claude Code</kbd></a> &nbsp;
-  <a href="https://github.com/openai/codex"><kbd><img src="https://www.google.com/s2/favicons?domain=openai.com&sz=64" alt="Codex logo" width="16" valign="middle" /> Codex</kbd></a> &nbsp;
-  <a href="https://x.ai/cli"><kbd><img src="https://www.google.com/s2/favicons?domain=x.ai&sz=64" alt="Grok logo" width="16" valign="middle" /> Grok</kbd></a> &nbsp;
-  <a href="https://cursor.com/cli"><kbd><img src="https://www.google.com/s2/favicons?domain=cursor.com&sz=64" alt="Cursor logo" width="16" valign="middle" /> Cursor</kbd></a> &nbsp;
-  <a href="https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli"><kbd><img src="https://www.google.com/s2/favicons?domain=github.com&sz=64" alt="GitHub Copilot logo" width="16" valign="middle" /> GitHub Copilot</kbd></a> &nbsp;
-  <a href="https://dev.meta.ai/docs/muse-code"><kbd><img src="src/shared/agent-icons/muse.png" alt="Muse logo" width="16" valign="middle" /> Muse</kbd></a> &nbsp;
-  <a href="https://deepseek-harness.github.io/deepseek-harness/"><kbd><img src="src/shared/agent-icons/dsh.png" alt="DeepSeek Harness logo" width="16" valign="middle" /> DeepSeek Harness</kbd></a> &nbsp;
-  <a href="https://zcode.z.ai/en/docs"><kbd><img src="src/shared/agent-icons/zcode.png" alt="ZCode logo" width="16" valign="middle" /> ZCode</kbd></a> &nbsp;
-  <a href="https://opencode.ai/docs/cli/"><kbd><img src="https://www.google.com/s2/favicons?domain=opencode.ai&sz=64" alt="OpenCode logo" width="16" valign="middle" /> OpenCode</kbd></a> &nbsp;
-  <a href="https://ampcode.com/manual#install"><kbd><img src="https://www.google.com/s2/favicons?domain=ampcode.com&sz=64" alt="Amp logo" width="16" valign="middle" /> Amp</kbd></a> &nbsp;
-  <a href="https://openclaude.gitlawb.com/"><kbd><img src="resources/openclaude-logo.png" alt="OpenClaude logo" width="16" valign="middle" /> OpenClaude</kbd></a> &nbsp;
-  <a href="https://antigravity.google/docs/getting-started?tab=cli"><kbd><img src="https://www.google.com/s2/favicons?domain=antigravity.google&sz=64" alt="Antigravity logo" width="16" valign="middle" /> Antigravity</kbd></a> &nbsp;
-  <a href="https://pi.dev"><kbd><img src="https://pi.dev/favicon.svg" alt="Pi logo" width="16" valign="middle" /> Pi</kbd></a> &nbsp;
-  <a href="https://omp.sh"><kbd><img src="https://omp.sh/favicon.svg" alt="oh-my-pi logo" width="16" valign="middle" /> oh-my-pi</kbd></a> &nbsp;
-  <a href="https://hermes-agent.nousresearch.com/docs/"><kbd><img src="https://www.google.com/s2/favicons?domain=nousresearch.com&sz=64" alt="Hermes Agent logo" width="16" valign="middle" /> Hermes Agent</kbd></a> &nbsp;
-  <a href="https://devin.ai/cli"><kbd><img src="https://www.google.com/s2/favicons?domain=devin.ai&sz=64" alt="Devin logo" width="16" valign="middle" /> Devin</kbd></a> &nbsp;
-  <a href="https://goose-docs.ai/docs/quickstart/"><kbd><img src="https://www.google.com/s2/favicons?domain=goose-docs.ai&sz=64" alt="Goose logo" width="16" valign="middle" /> Goose</kbd></a> &nbsp;
-  <a href="https://docs.augmentcode.com/cli/overview"><kbd><img src="https://www.google.com/s2/favicons?domain=augmentcode.com&sz=64" alt="Auggie logo" width="16" valign="middle" /> Auggie</kbd></a> &nbsp;
-  <a href="https://github.com/autohandai/code-cli"><kbd><img src="https://www.google.com/s2/favicons?domain=autohand.ai&sz=64" alt="Autohand Code logo" width="16" valign="middle" /> Autohand Code</kbd></a> &nbsp;
-  <a href="https://github.com/charmbracelet/crush"><kbd><img src="https://www.google.com/s2/favicons?domain=charm.sh&sz=64" alt="Charm logo" width="16" valign="middle" /> Charm</kbd></a> &nbsp;
-  <a href="https://docs.cline.bot/cline-cli/overview"><kbd><img src="https://www.google.com/s2/favicons?domain=cline.bot&sz=64" alt="Cline logo" width="16" valign="middle" /> Cline</kbd></a> &nbsp;
-  <a href="https://www.codebuddy.ai/cli"><kbd><img src="https://www.google.com/s2/favicons?domain=codebuddy.ai&sz=64" alt="CodeBuddy logo" width="16" valign="middle" /> CodeBuddy</kbd></a> &nbsp;
-  <a href="https://www.codebuff.com/docs/help/quick-start"><kbd><img src="https://www.google.com/s2/favicons?domain=codebuff.com&sz=64" alt="Codebuff logo" width="16" valign="middle" /> Codebuff</kbd></a> &nbsp;
-  <a href="https://freebuff.com"><kbd><img src="src/shared/agent-icons/freebuff.png" alt="Freebuff logo" width="16" valign="middle" /> Freebuff</kbd></a> &nbsp;
-  <a href="https://commandcode.ai/docs/quickstart"><kbd><img src="https://www.google.com/s2/favicons?domain=commandcode.ai&sz=64" alt="Command Code logo" width="16" valign="middle" /> Command Code</kbd></a> &nbsp;
-  <a href="https://docs.continue.dev/cli/quickstart"><kbd><img src="https://www.google.com/s2/favicons?domain=continue.dev&sz=64" alt="Continue logo" width="16" valign="middle" /> Continue</kbd></a> &nbsp;
-  <a href="https://docs.factory.ai/cli/getting-started/quickstart"><kbd><img src="docs/assets/droid-logo.svg" alt="Droid logo" width="16" valign="middle" /> Droid</kbd></a> &nbsp;
-  <a href="https://kilo.ai/docs/cli"><kbd><img src="https://raw.githubusercontent.com/Kilo-Org/kilocode/main/packages/kilo-vscode/assets/icons/kilo-light.svg" alt="Kilocode logo" width="16" valign="middle" /> Kilocode</kbd></a> &nbsp;
-  <a href="https://www.kimi.com/code/docs/en/kimi-code-cli/getting-started.html"><kbd><img src="https://www.google.com/s2/favicons?domain=moonshot.cn&sz=64" alt="Kimi logo" width="16" valign="middle" /> Kimi</kbd></a> &nbsp;
-  <a href="https://kiro.dev/docs/cli/"><kbd><img src="https://www.google.com/s2/favicons?domain=kiro.dev&sz=64" alt="Kiro logo" width="16" valign="middle" /> Kiro</kbd></a> &nbsp;
-  <a href="https://github.com/mistralai/mistral-vibe"><kbd><img src="https://www.google.com/s2/favicons?domain=mistral.ai&sz=64" alt="Mistral Vibe logo" width="16" valign="middle" /> Mistral Vibe</kbd></a> &nbsp;
-  <a href="https://github.com/QwenLM/qwen-code"><kbd><img src="https://www.google.com/s2/favicons?domain=qwenlm.github.io&sz=64" alt="Qwen Code logo" width="16" valign="middle" /> Qwen Code</kbd></a> &nbsp;
-  <a href="https://support.atlassian.com/rovo/docs/install-and-run-rovo-dev-cli-on-your-device/"><kbd><img src="https://www.google.com/s2/favicons?domain=atlassian.com&sz=64" alt="Rovo Dev logo" width="16" valign="middle" /> Rovo Dev</kbd></a> &nbsp;
-  <kbd>+ any CLI agent</kbd>
+  <a href="https://antigravity.google/docs/getting-started?tab=cli"><kbd>Antigravity</kbd></a> &nbsp;
+  <a href="https://github.com/openai/codex"><kbd>Codex</kbd></a> &nbsp;
+  <a href="https://docs.anthropic.com/claude/docs/claude-code"><kbd>Claude Code</kbd></a> &nbsp;
+  <a href="https://cursor.com/cli"><kbd>Cursor CLI</kbd></a> &nbsp;
+  <a href="https://opencode.ai/docs/cli/"><kbd>OpenCode</kbd></a> &nbsp;
+  <a href="https://docs.cline.bot/cline-cli/overview"><kbd>Cline</kbd></a> &nbsp;
+  <a href="https://github.com/QwenLM/qwen-code"><kbd>Qwen Code</kbd></a> &nbsp;
+  <a href="https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli"><kbd>GitHub Copilot CLI</kbd></a> &nbsp;
+  <kbd>+ any terminal CLI agent</kbd>
 </p>
 
 ---
 
-## Install
+## Installation
 
-### Desktop — Windows
+### Windows (x64)
 
-Builds are published on the [Releases page](https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases) of this repository.
-
----
-
-## Community &amp; Support
-
-- **Feedback &amp; Ideas:** [Open an issue](https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/issues) in this repository.
-- **Show Support:** [Star](https://github.com/PAImouxing/Coco-Multi-Agent-Workbench) this repo to follow along.
+1. Download `coco-windows-setup.exe` from the [Releases](https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases) page.
+2. Run the installer (or pass `/S` for silent overwrite upgrade).
+3. Coco installs to `%LOCALAPPDATA%\Programs\coco\Coco.exe` and stores data in `%APPDATA%\Coco`.
 
 ---
 
-## Developing
+## Local Development
 
-Want to contribute or run locally? See the [CONTRIBUTING.md](.github/CONTRIBUTING.md) guide.
+### Prerequisites
 
-## Signed Builds
+- **Windows 10/11 (x64)**
+- **Node.js `v24.x`** (tested on `v24.22.3`) + **pnpm** (via Corepack)
+- **Visual Studio 2022 Build Tools** (C++ workload) & **Python 3.12** (for native Electron modules)
 
-Windows code signing sponsored/provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+### Common Commands
 
-## License
+```powershell
+# Install dependencies
+corepack pnpm install
 
-Coco is a customized build based on upstream [Orca](https://github.com/stablyai/orca), free and open source under the [MIT License](LICENSE). Upstream copyright remains with its original authors.
+# Type-check all workspace TypeScript projects
+corepack pnpm run typecheck
+
+# Run targeted unit tests (low memory footprint)
+.\node_modules\.bin\vitest.cmd run src/renderer/src/components/right-sidebar/quota --maxWorkers=1
+```
+
+> **Isolation tip:** When launching a development build alongside an installed Coco client, always pass `--user-data-dir=".coco-dev-profile"` so development state stays isolated.
+
+---
+
+## Acknowledgments & License
+
+- Built on top of [Orca](https://github.com/stablyai/orca) and inspired by [T3 Code](https://github.com/pingdotgg/t3code).
+- Offline token-usage dashboard design inspired by [ccusage](https://github.com/ryoppippi/ccusage).
+- Released under the [MIT License](LICENSE). Upstream copyright remains with the original authors.
