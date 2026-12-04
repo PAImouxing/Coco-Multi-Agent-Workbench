@@ -100,6 +100,17 @@ export function registerSkillsHandlers(store: Store, runtime?: OrcaRuntimeServic
       })
     }
   )
+  handleMainWindowSkillIpc(
+    'skills:marketplace:writeLocal',
+    async (_event, args: { skillId: string; content: string }) => {
+      const { writeLocalMarketplaceSkill } =
+        await import('../../skills/marketplace/skill-marketplace-installer')
+      return writeLocalMarketplaceSkill({
+        skillId: typeof args?.skillId === 'string' ? args.skillId : '',
+        content: typeof args?.content === 'string' ? args.content : ''
+      })
+    }
+  )
 
   if (!runtime) {
     return

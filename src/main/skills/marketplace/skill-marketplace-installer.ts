@@ -144,6 +144,34 @@ export async function installMarketplaceSkill(params: {
   }
 }
 
+export function writeLocalMarketplaceSkill(params: {
+  skillId: string
+  content: string
+  skillsRoot?: string
+}): MarketplaceSkillActionResult {
+  if (!isValidMarketplaceSkillId(params.skillId)) {
+    return { ok: false, error: '非法的 Skill ID。' }
+  }
+  if (!params.content.trim()) {
+    return { ok: false, error: 'Skill 内容为空，已取消写入。' }
+  }
+  const skillsRoot = params.skillsRoot ?? defaultMarketplaceSkillsRoot()
+  const skillDir = join(skillsRoot, params.skillId)
+  const targetFile = join(skillDir, 'SKILL.md')
+  try {
+    mkdirSync(skillDir, { recursive: true })
+    writeFileSync(targetFile, params.content, 'utf-8')
+    return { ok: true, skillId: params.skillId, installedPath: targetFile }
+  } catch (error) {
+    try {
+      rmSync(skillDir, { recursive: true, force: true })
+    } catch {
+      // Ignore cleanup failure.
+    }
+    return { ok: false, error: `写入本地技能目录失败：${String(error)}` }
+  }
+}
+
 export function uninstallMarketplaceSkill(
   skillId: string,
   skillsRoot: string = defaultMarketplaceSkillsRoot()

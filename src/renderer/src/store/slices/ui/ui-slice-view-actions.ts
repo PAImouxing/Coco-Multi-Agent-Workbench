@@ -169,6 +169,16 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       set((state) => ({
         activeView: state.previousViewBeforeMarketplace
       })),
+    openTeamPage: () =>
+      set((state) => ({
+        activeView: 'team',
+        previousViewBeforeTeam:
+          state.activeView === 'team' ? state.previousViewBeforeTeam : state.activeView
+      })),
+    closeTeamPage: () =>
+      set((state) => ({
+        activeView: state.previousViewBeforeTeam
+      })),
     setNewWorkspaceDraft: (draft) => set({ newWorkspaceDraft: draft }),
     clearNewWorkspaceDraft: () => set({ newWorkspaceDraft: null })
   }

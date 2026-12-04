@@ -204,6 +204,8 @@ export function createSkillsApi(): NonNullable<Partial<PreloadApi>['skills']> {
       Promise.resolve({ ok: false, error: 'Skill 市场卸载仅支持桌面客户端。' }),
     marketplacePreview: () =>
       Promise.resolve({ ok: false, error: 'Skill 市场预览仅支持桌面客户端。' }),
+    marketplaceWriteLocal: () =>
+      Promise.resolve({ ok: false, error: '协同技能同步仅支持桌面客户端。' }),
     onInstallProgress: () => () => {},
     onShareProgress: () => () => {}
   }

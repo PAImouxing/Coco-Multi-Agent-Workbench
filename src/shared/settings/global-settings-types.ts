@@ -2,6 +2,7 @@ import type { AgentLaunchChoices } from '../agent-launch/choices/agent-launch-ch
 import type { TelemetrySettings } from '../telemetry/telemetry-settings-types'
 import type { BrowserProfileScope } from '../browser/profiles/browser-profile-scope'
 import type { CustomBrowserUserDataDir } from '../browser/profiles/custom-browser-user-data-dir'
+import type { MultiModelTeamPreset } from '../orchestration/multi-model-team-preset'
 import type { GlobalSettingsBase } from './global-settings-base'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { OrcaWorkspaceLayout } from '../worktree/paths/orca-workspace-layout'
@@ -501,4 +502,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   aiVaultSearch?: AiVaultSearchSettings
   /** Coco: user-selected Chromium/Chrome User Data directories (portable / multi-instance --user-data-dir) for cookie import. */
   customBrowserUserDataDirs?: CustomBrowserUserDataDir[]
+  /** Coco: multi-model team preset (Commander / Advisor / Executor & Reviewer). */
+  multiModelTeamPreset?: MultiModelTeamPreset
 }

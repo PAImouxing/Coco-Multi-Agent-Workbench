@@ -14,6 +14,7 @@ import { useSidebarResize } from '@/hooks/useSidebarResize'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
 import { SidebarMarketplaceNav } from '../marketplace/SidebarMarketplaceNav'
+import { SidebarTeamPresetNav } from '../team-preset/SidebarTeamPresetNav'
 import { setSidebarLiveWidth } from './chrome/sidebar-live-width'
 import SetupScriptPromptCard from './setup-script-prompts/SetupScriptPromptCard'
 import WorktreeList from './worktree-list/listing/WorktreeList'
@@ -329,6 +330,7 @@ function Sidebar({
                     <>
                       <SidebarNav />
                       <SidebarMarketplaceNav />
+                      <SidebarTeamPresetNav />
                     </>
                   )}
                   {projectsFirst ? [projectsSection, botsSection] : [botsSection, projectsSection]}
