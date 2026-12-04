@@ -9,6 +9,8 @@ const protocolScheme = 'coco'
 const githubOwner = 'PAImouxing'
 const githubRepo = 'Coco-Multi-Agent-Workbench'
 const githubFullRepo = `${githubOwner}/${githubRepo}`
+const releaseRepo = 'Coco-Releases'
+const releaseFullRepo = `${githubOwner}/${releaseRepo}`
 
 function buildIdentity() {
   return {
@@ -25,5 +27,7 @@ module.exports = {
   githubOwner,
   githubRepo,
   githubFullRepo,
+  releaseRepo,
+  releaseFullRepo,
   buildIdentity
 }

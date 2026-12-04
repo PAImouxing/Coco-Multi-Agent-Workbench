@@ -5,7 +5,6 @@ import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-upda
 import type { ReleaseBuildListOptions } from '../releases/updater-release-build-cache'
 import {
   managesUpdates,
-  requiredMinimumVersion,
   sameTeamUpdatePolicy,
   type TeamUpdatePolicy
 } from '../releases/updater-release-policy'
@@ -227,7 +226,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     if (this.activeUpdateSource === 'release') {
       autoUpdater.setFeedURL(
         getGenericUpdateFeedOptions(
-          'https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases/latest/download'
+          'https://github.com/PAImouxing/Coco-Releases/releases/latest/download'
         )
       )
     }
@@ -319,11 +318,10 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       }
     })
 
+    // Coco checks for updates on every launch so users on older versions are always prompted until upgraded.
     this.startAutomaticUpdateMonitors({
       lastUpdateCheckAt: opts?.getLastUpdateCheckAt?.() ?? null,
-      forceImmediate: Boolean(
-        previousPolicy?.forceUpdates || requiredMinimumVersion(previousPolicy, app.getVersion())
-      )
+      forceImmediate: true
     })
   }
 }

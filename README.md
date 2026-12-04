@@ -24,7 +24,7 @@
 </p>
 
 <h3 align="center">
-  <a href="https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases"><ins>Download Windows Installer</ins></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases"><ins>Download Windows Installer</ins></a>
 </h3>
 
 ---
@@ -77,7 +77,7 @@ Works with **any CLI coding agent** installed on your machine — if it runs in 
 
 ### Windows (x64)
 
-1. Download `coco-windows-setup.exe` from the [Releases](https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases) page.
+1. Download `coco-windows-setup.exe` from the [Releases](https://github.com/PAImouxing/Coco-Releases/releases) page.
 2. Run the installer (or pass `/S` for silent overwrite upgrade).
 3. Coco installs to `%LOCALAPPDATA%\Programs\coco\Coco.exe` and stores data in `%APPDATA%\Coco`.
 

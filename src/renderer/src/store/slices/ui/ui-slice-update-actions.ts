@@ -103,9 +103,7 @@ export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial
           versionOverride ?? ('version' in s.updateStatus ? (s.updateStatus.version ?? null) : null)
         const activeNudgeId =
           'activeNudgeId' in s.updateStatus ? (s.updateStatus.activeNudgeId ?? null) : null
-        // Why: persist dismissal so relaunch doesn't immediately re-show the same card until a newer release.
-        void window.api.ui.set({ dismissedUpdateVersion }).catch(console.error)
-        // Why: main can't otherwise tell an offered update was abandoned, which keeps a local-build session pinned and stalls background checks.
+        // Coco intentionally does NOT persist dismissedUpdateVersion to disk so every relaunch reminds the user until upgraded.
         void window.api.updater.dismissAvailableUpdate().catch(console.error)
         // Why: only consume the nudge campaign for cards from a nudge cycle, not ordinary dismissals.
         if (activeNudgeId) {

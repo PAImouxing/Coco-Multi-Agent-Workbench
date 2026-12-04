@@ -22,7 +22,7 @@
 </p>
 
 <h3 align="center">
-  <a href="https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases"><ins>下载 Windows 安装包</ins></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases"><ins>下载 Windows 安装包</ins></a>
 </h3>
 
 ---
@@ -75,7 +75,7 @@
 
 ### Windows（x64）
 
-1. 前往 [Releases 页面](https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases) 下载 `coco-windows-setup.exe`。
+1. 前往 [Releases 页面](https://github.com/PAImouxing/Coco-Releases/releases) 下载 `coco-windows-setup.exe`。
 2. 双击运行安装（或使用 `/S` 参数静默覆盖升级）。
 3. 默认安装至 `%LOCALAPPDATA%\Programs\coco\Coco.exe`，配置与数据保存在 `%APPDATA%\Coco`。
 

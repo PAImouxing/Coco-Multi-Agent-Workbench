@@ -9,8 +9,7 @@ import {
 import { raceWithAbort } from './updater-release-delay'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 
-const LATEST_RELEASE_URL =
-  'https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases/latest'
+const LATEST_RELEASE_URL = 'https://github.com/PAImouxing/Coco-Releases/releases/latest'
 let inFlightLatestReleaseTag: Promise<string | null> | null = null
 
 async function resolveLatestStableTagName(signal?: AbortSignal): Promise<string | null> {
@@ -29,9 +28,7 @@ async function resolveLatestStableTagName(signal?: AbortSignal): Promise<string 
         return null
       }
       const target = new URL(response.redirectUrl, LATEST_RELEASE_URL)
-      const match = target.pathname.match(
-        /^\/PAImouxing\/Coco-Multi-Agent-Workbench\/releases\/tag\/([^/]+)$/
-      )
+      const match = target.pathname.match(/^\/PAImouxing\/Coco-Releases\/releases\/tag\/([^/]+)$/)
       if (target.origin !== 'https://github.com' || !match) {
         return null
       }

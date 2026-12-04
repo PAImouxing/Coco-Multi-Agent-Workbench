@@ -11,11 +11,11 @@ import { isWindowsArm64 } from '../../windows-arm64'
 import { compareVersions, isValidVersion } from './updater-fallback'
 import { raceWithAbort, type DatedReleaseTag } from './updater-release-delay'
 
-const ATOM_FEED_URL = 'https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases.atom'
+const ATOM_FEED_URL = 'https://github.com/PAImouxing/Coco-Releases/releases.atom'
 // Atom includes stable and prerelease tags without channel filtering.
 const ENTRY_RE = /<entry>([\s\S]*?)<\/entry>/g
 const TAG_HREF_RE =
-  /href="https:\/\/github\.com\/PAImouxing\/Coco-Multi-Agent-Workbench\/releases\/tag\/([^"]+)"/
+  /href="https:\/\/github\.com\/PAImouxing\/Coco-Releases\/releases\/tag\/([^"]+)"/
 const ENTRY_UPDATED_RE = /<updated>([^<]+)<\/updated>/
 let inFlightFeedFetch: Promise<DatedReleaseTag[] | null> | null = null
 const inFlightAssetHeads = new Map<string, Promise<ReleaseReadiness>>()
@@ -64,8 +64,7 @@ export async function fetchReleaseFeedTags(
   return raceWithAbort(load, signal)
 }
 
-const RELEASES_DOWNLOAD_BASE =
-  'https://github.com/PAImouxing/Coco-Multi-Agent-Workbench/releases/download'
+const RELEASES_DOWNLOAD_BASE = 'https://github.com/PAImouxing/Coco-Releases/releases/download'
 export const FETCH_TIMEOUT_MS = 5000
 
 export function getReleaseDownloadUrl(tag: string): string {
@@ -197,9 +196,7 @@ async function getReleaseAssetReadiness(
     forceManualRedirect ||
     (process.platform === 'win32' &&
       (isRelativeAsset ||
-        /^https:\/\/github\.com\/PAImouxing\/Coco-Multi-Agent-Workbench\/releases\/download\//i.test(
-          assetName
-        )))
+        /^https:\/\/github\.com\/PAImouxing\/Coco-Releases\/releases\/download\//i.test(assetName)))
   const assetUrl = isRelativeAsset
     ? getReleaseAssetUrl(tag, assetName.split('/').findLast(Boolean) ?? assetName)
     : assetName

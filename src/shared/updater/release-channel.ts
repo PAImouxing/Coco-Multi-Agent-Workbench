@@ -11,10 +11,10 @@ export const RELEASE_CHANNEL_LABELS: Readonly<Record<ReleaseChannel, string>> = 
   adhoc: 'Adhoc'
 }
 
-/** Coco independent GitHub release repository (isolated from upstream Orca). */
-export const HOURLY_RELEASE_REPO = 'PAImouxing/Coco-Multi-Agent-Workbench'
-export const ADHOC_RELEASE_REPO = 'PAImouxing/Coco-Multi-Agent-Workbench'
-export const MAIN_RELEASE_REPO = 'PAImouxing/Coco-Multi-Agent-Workbench'
+/** Coco independent public GitHub releases repository (keeps source repo private while clients auto-update). */
+export const HOURLY_RELEASE_REPO = 'PAImouxing/Coco-Releases'
+export const ADHOC_RELEASE_REPO = 'PAImouxing/Coco-Releases'
+export const MAIN_RELEASE_REPO = 'PAImouxing/Coco-Releases'
 
 /** The dev channels, each published to its own repo rather than the main one. */
 const DEDICATED_REPO_CHANNELS = ['hourly', 'adhoc'] as const
