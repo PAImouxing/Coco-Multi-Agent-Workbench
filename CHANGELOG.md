@@ -2,6 +2,11 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.0.5 (2026-12-04)
+
+- **去重左上角关于弹窗**：移除左上角 `Coco` 关于浮层底部与设置/左下角菜单重复的「检查更新」操作行，保留版本号与魔改说明。
+- **补齐仓库更新说明**：新增中英文 README 更新日志与根目录 `CHANGELOG.md`。
+
 ## v1.0.4 (2026-12-04)
 
 - **新增「Coco 客户端网络」板块**：位于「设置 / 通用」顶部（标签页上方），支持锁定专属代理线路（`http://`、`https://`、`socks5://` 及系统级加密账密存储），全链路覆盖客户端主进程、内置浏览器、自动更新及 Antigravity / Claude Code / Codex / 终端子进程，防止调用代理时切换 IP 触发风控。

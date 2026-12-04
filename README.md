@@ -114,6 +114,11 @@ corepack pnpm run typecheck
 
 ## Changelog
 
+### v1.0.5
+
+- **UI De-duplication**: Removed the duplicate "Check for updates" row from the top-left `Coco` about popover (retained version number and credits; update checks remain in Settings and the bottom-left menu).
+- **Bilingual Changelog**: Added versioned Changelog sections to both English/Chinese READMEs and a root `CHANGELOG.md`.
+
 ### v1.0.4
 
 - **Coco Client Network & Egress IP Verification**: Added a dedicated **Coco Client Network** section at the top of **Settings → General** (above Tabs). Supports locking an exclusive proxy (`http://`, `https://`, `socks5://` with OS-encrypted credentials) across Electron networking, built-in browser, auto-updater, and all agent/terminal child processes (Antigravity, Claude Code, Codex) so exit IPs stay consistent.
