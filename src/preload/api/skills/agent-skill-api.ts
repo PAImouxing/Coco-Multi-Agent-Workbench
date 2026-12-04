@@ -109,6 +109,44 @@ export type SkillsApi = {
     | { ok: true; skillId: string; installedPath: string; installedPaths?: string[] }
     | { ok: false; error: string }
   >
+  teamGroupInitMemory: (args: {
+    groupId: string
+    groupName: string
+    projectDir?: string | null
+  }) => Promise<
+    | {
+        ok: true
+        paths: { memoryDir: string; baselinePath: string; stateLogPath: string }
+        createdFiles: string[]
+        skippedFiles: string[]
+        gitExcludeUpdated: boolean
+      }
+    | { ok: false; error: string }
+  >
+  teamGroupReadMemory: (args: { groupId: string; projectDir?: string | null }) => Promise<
+    | {
+        ok: true
+        paths: { memoryDir: string; baselinePath: string; stateLogPath: string }
+        initialized: boolean
+        baseline: string
+        stateLog: string
+      }
+    | { ok: false; error: string }
+  >
+  teamGroupSaveMemory: (args: {
+    groupId: string
+    projectDir?: string | null
+    baseline?: string
+    stateLog?: string
+  }) => Promise<
+    | { ok: true; paths: { memoryDir: string; baselinePath: string; stateLogPath: string } }
+    | { ok: false; error: string }
+  >
+  teamGroupPickProjectDir: () => Promise<string | null>
+  teamGroupOpenMemoryDir: (args: {
+    groupId: string
+    projectDir?: string | null
+  }) => Promise<{ ok: true } | { ok: false; error: string }>
   onInstallProgress: (callback: (progress: SkillInstallProgress) => void) => () => void
   onShareProgress: (callback: (progress: SkillShareProgress) => void) => () => void
 }

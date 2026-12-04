@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildGroupLaunchPrompt,
+  createTeamGroupWithStarterBots,
+  deleteEmployeePermanently,
+  exportTeamGroupTemplateJson,
+  importTeamGroupTemplateJson,
+  normalizeMultiModelTeamWorkspace,
+  removeEmployeeFromGroup
+} from './multi-model-team-groups'
+import { renderTeamGroupSkillMarkdown } from './multi-model-team-group-skill'
+
+describe('multi-model-team-groups', () => {
+  it('auto-creates group with 3 starter Bot employees, safe slug for Chinese names, and all 8 rules enabled', () => {
+    const base = normalizeMultiModelTeamWorkspace(undefined, undefined)
+    const created = createTeamGroupWithStarterBots(base, {
+      name: '跨境主力群',
+      templateId: 'tri-model-gold',
+      commanderAgent: 'claude',
+      advisorAgent: 'antigravity',
+      executorAgent: 'codex',
+      projectDir: 'D:\\work\\ecom-shop'
+    })
+
+    expect(created.group.name).toBe('跨境主力群')
+    expect(created.group.skillId).toMatch(/^coco-team-[a-z0-9-]+$/)
+    expect(created.group.memberEmployeeIds).toHaveLength(3)
+    expect(created.group.rules.oneTurnAlignmentAndThreeQuestions).toBe(true)
+    expect(created.group.rules.githubFirstReuse).toBe(true)
+    expect(created.group.rules.aiComplianceAndSafety).toBe(true)
+    expect(created.group.rules.projectMemoryLoop).toBe(true)
+
+    const starters = created.workspace.employees.filter((e) =>
+      created.group.memberEmployeeIds.includes(e.id)
+    )
+    expect(starters).toHaveLength(3)
+    expect(starters.some((e) => e.readOnly)).toBe(true)
+
+    // Creating a second group with the exact same Chinese name produces a distinct skillId
+    const second = createTeamGroupWithStarterBots(created.workspace, {
+      name: '跨境主力群',
+      templateId: 'dual-model-practical',
+      commanderAgent: 'antigravity',
+      advisorAgent: 'antigravity',
+      executorAgent: 'codex',
+      projectDir: null
+    })
+    expect(second.group.id).not.toBe(created.group.id)
+    expect(second.group.skillId).not.toBe(created.group.skillId)
+  })
+
+  it('isolates group members, distinguishes remove-from-group vs permanent delete, and renders scoped SKILL.md', () => {
+    const initial = normalizeMultiModelTeamWorkspace(undefined, undefined)
+    const g1 = createTeamGroupWithStarterBots(initial, {
+      name: '财务对账群',
+      commanderAgent: 'claude',
+      advisorAgent: 'antigravity',
+      executorAgent: 'codex',
+      projectDir: 'D:\\work\\finance'
+    })
+    const sharedEmpId = g1.group.memberEmployeeIds[0]!
+    const g2 = createTeamGroupWithStarterBots(g1.workspace, {
+      name: '选品分析群',
+      commanderAgent: 'antigravity',
+      advisorAgent: 'gemini',
+      executorAgent: 'codex',
+      projectDir: null
+    })
+    // Pull sharedEmpId into g2 as well
+    const bothWorkspace = {
+      ...g2.workspace,
+      groups: g2.workspace.groups.map((g) =>
+        g.id === g2.group.id
+          ? { ...g, memberEmployeeIds: [...g.memberEmployeeIds, sharedEmpId] }
+          : g
+      )
+    }
+
+    // Remove from g1 only -> g2 still keeps it
+    const removedOnlyG1 = removeEmployeeFromGroup(bothWorkspace, g1.group.id, sharedEmpId)
+    expect(removedOnlyG1.groups.find((g) => g.id === g1.group.id)?.memberEmployeeIds).not.toContain(
+      sharedEmpId
+    )
+    expect(removedOnlyG1.groups.find((g) => g.id === g2.group.id)?.memberEmployeeIds).toContain(
+      sharedEmpId
+    )
+
+    // Permanent delete removes employee from catalog and all groups
+    const deletedAll = deleteEmployeePermanently(bothWorkspace, sharedEmpId)
+    expect(deletedAll.employees.some((e) => e.id === sharedEmpId)).toBe(false)
+    expect(deletedAll.groups.every((g) => !g.memberEmployeeIds.includes(sharedEmpId))).toBe(true)
+
+    const md1 = renderTeamGroupSkillMarkdown(
+      g1.group,
+      g1.workspace.employees.filter((e) => g1.group.memberEmployeeIds.includes(e.id)),
+      {
+        memoryDir: 'D:\\work\\finance\\.project-memory',
+        baselinePath: 'D:\\work\\finance\\.project-memory\\BASELINE.md',
+        stateLogPath: 'D:\\work\\finance\\.project-memory\\STATE_LOG.md'
+      }
+    )
+    expect(md1).toContain(`name: ${g1.group.skillId}`)
+    expect(md1).toContain('D:\\work\\finance')
+    expect(md1).toContain('严禁在其他目录或未点名本群时自动激活')
+    expect(md1).toContain('一轮合一')
+    expect(md1).toContain('GitHub 优先复用适配')
+    expect(md1).toContain('在群 Bot 员工编排表')
+
+    const launchPrompt = buildGroupLaunchPrompt(g1.group, 'D:\\work\\finance\\.project-memory')
+    expect(launchPrompt).toContain(`/${g1.group.skillId}`)
+    expect(launchPrompt).toContain('财务对账群')
+  })
+
+  it('migrates legacy single preset losslessly and strips local projectDir on template export/import', () => {
+    const migrated = normalizeMultiModelTeamWorkspace(undefined, {
+      templateId: 'dual-model-practical',
+      commanderAgent: 'antigravity',
+      advisorAgent: 'antigravity',
+      executorAgent: 'codex',
+      dualDraftPlans: false,
+      advisorCopyReview: true,
+      twoTierCodeReview: true,
+      maxReviewRounds: 3,
+      defaultReviewDepth: 'xhigh',
+      hardenMistakesIntoChecks: true
+    })
+    expect(migrated.groups).toHaveLength(1)
+    expect(migrated.groups[0]?.commanderAgent).toBe('antigravity')
+    expect(migrated.groups[0]?.rules.dualDraftPlans).toBe(false)
+    expect(migrated.groups[0]?.rules.oneTurnAlignmentAndThreeQuestions).toBe(true)
+    expect(migrated.groups[0]?.memberEmployeeIds.length).toBe(3)
+
+    const withProject = {
+      ...migrated.groups[0]!,
+      projectDir: 'C:\\secret\\local-repo'
+    }
+    const json = exportTeamGroupTemplateJson(withProject, migrated.employees)
+    expect(json).not.toContain('C:\\\\secret\\\\local-repo')
+
+    const imported = importTeamGroupTemplateJson(json, migrated)
+    expect(imported.ok).toBe(true)
+    if (imported.ok) {
+      expect(imported.group.projectDir).toBeNull()
+      expect(imported.group.id).not.toBe(withProject.id)
+      expect(imported.group.skillId).not.toBe(withProject.skillId)
+      expect(imported.workspace.groups).toHaveLength(2)
+    }
+
+    const invalid = importTeamGroupTemplateJson('{not valid json', migrated)
+    expect(invalid.ok).toBe(false)
+  })
+})

@@ -119,6 +119,20 @@ export const skillsApi = {
     ipcRenderer.invoke('skills:marketplace:preview', args),
   marketplaceWriteLocal: (args: { skillId: string; content: string; targetAgentIds?: string[] }) =>
     ipcRenderer.invoke('skills:marketplace:writeLocal', args),
+  teamGroupInitMemory: (args: { groupId: string; groupName: string; projectDir?: string | null }) =>
+    ipcRenderer.invoke('skills:teamGroup:initMemory', args),
+  teamGroupReadMemory: (args: { groupId: string; projectDir?: string | null }) =>
+    ipcRenderer.invoke('skills:teamGroup:readMemory', args),
+  teamGroupSaveMemory: (args: {
+    groupId: string
+    projectDir?: string | null
+    baseline?: string
+    stateLog?: string
+  }) => ipcRenderer.invoke('skills:teamGroup:saveMemory', args),
+  teamGroupPickProjectDir: (): Promise<string | null> =>
+    ipcRenderer.invoke('skills:teamGroup:pickProjectDir'),
+  teamGroupOpenMemoryDir: (args: { groupId: string; projectDir?: string | null }) =>
+    ipcRenderer.invoke('skills:teamGroup:openMemoryDir', args),
   onInstallProgress: (callback: (progress: SkillInstallProgress) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: SkillInstallProgress): void =>
       callback(progress)

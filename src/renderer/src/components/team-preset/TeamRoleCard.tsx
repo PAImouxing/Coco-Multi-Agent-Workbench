@@ -58,7 +58,7 @@ export function TeamRoleCard({
           <SelectContent>
             {options.map((option) => (
               <SelectItem key={option.id} value={option.id}>
-                {option.installed ? `${option.label}（已安装）` : option.label}
+                {option.installed ? `✓ ${option.label}` : option.label}
               </SelectItem>
             ))}
           </SelectContent>
