@@ -114,6 +114,12 @@ corepack pnpm run typecheck
 
 ## Changelog
 
+### v1.0.9
+
+- **Live `agy-dart` Guardrail Toggles (Two-Way SQLite Sync)**: Upgraded **CLI Filter** and **Read Dedup** in the right-sidebar **Context** tab from read-only badges into live toggle buttons backed by `~/.agy-dart/context.db`'s `meta` table (supporting per-session and global scopes, `PRAGMA busy_timeout`, and explicit `config.json` hard-disable detection) so Coco and `agy-dart` stay synchronized in real time.
+- **Standalone "Multi-Model Team" Preset Module**: Added a dedicated left-sidebar entry anchored directly above `Bots` with golden/dual presets, custom Coordinator / Advisor / Executor role pickers (auto-detecting installed local agents), 4 workflow strategy toggles, and one-click skill sync to `~/.agents/skills` plus every selected agent's native skill directory with Coco `orchestration` contracts.
+- **Complete Visible Branding Cleanup & Locale Fixes**: Replaced the landing screen `ORCA` headline with `COCO` across all 11 locales, removed hardcoded `Orca` strings from Windows tray tooltips, main window default title, minimize-to-tray notifications, push alerts, and main-process fallbacks, cleaned 39 leaked entries in `de.json`/`ko.json`, and fixed two `zh.json` `orca.yaml` typos.
+
 ### v1.0.8
 
 - **Left-Sidebar Plugin Marketplace & GitHub Skill Marketplace**: Added two top-level sidebar entries above `Bots` opening a full-screen dual marketplace with category chips, search, installed filtering, and responsive 3-column cards.

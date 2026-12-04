@@ -2,6 +2,15 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.0.9 (2026-12-04)
+
+- **右侧栏上下文护栏真开关（与 `agy-dart` 实时双向互通）**：将「护栏与存储健康」卡片中的「CLI 过滤」「读去重」从静态只读标签升级为真实可点击开关；主进程直接读写 `~/.agy-dart/context.db` 的 `meta` 表（支持当前对话与全局作用域、自动清理 `session:app`/`session:default`、`PRAGMA busy_timeout` 防锁与 `config.json` 硬禁用显式拦截），与 `agy-dart` 面板实时双向同步。
+- **左侧栏新增独立「多模型协同」预设模块**：紧贴 `Bots` 正上方新增独立入口（与插件市场/Skill 市场完全分开），内置「三强黄金组合（Claude + Antigravity + Codex）」「双模型实战组合」与自定义三岗位（总指挥 / 军师顾问 / 执行与审查），一键同步写入 `~/.agents/skills` 及各所选代理真实全局技能目录，并内置 Coco 原生 `orchestration` 编排契约。
+- **全仓库可见品牌残留彻底清理与中文误伤修复**：
+  - 将主界面空状态正中央大字 `ORCA` 及全部 11 个语言包统一为 `COCO`。
+  - 修复 Windows 系统托盘提示、主窗口默认标题、首次最小化到托盘系统通知标题与推送通知标题中残留的 `Orca` 硬编码，并同步清理 `de.json`/`ko.json` 39 条漏网翻译及主进程菜单/弹窗 fallback。
+  - 修复中文语言包中 `仅 Coco.yaml` → `仅 orca.yaml` 与 `已已检测` → `已检测` 两处误伤。
+
 ## v1.0.8 (2026-12-04)
 
 - **左侧栏新增「插件市场」与「Skill 市场」**：参考极简工作台布局，在左侧栏顶部（`Bots` 上方）新增双市场常驻入口；支持分类胶囊筛选、关键词搜索、已连接/已安装过滤与 3 列自适应卡片网格。
