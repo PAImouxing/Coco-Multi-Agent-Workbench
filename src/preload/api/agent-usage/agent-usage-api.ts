@@ -20,7 +20,9 @@ import type {
 } from '../../../shared/agent-usage/analytics/muse-usage-types'
 import type {
   ContextDiagnosticsQuery,
-  ContextDiagnosticsSnapshot
+  ContextDiagnosticsSnapshot,
+  ContextGuardrailToggleRequest,
+  ContextGuardrailToggleResult
 } from '../../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import type {
   CodexRateLimitResetResult,
@@ -90,5 +92,8 @@ export type RateLimitsApi = {
     explicit?: boolean
   ) => Promise<RuntimeTargetUsageRead | null>
   getContextDiagnostics?: (query?: ContextDiagnosticsQuery) => Promise<ContextDiagnosticsSnapshot>
+  toggleContextGuardrail?: (
+    request: ContextGuardrailToggleRequest
+  ) => Promise<ContextGuardrailToggleResult>
   onUpdate: (callback: (state: RateLimitState) => void) => () => void
 }

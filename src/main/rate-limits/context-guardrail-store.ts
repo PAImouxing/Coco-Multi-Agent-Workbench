@@ -1,0 +1,228 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import type {
+  ContextDiagnosticsScope,
+  ContextDiagnosticsStorage,
+  ContextGuardrailKind,
+  ContextGuardrailToggleRequest,
+  ContextGuardrailToggleResult
+} from '../../shared/agent-usage/rate-limits/context-diagnostics-types'
+
+type GuardrailConfigFlags = {
+  cliFilterDisabledByConfig: boolean
+  readDedupDisabledByConfig: boolean
+  inlineCapKb: number
+}
+
+function safeStatSize(filePath: string): number {
+  try {
+    return fs.statSync(filePath).size
+  } catch {
+    return 0
+  }
+}
+
+function readGuardrailConfigFlags(dartDir: string): GuardrailConfigFlags {
+  let cliFilterDisabledByConfig = false
+  let readDedupDisabledByConfig = false
+  let inlineCapKb = 7.9
+  try {
+    const cfgPath = path.join(dartDir, 'config.json')
+    if (fs.existsSync(cfgPath)) {
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as Record<string, unknown>
+      if (cfg.cliFilter === false) {
+        cliFilterDisabledByConfig = true
+      }
+      if (cfg.readDedup === false) {
+        readDedupDisabledByConfig = true
+      }
+      if (typeof cfg.maxOutputBytes === 'number' && cfg.maxOutputBytes > 0) {
+        inlineCapKb = Math.round((cfg.maxOutputBytes / 1024) * 10) / 10
+      }
+    }
+  } catch {
+    // Keep defaults on malformed optional config.
+  }
+  return { cliFilterDisabledByConfig, readDedupDisabledByConfig, inlineCapKb }
+}
+
+function resolveMetaBool(
+  getMeta: (key: string) => string | null,
+  prefix: 'cli_filter' | 'read_dedup',
+  sessionId: string | null
+): boolean {
+  if (sessionId && sessionId !== 'all' && sessionId !== 'lifetime') {
+    const sVal = getMeta(`${prefix}:session:${sessionId}`)
+    if (sVal !== null) {
+      return sVal !== 'false' && sVal !== '0'
+    }
+    if (sessionId !== 'app') {
+      const aVal = getMeta(`${prefix}:session:app`)
+      if (aVal !== null) {
+        return aVal !== 'false' && aVal !== '0'
+      }
+    }
+  }
+  const gVal = getMeta(`${prefix}:global`)
+  if (gVal !== null) {
+    return gVal !== 'false' && gVal !== '0'
+  }
+  return true
+}
+
+export async function readStorageAndGuardrails(
+  dartDir: string,
+  dbPath: string,
+  scope: ContextDiagnosticsScope,
+  sessionIds: string[]
+): Promise<ContextDiagnosticsStorage> {
+  const { cliFilterDisabledByConfig, readDedupDisabledByConfig, inlineCapKb } =
+    readGuardrailConfigFlags(dartDir)
+  let cliFilterEnabled = !cliFilterDisabledByConfig
+  let readDedupEnabled = !readDedupDisabledByConfig
+  const targetSid = scope === 'current' ? (sessionIds[0] ?? null) : null
+
+  if (fs.existsSync(dbPath) && (!cliFilterDisabledByConfig || !readDedupDisabledByConfig)) {
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node:sqlite is a built-in Node runtime module exposing DatabaseSync.
+      const sqlite = (await import('node:sqlite')) as {
+        DatabaseSync: new (
+          location: string,
+          options?: { readOnly?: boolean }
+        ) => {
+          prepare: (sql: string) => { get: (...params: string[]) => { value?: string } | undefined }
+          close: () => void
+        }
+      }
+      const db = new sqlite.DatabaseSync(dbPath, { readOnly: true })
+      try {
+        const stmt = db.prepare('SELECT value FROM meta WHERE key = ?')
+        const getMeta = (key: string): string | null => {
+          const row = stmt.get(key)
+          return typeof row?.value === 'string' ? row.value : null
+        }
+        if (!cliFilterDisabledByConfig) {
+          cliFilterEnabled = resolveMetaBool(getMeta, 'cli_filter', targetSid)
+        }
+        if (!readDedupDisabledByConfig) {
+          readDedupEnabled = resolveMetaBool(getMeta, 'read_dedup', targetSid)
+        }
+      } finally {
+        db.close()
+      }
+    } catch {
+      // Legacy context.db without meta table keeps default enabled states.
+    }
+  }
+
+  const dbBytes = safeStatSize(dbPath) + safeStatSize(`${dbPath}-wal`)
+  return {
+    engineLabel: 'SQLite (WAL)',
+    dbBytes,
+    cliFilterEnabled,
+    readDedupEnabled,
+    cliFilterLockedByConfig: cliFilterDisabledByConfig,
+    readDedupLockedByConfig: readDedupDisabledByConfig,
+    inlineCapKb
+  }
+}
+
+export async function toggleLocalContextGuardrail(
+  request: ContextGuardrailToggleRequest,
+  dartDirOverride?: string
+): Promise<ContextGuardrailToggleResult> {
+  const guardrail: ContextGuardrailKind | null =
+    request?.guardrail === 'cliFilter' || request?.guardrail === 'readDedup'
+      ? request.guardrail
+      : null
+  const scope: ContextDiagnosticsScope = request?.scope === 'global' ? 'global' : 'current'
+  if (!guardrail || typeof request?.enabled !== 'boolean') {
+    return {
+      ok: false,
+      guardrail: guardrail ?? 'cliFilter',
+      enabled: false,
+      scope,
+      error: '无效的护栏开关参数。'
+    }
+  }
+
+  const dartDir = dartDirOverride ?? path.join(os.homedir(), '.agy-dart')
+  const dbPath = path.join(dartDir, 'context.db')
+  if (!fs.existsSync(dbPath)) {
+    return {
+      ok: false,
+      guardrail,
+      enabled: false,
+      scope,
+      error: '未找到本地 agy-dart 数据库（context.db）。'
+    }
+  }
+
+  const flags = readGuardrailConfigFlags(dartDir)
+  if (
+    (guardrail === 'cliFilter' && flags.cliFilterDisabledByConfig) ||
+    (guardrail === 'readDedup' && flags.readDedupDisabledByConfig)
+  ) {
+    return {
+      ok: false,
+      guardrail,
+      enabled: false,
+      scope,
+      error: '该护栏已在 ~/.agy-dart/config.json 中硬禁用，无法通过开关开启。'
+    }
+  }
+
+  const prefix = guardrail === 'cliFilter' ? 'cli_filter' : 'read_dedup'
+  const strVal = request.enabled ? 'true' : 'false'
+  const trimmedSid = typeof request.sessionId === 'string' ? request.sessionId.trim() : ''
+  const useSessionKey =
+    scope === 'current' &&
+    trimmedSid.length > 0 &&
+    trimmedSid !== 'all' &&
+    trimmedSid !== 'lifetime'
+
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node:sqlite is a built-in Node runtime module exposing DatabaseSync.
+    const sqlite = (await import('node:sqlite')) as {
+      DatabaseSync: new (location: string) => {
+        exec: (sql: string) => void
+        prepare: (sql: string) => { run: (...params: string[]) => void }
+        close: () => void
+      }
+    }
+    const db = new sqlite.DatabaseSync(dbPath)
+    try {
+      db.exec('PRAGMA busy_timeout = 3000;')
+      db.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);')
+      const upsert = db.prepare(
+        'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+      )
+      if (useSessionKey) {
+        upsert.run(`${prefix}:session:${trimmedSid}`, strVal)
+      } else {
+        upsert.run(`${prefix}:global`, strVal)
+        db.prepare('DELETE FROM meta WHERE key IN (?, ?)').run(
+          `${prefix}:session:app`,
+          `${prefix}:session:default`
+        )
+      }
+    } finally {
+      db.close()
+    }
+    return {
+      ok: true,
+      guardrail,
+      enabled: request.enabled,
+      scope: useSessionKey ? 'current' : 'global'
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      guardrail,
+      enabled: false,
+      scope,
+      error: err instanceof Error ? err.message : '写入 agy-dart 数据库失败。'
+    }
+  }
+}

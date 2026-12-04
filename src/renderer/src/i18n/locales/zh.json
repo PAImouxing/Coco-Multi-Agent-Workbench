@@ -3215,7 +3215,7 @@
       },
       "Landing": {
         "f9eaa9e12d": "添加项目",
-        "6ca6ff404e": "ORCA",
+        "6ca6ff404e": "COCO",
         "520304a067": "Coco 标志",
         "c1cf168479": "隐藏",
         "00cee697c1": "在终端中运行\"gh auth login\"以连接你的 GitHub 账户",
@@ -8744,7 +8744,7 @@
           "0e8b2a520d": "忽略 orca.yaml，仅运行本地命令",
           "83dc78202a": "仅限本地",
           "29397e8bbc": "仅运行已提交的仓库命令，忽略本地命令",
-          "d88b6ff88f": "仅 Coco.yaml",
+          "d88b6ff88f": "仅 orca.yaml",
           "99e3264a49": "仅在选择时运行安装程序",
           "15debc1fd9": "默认跳过",
           "022ba10cf2": "自动运行安装程序",
@@ -8774,7 +8774,7 @@
           "88c6d1e54a": "命令源",
           "01bdba296f": "工作树挂钩",
           "1ecf0b115a": "设置脚本",
-          "yamlDetected": "已已检测 <yaml>orca.yaml</yaml>",
+          "yamlDetected": "已检测 <yaml>orca.yaml</yaml>",
           "yamlNotDetected": "未检测到 <yaml>orca.yaml</yaml>",
           "yamlNotDetectedDescription": "添加一个即可与团队共享脚本",
           "copyTemplate": "复制模板"

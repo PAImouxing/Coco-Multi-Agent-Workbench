@@ -5,7 +5,8 @@ import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { cn } from '@/lib/class-names'
 import type {
   ContextDiagnosticsScope,
-  ContextDiagnosticsSnapshot
+  ContextDiagnosticsSnapshot,
+  ContextGuardrailKind
 } from '../../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import {
   buildQuotaProviderCards,
@@ -47,6 +48,8 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
   const [contextDiagnostics, setContextDiagnostics] = useState<ContextDiagnosticsSnapshot | null>(
     null
   )
+  const [togglingGuardrail, setTogglingGuardrail] = useState<ContextGuardrailKind | null>(null)
+  const [guardrailError, setGuardrailError] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
   const dragCleanupRef = useRef<(() => void) | null>(null)
 
@@ -76,6 +79,33 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
       // Ignore optional local diagnostics errors.
     }
   }, [activeConversation.sessionIds, contextScope])
+
+  const handleToggleGuardrail = useCallback(
+    async (guardrail: ContextGuardrailKind, nextEnabled: boolean) => {
+      if (togglingGuardrail || !window.api.rateLimits.toggleContextGuardrail) {
+        return
+      }
+      setTogglingGuardrail(guardrail)
+      setGuardrailError(null)
+      try {
+        const result = await window.api.rateLimits.toggleContextGuardrail({
+          guardrail,
+          enabled: nextEnabled,
+          scope: contextScope,
+          sessionId: activeConversation.sessionIds[0] ?? null
+        })
+        if (!result.ok) {
+          setGuardrailError(result.error ?? '护栏切换失败。')
+        }
+        await loadContextDiagnostics()
+      } catch (err) {
+        setGuardrailError(err instanceof Error ? err.message : '护栏切换失败。')
+      } finally {
+        setTogglingGuardrail(null)
+      }
+    },
+    [activeConversation.sessionIds, contextScope, loadContextDiagnostics, togglingGuardrail]
+  )
 
   useEffect(() => {
     void fetchRateLimits()
@@ -308,6 +338,11 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
                 scope={contextScope}
                 overview={contextOverview}
                 snapshot={contextDiagnostics}
+                togglingGuardrail={togglingGuardrail}
+                guardrailError={guardrailError}
+                onToggleGuardrail={(guardrail, nextEnabled) => {
+                  void handleToggleGuardrail(guardrail, nextEnabled)
+                }}
               />
             ) : (
               <>
