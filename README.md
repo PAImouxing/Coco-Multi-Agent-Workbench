@@ -114,6 +114,15 @@ corepack pnpm run typecheck
 
 ## Changelog
 
+### v1.0.10
+
+- **Isolated Multi-Group "Multi-Model Team" Workbench**: Upgraded the left-sidebar entry into a collapsible `多模型协同 >` group aligned with `Bots >`. Creating a group automatically provisions the group, 3 starter Bot employees (Coordinator, read-only Advisor, Executor/Reviewer), and an isolated memory store (`BASELINE.md` / `STATE_LOG.md` with inline editing, never overwriting existing files). Includes 8 configurable team rules, custom behavior rules, native Coco Bot pull-in, one-click launch prompt copy, and sanitized JSON template export/import (losslessly migrating legacy single-team presets).
+- **Anti-Confusion & Zero-Pollution Hardening**:
+  - **Project-Scoped Skill Isolation & Git Exclude**: Skills for project-bound groups write strictly inside the project's `.agents/skills` and provider workspace roots (zero global bleed) and automatically append idempotent `.git/info/exclude` entries so `git status` stays clean; added one-click cleanup for legacy global `coco-multi-model-team`.
+  - **Core-Role Sync, Stale Skill Purge & Shared-Project Memory Isolation**: Two-way sync between core 3 roles and owned starter employees prevents contradictory `SKILL.md` specs; switching agents/projects purges stale skill directories; multiple groups sharing one project automatically isolate memory under `.project-memory/groups/<groupId>/`.
+  - **UX Guardrails**: Accurate project-scoped sync indicators, unsynced dirty-state badge, inline two-step delete confirmations, grouped employee catalog (group-owned vs shared), and smart default template selection based on locally detected agents.
+- **Audit Blindspot Fixes**: Skill Marketplace now syncs to all locally installed provider skill roots without creating folders for absent agents; context guardrail toggles verify known `session_id`s in `context.db` to avoid orphan keys; added Chrome 127+ `v20` encryption guidance, MCP restart/new-chat notes, and non-Coco host fallback instructions.
+
 ### v1.0.9
 
 - **Live `agy-dart` Guardrail Toggles (Two-Way SQLite Sync)**: Upgraded **CLI Filter** and **Read Dedup** in the right-sidebar **Context** tab from read-only badges into live toggle buttons backed by `~/.agy-dart/context.db`'s `meta` table (supporting per-session and global scopes, `PRAGMA busy_timeout`, and explicit `config.json` hard-disable detection) so Coco and `agy-dart` stay synchronized in real time.
