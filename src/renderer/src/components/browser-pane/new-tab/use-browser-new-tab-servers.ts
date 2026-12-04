@@ -30,9 +30,15 @@ function probeKey(target: RuntimeClientTarget, port: WorkspacePort): string {
 // Why: GET / wedges the Android emulator's modem simulator, a qemu listener on [::1], at 100% CPU
 // (#42748). qemu hostfwd binds IPv4 and stays probed. A prefix survives Linux's 15-char comm.
 const QEMU_PROCESS_NAME = /^qemu-system-/i
+const INTERNAL_DESKTOP_APP_PROCESS = /^(?:coco|orca)(?:\.exe)?$/i
 
 function isAndroidEmulatorModemListener(port: WorkspacePort): boolean {
   return port.bindHost === '::1' && QEMU_PROCESS_NAME.test(port.processName ?? '')
+}
+
+/** Hide Coco / Orca desktop's own internal pairing web servers from the new-tab dev server list. */
+export function isInternalDesktopPairingPort(port: Pick<WorkspacePort, 'processName'>): boolean {
+  return INTERNAL_DESKTOP_APP_PROCESS.test((port.processName ?? '').trim())
 }
 
 function probePortPage(
@@ -71,7 +77,10 @@ export function useBrowserNewTabServers(
     runtimeTarget ? s.workspacePortScansByKey[workspacePortScanKeyForTarget(runtimeTarget)] : null
   )
   const ports = useMemo(
-    () => [...getWorkspacePortsByWorktreeId(hostScan).values()].flat(),
+    () =>
+      [...getWorkspacePortsByWorktreeId(hostScan).values()]
+        .flat()
+        .filter((port) => !isInternalDesktopPairingPort(port)),
     [hostScan]
   )
   const replaceWorkspacePortScans = useAppStore((s) => s.replaceWorkspacePortScans)
