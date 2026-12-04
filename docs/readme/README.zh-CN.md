@@ -112,6 +112,17 @@ corepack pnpm run typecheck
 
 ## 更新日志
 
+### v1.0.8
+
+- **左侧栏新增「插件市场」与「Skill 市场」**：在左侧栏顶部（`Bots` 上方）新增双市场常驻入口，打开全屏清爽双市场视图，支持分类胶囊筛选、关键词搜索、已连接/已安装过滤与 3 列自适应卡片网格。
+  - **插件市场**：内置 22 个 GitHub 官方/高星开源 MCP 插件（飞书、钉钉、Notion、Slack、Linear、GitHub、Context7、Playwright、Chrome DevTools、PostgreSQL、Supabase、Cloudflare、Figma 等），直接接入 Coco 原生 MCP 配置，免配置插件一键直连、需密钥插件弹窗填写后写入。
+  - **Skill 市场**：内置 22 个来自 `obra/superpowers` 与 `anthropics/skills` 的高星开源 Agent Skills（涵盖研发工程、调试测试、Word/PDF/PPT/Excel 文档处理、前端设计、产品规划与工作流），自动继承 Coco 代理从 GitHub 拉取真实 `SKILL.md` 安装至 `~/.agents/skills`，支持在线源码预览与一键卸载。
+- **自定义 Chrome / Chromium 数据目录与多账户识别**：在「设置 / 浏览器 → 会话和 Cookie」新增「自定义 Chrome / Chromium 数据目录」管理（支持多开 `--user-data-dir` 与便携版 Chrome，选中子目录自动向上识别 `User Data` 根目录并走 DPAPI 解密），Profile 菜单自动拼接登录邮箱方便区分，并补充多 Google 账号独立配置文件切换引导。
+- **设置页减负与去重**：
+  - 「设置 / 代理」中的「已安装」与「可安装」分组支持折叠并记忆偏好（默认折叠可安装列表，搜索命中时自动展开，不丢草稿）。
+  - 移除「设置 / 实验性」中的「云虚拟机」模块并强制关闭旧配置残留。
+  - 精简「设置 / 高级 → 网络」：删掉与「设置 / 通用 → Coco 客户端网络」重复的代理与绕过规则输入，仅保留「Node.js 下载镜像」并提供一键跳转通用网络设置按钮。
+
 ### v1.0.7
 
 - **气泡左滑/右滑关闭手势**：右侧栏顶部「实时消息气泡」与下方「历史会话气泡」均支持按住左滑或右滑跟手滑出关闭（内置垂直滚动方向锁与快扫速度阈值，不误触上下滚动、点击按钮或拖拽标题）。

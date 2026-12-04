@@ -114,6 +114,17 @@ corepack pnpm run typecheck
 
 ## Changelog
 
+### v1.0.8
+
+- **Left-Sidebar Plugin Marketplace & GitHub Skill Marketplace**: Added two top-level sidebar entries above `Bots` opening a full-screen dual marketplace with category chips, search, installed filtering, and responsive 3-column cards.
+  - **Plugin Marketplace**: Curated 22 official/high-star open-source MCP servers (Feishu, DingTalk, Notion, Slack, Linear, GitHub, Context7, Playwright, Chrome DevTools, PostgreSQL, Supabase, Cloudflare, Figma, etc.) that write directly into Coco's native MCP configuration (one-click connect for zero-config servers, lightweight credential modal for token-based servers).
+  - **Skill Marketplace**: Curated 22 high-star open-source Agent Skills from `obra/superpowers` and `anthropics/skills` (Engineering, Debugging & Testing, Office Documents `docx/pdf/pptx/xlsx`, Frontend & Design, Planning, Workflow) with real `SKILL.md` installation to `~/.agents/skills`, proxy-aware GitHub fetching, inline source preview, and one-click uninstall.
+- **Custom Chrome / Chromium User-Data Directories & Multi-Account Labels**: Added custom Chromium `User Data` directory management under **Settings → Browser → Session & cookies** (supporting portable / `--user-data-dir` Chrome instances with automatic parent root resolution and Windows DPAPI decryption), plus email-annotated profile labels and multi-Google-account profile switching guidance.
+- **Settings Streamlining & De-duplication**:
+  - Made **Installed** and **Available** agent catalog groups collapsible in **Settings → Agents** with persisted preferences (defaulting Available to collapsed while preserving unsaved drafts).
+  - Removed the **Cloud VM** module from **Settings → Experimental** and force-disabled legacy persisted flags.
+  - Deduplicated **Settings → Advanced → Network** by removing repeated proxy fields, keeping only **Node.js download mirror** with a quick jump button to **Settings → General → Coco Client Network**.
+
 ### v1.0.7
 
 - **Left/Right Swipe-to-Dismiss Bubbles**: Both live notification bubbles and session history bubble cards in the right sidebar now support smooth pointer-following left/right swipe-to-dismiss with vertical-scroll direction locking and flick velocity thresholds.
