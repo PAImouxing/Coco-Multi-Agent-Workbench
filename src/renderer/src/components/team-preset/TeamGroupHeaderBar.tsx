@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 type TeamGroupHeaderBarProps = {
   group: MultiModelTeamGroup
   isSynced: boolean
+  isDirty: boolean
   hasLegacyGlobalSkill: boolean
   busy: boolean
   onRename: (name: string) => void
@@ -22,6 +23,7 @@ type TeamGroupHeaderBarProps = {
 export function TeamGroupHeaderBar({
   group,
   isSynced,
+  isDirty,
   hasLegacyGlobalSkill,
   busy,
   onRename,
@@ -33,7 +35,13 @@ export function TeamGroupHeaderBar({
   onApplyAndSync,
   onClose
 }: TeamGroupHeaderBarProps): React.JSX.Element {
-  const syncLabel = isSynced ? (group.projectDir ? '项目级隔离已同步' : '全局已同步') : '未同步'
+  const syncLabel = isDirty
+    ? '有未同步改动'
+    : isSynced
+      ? group.projectDir
+        ? '项目级隔离已同步'
+        : '全局已同步'
+      : '未同步'
 
   return (
     <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 px-5 py-3">
@@ -48,7 +56,13 @@ export function TeamGroupHeaderBar({
         <span className="rounded bg-muted px-2 py-0.5 font-mono text-[10.5px] text-muted-foreground">
           /{group.skillId}
         </span>
-        <span className="rounded bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+        <span
+          className={
+            isDirty
+              ? 'rounded bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary'
+              : 'rounded bg-muted px-2 py-0.5 text-[11px] text-muted-foreground'
+          }
+        >
           {syncLabel}
         </span>
         {hasLegacyGlobalSkill ? (

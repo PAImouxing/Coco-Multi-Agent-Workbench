@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import {
   allKnownProviderSkillRoots,
   allKnownWorkspaceSkillRoots,
+  appendProjectSkillGitExclude,
   defaultMarketplaceSkillsRoot,
   isValidDirectory,
   resolveAgentSkillRoots,
@@ -233,6 +234,9 @@ export function writeLocalMarketplaceSkill(params: {
       mkdirSync(skillDir, { recursive: true })
       writeFileSync(targetFile, params.content, 'utf-8')
       writtenPaths.push(targetFile)
+    }
+    if (!params.skillsRoot && hasProjectDir && isValidDirectory(params.projectDir)) {
+      appendProjectSkillGitExclude(params.projectDir, roots, params.skillId)
     }
     return {
       ok: true,
