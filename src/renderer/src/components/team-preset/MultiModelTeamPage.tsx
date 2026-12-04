@@ -4,6 +4,8 @@ import { toast } from 'sonner'
 import type { TeamBotEmployee } from '../../../../shared/orchestration/multi-model-team-groups'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store/index'
+import { launchTeamGroupFromApp } from './teamGroupLaunchActions'
 import { TeamBotEmployeeDialog } from './TeamBotEmployeeDialog'
 import { TeamGroupCreateDialog } from './TeamGroupCreateDialog'
 import { TeamGroupHeaderBar, TeamGroupImportDialog } from './TeamGroupHeaderBar'
@@ -42,6 +44,17 @@ export default function MultiModelTeamPage(): React.JSX.Element {
         onCleanLegacySkill={() => void team.handleCleanLegacySkill()}
         onRemoveSkill={() => void team.handleRemoveSkill()}
         onApplyAndSync={() => void team.handleApplyAndSync()}
+        onLaunchCollaboration={() =>
+          void launchTeamGroupFromApp({
+            group: team.activeGroup,
+            isSynced,
+            isDirty: team.isActiveGroupDirty,
+            detectedAgentIds: team.detectedIds,
+            memoryDir: team.memoryPaths?.memoryDir,
+            syncGroup: team.handleApplyAndSync,
+            onOpenHealthCenter: () => useAppStore.getState().setActiveView('health')
+          })
+        }
         onClose={team.closeTeamPage}
       />
 

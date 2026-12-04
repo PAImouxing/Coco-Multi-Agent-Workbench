@@ -1,4 +1,4 @@
-import { Check, Copy, Download, Loader2, Trash2, Upload, X } from 'lucide-react'
+import { Check, Copy, Download, Loader2, Rocket, Trash2, Upload, X } from 'lucide-react'
 import type { MultiModelTeamGroup } from '../../../../shared/orchestration/multi-model-team-groups'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -17,6 +17,7 @@ type TeamGroupHeaderBarProps = {
   onCleanLegacySkill: () => void
   onRemoveSkill: () => void
   onApplyAndSync: () => void
+  onLaunchCollaboration: () => void
   onClose: () => void
 }
 
@@ -33,6 +34,7 @@ export function TeamGroupHeaderBar({
   onCleanLegacySkill,
   onRemoveSkill,
   onApplyAndSync,
+  onLaunchCollaboration,
   onClose
 }: TeamGroupHeaderBarProps): React.JSX.Element {
   const syncLabel = isDirty
@@ -103,9 +105,25 @@ export function TeamGroupHeaderBar({
             移除技能
           </Button>
         ) : null}
-        <Button type="button" variant="default" size="xs" disabled={busy} onClick={onApplyAndSync}>
+        <Button
+          type="button"
+          variant={isDirty ? 'secondary' : 'outline'}
+          size="xs"
+          disabled={busy}
+          onClick={onApplyAndSync}
+        >
           {busy ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
           应用并同步本群
+        </Button>
+        <Button
+          type="button"
+          variant="default"
+          size="xs"
+          disabled={busy}
+          onClick={onLaunchCollaboration}
+        >
+          <Rocket className="size-3" />
+          发起本群协作
         </Button>
         <Button
           type="button"

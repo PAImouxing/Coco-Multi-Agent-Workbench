@@ -134,5 +134,6 @@ export type TopLevelView =
   | 'plugins'
   | 'marketplace'
   | 'team'
+  | 'health'
   | 'artifacts'
   | 'mobile'

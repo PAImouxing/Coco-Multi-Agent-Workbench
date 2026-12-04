@@ -225,6 +225,15 @@ export function registerSkillsHandlers(store: Store, runtime?: OrcaRuntimeServic
       return err ? { ok: false as const, error: err } : { ok: true as const }
     }
   )
+  handleMainWindowSkillIpc(
+    'skills:healthCenter:run',
+    async (_event, args?: { projectDir?: string | null }) => {
+      const { runCocoHealthCheck } = await import('../../environment-doctor/coco-health-center')
+      return runCocoHealthCheck({
+        projectDir: typeof args?.projectDir === 'string' ? args.projectDir : null
+      })
+    }
+  )
 
   if (!runtime) {
     return

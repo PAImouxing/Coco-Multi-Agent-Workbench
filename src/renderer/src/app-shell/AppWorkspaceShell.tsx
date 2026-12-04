@@ -44,6 +44,7 @@ const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
 const PluginsPage = lazy(() => import('../components/plugins/PluginsPage'))
 const MarketplacePage = lazy(() => import('../components/marketplace/MarketplacePage'))
 const MultiModelTeamPage = lazy(() => import('../components/team-preset/MultiModelTeamPage'))
+const HealthCenterPage = lazy(() => import('../components/health-center/HealthCenterPage'))
 const HandToBotFlow = lazy(() =>
   import('../components/bots/hand-to-bot/HandToBotFlow').then((module) => ({
     default: module.HandToBotFlow
@@ -155,6 +156,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'plugins' ? <PluginsPage /> : null}
       {activeView === 'marketplace' ? <MarketplacePage /> : null}
       {activeView === 'team' ? <MultiModelTeamPage /> : null}
+      {activeView === 'health' ? <HealthCenterPage /> : null}
       <BotShareReceiveMount />
       <BotTemplatesMount />
       <HandToBotMount />

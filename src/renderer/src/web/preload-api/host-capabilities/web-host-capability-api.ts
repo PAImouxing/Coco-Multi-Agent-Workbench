@@ -215,6 +215,22 @@ export function createSkillsApi(): NonNullable<Partial<PreloadApi>['skills']> {
     teamGroupPickProjectDir: () => Promise.resolve(null),
     teamGroupOpenMemoryDir: () =>
       Promise.resolve({ ok: false, error: '打开记忆目录仅支持桌面客户端。' }),
+    runHealthCheck: () =>
+      Promise.resolve({
+        checkedAt: Date.now(),
+        projectDir: null,
+        overallStatus: 'warn',
+        summaryCounts: { pass: 0, warn: 1, fail: 0 },
+        items: [
+          {
+            id: 'coco.health.desktop-only',
+            category: 'environment',
+            status: 'warn',
+            title: '环境体检仅支持桌面客户端',
+            summary: '当前处于 Web 预览模式，请在 Coco 桌面端运行本地环境体检。'
+          }
+        ]
+      }),
     onInstallProgress: () => () => {},
     onShareProgress: () => () => {}
   }
