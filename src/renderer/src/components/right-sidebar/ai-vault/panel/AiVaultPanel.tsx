@@ -24,6 +24,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { AiVaultPanelHeader } from './AiVaultPanelHeader'
 import { AiVaultAppleBubbleStack } from '../live-bubbles/AiVaultAppleBubbleStack'
 import {
+  AiVaultHiddenSessionsScope,
+  useAiVaultHiddenSessions
+} from '../live-bubbles/ai-vault-hidden-sessions-context'
+import {
   aiVaultResultCountLabel,
   AiVaultSessionListBar,
   aiVaultSessionCountLabel
@@ -234,7 +238,10 @@ export default function AiVaultPanel({
     sessionLimit
   })
 
-  const { filteredSessions, groups } = useAiVaultPanelSessions(sessions, listMode, group, {
+  const { visibleSessions, hiddenSessionCount, hideSession, restoreHiddenSessions } =
+    useAiVaultHiddenSessions(sessions, searching)
+
+  const { filteredSessions, groups } = useAiVaultPanelSessions(visibleSessions, listMode, group, {
     query,
     agents,
     scope,
@@ -334,52 +341,59 @@ export default function AiVaultPanel({
                 onChange={setSearchSort}
               />
             )
-          : sessions.length > 0 && (
+          : visibleSessions.length > 0 && (
               <AiVaultSessionListBar
-                label={aiVaultSessionCountLabel(filteredSessions.length, sessions.length, t)}
+                label={aiVaultSessionCountLabel(filteredSessions.length, visibleSessions.length, t)}
                 value={sort}
                 menu={aiVaultBrowseSortMenu(t)}
                 onChange={setSort}
               />
             )}
-        {(!searching || filteredSessions.length > 0 || search.loading) && (
-          <AiVaultSessionVirtualList
-            key={searching ? 'search' : 'history'}
-            // Title matches stay put when an empty reply lands, so only hits reset scroll and selection.
-            resultsKey={listMode === 'search-hits' ? search.resultsKey : undefined}
-            stale={stale}
-            searchHits={searching ? searchHits : undefined}
-            searchHitHostLabels={searchHitHostLabels}
-            groups={groups}
-            collapsedGroups={collapsedGroups}
-            loading={searching ? search.loading : loading}
-            scopePending={!searching && scopePending}
-            scanProgressShown={stripProgress !== null}
-            sessionsCount={searching ? filteredSessions.length : sessions.length}
-            filteredSessionsCount={filteredSessions.length}
-            noAgentsSelected={agents.length === 0}
-            error={error}
-            vaultScope={scope}
-            buildResumeStartup={launchActions.buildResumeStartup}
-            getSessionResumeState={getSessionResumeState}
-            getSessionResumeActions={getSessionResumeActions}
-            getOriginalPaneTarget={paneActions.getOriginalPaneTarget}
-            isStructuredSessionOpen={paneActions.isStructuredSessionOpen}
-            getSessionLiveState={paneActions.getSessionLiveState}
-            getWorktreeInfo={getSessionWorktreeInfo}
-            onToggleGroup={toggleGroup}
-            keyboardRef={keyboardRows ? listKeyboardRef : undefined}
-            query={query}
-            resumeHere={resumeHere}
-            onJumpToWorktree={paneActions.jumpToWorktree}
-            onResume={launchActions.handleResume}
-            getSessionResumeInChat={getSessionResumeInChat}
-            onContinueInNewSession={launchActions.handleContinueInNewSession}
-            onResumeInNewChat={launchActions.handleResumeInNewChat}
-            onResumeInNewCli={launchActions.handleResumeInNewCli}
-            {...rowHandlers}
-          />
-        )}
+        <AiVaultHiddenSessionsScope
+          searching={searching}
+          hiddenCount={hiddenSessionCount}
+          onHide={hideSession}
+          onRestore={restoreHiddenSessions}
+        >
+          {(!searching || filteredSessions.length > 0 || search.loading) && (
+            <AiVaultSessionVirtualList
+              key={searching ? 'search' : 'history'}
+              // Title matches stay put when an empty reply lands, so only hits reset scroll and selection.
+              resultsKey={listMode === 'search-hits' ? search.resultsKey : undefined}
+              stale={stale}
+              searchHits={searching ? searchHits : undefined}
+              searchHitHostLabels={searchHitHostLabels}
+              groups={groups}
+              collapsedGroups={collapsedGroups}
+              loading={searching ? search.loading : loading}
+              scopePending={!searching && scopePending}
+              scanProgressShown={stripProgress !== null}
+              sessionsCount={searching ? filteredSessions.length : visibleSessions.length}
+              filteredSessionsCount={filteredSessions.length}
+              noAgentsSelected={agents.length === 0}
+              error={error}
+              vaultScope={scope}
+              buildResumeStartup={launchActions.buildResumeStartup}
+              getSessionResumeState={getSessionResumeState}
+              getSessionResumeActions={getSessionResumeActions}
+              getOriginalPaneTarget={paneActions.getOriginalPaneTarget}
+              isStructuredSessionOpen={paneActions.isStructuredSessionOpen}
+              getSessionLiveState={paneActions.getSessionLiveState}
+              getWorktreeInfo={getSessionWorktreeInfo}
+              onToggleGroup={toggleGroup}
+              keyboardRef={keyboardRows ? listKeyboardRef : undefined}
+              query={query}
+              resumeHere={resumeHere}
+              onJumpToWorktree={paneActions.jumpToWorktree}
+              onResume={launchActions.handleResume}
+              getSessionResumeInChat={getSessionResumeInChat}
+              onContinueInNewSession={launchActions.handleContinueInNewSession}
+              onResumeInNewChat={launchActions.handleResumeInNewChat}
+              onResumeInNewCli={launchActions.handleResumeInNewCli}
+              {...rowHandlers}
+            />
+          )}
+        </AiVaultHiddenSessionsScope>
         {!searching && (
           <AiVaultShowMoreSessionsRow
             loaded={sessions.length + (scanResult?.hiddenRowCount ?? 0)}

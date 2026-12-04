@@ -8,6 +8,7 @@ import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/sessio
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AiVaultLiveBubbleItem } from './ai-vault-live-bubbles-model'
 import { useAiVaultStructuredApproval } from './use-ai-vault-structured-approval'
+import { useSwipeToDismiss } from './use-swipe-to-dismiss'
 
 function formatBubbleAge(timestamp: number): string {
   const deltaSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000))
@@ -182,13 +183,36 @@ export function AiVaultAppleBubbleCard({
     jumpToBubbleSession(item)
   }, [item])
 
+  const handleSwipeDismiss = useCallback(() => {
+    onDismiss(item.id)
+  }, [item.id, onDismiss])
+
+  const swipe = useSwipeToDismiss({
+    enabled: !isBehindInStack,
+    onDismiss: handleSwipeDismiss
+  })
+
   const handleCardClick = useCallback(() => {
+    if (swipe.shouldSuppressClick()) {
+      return
+    }
     if (isBehindInStack) {
       onExpandStack()
       return
     }
     handleJump()
-  }, [handleJump, isBehindInStack, onExpandStack])
+  }, [handleJump, isBehindInStack, onExpandStack, swipe])
+
+  const cardStyle: React.CSSProperties = isBehindInStack
+    ? {
+        zIndex: 20 - stackIndex,
+        transform: `scale(${stackIndex === 1 ? 0.955 : 0.91})`
+      }
+    : {
+        zIndex: 30 - stackIndex,
+        transform: swipe.offsetX !== 0 ? `translateX(${swipe.offsetX}px)` : undefined,
+        opacity: swipe.offsetX !== 0 || swipe.isExiting ? swipe.opacity : undefined
+      }
 
   const cardContent = (
     <div
@@ -201,16 +225,11 @@ export function AiVaultAppleBubbleCard({
           handleCardClick()
         }
       }}
-      style={
-        isBehindInStack
-          ? {
-              zIndex: 20 - stackIndex,
-              transform: `scale(${stackIndex === 1 ? 0.955 : 0.91})`
-            }
-          : { zIndex: 30 - stackIndex }
-      }
+      {...swipe.handlers}
+      style={cardStyle}
       className={cn(
-        'group/apple-bubble relative flex w-full cursor-pointer flex-col rounded-xl border px-3 py-2.5 text-left shadow-notice backdrop-blur-md reduce-effects:backdrop-blur-none transition-all duration-200 ease-out motion-reduce:transition-none outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'group/apple-bubble relative flex w-full touch-pan-y cursor-pointer flex-col rounded-xl border px-3 py-2.5 text-left shadow-notice backdrop-blur-md reduce-effects:backdrop-blur-none motion-reduce:transition-none outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        swipe.isSwiping ? 'select-none transition-none' : 'transition-all duration-200 ease-out',
         isPermission
           ? 'border-question-card-border bg-(--notice-surface) hover:border-agent-question/60'
           : 'border-(--notice-border) bg-(--notice-surface) hover:border-border',

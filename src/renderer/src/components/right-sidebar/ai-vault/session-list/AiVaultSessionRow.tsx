@@ -39,6 +39,8 @@ import { AiVaultSearchEvidence } from '../search/AiVaultSearchEvidence'
 import { useAiVaultSessionDisplayTitle } from './use-ai-vault-session-display-title'
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
+import { useHideAiVaultSession } from '../live-bubbles/ai-vault-hidden-sessions-context'
+import { useSwipeToDismiss } from '../live-bubbles/use-swipe-to-dismiss'
 
 export function VaultSessionRow({
   session,
@@ -173,18 +175,39 @@ export function VaultSessionRow({
   )
 
   const needsPermission = liveState === 'waiting' || liveState === 'blocked'
+  const hideSession = useHideAiVaultSession()
+  const handleSwipeDismiss = useCallback(() => {
+    hideSession?.(session.id)
+  }, [hideSession, session.id])
+  const swipe = useSwipeToDismiss({
+    enabled: Boolean(hideSession && !onPick),
+    onDismiss: handleSwipeDismiss
+  })
 
   const body = (
-    <div className="w-full min-w-0 px-2.5 py-1">
+    <div className="w-full min-w-0 overflow-hidden px-2.5 py-1">
       <div
+        {...swipe.handlers}
+        style={
+          swipe.offsetX !== 0 || swipe.isExiting
+            ? {
+                transform: `translateX(${swipe.offsetX}px)`,
+                opacity: swipe.opacity
+              }
+            : undefined
+        }
         className={cn(
-          'group/session-row flex w-full min-w-0 cursor-pointer flex-col rounded-xl border px-3 py-2.5 text-left shadow-xs transition-colors motion-reduce:transition-none',
+          'group/session-row flex w-full min-w-0 touch-pan-y cursor-pointer flex-col rounded-xl border px-3 py-2.5 text-left shadow-xs motion-reduce:transition-none',
+          swipe.isSwiping ? 'select-none transition-none' : 'transition-all duration-150 ease-out',
           needsPermission
             ? 'border-question-card-border bg-card hover:border-agent-question/60'
             : 'border-sidebar-border bg-card/75 hover:bg-sidebar-accent/65',
           !detailsExpanded && 'min-h-[92px]'
         )}
         onClick={(event) => {
+          if (swipe.shouldSuppressClick()) {
+            return
+          }
           // Ignore portaled React clicks outside the row DOM so menu actions cannot expand the row.
           const target = event.target
           if (target instanceof Node && !event.currentTarget.contains(target)) {
