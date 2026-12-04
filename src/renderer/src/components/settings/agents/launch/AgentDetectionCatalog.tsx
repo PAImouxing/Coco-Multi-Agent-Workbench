@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { AlertTriangle, RefreshCw } from 'lucide-react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -12,6 +12,14 @@ import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { AGENTS_INSTALLED_SECTION_ID } from '../agents-search'
+import {
+  readAgentCatalogCollapseState,
+  resolveEffectiveAgentCatalogCollapsed,
+  toggleAgentCatalogCollapseSection,
+  writeAgentCatalogCollapseState,
+  type AgentCatalogCollapseState,
+  type AgentCatalogSectionKey
+} from './agent-detection-catalog-collapse'
 
 export function AgentDetectionCatalog({
   detectedAgents,
@@ -39,6 +47,16 @@ export function AgentDetectionCatalog({
   const availableBody = useRef<HTMLDivElement>(null)
   const [hosts] = useState(() => new Map<TuiAgent, RowHost>())
   const [expandedByAgent, setExpandedByAgent] = useState<Partial<Record<TuiAgent, boolean>>>({})
+  const [collapsedBySection, setCollapsedBySection] = useState<AgentCatalogCollapseState>(
+    readAgentCatalogCollapseState
+  )
+  const toggleSection = useCallback((section: AgentCatalogSectionKey) => {
+    setCollapsedBySection((previous) => {
+      const next = toggleAgentCatalogCollapseSection(previous, section)
+      writeAgentCatalogCollapseState(next)
+      return next
+    })
+  }, [])
   const sections = [
     { agents: detectedAgents, installed: true },
     { agents: undetectedAgents, installed: false }
@@ -94,66 +112,95 @@ export function AgentDetectionCatalog({
         tabIndex={-1}
         className="space-y-8 scroll-mt-8 outline-none"
       >
-        {sections.map(({ agents, installed }) => (
-          <SettingsGroup
-            key={installed ? 'installed' : 'available'}
-            bodyRef={installed ? installedBody : availableBody}
-            className="has-[[data-settings-group-body]:empty]:hidden"
-            title={
-              installed ? (
-                <span className="flex flex-wrap items-center gap-2">
-                  {t('auto.components.settings.AgentsPane.02e0143be5', 'Installed')}
-                  <SettingsBadge tone="accent">
-                    {agents.length}{' '}
-                    {t('auto.components.settings.AgentsPane.ed3e110e61', 'detected')}
-                  </SettingsBadge>
-                  {activeServerName ? (
-                    <SettingsBadge tone="muted">
-                      {t('auto.components.settings.AgentsPane.03e1a5081a', 'on {{value0}}', {
-                        value0: activeServerName
-                      })}
-                    </SettingsBadge>
-                  ) : null}
-                </span>
-              ) : (
-                <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
-                  {t('auto.components.settings.AgentsPane.e8da2af684', 'Available to install')}
-                  <SettingsBadge tone="muted">
-                    {agents.length} {t('auto.components.settings.AgentsPane.024bd95089', 'agents')}
-                  </SettingsBadge>
-                </span>
-              )
-            }
-            action={
-              installed ? (
-                <Button
+        {sections.map(({ agents, installed }) => {
+          const sectionKey: AgentCatalogSectionKey = installed ? 'installed' : 'available'
+          const hasForcedExpandedRow = rows.some(
+            ({ agent, row }) =>
+              agents.some((candidate) => candidate.id === agent.id) &&
+              agentCatalogRowInitiallyExpanded(row)
+          )
+          const effectiveCollapsed = resolveEffectiveAgentCatalogCollapsed({
+            collapsed: collapsedBySection[sectionKey],
+            hasForcedExpandedRow
+          })
+          const FoldIcon = effectiveCollapsed ? ChevronRight : ChevronDown
+          return (
+            <SettingsGroup
+              key={sectionKey}
+              bodyRef={installed ? installedBody : availableBody}
+              // Keep the portal host mounted while collapsed so row drafts and writes survive folding.
+              bodyClassName={effectiveCollapsed ? 'hidden' : undefined}
+              className="has-[[data-settings-group-body]:empty]:hidden"
+              title={
+                <button
                   type="button"
-                  variant="ghost"
-                  size="xs"
-                  onClick={onRefresh}
-                  disabled={isRefreshing}
-                  title={
-                    activeServerEnvironmentId
-                      ? t(
-                          'auto.components.settings.AgentsPane.25a41a9aad',
-                          'Re-detect agents installed on this server'
-                        )
-                      : t(
-                          'auto.components.settings.AgentsPane.13647f9f80',
-                          'Re-read your shell PATH and re-detect installed agents'
-                        )
-                  }
-                  className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                  aria-expanded={!effectiveCollapsed}
+                  onClick={() => toggleSection(sectionKey)}
+                  className={cn(
+                    'group/catalog-fold inline-flex flex-wrap items-center gap-2 rounded-md py-0.5 pr-1 text-left transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    installed
+                      ? 'text-foreground hover:text-foreground/85'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
                 >
-                  <RefreshCw className={cn('size-3', isRefreshing && 'animate-spin')} />
-                  {isRefreshing
-                    ? t('auto.components.settings.AgentsPane.c9b33eb5c0', 'Refreshing…')
-                    : t('auto.components.settings.AgentsPane.0d9e293a02', 'Refresh')}
-                </Button>
-              ) : undefined
-            }
-          />
-        ))}
+                  <FoldIcon className="size-3.5 shrink-0 text-muted-foreground transition-colors motion-reduce:transition-none group-hover/catalog-fold:text-foreground" />
+                  {installed ? (
+                    <>
+                      {t('auto.components.settings.AgentsPane.02e0143be5', 'Installed')}
+                      <SettingsBadge tone="accent">
+                        {agents.length}{' '}
+                        {t('auto.components.settings.AgentsPane.ed3e110e61', 'detected')}
+                      </SettingsBadge>
+                      {activeServerName ? (
+                        <SettingsBadge tone="muted">
+                          {t('auto.components.settings.AgentsPane.03e1a5081a', 'on {{value0}}', {
+                            value0: activeServerName
+                          })}
+                        </SettingsBadge>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      {t('auto.components.settings.AgentsPane.e8da2af684', 'Available to install')}
+                      <SettingsBadge tone="muted">
+                        {agents.length}{' '}
+                        {t('auto.components.settings.AgentsPane.024bd95089', 'agents')}
+                      </SettingsBadge>
+                    </>
+                  )}
+                </button>
+              }
+              action={
+                installed ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={onRefresh}
+                    disabled={isRefreshing}
+                    title={
+                      activeServerEnvironmentId
+                        ? t(
+                            'auto.components.settings.AgentsPane.25a41a9aad',
+                            'Re-detect agents installed on this server'
+                          )
+                        : t(
+                            'auto.components.settings.AgentsPane.13647f9f80',
+                            'Re-read your shell PATH and re-detect installed agents'
+                          )
+                    }
+                    className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    <RefreshCw className={cn('size-3', isRefreshing && 'animate-spin')} />
+                    {isRefreshing
+                      ? t('auto.components.settings.AgentsPane.c9b33eb5c0', 'Refreshing…')
+                      : t('auto.components.settings.AgentsPane.0d9e293a02', 'Refresh')}
+                  </Button>
+                ) : undefined
+              }
+            />
+          )
+        })}
         {/* A stable portal target preserves drafts and pending writes when a row changes cards. */}
         {rows.map(({ agent, row }) => (
           <AgentCatalogRowHost
