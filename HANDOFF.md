@@ -1,29 +1,36 @@
 # Coco（Orca 魔改版）AI Agent 交接文档
 
-> 状态更新于 2026-12-03。当前发布版本 **1.0.0**（基于上游 Orca 1.4.214），已推送私有仓库并发布 Release。
+> 状态更新于 2026-12-04。当前已发布最新版本 **v1.0.8**（公开自动更新仓库 `PAImouxing/Coco-Releases`，本机已静默覆盖安装并拉起）；源码公开仓库 `PAImouxing/Coco-Multi-Agent-Workbench`（分支 `main`）最新提交 **`054639959b1`**。
 
 ## 0. 当前工作区状态快照（先读这里）
 
-- **已提交基线**：`main @ 9abae4d3649`（已同步推送 `coco/main`，含批次 1–2 + T3 设置页 + Windows 插件体系 + 遗留模块清理项 2/6/48 + 品牌与版本收尾项 8/11/12/15 + 包体瘦身与依赖清理项 13/14 + 项 17 真矢量图标重做 `a0d09274d6b` + 更新源/本机独立身份/关于弹窗文案隔离 `c4c1aad7895` + 合规版右侧栏额度看板与离线 Token 趋势 / 移除不可用 WSL 主机开关 `9abae4d3649`）。
-- **最近改动（`9abae4d3649`）**：
-  - **主进程合规切断**：禁用 `claude-active-usage-fetch.ts` 对 `api/oauth/usage` 的伪造 UA 主动轮询，以及 `codex-backend-usage-client.ts` / `codex-backend-only-usage.ts` 对 `chatgpt.com/backend-api/wham/usage` 的伪造 UA 回退；仅允许官方 CLI（`agy -p /usage`）、本地官方 RPC（`codex app-server`）与官方会话被动回传。
-  - **右侧栏「额度看板」（`quota` Tab）**：新增 [QuotaDashboardPanel.tsx](file:///D:/软件/coco/src/renderer/src/components/right-sidebar/quota/QuotaDashboardPanel.tsx)、[quota-dashboard-model.ts](file:///D:/软件/coco/src/renderer/src/components/right-sidebar/quota/quota-dashboard-model.ts)、[quota-local-usage-model.ts](file:///D:/软件/coco/src/renderer/src/components/right-sidebar/quota/quota-local-usage-model.ts)，支持剩余/已用切换、一键刷新官方 CLI/RPC、Antigravity 按模型组配额池、Codex 5h/7d 窗口倒计时、Claude 官方页直达，以及复用 `aiVault` 离线会话索引的今日/近 7 日 Token 柱状图与 Top 5 模型分布。
-  - **设置页清理**：移除实验性设置页中不可用的「WSL 发行版作为主机」开关行及搜索索引。
-- **最新验证基线**：
-  - **已实测通过**：
-    - `updater-daemon-protocol-guard.test.ts` 20/20 通过（`--maxWorkers=1`）；5 工程全量 `typecheck` 0 错误；`electron-vite` 生产构建通过（430 chunks，preload 沙箱校验 OK）。
-    - `build:win` 全量出包退出码 `0`（含 Rust `orca-cli-launcher`、`orca-agent-hook` 重编译 + 打包后 6 项校验全部 OK）。
-    - 产物核验：`dist\coco-windows-setup.exe`（**199.17 MB**）、`dist\win-unpacked\Coco.exe`（**238.44 MB**）、`dist\latest.yml`（`1.0.0`）；`dist\win-unpacked\resources\app-update.yml` 指向 `PAImouxing/Coco-Multi-Agent-Workbench`（`updaterCacheDirName: coco-updater`）；`dist\win-unpacked\resources\ripgrep` 仅保留 `win32-x64`。
-  - **未验证**：实机安装 `dist\coco-windows-setup.exe` 后的桌面/任务栏图标与 `%APPDATA%\Coco` 落点目视验收、远端 `git push` 与 GitHub Release 上传。
+- **项目记忆锚点**：
+  - 基线：`v1.2`（[BASELINE.md](file:///D:/软件/coco/.project-memory/BASELINE.md)）
+  - 滚动日志：最新 `#21`（[STATE_LOG.md](file:///D:/软件/coco/.project-memory/STATE_LOG.md)，`#1`–`#11` 已归档至 `.project-memory/archive/STATE_LOG_202612.md`）
+  - 本地全局规则与偏好：`C:\Users\amd\.gemini\config\rules\global-rules.md`（已加固「三问前置」）、`C:\Users\amd\.gemini\memory\preferences.md`、`lessons-learned.md`
+- **当前已发布最新安装包**：**`v1.0.8`**（[PAImouxing/Coco-Releases v1.0.8](https://github.com/PAImouxing/Coco-Releases/releases/tag/v1.0.8)，含 `coco-windows-setup.exe`、`latest.yml`、`.blockmap`，公网匿名核验 `latest.yml` 为 `version: 1.0.8`，本机已静默覆盖安装至 `C:\Users\amd\AppData\Local\Programs\coco\Coco.exe`）。
+- **本轮已完成并推送 `coco/main` 的改动（已发 `v1.0.8` 的部分）**：
+  1. **设置 / 代理分组折叠（`492ec207a0b`）**：「已安装」默认展开、「可安装（42 代理）」默认折叠并记忆偏好，搜索命中自动展开，使用 `bodyClassName="hidden"` 保护未保存草稿。
+  2. **移除「设置 / 实验性 → 云虚拟机」（`c182fd3657a`）**：移除设置挂载与搜索项，并在 `runtime-target-selection.ts` 强制关闭 `ephemeralVmsEnabled = false`，兜底旧配置残留 `true`。
+  3. **精简「高级 → 网络」+ 自定义 Chrome 数据目录与多账户识别（`61ccf54e365`）**：移除高级网络里重复的 HTTP 代理/绕过规则，保留 Node.js 下载镜像并加「前往通用网络设置」跳转；浏览器「会话和 Cookie」新增 `customBrowserUserDataDirs` 管理（支持多开 `--user-data-dir` 与便携版 Chrome、选子目录自动向上识别 `User Data` 并走 Windows DPAPI 解密、Profile 菜单自动拼接关联邮箱，并补充多 Google 账号独立配置文件切换指引）。
+  4. **左侧栏新增「插件市场」与「Skill 市场」（`40090cabab4`）**：位于左侧栏搜索框下方、`Bots` 上方；豆包工作台风格全屏双市场，内置 22 个高星开源 MCP 插件（直接写入 Coco 原生 MCP）与 22 个来自 `obra/superpowers` / `anthropics/skills` 的开源 Skills（经 Electron `net.fetch` 继承代理拉取 `SKILL.md` 写入 `~/.agents/skills`，支持预览与卸载）。
+  5. **发版 `v1.0.8`（`6ea0e9d101e`）**：同步更新 `package.json`、`CHANGELOG.md`、`README.md`、`docs/readme/README.zh-CN.md`，Windows 生产打包 6 项校验 OK，发布至 `Coco-Releases` 并本机静默覆盖安装。
+- **已合回推送 `coco/main`、尚未打包 `v1.0.9` 的改动**：
+  - **独立「多模型协同」预设模块（`d0ffd40f49b` + 加固 `054639959b1`）**：
+    - 左侧栏入口 [SidebarTeamPresetNav.tsx](file:///D:/软件/coco/src/renderer/src/components/team-preset/SidebarTeamPresetNav.tsx) 严格锚定在 `botsSection` 顶部（紧贴 `Bots` 正上方，独立于插件市场/Skill 市场），点击打开独立顶层视图 `team`（[MultiModelTeamPage.tsx](file:///D:/软件/coco/src/renderer/src/components/team-preset/MultiModelTeamPage.tsx)）。
+    - 提供「三强黄金组合」「双模型实战组合」预设与自定义三岗位（总指挥 / 军师顾问 / 执行与审查，自动标注本机已安装代理）及 4 项协作策略开关。
+    - 一键同步写入 `~/.agents/skills` 及所选代理在 `SKILL_INSTALL_PROVIDERS` 中各自的真实技能目录（如 `~/.claude/skills`、`~/.gemini/config/skills`、`~/.cursor/skills`），并在生成的 `SKILL.md` 中写入 Coco 原生 `orchestration` 派发执行契约。
+- **当前待办队列（新对话直接从这里继续）**：
+  1. **清理主界面空状态正中央大字 `ORCA` → `COCO`**（三问前置已核验完毕）：
+     - 需同步改 [landing-layout.tsx](file:///D:/软件/coco/src/renderer/src/components/onboarding/landing/landing-layout.tsx#L25-L31)（`ORCA` → `COCO`、`Orca logo` → `Coco logo`）**以及** `src/renderer/src/i18n/locales/*.json` 全部 10 个语言包里的 `"6ca6ff404e"`（除 `ko.json` 外其余 9 个仍硬编码 `"ORCA"`，只改组件不改 locale 中文仍会显示 `ORCA`），顺手清理 `520304a067`。
+  2. **打包发布 `v1.0.9` 并本机静默覆盖安装**：包含「独立多模型协同预设（`d0ffd40f49b` + `054639959b1`）」+ 上述空状态 `ORCA` → `COCO` 清理（以及用户新提的其他微调）。
+- **协作模式与硬红线**：
+  - 用户当前处于**导演模式**（方案选型与红灯清单确认，其余自动推进），严格执行**三问前置**、独立分支开发、先红灯单测、`oxfmt` + `oxlint` + `check:code-quality:changed` + `typecheck`、绝不 `--no-verify`、单测 `--maxWorkers=1` 不并发叠加重型任务、绝不触碰本机正式版 Orca（`*\Programs\orca`、`%APPDATA%\Orca`）。
 - **隔离启动命令（本机 `cmd` 执行，严禁触碰 `%APPDATA%\Orca`）**：
   ```bat
   set "ORCA_DEV_USER_DATA_PATH=D:\软件\coco\.coco-dev-profile" && "D:\软件\coco\node_modules\electron\dist\electron.exe" "D:\软件\coco" --user-data-dir="D:\软件\coco\.coco-dev-profile"
   ```
-- **其他环境说明**：`pingdotgg/t3code v0.1.13` 已安装到 `D:\软件\t3code`；临时文件（`T3-Code-0.1.13-x64.exe`、`test-coco-launch.bat`、`coco-icon-preview.png`）统一存于 `D:\软件\豆包\下载`，待用户确认项目完结后清理。
-- **下一步队列**：
-  1. 实机安装 `dist\coco-windows-setup.exe` 验收图标、关于文案与独立数据目录；
-  2. 确认后执行 `git push coco main` 推送全部提交并按需更新 GitHub Release（`coco-windows-setup.exe` + `latest.yml` + `.blockmap`）。
-- **注意**：第 3、5 节记录的是 v1.0.0 发布时的历史状态；其中「自定义 AI 模块」「保留 orca-account 类型」两项已被批次 2 项 10 推翻移除，历史条目保留仅作溯源，以第 13.6 节与第 14 节现状为准。
+- **注意**：下文第 3、5 节记录的是早期 v1.0.0 发布时的历史溯源，现状一律以本第 0 节与 `.project-memory/STATE_LOG.md` 为准。
 
 ## 1. 项目概览与隔离红线
 
