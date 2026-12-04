@@ -188,7 +188,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
                   ) : null}
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                  paimouxing 基于 Orca 魔改
+                  基于 T3 Code 和 Orca 魔改
                 </p>
                 <div className="mt-3 flex items-center gap-3 border-t border-border pt-2">
                   <button

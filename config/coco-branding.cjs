@@ -6,6 +6,9 @@
 const appId = 'com.coco.desktop'
 const productName = 'Coco'
 const protocolScheme = 'coco'
+const githubOwner = 'PAImouxing'
+const githubRepo = 'Coco-Multi-Agent-Workbench'
+const githubFullRepo = `${githubOwner}/${githubRepo}`
 
 function buildIdentity() {
   return {
@@ -15,4 +18,12 @@ function buildIdentity() {
   }
 }
 
-module.exports = { appId, productName, protocolScheme, buildIdentity }
+module.exports = {
+  appId,
+  productName,
+  protocolScheme,
+  githubOwner,
+  githubRepo,
+  githubFullRepo,
+  buildIdentity
+}
