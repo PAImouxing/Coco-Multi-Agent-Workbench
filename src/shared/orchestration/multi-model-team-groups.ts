@@ -8,6 +8,7 @@ import {
 
 export type TeamBotEmployeeSource = 'custom' | 'coco-bot'
 export type TeamCoreRole = 'commander' | 'advisor' | 'executor'
+export type TeamGroupChatReplyMode = 'commander' | 'mentions' | 'all'
 
 export type TeamBotEmployee = {
   id: string
@@ -19,6 +20,7 @@ export type TeamBotEmployee = {
   customRules: string
   source: TeamBotEmployeeSource
   nativeBotId?: string
+  managedNativeBotId?: string
   ownerGroupId?: string
   coreRole?: TeamCoreRole
 }
@@ -48,6 +50,8 @@ export type MultiModelTeamGroup = {
   advisorAgent: string
   executorAgent: string
   memberEmployeeIds: string[]
+  nativeBotGroupId?: string
+  chatReplyMode?: TeamGroupChatReplyMode
   rules: TeamGroupRules
   createdAt: number
 }

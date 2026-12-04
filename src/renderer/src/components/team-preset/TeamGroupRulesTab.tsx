@@ -4,6 +4,7 @@ import type {
   MultiModelTeamGroup,
   TeamBotEmployee,
   TeamCoreRole,
+  TeamGroupChatReplyMode,
   TeamGroupRules
 } from '../../../../shared/orchestration/multi-model-team-groups'
 import { Button } from '@/components/ui/button'
@@ -81,6 +82,7 @@ type TeamGroupRulesTabProps = {
   inGroupEmployees: readonly TeamBotEmployee[]
   agentOptions: readonly SelectableAgentOption[]
   onSelectCoreRoleAgent: (role: TeamCoreRole, agentId: string) => void
+  onChangeReplyMode: (mode: TeamGroupChatReplyMode) => void
   onPatchRules: (updates: Partial<TeamGroupRules>) => void
   onEditEmployee: (employee: TeamBotEmployee) => void
   onRemoveEmployee: (employeeId: string) => void
@@ -91,6 +93,7 @@ export function TeamGroupRulesTab({
   inGroupEmployees,
   agentOptions,
   onSelectCoreRoleAgent,
+  onChangeReplyMode,
   onPatchRules,
   onEditEmployee,
   onRemoveEmployee
@@ -129,6 +132,37 @@ export function TeamGroupRulesTab({
             options={agentOptions}
             onSelectAgent={(agentId) => onSelectCoreRoleAgent('executor', agentId)}
           />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-card/60 px-4 py-3">
+        <div>
+          <h2 className="text-xs font-semibold text-foreground">真实多 Bot 群聊默认回复模式</h2>
+          <p className="text-[11px] text-muted-foreground">
+            进入原生多 Bot 群聊后，控制成员如何响应你的消息（群聊内也可随时切换）
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5">
+          {(
+            [
+              ['commander', '总指挥主导（推荐）'],
+              ['mentions', '仅 @ 点名'],
+              ['all', '全员并发']
+            ] as const
+          ).map(([mode, label]) => {
+            const active = (group.chatReplyMode ?? 'commander') === mode
+            return (
+              <Button
+                key={mode}
+                type="button"
+                variant={active ? 'default' : 'outline'}
+                size="xs"
+                onClick={() => onChangeReplyMode(mode)}
+              >
+                {label}
+              </Button>
+            )
+          })}
         </div>
       </div>
 

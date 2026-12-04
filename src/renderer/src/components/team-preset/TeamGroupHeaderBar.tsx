@@ -1,4 +1,14 @@
-import { Check, Copy, Download, Loader2, Rocket, Trash2, Upload, X } from 'lucide-react'
+import {
+  Check,
+  Copy,
+  Download,
+  Loader2,
+  MessagesSquare,
+  Rocket,
+  Trash2,
+  Upload,
+  X
+} from 'lucide-react'
 import type { MultiModelTeamGroup } from '../../../../shared/orchestration/multi-model-team-groups'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -18,6 +28,7 @@ type TeamGroupHeaderBarProps = {
   onRemoveSkill: () => void
   onApplyAndSync: () => void
   onLaunchCollaboration: () => void
+  onOpenNativeRoom: () => void
   onClose: () => void
 }
 
@@ -35,6 +46,7 @@ export function TeamGroupHeaderBar({
   onRemoveSkill,
   onApplyAndSync,
   onLaunchCollaboration,
+  onOpenNativeRoom,
   onClose
 }: TeamGroupHeaderBarProps): React.JSX.Element {
   const syncLabel = isDirty
@@ -117,13 +129,25 @@ export function TeamGroupHeaderBar({
         </Button>
         <Button
           type="button"
-          variant="default"
+          variant="outline"
           size="xs"
           disabled={busy}
           onClick={onLaunchCollaboration}
+          title="用总指挥模型在单会话中发起本群协作（口令预填至输入框）"
         >
           <Rocket className="size-3" />
-          发起本群协作
+          单会话发起
+        </Button>
+        <Button
+          type="button"
+          variant="default"
+          size="xs"
+          disabled={busy}
+          onClick={onOpenNativeRoom}
+          title="同步并物化为原生多 Bot 群聊房间，支持多模型同群 @点名与接力"
+        >
+          <MessagesSquare className="size-3" />
+          进入真实群聊
         </Button>
         <Button
           type="button"
