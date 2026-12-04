@@ -114,6 +114,11 @@ corepack pnpm run typecheck
 
 ## Changelog
 
+### v1.0.6
+
+- **Right-Sidebar Apple Notification Bubble Stack & One-Click Approval**: Added an Apple Notification Center style stacked bubble dock inside the right-sidebar **Agent Session History** panel (auto-stacks multiple live items with one-click expand/collapse, zero overlay over the main chat). Live permission requests pin to the top with one-click **Allow / Deny** directly inside the bubble for structured chats (Antigravity, Claude, Codex), and one-click jump-to-focus for terminal CLI agents.
+- **Bubble-Styled Session History Cards**: Upgraded right-sidebar session history rows into rounded cards aligned with Coco's design-system tokens and `SecuritySurface` protection, highlighting live permission-waiting sessions with a quick jump pill.
+
 ### v1.0.5
 
 - **UI De-duplication**: Removed the duplicate "Check for updates" row from the top-left `Coco` about popover (retained version number and credits; update checks remain in Settings and the bottom-left menu).
