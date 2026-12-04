@@ -6,7 +6,6 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { getNewWorktreeCardStyleSearchEntry } from './new-worktree-card-style-search-entry'
 import { getAppRailSearchEntry } from '../../app-rail/app-rail-search-entry'
 import { getActivityCenterSearchEntry } from '../../activity/settings/activity-center-search-entry'
-import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemeral-vms-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 /** Only a desktop's own chats read the switch: a web client's chats run on a host the switch
@@ -176,8 +175,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
       },
       newWorktreeCardStyle: getNewWorktreeCardStyleSearchEntry(),
       appRail: getAppRailSearchEntry(),
-      activityCenter: getActivityCenterSearchEntry(),
-      ephemeralVms: getEphemeralVmsSearchEntry()
+      activityCenter: getActivityCenterSearchEntry()
     }) satisfies Record<string, SettingsSearchEntry>
 )
 
@@ -218,4 +216,11 @@ export function getExperimentalPaneSearchEntries(
   return getAvailableExperimentalSearchEntries().flatMap(([key, entry]) =>
     isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key] ? [] : [entry]
   )
+}
+
+/** Coco 已移除「云虚拟机」模块；即便旧版配置保留了 experimentalEphemeralVms: true 也强制关闭。 */
+export function isExperimentalEphemeralVmsEnabled(
+  _settings: Partial<Pick<GlobalSettings, 'experimentalEphemeralVms'>> | null | undefined
+): boolean {
+  return false
 }

@@ -2,7 +2,8 @@ import type { GlobalSettings } from '../../../../../../shared/settings/global-se
 import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '../../../ui/label'
 import { EphemeralVmsPane } from './EphemeralVmsPane'
-import { getExperimentalSearchEntry } from '../../advanced/experimental-search'
+import { getEphemeralVmsSearchEntry } from './ephemeral-vms-search'
+import { isExperimentalEphemeralVmsEnabled } from '../../advanced/experimental-search'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { Switch } from '@/components/ui/switch'
 
@@ -16,8 +17,8 @@ export function EphemeralVmsExperimentalSetting({
   updateSettings
 }: EphemeralVmsExperimentalSettingProps): React.JSX.Element {
   const t = useTranslate()
-  const entry = getExperimentalSearchEntry().ephemeralVms
-  const enabled = settings.experimentalEphemeralVms === true
+  const entry = getEphemeralVmsSearchEntry()
+  const enabled = isExperimentalEphemeralVmsEnabled(settings)
 
   return (
     <SearchableSetting

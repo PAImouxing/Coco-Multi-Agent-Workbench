@@ -254,8 +254,8 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
 
   const selectedRecipeRepoConnectionId = selectedRepo?.connectionId ?? null
 
-  // Only probe enabled experiments or hidden features can raise setup errors.
-  const ephemeralVmsEnabled = settings?.experimentalEphemeralVms === true
+  // Coco 已移除「云虚拟机」模块，即便旧版配置保留了 experimentalEphemeralVms: true 也强制关闭。
+  const ephemeralVmsEnabled = false
 
   const {
     recipes: ephemeralVmRecipes,
