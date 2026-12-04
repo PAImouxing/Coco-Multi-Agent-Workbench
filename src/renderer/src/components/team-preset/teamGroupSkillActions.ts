@@ -105,7 +105,7 @@ export async function syncActiveTeamGroupSkill(params: {
   }) => Promise<void>
   onMemoryPaths: (paths: TeamGroupMemoryPaths) => void
   onSynced: () => void
-}): Promise<void> {
+}): Promise<boolean> {
   await params.updateSettings({ multiModelTeamWorkspace: params.workspace })
   const initRes = await window.api.skills.teamGroupInitMemory({
     groupId: params.activeGroup.id,
@@ -142,9 +142,10 @@ export async function syncActiveTeamGroupSkill(params: {
     const count = result.installedPaths?.length ?? 1
     const scopeText = params.activeGroup.projectDir ? '项目级目录（零全局污染）' : '全局代理目录'
     toast.success(`已同步 /${params.activeGroup.skillId} 至 ${count} 个${scopeText}并清理旧残留`)
-  } else {
-    toast.error(result.error)
+    return true
   }
+  toast.error(result.error)
+  return false
 }
 
 export async function removeTeamGroupSkillAction(

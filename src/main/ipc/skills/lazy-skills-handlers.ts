@@ -36,7 +36,8 @@ const SKILLS_IPC_CHANNELS = [
   'skills:teamGroup:readMemory',
   'skills:teamGroup:saveMemory',
   'skills:teamGroup:pickProjectDir',
-  'skills:teamGroup:openMemoryDir'
+  'skills:teamGroup:openMemoryDir',
+  'skills:healthCenter:run'
 ] as const
 
 const SKILL_DELETE_IPC_CHANNELS = ['skills:previewDelete', 'skills:delete'] as const
@@ -55,7 +56,8 @@ export function registerLazySkillsHandlers(store: Store, runtime?: OrcaRuntimeSe
         'skills:teamGroup:readMemory',
         'skills:teamGroup:saveMemory',
         'skills:teamGroup:pickProjectDir',
-        'skills:teamGroup:openMemoryDir'
+        'skills:teamGroup:openMemoryDir',
+        'skills:healthCenter:run'
       ] as const)
   registerLazyIpcHandleGroup(channels, async (ipc) => {
     const { registerSkillsHandlers } = await import('./skills')

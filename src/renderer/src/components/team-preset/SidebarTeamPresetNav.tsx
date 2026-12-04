@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Hash, Plus } from 'lucide-react'
+import { Activity, Hash, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   createTeamGroupWithStarterBots,
@@ -21,6 +21,7 @@ const TEAM_GROUPS_COLLAPSE_KEY = 'coco-team-groups-section'
 export function SidebarTeamPresetNav(): React.JSX.Element {
   const activeView = useAppStore((state) => state.activeView)
   const openTeamPage = useAppStore((state) => state.openTeamPage)
+  const openHealthPage = useAppStore((state) => state.openHealthPage)
   const settings = useAppStore((state) => state.settings)
   const updateSettings = useAppStore((state) => state.updateSettings)
   const collapsed = useAppStore((state) => state.collapsedGroups.has(TEAM_GROUPS_COLLAPSE_KEY))
@@ -80,16 +81,28 @@ export function SidebarTeamPresetNav(): React.JSX.Element {
           onToggle: () => toggleCollapsedGroup(TEAM_GROUPS_COLLAPSE_KEY)
         }}
         actions={
-          <Button
-            type="button"
-            variant="ghost-muted"
-            size="icon-xs"
-            aria-label="新建多模型协同群组"
-            title="新建多模型协同群组"
-            onClick={() => setCreateOpen(true)}
-          >
-            <Plus className="size-3.5" />
-          </Button>
+          <div className="flex items-center gap-0.5">
+            <Button
+              type="button"
+              variant={activeView === 'health' ? 'secondary' : 'ghost-muted'}
+              size="icon-xs"
+              aria-label="环境体检与自愈中心"
+              title="环境体检与自愈中心"
+              onClick={openHealthPage}
+            >
+              <Activity className="size-3.5" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="icon-xs"
+              aria-label="新建多模型协同群组"
+              title="新建多模型协同群组"
+              onClick={() => setCreateOpen(true)}
+            >
+              <Plus className="size-3.5" />
+            </Button>
+          </div>
         }
       />
 

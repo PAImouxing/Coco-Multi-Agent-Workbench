@@ -151,6 +151,8 @@ export const skillsApi = {
     projectDir?: string | null
     isolateWithinProject?: boolean
   }) => ipcRenderer.invoke('skills:teamGroup:openMemoryDir', args),
+  runHealthCheck: (options?: { projectDir?: string | null }) =>
+    ipcRenderer.invoke('skills:healthCenter:run', options ?? {}),
   onInstallProgress: (callback: (progress: SkillInstallProgress) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: SkillInstallProgress): void =>
       callback(progress)

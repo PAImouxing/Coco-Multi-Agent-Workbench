@@ -12,6 +12,7 @@ const TOP_LEVEL_VIEW_LOOKUP: Record<TopLevelView, true> = {
   plugins: true,
   marketplace: true,
   team: true,
+  health: true,
   artifacts: true,
   mobile: true
 }

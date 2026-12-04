@@ -222,10 +222,10 @@ export function useMultiModelTeamWorkspace() {
     toast.success(`已将原生 Bot「${nativeBot.name}」拉入当前群组`)
   }
 
-  const handleApplyAndSync = async (): Promise<void> => {
+  const handleApplyAndSync = async (): Promise<boolean> => {
     setBusy(true)
     try {
-      await syncActiveTeamGroupSkill({
+      return await syncActiveTeamGroupSkill({
         workspace,
         activeGroup,
         inGroupEmployees,
@@ -293,6 +293,8 @@ export function useMultiModelTeamWorkspace() {
     inGroupEmployees,
     isolateWithinProject,
     agentOptions,
+    detectedIds,
+    memoryPaths,
     syncedSkillIds: allSyncedSkillIds,
     activeGroupSkillSynced,
     isActiveGroupDirty: dirtyGroupIds.has(activeGroup.id),

@@ -1,4 +1,8 @@
 import type {
+  CocoHealthCheckOptions,
+  CocoHealthReport
+} from '../../../shared/health-center/coco-health-types'
+import type {
   SkillDiscoveryResult,
   SkillDiscoveryTarget
 } from '../../../shared/skills/discovery/skills'
@@ -160,6 +164,7 @@ export type SkillsApi = {
     projectDir?: string | null
     isolateWithinProject?: boolean
   }) => Promise<{ ok: true } | { ok: false; error: string }>
+  runHealthCheck: (options?: CocoHealthCheckOptions) => Promise<CocoHealthReport>
   onInstallProgress: (callback: (progress: SkillInstallProgress) => void) => () => void
   onShareProgress: (callback: (progress: SkillShareProgress) => void) => () => void
 }
