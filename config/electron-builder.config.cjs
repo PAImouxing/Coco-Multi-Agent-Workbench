@@ -259,6 +259,7 @@ module.exports = {
     // CLI shim belongs beside resources/bin/orca.exe; unpacking source creates a second .cmd without its executable (#7351).
     '!resources/win32{,/**/*}',
     '!resources/licenses/ripgrep{,/**/*}',
+    '!resources/tray/*Template*.png',
     // Renderer-only assets bundled into out/renderer/assets by Vite (?url) and icon source scripts.
     '!resources/{gremlin,opencode,claude}.webp',
     '!resources/ghostty.svg',

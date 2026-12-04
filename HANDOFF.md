@@ -4,22 +4,21 @@
 
 ## 0. 当前工作区状态快照（先读这里）
 
-- **已提交基线**：`main @ 93cacd7b6fe`（领先 `coco/main` 2 个提交，含批次 1–2 + T3 设置页 + Windows 插件体系 + 遗留模块清理项 2/6/48）。**尚未 push 到远端、尚未重新出包**。
-- **未提交改动（品牌与版本收尾：项 8 / 11 / 12 / 15，已落盘并通过编译与测试）**：
-  1. **项 11（版本号对齐 `1.0.0` + 插件引擎兜底）**：`package.json` 版本号对齐 `1.0.0`（`homepage`/`author` 指向 `PAImouxing`）；`src/shared/plugins/installation/plugin-host-version.ts` 新增 `UPSTREAM_ORCA_ENGINE_BASELINE = '1.4.214'` 兜底及单测，确保对外版本 `1.0.0` 同时兼容全部上游 `engines.orca <= 1.4.214` 插件。
-  2. **项 12（主程序命名 `Coco.exe`）**：`config/electron-builder.config.cjs` 改为 `executableName: 'Coco'`；`native/windows-cli-launcher/src/main.rs` 优先定位 `Coco.exe`（回退兼容 `Orca.exe`）；`src/main/updater/lifecycle/windows-update-install-directory.ts` 同时识别 `Uninstall Coco.exe` / `coco.exe` 与旧名，并补全单测。
-  3. **项 8 & 项 15（全 11 语言包品牌文案替换）**：严格保护反引号代码、URL、`orca://`、CLI 命令、`ORCA_*` 环境变量、文件名与 `{{...}}`/`{...}` 插值占位符的前提下，全 11 个语言包（`src/renderer/src/i18n/locales/*.json`）+ `en-runtime-required.json` 共安全替换 **18,228 条** `Orca` 品牌文案为 `Coco`（`zh.json` 1,597 条、0 残留）。
+- **已提交基线**：`main @ bd1ff97ae11`（领先 `coco/main` 3 个提交，含批次 1–2 + T3 设置页 + Windows 插件体系 + 遗留模块清理项 2/6/48 + 品牌与版本收尾项 8/11/12/15）。**尚未 push 到远端、尚未重新出包**。
+- **未提交改动（包体瘦身与依赖清理：项 13 / 14，已落盘并核验）**：
+  1. **项 13（包体瘦身 ~23.51 MB）**：`config/bundled-ripgrep-resources.cjs` 仅保留 `win32-x64`（裁掉 `darwin-arm64` / `darwin-x64` / `linux-arm64` / `linux-x64` / `win32-arm64` 共 23.51 MB）；删除 `resources/tray/orca-menu-barTemplate.png` 及 `@2x.png`，并在 `config/electron-builder.config.cjs` 的 `files` 中补充排除。
+  2. **项 14（非 Windows 依赖与 lockfile 清理）**：`package.json` 移除 `@electron/osx-sign` 及 4 个 darwin/linux `@transcribe-cpp/*` 依赖，通过 `corepack pnpm install --lockfile-only --ignore-scripts` 刷新 `pnpm-lock.yaml`（通过供应链策略校验）。
 - **最新验证基线**：
-  - **已实测通过**：精准单测（`plugin-host-version.test.ts` + `windows-update-install-directory.test.ts` + `plugin-windows-compatibility.test.ts`，3 文件 6/6 通过）；全量 5 工程 typecheck **0 错误**（16,878 / 5,422 / 18,840 / 5,407 / 38 文件）；`electron-vite` 桌面端生产构建通过（27.50s，preload 沙箱校验 OK，430 chunks）。
-  - **未验证**：Rust `windows-cli-launcher` 重新编译、真实桌面端目视验收、全量 vitest、`git commit` / `build:win` 重新出包。
+  - **已实测通过**：`bundled-ripgrep-resources.cjs` 与 `electron-builder.config.cjs` 配置加载及 `assertBundledRipgrepInstalled()` 校验通过；`pnpm-lock.yaml` 供应链策略通过；上一提交 `bd1ff97ae11` 已通过精准单测（3 文件 6/6）、全量 5 工程 typecheck（0 错误）及 `electron-vite` 生产构建（27.50s）。
+  - **未验证**：Rust `windows-cli-launcher` 重新编译、真实桌面端目视验收、`git commit` / `build:win` 重新出 Windows 安装包与实测包体大小。
 - **隔离启动命令（本机 `cmd` 执行，严禁触碰 `%APPDATA%\Orca`）**：
   ```bat
   set "ORCA_DEV_USER_DATA_PATH=D:\软件\coco\.coco-dev-profile" && "D:\软件\coco\node_modules\electron\dist\electron.exe" "D:\软件\coco" --user-data-dir="D:\软件\coco\.coco-dev-profile"
   ```
 - **其他环境说明**：`pingdotgg/t3code v0.1.13` 已安装到 `D:\软件\t3code`；临时下载物 `D:\软件\豆包\下载\T3-Code-0.1.13-x64.exe`、`D:\软件\豆包\下载\test-coco-launch.bat` 暂留待项目完结后清理。
 - **下一步队列**：
-  1. 按需将本次品牌与版本收尾（项 8/11/12/15）`git commit` 固化；
-  2. 推进剩余收尾项：项 13 包体瘦身（裁剪 `ripgrep` darwin/linux 二进制及残留 mac 图标）、项 14 依赖与 lockfile 清理、项 17 图标矢量重做、项 9 CLI 标识符评估、项 16 推送远端与 `build:win` 重新出 Windows 安装包。
+  1. 将本次包体瘦身与依赖清理（项 13/14）`git commit` 固化；
+  2. 推进剩余收尾项：项 17 图标矢量重做、项 9 CLI 标识符评估、项 16 推送远端与 `build:win` 重新出 Windows 安装包。
 - **注意**：第 3、5 节记录的是 v1.0.0 发布时的历史状态；其中「自定义 AI 模块」「保留 orca-account 类型」两项已被批次 2 项 10 推翻移除，历史条目保留仅作溯源，以第 13.6 节与第 14 节现状为准。
 
 ## 1. 项目概览与隔离红线

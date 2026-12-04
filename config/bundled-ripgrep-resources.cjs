@@ -1,15 +1,8 @@
 const { chmodSync, existsSync } = require('node:fs')
 const { join } = require('node:path')
 
-// Ship every relay platform: SSH uploads remote-host rg from local bundle; WSL uses Linux rg from Windows installs.
-const BUNDLED_RIPGREP_PLATFORMS = [
-  'linux-x64',
-  'linux-arm64',
-  'darwin-x64',
-  'darwin-arm64',
-  'win32-x64',
-  'win32-arm64'
-]
+// Windows-only Coco build: ship only win32-x64 ripgrep (~23.5 MB smaller than shipping all 6 platforms).
+const BUNDLED_RIPGREP_PLATFORMS = ['win32-x64']
 const RIPGREP_PACKAGE_BIN_DIR = 'node_modules/@vscode/ripgrep-universal/bin'
 const RIPGREP_RESOURCE_DIR = 'ripgrep'
 
