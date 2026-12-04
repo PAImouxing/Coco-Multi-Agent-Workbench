@@ -30,6 +30,9 @@ describe('multi-model-team-preset', () => {
     expect(markdown).toContain('Codex (GPT)')
     expect(markdown).toContain('大方案双路独立出稿')
     expect(markdown).toContain('最多 2 轮')
+    expect(markdown).toContain('orchestration')
+    expect(markdown).toContain('agent: antigravity')
+    expect(markdown).toContain('agent: codex')
   })
 
   it('clamps maxReviewRounds into 1..5 and omits disabled strategy sections', () => {

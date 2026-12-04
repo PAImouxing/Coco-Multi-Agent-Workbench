@@ -87,7 +87,9 @@ export function registerSkillsHandlers(store: Store, runtime?: OrcaRuntimeServic
   handleMainWindowSkillIpc('skills:marketplace:uninstall', async (_event, skillId: string) => {
     const { uninstallMarketplaceSkill } =
       await import('../../skills/marketplace/skill-marketplace-installer')
-    return uninstallMarketplaceSkill(typeof skillId === 'string' ? skillId : '')
+    return uninstallMarketplaceSkill(typeof skillId === 'string' ? skillId : '', undefined, {
+      allKnownProviders: true
+    })
   })
   handleMainWindowSkillIpc(
     'skills:marketplace:preview',
@@ -102,12 +104,15 @@ export function registerSkillsHandlers(store: Store, runtime?: OrcaRuntimeServic
   )
   handleMainWindowSkillIpc(
     'skills:marketplace:writeLocal',
-    async (_event, args: { skillId: string; content: string }) => {
+    async (_event, args: { skillId: string; content: string; targetAgentIds?: string[] }) => {
       const { writeLocalMarketplaceSkill } =
         await import('../../skills/marketplace/skill-marketplace-installer')
       return writeLocalMarketplaceSkill({
         skillId: typeof args?.skillId === 'string' ? args.skillId : '',
-        content: typeof args?.content === 'string' ? args.content : ''
+        content: typeof args?.content === 'string' ? args.content : '',
+        targetAgentIds: Array.isArray(args?.targetAgentIds)
+          ? args.targetAgentIds.filter((item): item is string => typeof item === 'string')
+          : undefined
       })
     }
   )

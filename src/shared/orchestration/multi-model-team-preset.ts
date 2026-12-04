@@ -225,6 +225,15 @@ export function renderMultiModelTeamSkillMarkdown(input: MultiModelTeamPreset): 
     )
   }
 
+  sections.push(
+    '',
+    '## 7. Coco 原生编排执行契约',
+    `- 分派跨模型子任务时，优先使用 Coco 内置 \`orchestration\` 技能拉起 Worker：`,
+    `  - 军师顾问任务：显式指定 \`agent: ${preset.advisorAgent}\`，并在任务说明中声明**只读分析、严禁修改任何文件**，仅返回方案或文案建议。`,
+    `  - 硬活与审查任务：显式指定 \`agent: ${preset.executorAgent}\`，在独立工作树执行实现或基于当前分支 diff 执行两级代码审查并返回结论。`,
+    `- 若目标代理暂未在本机安装或在线，先明确提示负责人，不得伪造其他代理的审查或结论。`
+  )
+
   sections.push('')
   return sections.join('\n')
 }

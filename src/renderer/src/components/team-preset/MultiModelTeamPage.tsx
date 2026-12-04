@@ -75,15 +75,18 @@ export default function MultiModelTeamPage(): React.JSX.Element {
     setBusy(true)
     try {
       await updateSettings({ multiModelTeamPreset: preset })
+      const targetAgentIds = Array.from(
+        new Set([preset.commanderAgent, preset.advisorAgent, preset.executorAgent])
+      )
       const result = await window.api.skills.marketplaceWriteLocal({
         skillId: COCO_MULTI_MODEL_TEAM_SKILL_ID,
-        content: generatedMarkdown
+        content: generatedMarkdown,
+        targetAgentIds
       })
       if (result.ok) {
         setSynced(true)
-        toast.success(
-          `已同步协同技能至 ~/.agents/skills/${COCO_MULTI_MODEL_TEAM_SKILL_ID}/SKILL.md`
-        )
+        const syncedCount = result.installedPaths?.length ?? 1
+        toast.success(`已同步协同技能至 ${syncedCount} 个代理技能目录（含 ~/.agents/skills）`)
       } else {
         toast.error(result.error)
       }

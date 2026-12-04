@@ -117,7 +117,7 @@ export const skillsApi = {
     ipcRenderer.invoke('skills:marketplace:uninstall', skillId),
   marketplacePreview: (args: { skillId: string; rawSkillUrl: string }) =>
     ipcRenderer.invoke('skills:marketplace:preview', args),
-  marketplaceWriteLocal: (args: { skillId: string; content: string }) =>
+  marketplaceWriteLocal: (args: { skillId: string; content: string; targetAgentIds?: string[] }) =>
     ipcRenderer.invoke('skills:marketplace:writeLocal', args),
   onInstallProgress: (callback: (progress: SkillInstallProgress) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: SkillInstallProgress): void =>

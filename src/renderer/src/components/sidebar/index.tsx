@@ -225,16 +225,17 @@ function Sidebar({
   )
 
   const botsSection = botsShown ? (
-    <SidebarBotsSplit
-      key="bots"
-      projectsCollapsed={projectsCollapsed}
-      projectsFirst={projectsFirst}
-    >
-      <React.Suspense fallback={null}>
-        <SidebarBotsSection onOpenBot={closeWorkspaceBoard} reorderable />
-      </React.Suspense>
-    </SidebarBotsSplit>
-  ) : null
+    <React.Fragment key="bots">
+      <SidebarTeamPresetNav />
+      <SidebarBotsSplit projectsCollapsed={projectsCollapsed} projectsFirst={projectsFirst}>
+        <React.Suspense fallback={null}>
+          <SidebarBotsSection onOpenBot={closeWorkspaceBoard} reorderable />
+        </React.Suspense>
+      </SidebarBotsSplit>
+    </React.Fragment>
+  ) : (
+    <SidebarTeamPresetNav key="team-preset-nav" />
+  )
   const projectsSection = (
     <React.Fragment key="projects">
       <SidebarHeader
@@ -330,7 +331,6 @@ function Sidebar({
                     <>
                       <SidebarNav />
                       <SidebarMarketplaceNav />
-                      <SidebarTeamPresetNav />
                     </>
                   )}
                   {projectsFirst ? [projectsSection, botsSection] : [botsSection, projectsSection]}

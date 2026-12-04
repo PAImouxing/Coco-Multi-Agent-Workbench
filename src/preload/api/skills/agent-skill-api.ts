@@ -101,7 +101,11 @@ export type SkillsApi = {
   marketplaceWriteLocal: (args: {
     skillId: string
     content: string
-  }) => Promise<{ ok: true; skillId: string; installedPath: string } | { ok: false; error: string }>
+    targetAgentIds?: string[]
+  }) => Promise<
+    | { ok: true; skillId: string; installedPath: string; installedPaths?: string[] }
+    | { ok: false; error: string }
+  >
   onInstallProgress: (callback: (progress: SkillInstallProgress) => void) => () => void
   onShareProgress: (callback: (progress: SkillShareProgress) => void) => () => void
 }
