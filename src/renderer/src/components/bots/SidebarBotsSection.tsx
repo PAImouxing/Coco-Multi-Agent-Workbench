@@ -48,6 +48,8 @@ import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
+import { normalizeMultiModelTeamWorkspace } from '../../../../shared/orchestration/multi-model-team-groups'
+import { findManagedTeamGroupForNativeGroup } from '../team-preset/teamGroupSidebarActions'
 
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
@@ -61,6 +63,28 @@ export function SidebarBotsSection({
   const bots = useBots()
   const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const settings = useAppStore((s) => s.settings)
+  const updateSettings = useAppStore((s) => s.updateSettings)
+  const openTeamPage = useAppStore((s) => s.openTeamPage)
+  const teamWorkspace = useMemo(
+    () =>
+      normalizeMultiModelTeamWorkspace(
+        settings?.multiModelTeamWorkspace,
+        settings?.multiModelTeamPreset
+      ),
+    [settings?.multiModelTeamPreset, settings?.multiModelTeamWorkspace]
+  )
+  const openManagedTeamSettings = useCallback(
+    (teamGroupId: string) => {
+      if (teamWorkspace.activeGroupId !== teamGroupId || !settings?.multiModelTeamWorkspace) {
+        void updateSettings({
+          multiModelTeamWorkspace: { ...teamWorkspace, activeGroupId: teamGroupId }
+        })
+      }
+      openTeamPage()
+    },
+    [openTeamPage, settings?.multiModelTeamWorkspace, teamWorkspace, updateSettings]
+  )
   const activeWorkspaceId = useAppStore((s) =>
     s.activeView === 'tasks' ||
     s.activeView === 'activity' ||
@@ -311,18 +335,31 @@ export function SidebarBotsSection({
                         }
                       : undefined
                     return entry.kind === 'group' ? (
-                      <BotSidebarDragFrame id={entry.id} drag={entryDrag}>
-                        <BotGroupRow
-                          group={entry.group}
-                          home={entry.home}
-                          members={botGroupMemberBots(entry.group, bots)}
-                          isActive={activeGroupId === entry.group.id}
-                          onOpen={onOpenBot}
-                          onManageMembers={() => setEditingGroup(entry.group)}
-                          onDelete={() => void deleteGroup(entry.group)}
-                          dragHandle={draggable}
-                        />
-                      </BotSidebarDragFrame>
+                      (() => {
+                        const managedTeamGroup = findManagedTeamGroupForNativeGroup(
+                          teamWorkspace,
+                          entry.group.id
+                        )
+                        return (
+                          <BotSidebarDragFrame id={entry.id} drag={entryDrag}>
+                            <BotGroupRow
+                              group={entry.group}
+                              home={entry.home}
+                              members={botGroupMemberBots(entry.group, bots)}
+                              isActive={activeGroupId === entry.group.id}
+                              onOpen={onOpenBot}
+                              onManageMembers={() => setEditingGroup(entry.group)}
+                              onOpenTeamSettings={
+                                managedTeamGroup
+                                  ? () => openManagedTeamSettings(managedTeamGroup.id)
+                                  : undefined
+                              }
+                              onDelete={() => void deleteGroup(entry.group)}
+                              dragHandle={draggable}
+                            />
+                          </BotSidebarDragFrame>
+                        )
+                      })()
                     ) : (
                       <BotSidebarEntry
                         bot={entry.bot}

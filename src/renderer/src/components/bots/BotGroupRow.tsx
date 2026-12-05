@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
-import { Trash2, Users } from 'lucide-react'
+import { SlidersHorizontal, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
@@ -37,6 +37,7 @@ export function BotGroupRow({
   isActive,
   onOpen,
   onManageMembers,
+  onOpenTeamSettings,
   onDelete,
   dragHandle = false
 }: {
@@ -47,6 +48,7 @@ export function BotGroupRow({
   isActive: boolean
   onOpen: () => void
   onManageMembers: () => void
+  onOpenTeamSettings?: () => void
   onDelete: () => void
   dragHandle?: boolean
 }): React.JSX.Element {
@@ -103,10 +105,18 @@ export function BotGroupRow({
         />
       )}
       menuItems={
-        <ContextMenuItem onSelect={onManageMembers}>
-          <Users className="size-3.5" />
-          {t('bots.groups.manageMembersMenu', 'Manage members…')}
-        </ContextMenuItem>
+        <>
+          <ContextMenuItem onSelect={onManageMembers}>
+            <Users className="size-3.5" />
+            {t('bots.groups.manageMembersMenu', 'Manage members…')}
+          </ContextMenuItem>
+          {onOpenTeamSettings ? (
+            <ContextMenuItem onSelect={onOpenTeamSettings}>
+              <SlidersHorizontal className="size-3.5" />
+              协同群详细设置…
+            </ContextMenuItem>
+          ) : null}
+        </>
       }
       menuFooter={
         <>
