@@ -114,6 +114,11 @@ corepack pnpm run typecheck
 
 ## Changelog
 
+### v1.1.2
+
+- **UI Renamed to "Groups"**: Unified "Multi-Model Team" labels across the sidebar, creation dialog, group settings, and managed `Bots` context menus into concise **"Groups" (群组)** while keeping all storage keys 100% backward compatible.
+- **Custom Members & Preset Templates in Create Group Dialog**: Upgraded the Create Group dialog with dual modes — **"Custom Members"** (add/remove arbitrary 1/2/N members with custom name, role, model, and read-only/writable toggle, mapping the first writable member as commander) and **"From Preset Template"** (three-model and two-model presets).
+
 ### v1.1.1
 
 - **Chat-First Multi-Model Team Sidebar**: Left-clicking any Multi-Model Team group in the sidebar now fast-opens its native multi-Bot group chat directly (auto-syncing on first open, falling back to group settings with a clear error when unsupported models are present, with an in-flight lock to prevent duplicate rooms). Right-clicking opens a native context menu (**Enter Group Chat / Group Details & Settings… / Single-Session Launch / Delete Group**), and managed groups in the `Bots` list also expose a direct **Team Group Settings…** menu item.
