@@ -7,6 +7,7 @@ export const EXTRA_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
     label: '芙莉莲 · 苍月魔法',
     subtitle: '月光银白 · 苍蓝魔导',
     codeName: 'FR',
+    watermarkText: 'AUREOLE ARCHIVE',
     boot: COCO_THEME_BOOT_CONFIGS.frieren,
     previews: {
       light: {
@@ -48,6 +49,7 @@ export const EXTRA_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
     label: '02 · 绯红樱刃',
     subtitle: '樱粉黑曜 · 霓虹绯红',
     codeName: '002',
+    watermarkText: 'STRELIZIA 002',
     boot: COCO_THEME_BOOT_CONFIGS.zerotwo,
     previews: {
       light: {
@@ -89,6 +91,7 @@ export const EXTRA_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
     label: '雷姆 · 冰蓝星夜',
     subtitle: '霜雪浅蓝 · 樱粉星芒',
     codeName: 'RM',
+    watermarkText: 'FROST STAR REM',
     boot: COCO_THEME_BOOT_CONFIGS.rem,
     previews: {
       light: {
@@ -130,6 +133,7 @@ export const EXTRA_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
     label: '露西 · 赛博夜城',
     subtitle: '霓虹青光 · 荧光品红',
     codeName: 'LC',
+    watermarkText: 'NIGHT CITY 77',
     boot: COCO_THEME_BOOT_CONFIGS.lucy,
     previews: {
       light: {
@@ -163,47 +167,6 @@ export const EXTRA_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
         accent: '#00e5ff',
         accentSurface: '#18263d',
         messageAction: '#ff2a85'
-      }
-    }
-  },
-  {
-    id: 'gojo',
-    label: '五条悟 · 无量空处',
-    subtitle: '六眼苍蓝 · 茈紫领域',
-    codeName: '∞',
-    boot: COCO_THEME_BOOT_CONFIGS.gojo,
-    previews: {
-      light: {
-        canvas: '#f7faff',
-        surface: '#ffffff',
-        sidebar: '#dce8fd',
-        sidebarGradient: 'linear-gradient(160deg, #a6c4fa 0%, #cde0fc 185px, #eef4fe 440px)',
-        stripeColor: '#2563eb',
-        scanGlow: '#9333ea88',
-        text: '#152548',
-        textMuted: '#51668f',
-        border: '#bfd3f7',
-        input: '#a4c0f2',
-        focus: '#2563eb',
-        accent: '#2563eb',
-        accentSurface: '#dce8fd',
-        messageAction: '#7e22ce'
-      },
-      dark: {
-        canvas: '#090d1a',
-        surface: '#10172b',
-        sidebar: '#0d1324',
-        sidebarGradient: 'linear-gradient(165deg, #1b2854 0%, #151d3d 190px, #0c1121 440px)',
-        stripeColor: '#60a5fa',
-        scanGlow: '#a855f788',
-        text: '#edf4ff',
-        textMuted: '#90a6d4',
-        border: '#202e54',
-        input: '#2a3c6b',
-        focus: '#60a5fa',
-        accent: '#60a5fa',
-        accentSurface: '#19264a',
-        messageAction: '#c084fc'
       }
     }
   }

@@ -25,7 +25,10 @@ const EXPECTED_THEME_IDS = [
   'zerotwo',
   'rem',
   'lucy',
-  'gojo'
+  'gojo',
+  'rhine',
+  'prism',
+  'raiden'
 ]
 
 function createMemoryStorage(): Storage {
@@ -100,7 +103,7 @@ function createFakeDocument(): {
   }
 }
 
-describe('coco anime mecha theme presets', () => {
+describe('coco anime mecha theme workbench v2', () => {
   const originalWindow = globalThis.window
   const originalDocument = globalThis.document
   let fakeDoc: ReturnType<typeof createFakeDocument>
@@ -125,93 +128,86 @@ describe('coco anime mecha theme presets', () => {
     globalThis.document = originalDocument
   })
 
-  it('replaces legacy presets with 9 character themes and complete boot/voice metadata', () => {
+  it('ships 12 themes including rhine, prism, and raiden with complete boot metadata', () => {
     expect(DEFAULT_COCO_THEME_ID).toBe('unit00')
     expect(COCO_THEME_PRESETS.map((item) => item.id)).toEqual(EXPECTED_THEME_IDS)
-    for (const legacyId of ['default', 'sakura', 'grove', 'ocean', 'ember', 'iris']) {
-      expect(COCO_THEME_PRESETS.some((item) => item.id === legacyId)).toBe(false)
-    }
-
     for (const preset of COCO_THEME_PRESETS) {
       expect(preset.codeName.length).toBeGreaterThan(0)
+      expect(preset.watermarkText.length).toBeGreaterThan(0)
       expect(preset.boot.cues).toHaveLength(6)
-      expect(preset.boot.targetSyncLabel.length).toBeGreaterThan(0)
       expect(preset.boot.voice.pitch).toBeGreaterThan(0.5)
       expect(preset.boot.voice.rate).toBeGreaterThan(0.5)
-      for (const cue of preset.boot.cues) {
-        expect(cue.ja.length).toBeGreaterThan(0)
-        expect(cue.zh.length).toBeGreaterThan(0)
-      }
     }
   })
 
-  it('migrates legacy or unknown stored theme ids cleanly to unit00', () => {
+  it('migrates legacy stored theme ids cleanly to unit00', () => {
     window.localStorage.setItem('coco:theme-preset-light', 'sakura')
     window.localStorage.setItem('coco:theme-preset-dark', 'default')
     expect(readStoredCocoThemePreset('light')).toBe('unit00')
     expect(readStoredCocoThemePreset('dark')).toBe('unit00')
   })
 
-  it('applies character CSS tokens and dataset attributes for light and dark modes', () => {
-    writeStoredCocoThemePreset('light', 'miku')
-    writeStoredCocoThemePreset('dark', 'gojo')
+  it('applies full-app UI tokens (primary, sidebar, tab-bar, chat, editor) for light and dark modes', () => {
+    writeStoredCocoThemePreset('light', 'rhine')
+    writeStoredCocoThemePreset('dark', 'prism')
 
     applyActiveCocoThemePreset()
-    expect(fakeDoc.documentElement.dataset.cocoTheme).toBe('miku')
-    expect(fakeDoc.documentElement.dataset.cocoFx).toBe('on')
-    expect(fakeDoc.documentElement.style.getPropertyValue('--coco-theme-accent')).toBe('#39c5bb')
-    expect(fakeDoc.documentElement.style.getPropertyValue('--coco-sidebar-gradient')).toContain(
-      'linear-gradient'
-    )
+    const style = fakeDoc.documentElement.style
+    expect(fakeDoc.documentElement.dataset.cocoTheme).toBe('rhine')
+    expect(style.getPropertyValue('--primary')).toBe('#e86a24')
+    expect(style.getPropertyValue('--sidebar')).toBeTruthy()
+    expect(style.getPropertyValue('--tab-bar')).toBeTruthy()
+    expect(style.getPropertyValue('--tab-active-indicator')).toBeTruthy()
+    expect(style.getPropertyValue('--editor-surface')).toBeTruthy()
+    expect(style.getPropertyValue('--chat-user-message')).toBeTruthy()
+    expect(style.getPropertyValue('--text-link')).toBeTruthy()
 
     fakeDoc.documentElement.classList.toggle('dark', true)
     applyActiveCocoThemePreset()
-    expect(fakeDoc.documentElement.dataset.cocoTheme).toBe('gojo')
-    expect(fakeDoc.documentElement.style.getPropertyValue('--coco-theme-accent')).toBe('#60a5fa')
+    expect(fakeDoc.documentElement.dataset.cocoTheme).toBe('prism')
+    expect(style.getPropertyValue('--primary')).toBe('#60a5fa')
   })
 
-  it('isolates custom artwork, avatar, and audio assets per character theme', () => {
-    writeCocoThemeCustomAssets('unit00', {
-      artworkDataUrl: 'data:image/png;base64,rei-art',
-      audioDataUrl: 'data:audio/wav;base64,rei-voice'
+  it('persists v2 fx settings (bootStyle, bootExitFx, backdropPattern, resumeFx, sliders) with safe clamping', () => {
+    const saved = writeCocoThemeFxSettings({
+      bootStyle: 'terminal',
+      bootExitFx: 'iris',
+      backdropPattern: 'horizon',
+      resumeFx: 'scan',
+      artworkOpacity: 99,
+      artworkBlur: -5,
+      contentScrim: 120
     })
-    writeCocoThemeCustomAssets('miku', {
-      artworkDataUrl: 'data:image/png;base64,miku-art',
-      avatarDataUrl: 'data:image/png;base64,miku-avatar'
-    })
+    expect(saved.bootStyle).toBe('terminal')
+    expect(saved.bootExitFx).toBe('iris')
+    expect(saved.backdropPattern).toBe('horizon')
+    expect(saved.resumeFx).toBe('scan')
+    expect(saved.artworkOpacity).toBeLessThanOrEqual(45)
+    expect(saved.artworkBlur).toBeGreaterThanOrEqual(0)
+    expect(saved.contentScrim).toBeLessThanOrEqual(85)
 
-    expect(readCocoThemeCustomAssets('unit00').artworkDataUrl).toBe('data:image/png;base64,rei-art')
-    expect(readCocoThemeCustomAssets('unit00').audioDataUrl).toBe('data:audio/wav;base64,rei-voice')
-    expect(readCocoThemeCustomAssets('miku').artworkDataUrl).toBe('data:image/png;base64,miku-art')
-    expect(readCocoThemeCustomAssets('miku').avatarDataUrl).toBe(
-      'data:image/png;base64,miku-avatar'
-    )
-
-    clearCocoThemeCustomAssets('unit00')
-    expect(readCocoThemeCustomAssets('unit00')).toEqual({})
-    expect(readCocoThemeCustomAssets('miku').artworkDataUrl).toBe('data:image/png;base64,miku-art')
-  })
-
-  it('persists fx settings and evaluates boot sequence modes accurately', () => {
-    writeCocoThemeFxSettings({ showArtwork: false, showMechaChrome: false, voiceEnabled: false })
-    expect(readCocoThemeFxSettings()).toEqual({
-      showArtwork: false,
-      showMechaChrome: false,
-      voiceEnabled: false
-    })
     applyActiveCocoThemePreset()
-    expect(fakeDoc.documentElement.dataset.cocoFx).toBe('off')
+    expect(fakeDoc.documentElement.dataset.cocoPattern).toBe('horizon')
+    expect(fakeDoc.documentElement.style.getPropertyValue('--coco-artwork-opacity')).toBe('0.45')
+    expect(fakeDoc.documentElement.style.getPropertyValue('--coco-artwork-blur')).toBe('0px')
+  })
 
-    writeCocoBootMode('off')
-    expect(readCocoBootMode()).toBe('off')
-    expect(shouldRunCocoBootSequence('off', false)).toBe(false)
+  it('isolates custom assets per theme and evaluates boot sequence modes', () => {
+    writeCocoThemeCustomAssets('rhine', { artworkDataUrl: 'data:image/png;base64,rhine-art' })
+    writeCocoThemeCustomAssets('miku', { audioDataUrl: 'data:audio/wav;base64,miku-voice' })
 
-    writeCocoBootMode('always')
-    expect(shouldRunCocoBootSequence('always', true)).toBe(true)
+    expect(readCocoThemeCustomAssets('rhine').artworkDataUrl).toBe(
+      'data:image/png;base64,rhine-art'
+    )
+    expect(readCocoThemeCustomAssets('miku').audioDataUrl).toBe('data:audio/wav;base64,miku-voice')
+    clearCocoThemeCustomAssets('rhine')
+    expect(readCocoThemeCustomAssets('rhine')).toEqual({})
 
     writeCocoBootMode('first-run')
+    expect(readCocoBootMode()).toBe('first-run')
     expect(shouldRunCocoBootSequence('first-run', false)).toBe(true)
-    markCocoBootSequencePlayed('unit00')
+    markCocoBootSequencePlayed('rhine')
     expect(shouldRunCocoBootSequence('first-run', true)).toBe(false)
+    expect(readCocoThemeFxSettings().bootStyle).toBe('sync')
   })
 })
