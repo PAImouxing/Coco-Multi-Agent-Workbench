@@ -153,7 +153,7 @@ export function TeamGroupHeaderBar({
           type="button"
           variant="ghost-muted"
           size="icon-xs"
-          aria-label="关闭多模型协同"
+          aria-label="关闭群组设置"
           onClick={onClose}
         >
           <X className="size-4" />

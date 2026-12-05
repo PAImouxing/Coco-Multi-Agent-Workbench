@@ -113,7 +113,7 @@ export function BotGroupRow({
           {onOpenTeamSettings ? (
             <ContextMenuItem onSelect={onOpenTeamSettings}>
               <SlidersHorizontal className="size-3.5" />
-              协同群详细设置…
+              群详细设置…
             </ContextMenuItem>
           ) : null}
         </>

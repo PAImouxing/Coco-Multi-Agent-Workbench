@@ -207,4 +207,73 @@ describe('multi-model-team-groups', () => {
     expect(afterDelete.employees.some((e) => e.id === g2Exclusive)).toBe(false)
     expect(afterDelete.employees.some((e) => e.id === borrowedFromG2)).toBe(true)
   })
+
+  it('creates custom groups with arbitrary member counts, sanitizes dirty entries, and cleans up on delete', () => {
+    const initial = normalizeMultiModelTeamWorkspace(undefined, undefined)
+
+    // 1) Custom group with 2 members (first writable becomes commander)
+    const twoMember = createTeamGroupWithStarterBots(initial, {
+      name: '文案设计群',
+      templateId: 'custom',
+      commanderAgent: 'antigravity',
+      advisorAgent: 'antigravity',
+      executorAgent: 'codex',
+      customMembers: [
+        { name: '文案策划', agentId: 'antigravity', readOnly: true, duties: '撰写与润色文案' },
+        { name: '前端落地', agentId: 'codex', readOnly: false, duties: '实现页面交互' }
+      ]
+    })
+    expect(twoMember.group.templateId).toBe('custom')
+    expect(twoMember.group.memberEmployeeIds).toHaveLength(2)
+    expect(twoMember.group.commanderAgent).toBe('codex')
+    expect(twoMember.group.advisorAgent).toBe('antigravity')
+    expect(twoMember.group.executorAgent).toBe('codex')
+    const createdEmps = twoMember.workspace.employees.filter((e) =>
+      twoMember.group.memberEmployeeIds.includes(e.id)
+    )
+    expect(createdEmps.map((e) => [e.name, e.agentId, e.readOnly, e.coreRole])).toEqual([
+      ['文案策划', 'antigravity', true, undefined],
+      ['前端落地', 'codex', false, 'commander']
+    ])
+
+    // 2) Custom group with 1 member + blank name + dirty empty-agent entry filtered out
+    const singleMember = createTeamGroupWithStarterBots(twoMember.workspace, {
+      name: '单兵群',
+      templateId: 'custom',
+      commanderAgent: '',
+      advisorAgent: '',
+      executorAgent: '',
+      customMembers: [
+        { name: '   ', agentId: '   ', readOnly: false },
+        { name: '   ', agentId: 'codex', readOnly: false }
+      ]
+    })
+    expect(singleMember.group.memberEmployeeIds).toHaveLength(1)
+    expect(singleMember.group.commanderAgent).toBe('codex')
+    expect(singleMember.group.advisorAgent).toBe('codex')
+    expect(singleMember.group.executorAgent).toBe('codex')
+    const soloEmp = singleMember.workspace.employees.find(
+      (e) => e.id === singleMember.group.memberEmployeeIds[0]
+    )
+    expect(soloEmp?.name.trim().length).toBeGreaterThan(0)
+    expect(soloEmp?.coreRole).toBe('commander')
+
+    // 3) Empty customMembers falls back safely to starter bots (never creates 0-member dead group)
+    const fallbackGroup = createTeamGroupWithStarterBots(singleMember.workspace, {
+      name: '空列表兜底群',
+      templateId: 'custom',
+      commanderAgent: 'antigravity',
+      advisorAgent: 'antigravity',
+      executorAgent: 'codex',
+      customMembers: []
+    })
+    expect(fallbackGroup.group.memberEmployeeIds).toHaveLength(3)
+
+    // 4) Deleting custom group cleans up its owned custom members cleanly
+    const deleted = deleteTeamGroupAndCleanup(fallbackGroup.workspace, twoMember.group.id)
+    expect(deleted.groups.some((g) => g.id === twoMember.group.id)).toBe(false)
+    for (const empId of twoMember.group.memberEmployeeIds) {
+      expect(deleted.employees.some((e) => e.id === empId)).toBe(false)
+    }
+  })
 })

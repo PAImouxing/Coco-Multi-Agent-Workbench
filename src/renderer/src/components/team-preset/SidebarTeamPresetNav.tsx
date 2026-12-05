@@ -190,17 +190,19 @@ export function SidebarTeamPresetNav(): React.JSX.Element {
       isolateWithinProject: hasSharedProjectDir(created.workspace.groups, created.group.id)
     })
     openTeamPage()
-    toast.success(`已创建协同群「${created.group.name}」并自动建好 3 位初始 Bot 员工与独立记忆库`)
+    toast.success(
+      `已创建群组「${created.group.name}」（${created.group.memberEmployeeIds.length} 位成员）并初始化独立记忆库`
+    )
   }
 
   return (
     <div className="shrink-0 border-t border-worktree-sidebar-border/40 py-1">
       <SidebarSectionHeader
-        title="多模型协同"
+        title="群组"
         sectionId="team-groups"
         fold={{
           collapsed,
-          label: collapsed ? '展开多模型协同' : '折叠多模型协同',
+          label: collapsed ? '展开群组' : '折叠群组',
           onToggle: () => toggleCollapsedGroup(TEAM_GROUPS_COLLAPSE_KEY)
         }}
         actions={
@@ -219,8 +221,8 @@ export function SidebarTeamPresetNav(): React.JSX.Element {
               type="button"
               variant="ghost-muted"
               size="icon-xs"
-              aria-label="新建多模型协同群组"
-              title="新建多模型协同群组"
+              aria-label="新建群组"
+              title="新建群组"
               onClick={() => setCreateOpen(true)}
             >
               <Plus className="size-3.5" />

@@ -133,15 +133,15 @@ export function useMultiModelTeamWorkspace() {
   )
 
   const handleCreateGroup = async (input: CreateTeamGroupInput): Promise<void> => {
-    const created = createTeamGroupWithStarterBots(workspace, input)
-    await updateSettings({ multiModelTeamWorkspace: created.workspace })
+    const { group, workspace: nextWs } = createTeamGroupWithStarterBots(workspace, input)
+    await updateSettings({ multiModelTeamWorkspace: nextWs })
     await window.api.skills.teamGroupInitMemory({
-      groupId: created.group.id,
-      groupName: created.group.name,
-      projectDir: created.group.projectDir,
-      isolateWithinProject: hasSharedProjectDir(created.workspace.groups, created.group.id)
+      groupId: group.id,
+      groupName: group.name,
+      projectDir: group.projectDir,
+      isolateWithinProject: hasSharedProjectDir(nextWs.groups, group.id)
     })
-    toast.success(`已创建协同群「${created.group.name}」并自动建好 3 位初始 Bot 员工与独立记忆库`)
+    toast.success(`已创建群组「${group.name}」（${group.memberEmployeeIds.length} 人）`)
   }
 
   const handleDeleteGroup = async (group: MultiModelTeamGroup): Promise<void> => {

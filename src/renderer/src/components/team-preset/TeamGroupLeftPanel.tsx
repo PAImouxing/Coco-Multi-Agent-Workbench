@@ -138,14 +138,14 @@ export function TeamGroupLeftPanel({
     <aside className="flex w-64 shrink-0 flex-col border-r border-border/60 bg-card/30">
       <div className="flex shrink-0 items-center justify-between border-b border-border/50 px-3 py-2.5">
         <span className="text-[11px] font-semibold text-muted-foreground">
-          协同群组（{groups.length}）
+          群组（{groups.length}）
         </span>
         <Button
           type="button"
           variant="ghost-muted"
           size="icon-xs"
-          aria-label="新建协同群组"
-          title="新建多模型协同群组"
+          aria-label="新建群组"
+          title="新建群组"
           onClick={onOpenCreateGroup}
         >
           <Plus className="size-3.5" />

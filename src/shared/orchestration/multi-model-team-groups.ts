@@ -5,6 +5,7 @@ import {
   type MultiModelTeamPreset,
   type MultiModelTeamTemplateId
 } from './multi-model-team-preset'
+import { buildCustomEmployeesForGroup } from './multi-model-team-group-custom-members'
 
 export type TeamBotEmployeeSource = 'custom' | 'coco-bot'
 export type TeamCoreRole = 'commander' | 'advisor' | 'executor'
@@ -62,6 +63,15 @@ export type MultiModelTeamWorkspaceState = {
   employees: TeamBotEmployee[]
 }
 
+export type CustomGroupMemberDraft = {
+  name: string
+  roleTitle?: string
+  agentId: string
+  readOnly?: boolean
+  duties?: string
+  customRules?: string
+}
+
 export type CreateTeamGroupInput = {
   name: string
   description?: string
@@ -71,6 +81,7 @@ export type CreateTeamGroupInput = {
   executorAgent: string
   projectDir?: string | null
   customSlug?: string
+  customMembers?: readonly CustomGroupMemberDraft[]
 }
 
 export type TeamGroupMemoryPaths = {
@@ -192,22 +203,31 @@ export function createTeamGroupWithStarterBots(
     new Set(Array.from(existingSkillIds).map((id) => id.replace(/^coco-team-/, '')))
   )
   const skillId = `coco-team-${slugBase}`
-  const starters = buildStarterEmployeesForGroup(input, existingEmpIds, groupId)
+  const customBuilt =
+    input.customMembers && input.customMembers.length > 0
+      ? buildCustomEmployeesForGroup(input.customMembers, existingEmpIds, groupId, makeUniqueId)
+      : null
+  const starters = customBuilt
+    ? customBuilt.employees
+    : buildStarterEmployeesForGroup(input, existingEmpIds, groupId)
+  const resolvedCommander = customBuilt?.commanderAgent ?? (input.commanderAgent.trim() || 'claude')
+  const resolvedAdvisor = customBuilt?.advisorAgent ?? (input.advisorAgent.trim() || 'antigravity')
+  const resolvedExecutor = customBuilt?.executorAgent ?? (input.executorAgent.trim() || 'codex')
   const group: MultiModelTeamGroup = {
     id: groupId,
     skillId,
-    name: input.name.trim() || '新建协同群',
-    description: input.description?.trim() || '独立隔离的多模型协同群组',
+    name: input.name.trim() || '新建群组',
+    description: input.description?.trim() || '独立隔离的群组空间',
     projectDir: input.projectDir?.trim() ? input.projectDir.trim() : null,
     templateId: input.templateId ?? 'custom',
-    commanderAgent: input.commanderAgent.trim() || 'claude',
-    advisorAgent: input.advisorAgent.trim() || 'antigravity',
-    executorAgent: input.executorAgent.trim() || 'codex',
+    commanderAgent: resolvedCommander,
+    advisorAgent: resolvedAdvisor,
+    executorAgent: resolvedExecutor,
     memberEmployeeIds: starters.map((e) => e.id),
     rules: buildDefaultTeamGroupRules({
-      commanderAgent: input.commanderAgent,
-      advisorAgent: input.advisorAgent,
-      executorAgent: input.executorAgent
+      commanderAgent: resolvedCommander,
+      advisorAgent: resolvedAdvisor,
+      executorAgent: resolvedExecutor
     }),
     createdAt: Date.now()
   }
