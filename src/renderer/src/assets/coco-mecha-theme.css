@@ -1,28 +1,28 @@
-/* Coco Anime / Mecha Character Theme Enhancements */
+/* Coco Theme Workbench v2 — Rhine Lab Archive + Prism Glass + 0fps Idle Sleep */
 
 :root[data-coco-fx='on'] .app-layout {
   position: relative;
 }
 
-/* Subtle left & right industrial hazard stripes */
+/* Subtle left & right industrial accent strips */
 :root[data-coco-fx='on'] .app-layout::before,
 :root[data-coco-fx='on'] .app-layout::after {
   content: '';
   position: fixed;
-  top: 120px;
-  bottom: 48px;
-  width: 5px;
+  top: 112px;
+  bottom: 44px;
+  width: 4px;
   pointer-events: none;
   z-index: 35;
-  opacity: 0.42;
+  opacity: 0.36;
 }
 
 :root[data-coco-fx='on'] .app-layout::before {
   left: 1px;
   background: repeating-linear-gradient(
     135deg,
-    var(--coco-stripe-color, var(--ring)) 0 5px,
-    transparent 5px 11px
+    var(--coco-stripe-color, var(--ring)) 0 4px,
+    transparent 4px 10px
   );
 }
 
@@ -30,12 +30,12 @@
   right: 1px;
   background: repeating-linear-gradient(
     45deg,
-    var(--coco-stripe-color, var(--ring)) 0 5px,
-    transparent 5px 11px
+    var(--coco-stripe-color, var(--ring)) 0 4px,
+    transparent 4px 10px
   );
 }
 
-/* Sidebar subtle character gradient tint */
+/* Sidebar character gradient tint */
 :root[data-coco-fx='on'] [data-sidebar='sidebar'],
 :root[data-coco-fx='on'] .worktree-sidebar-surface {
   background-image: var(--coco-sidebar-gradient);
@@ -62,32 +62,151 @@
   opacity: 0.72;
 }
 
-/* Right-side translucent character lineart backdrop */
+/* Backdrop container */
 .coco-theme-artwork-backdrop {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 12;
   overflow: hidden;
-  mask-image: linear-gradient(100deg, transparent 28%, rgba(0, 0, 0, 0.9) 82%);
-  -webkit-mask-image: linear-gradient(100deg, transparent 28%, rgba(0, 0, 0, 0.9) 82%);
 }
 
+/* 1. Rhine-Lab inspired archive blueprint grid */
+.coco-archive-grid-layer {
+  position: absolute;
+  inset: 0;
+  opacity: var(--coco-artwork-opacity, 0.16);
+  background-image:
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size: 96px 96px;
+}
+
+.coco-archive-cols {
+  position: absolute;
+  top: 52px;
+  right: 36px;
+  display: flex;
+  gap: 72px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--muted-foreground);
+  opacity: 0.7;
+}
+
+.coco-archive-hatch-cell {
+  position: absolute;
+  top: 96px;
+  right: 192px;
+  width: 96px;
+  height: 96px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--coco-stripe-color, var(--ring)) 0 2px,
+    transparent 2px 9px
+  );
+  opacity: 0.32;
+}
+
+.coco-archive-stamp {
+  position: absolute;
+  top: 68px;
+  right: 28px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  opacity: 0.85;
+}
+
+.coco-archive-stamp-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.coco-archive-stamp-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--foreground);
+}
+
+.coco-archive-barcode {
+  height: 7px;
+  width: 84px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--foreground) 0 2px,
+    transparent 2px 4px,
+    var(--foreground) 4px 5px,
+    transparent 5px 8px
+  );
+  opacity: 0.65;
+}
+
+.coco-archive-watermark {
+  position: absolute;
+  right: 32px;
+  bottom: 24px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: clamp(32px, 5vw, 68px);
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: transparent;
+  -webkit-text-stroke: 1px var(--coco-theme-accent, var(--border));
+  opacity: 0.45;
+  white-space: nowrap;
+}
+
+/* 2. Diagonal slats */
+.coco-archive-diagonal-layer {
+  position: absolute;
+  inset: 0;
+  opacity: var(--coco-artwork-opacity, 0.16);
+  background: repeating-linear-gradient(-35deg, var(--border) 0 1px, transparent 1px 28px);
+}
+
+/* 3. Horizon survey ruler */
+.coco-archive-horizon-layer {
+  position: absolute;
+  inset: 0;
+  opacity: var(--coco-artwork-opacity, 0.16);
+}
+
+.coco-archive-horizon-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 62%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--coco-theme-accent, var(--border)) 30%,
+    var(--coco-theme-action, var(--border)) 70%,
+    transparent 100%
+  );
+}
+
+/* User custom wallpaper / lineart plane */
 .coco-theme-artwork-plane {
   position: absolute;
-  right: -2%;
-  bottom: -4%;
-  width: min(52vw, 680px);
-  height: min(86vh, 760px);
+  right: 0;
+  bottom: 0;
+  width: min(56vw, 720px);
+  height: min(88vh, 800px);
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;
-  opacity: 0.14;
-  transition: opacity 280ms ease;
-}
-
-.dark .coco-theme-artwork-plane {
-  opacity: 0.16;
+  opacity: var(--coco-artwork-opacity, 0.16);
+  filter: blur(var(--coco-artwork-blur, 0px));
+  transition:
+    opacity 240ms ease,
+    filter 240ms ease;
 }
 
 .coco-theme-artwork-custom-img {
@@ -95,15 +214,16 @@
   height: 100%;
   object-fit: contain;
   object-position: right bottom;
-  mix-blend-mode: multiply;
 }
 
-.dark .coco-theme-artwork-custom-img {
-  mix-blend-mode: screen;
-  opacity: 0.85;
+.coco-theme-content-scrim {
+  position: absolute;
+  inset: 0;
+  background-color: var(--background);
+  opacity: var(--coco-content-scrim, 0);
 }
 
-/* Boot sequence overlay animations */
+/* Boot & Resume animations */
 @keyframes coco-boot-scanline {
   0% {
     transform: translateY(-100%);
@@ -114,7 +234,7 @@
 }
 
 .coco-boot-scanline {
-  animation: coco-boot-scanline 4.2s linear infinite;
+  animation: coco-boot-scanline 4.4s linear infinite;
 }
 
 @keyframes coco-boot-pulse {
@@ -128,5 +248,112 @@
 }
 
 .coco-boot-pulse {
-  animation: coco-boot-pulse 2s ease-in-out infinite;
+  animation: coco-boot-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes coco-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.coco-spin-slow {
+  animation: coco-spin-slow 12s linear infinite;
+}
+
+/* 4 Cinema Exit Transitions */
+.coco-boot-exit-doors .coco-boot-door-left {
+  transform: translateX(-105%);
+}
+
+.coco-boot-exit-doors .coco-boot-door-right {
+  transform: translateX(105%);
+}
+
+.coco-boot-exit-decode {
+  opacity: 0;
+  transform: scale(1.06);
+  filter: blur(10px);
+  transition:
+    opacity 420ms ease,
+    transform 420ms ease,
+    filter 420ms ease;
+}
+
+.coco-boot-exit-glitch {
+  opacity: 0;
+  transform: skewX(8deg) scale(1.03);
+  filter: hue-rotate(40deg) contrast(1.4);
+  transition:
+    opacity 360ms ease,
+    transform 360ms ease,
+    filter 360ms ease;
+}
+
+.coco-boot-exit-iris {
+  clip-path: polygon(50% 50%, 50% 50%, 50% 50%, 50% 50%, 50% 50%, 50% 50%);
+  opacity: 0;
+  transition:
+    clip-path 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 420ms ease;
+}
+
+/* Resume lightweight transition */
+@keyframes coco-resume-scan {
+  0% {
+    transform: translateY(-20vh);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(110vh);
+    opacity: 0;
+  }
+}
+
+.coco-resume-scan {
+  animation: coco-resume-scan 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes coco-resume-iris {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+.coco-resume-iris {
+  animation: coco-resume-iris 460ms ease-out forwards;
+}
+
+@keyframes coco-resume-glitch {
+  0% {
+    opacity: 0.55;
+    transform: translateX(-6px);
+  }
+  50% {
+    opacity: 0.35;
+    transform: translateX(6px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+}
+
+.coco-resume-glitch {
+  animation: coco-resume-glitch 340ms steps(4) forwards;
+}
+
+/* 0fps idle sleep when window is hidden */
+:root[data-coco-paused='true'] .coco-boot-scanline,
+:root[data-coco-paused='true'] .coco-boot-pulse,
+:root[data-coco-paused='true'] .coco-spin-slow {
+  animation-play-state: paused !important;
 }

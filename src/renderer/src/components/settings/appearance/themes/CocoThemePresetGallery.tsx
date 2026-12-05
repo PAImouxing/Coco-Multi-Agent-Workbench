@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Copy, Moon, Store, Sun } from 'lucide-react'
 import { toast } from 'sonner'
-import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
@@ -11,8 +10,8 @@ import {
   COCO_THEME_CHANGED_EVENT,
   COCO_THEME_PRESETS,
   ensureCocoThemePresetSync,
+  getActiveCocoThemeMode,
   getActiveCocoThemePreset,
-  getCocoThemeCircleStyle,
   readCocoBootMode,
   readCocoThemeCustomAssets,
   readCocoThemeFxSettings,
@@ -23,12 +22,7 @@ import {
   type CocoThemePreset
 } from './coco-theme-presets'
 import { CocoThemeCharacterControls } from './CocoThemeCharacterControls'
-
-function circleEdgeShadow(mode: CocoThemeAppearance): string {
-  return mode === 'dark'
-    ? 'inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 1px 2px rgb(0 0 0 / 0.18)'
-    : 'inset 0 0 0 1px rgb(0 0 0 / 0.10), 0 1px 2px rgb(0 0 0 / 0.08)'
-}
+import { CocoThemeEmblem } from './CocoThemeEmblem'
 
 export function CocoThemePresetGallery({
   settings,
@@ -46,6 +40,7 @@ export function CocoThemePresetGallery({
   const [darkPresetId, setDarkPresetId] = useState<CocoThemeId>(() =>
     readStoredCocoThemePreset('dark')
   )
+  const [activeMode, setActiveMode] = useState<CocoThemeAppearance>(getActiveCocoThemeMode)
   const [fx, setFx] = useState(() => readCocoThemeFxSettings())
   const [bootMode, setBootMode] = useState(() => readCocoBootMode())
   const [activePreset, setActivePreset] = useState<CocoThemePreset>(() =>
@@ -59,6 +54,7 @@ export function CocoThemePresetGallery({
     const current = getActiveCocoThemePreset()
     setLightPresetId(readStoredCocoThemePreset('light'))
     setDarkPresetId(readStoredCocoThemePreset('dark'))
+    setActiveMode(getActiveCocoThemeMode())
     setFx(readCocoThemeFxSettings())
     setBootMode(readCocoBootMode())
     setActivePreset(current)
@@ -100,10 +96,10 @@ export function CocoThemePresetGallery({
       <div className="flex items-center justify-between gap-3 px-1">
         <div>
           <h3 className="text-base font-semibold leading-tight text-foreground">
-            {t('auto.components.settings.AppearancePane.932ff1fbff', '角色主题工作台')}
+            {t('auto.components.settings.AppearancePane.932ff1fbff', '角色与机能主题工作台')}
           </h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            每套主题含浅/深双色板、专属角色线稿暗纹、机能斜纹与专属语音开机仪式
+            12 套专属徽标与整机配色 · 随时按 Alt+Shift+R 呼出实时悬浮控制台
           </p>
         </div>
         {!isWebClientLocation() ? (
@@ -112,7 +108,6 @@ export function CocoThemePresetGallery({
             variant="outline"
             size="sm"
             onClick={() => requestPluginBrowse('themes')}
-            className="h-8 gap-1.5 rounded-lg text-xs"
           >
             <Store className="size-3.5" />
             {t('auto.components.settings.AppearanceThemeControl.browseThemes', '浏览更多主题')}
@@ -124,69 +119,89 @@ export function CocoThemePresetGallery({
         {COCO_THEME_PRESETS.map((preset) => {
           const lightPicked = lightPresetId === preset.id
           const darkPicked = darkPresetId === preset.id
+          const isCurrent =
+            (activeMode === 'light' && lightPicked) || (activeMode === 'dark' && darkPicked)
+          const previewPalette = preset.previews[activeMode]
+
           return (
             <div
               key={preset.id}
-              className="flex flex-col justify-between rounded-xl border border-border/60 bg-card/40 p-3 shadow-xs/5 transition-colors hover:border-border"
+              className="flex flex-col justify-between overflow-hidden rounded-xl border bg-card/60 p-3 transition-colors"
+              style={{
+                borderColor: isCurrent ? previewPalette.accent : undefined
+              }}
             >
-              <div className="flex min-h-16 items-center justify-center gap-2.5 px-2 pt-1.5 pb-2">
-                {(['light', 'dark'] as const).map((mode) => {
-                  const isPicked = mode === 'light' ? lightPicked : darkPicked
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      aria-label={`${preset.label} ${mode === 'light' ? '浅色' : '深色'}`}
-                      aria-pressed={isPicked}
-                      title={`${preset.label} · ${mode === 'light' ? '浅色模式' : '深色模式'}`}
-                      onClick={() => handleSelectMode(preset, mode)}
-                      className={cn(
-                        'relative flex size-[68px] shrink-0 transform-gpu cursor-pointer items-center justify-center rounded-full p-1.5 outline-none transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring',
-                        isPicked && 'hover:scale-100'
-                      )}
+              {/* Miniature workbench preview with theme-specific emblem */}
+              <div
+                className="relative mb-2.5 flex h-20 w-full overflow-hidden rounded-lg border"
+                style={{
+                  backgroundColor: previewPalette.canvas,
+                  borderColor: previewPalette.border
+                }}
+              >
+                {/* Mini sidebar */}
+                <div
+                  className="flex w-11 shrink-0 flex-col items-center justify-between border-r py-2"
+                  style={{
+                    backgroundImage: previewPalette.sidebarGradient,
+                    borderColor: previewPalette.border
+                  }}
+                >
+                  <CocoThemeEmblem
+                    themeId={preset.id}
+                    color={previewPalette.accent}
+                    accentColor={previewPalette.messageAction}
+                    className="size-5"
+                  />
+                  <div className="flex flex-col gap-1">
+                    <span
+                      className="h-1 w-5 rounded-full"
+                      style={{ backgroundColor: previewPalette.accent }}
+                    />
+                    <span
+                      className="h-1 w-4 rounded-full opacity-45"
+                      style={{ backgroundColor: previewPalette.textMuted }}
+                    />
+                  </div>
+                </div>
+
+                {/* Mini workspace canvas */}
+                <div className="relative flex flex-1 flex-col justify-between p-2">
+                  <div className="flex items-center justify-between">
+                    <span
+                      className="font-mono text-[9px] font-semibold tracking-widest"
+                      style={{ color: previewPalette.textMuted }}
                     >
+                      {preset.codeName} // {preset.id.toUpperCase()}
+                    </span>
+                    <span
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: previewPalette.messageAction }}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div
+                      className="h-2.5 w-3/4 rounded"
+                      style={{ backgroundColor: previewPalette.accentSurface }}
+                    />
+                    <div className="flex items-center gap-1.5">
                       <span
-                        aria-hidden="true"
-                        className="relative block size-14 shrink-0 overflow-hidden rounded-full border-2 border-background"
-                        style={{ boxShadow: circleEdgeShadow(mode) }}
-                      >
-                        <span
-                          className="absolute inset-0 rounded-full"
-                          style={getCocoThemeCircleStyle(preset.previews[mode], mode)}
-                        />
-                      </span>
-                      {isPicked ? (
-                        <>
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute inset-0 rounded-full"
-                            style={{ boxShadow: 'inset 0 0 0 2px var(--ring)' }}
-                          />
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute right-0.5 bottom-0.5 flex size-5 items-center justify-center rounded-full border border-border/70 bg-background text-foreground shadow-sm"
-                          >
-                            {mode === 'light' ? (
-                              <Sun className="size-3" />
-                            ) : (
-                              <Moon className="size-3" />
-                            )}
-                          </span>
-                        </>
-                      ) : null}
-                    </button>
-                  )
-                })}
+                        className="h-2.5 w-10 rounded"
+                        style={{ backgroundColor: previewPalette.accent }}
+                      />
+                      <span
+                        className="h-2 w-12 rounded opacity-45"
+                        style={{ backgroundColor: previewPalette.border }}
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              <div className="mt-1 flex items-center justify-between gap-2 px-1 pt-1">
+              {/* Title + Copy */}
+              <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-medium text-foreground">
-                    <span className="mr-1.5 font-mono text-[11px] text-muted-foreground">
-                      {preset.codeName}
-                    </span>
-                    {preset.label}
-                  </div>
+                  <div className="truncate text-sm font-medium text-foreground">{preset.label}</div>
                   <div className="truncate text-[11px] text-muted-foreground">
                     {preset.subtitle}
                   </div>
@@ -200,6 +215,28 @@ export function CocoThemePresetGallery({
                 >
                   <Copy className="size-3.5" />
                 </button>
+              </div>
+
+              {/* Light / Dark mode selector buttons */}
+              <div className="grid grid-cols-2 gap-1.5">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={lightPicked ? 'default' : 'outline'}
+                  onClick={() => handleSelectMode(preset, 'light')}
+                >
+                  <Sun className="size-3" />
+                  浅色
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={darkPicked ? 'default' : 'outline'}
+                  onClick={() => handleSelectMode(preset, 'dark')}
+                >
+                  <Moon className="size-3" />
+                  深色
+                </Button>
               </div>
             </div>
           )

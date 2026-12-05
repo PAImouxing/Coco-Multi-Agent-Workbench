@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Volume2, VolumeX, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import {
   COCO_BOOT_REPLAY_EVENT,
   getActiveCocoThemeMode,
@@ -12,19 +13,28 @@ import {
   readCocoThemeFxSettings,
   shouldRunCocoBootSequence,
   writeCocoThemeFxSettings,
+  type CocoBootExitFx,
+  type CocoBootStyle,
   type CocoThemeAppearance,
   type CocoThemeCustomAssets,
   type CocoThemePreset
 } from './coco-theme-presets'
 import { CocoBootAudioController } from './coco-boot-audio'
-import { CocoThemeArtworkSvg } from './CocoThemeArtworkSvg'
-
-const CUE_INTERVAL_MS = 1050
+import { CocoThemeEmblem } from './CocoThemeEmblem'
+import { CocoTerminalBootView } from './CocoTerminalBootView'
 
 type ActiveBootState = {
   preset: CocoThemePreset
   mode: CocoThemeAppearance
   assets: CocoThemeCustomAssets
+  bootStyle: CocoBootStyle
+  exitFx: CocoBootExitFx
+}
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms)
+  })
 }
 
 export function CocoBootSequenceOverlay(): React.JSX.Element | null {
@@ -34,42 +44,67 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
     if (!shouldRunCocoBootSequence(mode, hasCocoBootSequencePlayed(preset.id))) {
       return null
     }
+    const fx = readCocoThemeFxSettings()
     return {
       preset,
       mode: getActiveCocoThemeMode(),
-      assets: readCocoThemeCustomAssets(preset.id)
+      assets: readCocoThemeCustomAssets(preset.id),
+      bootStyle: fx.bootStyle,
+      exitFx: fx.bootExitFx
     }
   })
   const [cueIndex, setCueIndex] = useState(0)
   const [readyToEnter, setReadyToEnter] = useState(false)
+  const [exiting, setExiting] = useState(false)
   const [voiceOn, setVoiceOn] = useState(() => readCocoThemeFxSettings().voiceEnabled)
   const audioRef = useRef<CocoBootAudioController | null>(null)
+  const exitTimerRef = useRef<number | null>(null)
 
   const closeBoot = useCallback((): void => {
+    if (exiting) {
+      return
+    }
     audioRef.current?.stopAll()
-    setBootState((prev) => {
-      if (prev) {
-        markCocoBootSequencePlayed(prev.preset.id)
-      }
-      return null
-    })
-  }, [])
+    setExiting(true)
+    exitTimerRef.current = window.setTimeout(() => {
+      setBootState((prev) => {
+        if (prev) {
+          markCocoBootSequencePlayed(prev.preset.id)
+        }
+        return null
+      })
+      setExiting(false)
+    }, 430)
+  }, [exiting])
 
   const startBoot = useCallback((): void => {
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current)
+      exitTimerRef.current = null
+    }
     const preset = getActiveCocoThemePreset()
+    const fx = readCocoThemeFxSettings()
     setCueIndex(0)
     setReadyToEnter(false)
-    setVoiceOn(readCocoThemeFxSettings().voiceEnabled)
+    setExiting(false)
+    setVoiceOn(fx.voiceEnabled)
     setBootState({
       preset,
       mode: getActiveCocoThemeMode(),
-      assets: readCocoThemeCustomAssets(preset.id)
+      assets: readCocoThemeCustomAssets(preset.id),
+      bootStyle: fx.bootStyle,
+      exitFx: fx.bootExitFx
     })
   }, [])
 
   useEffect(() => {
     window.addEventListener(COCO_BOOT_REPLAY_EVENT, startBoot)
-    return () => window.removeEventListener(COCO_BOOT_REPLAY_EVENT, startBoot)
+    return () => {
+      window.removeEventListener(COCO_BOOT_REPLAY_EVENT, startBoot)
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current)
+      }
+    }
   }, [startBoot])
 
   useEffect(() => {
@@ -86,10 +121,12 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [bootState, closeBoot])
 
+  // Event-driven sequential playback: waits for each spoken cue to finish cleanly before advancing.
   useEffect(() => {
     if (!bootState) {
       return
     }
+    let cancelled = false
     const controller = new CocoBootAudioController()
     audioRef.current = controller
     const cues = bootState.preset.boot.cues
@@ -98,33 +135,37 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
       controller.playCustomAudio(bootState.assets.audioDataUrl)
     }
 
-    const triggerCueAudio = (idx: number): void => {
-      if (!voiceOn) {
-        return
+    const runSequence = async (): Promise<void> => {
+      const silentStepMs = bootState.bootStyle === 'terminal' ? 780 : 1850
+      for (let idx = 0; idx < cues.length; idx += 1) {
+        if (cancelled) {
+          return
+        }
+        setCueIndex(idx)
+        if (voiceOn) {
+          controller.playSynthCue(bootState.preset.boot.voice.synthPreset, idx)
+          if (!useCustomAudio) {
+            await controller.speakCueAndWait(bootState.preset.boot, cues[idx])
+            if (cancelled) {
+              return
+            }
+            await waitMs(420)
+          } else {
+            await waitMs(2200)
+          }
+        } else {
+          await waitMs(silentStepMs)
+        }
       }
-      controller.playSynthCue(bootState.preset.boot.voice.synthPreset, idx)
-      if (!useCustomAudio) {
-        controller.speakCue(bootState.preset.boot, cues[idx])
+      if (!cancelled) {
+        setReadyToEnter(true)
       }
     }
 
-    triggerCueAudio(0)
-    const timers: number[] = []
-    for (let idx = 1; idx < cues.length; idx += 1) {
-      const id = window.setTimeout(() => {
-        setCueIndex(idx)
-        triggerCueAudio(idx)
-        if (idx === cues.length - 1) {
-          setReadyToEnter(true)
-        }
-      }, idx * CUE_INTERVAL_MS)
-      timers.push(id)
-    }
+    void runSequence()
 
     return () => {
-      for (const id of timers) {
-        window.clearTimeout(id)
-      }
+      cancelled = true
       controller.stopAll()
       audioRef.current = null
     }
@@ -134,7 +175,7 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
     return null
   }
 
-  const { preset, mode, assets } = bootState
+  const { preset, mode, assets, bootStyle, exitFx } = bootState
   const palette = preset.previews[mode]
   const boot = preset.boot
   const currentCue = boot.cues[cueIndex] ?? boot.cues[0]
@@ -155,9 +196,14 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
     }
   }
 
+  const exitClass = exiting ? `coco-boot-exit-${exitFx}` : ''
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden p-6 backdrop-blur-md"
+      className={cn(
+        'fixed inset-0 z-50 flex items-center justify-center overflow-hidden p-6 backdrop-blur-md',
+        exitClass
+      )}
       style={{
         backgroundColor: palette.canvas,
         color: palette.text
@@ -166,6 +212,20 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
       aria-modal="true"
       aria-label={`${preset.label} 开机同步仪式`}
     >
+      {/* Blast doors overlay for 'doors' exit animation */}
+      {exitFx === 'doors' ? (
+        <>
+          <div
+            className="coco-boot-door-left pointer-events-none absolute inset-y-0 left-0 w-1/2 border-r transition-transform duration-400"
+            style={{ backgroundColor: palette.canvas, borderColor: palette.border }}
+          />
+          <div
+            className="coco-boot-door-right pointer-events-none absolute inset-y-0 right-0 w-1/2 border-l transition-transform duration-400"
+            style={{ backgroundColor: palette.canvas, borderColor: palette.border }}
+          />
+        </>
+      ) : null}
+
       {/* Energy / LCL liquid rising background */}
       <div
         className="pointer-events-none absolute inset-x-0 bottom-0 transition-all duration-700"
@@ -174,23 +234,6 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
           background: `linear-gradient(180deg, transparent 0%, ${boot.liquidGlow} 100%)`
         }}
       />
-
-      {/* Character lineart watermark */}
-      <div className="pointer-events-none absolute right-0 bottom-0 h-[82vh] w-[52vw] max-w-[640px] opacity-20">
-        {assets.artworkDataUrl ? (
-          <img
-            src={assets.artworkDataUrl}
-            alt=""
-            className="h-full w-full object-contain object-right-bottom"
-          />
-        ) : (
-          <CocoThemeArtworkSvg
-            themeId={preset.id}
-            strokeColor={palette.accent}
-            accentColor={palette.messageAction}
-          />
-        )}
-      </div>
 
       {/* Moving scanline */}
       <div
@@ -201,7 +244,7 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
       />
 
       {/* Top right quick controls */}
-      <div className="absolute top-11 right-5 z-10 flex items-center gap-2">
+      <div className="absolute top-11 right-5 z-20 flex items-center gap-2">
         <Button type="button" variant="outline" size="sm" onClick={handleToggleVoice}>
           {voiceOn ? <Volume2 className="size-3.5" /> : <VolumeX className="size-3.5" />}
           {voiceOn ? '语音已开' : '已静音'}
@@ -212,115 +255,121 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
         </Button>
       </div>
 
-      {/* Center pilot sync card */}
-      <div
-        className="relative z-10 flex w-full max-w-lg flex-col items-center rounded-2xl border p-7 shadow-xl"
-        style={{
-          backgroundColor: palette.surface,
-          borderColor: palette.border
-        }}
-      >
+      {bootStyle === 'terminal' ? (
+        <CocoTerminalBootView
+          preset={preset}
+          palette={palette}
+          cueIndex={cueIndex}
+          readyToEnter={readyToEnter}
+          onEnter={closeBoot}
+        />
+      ) : (
         <div
-          className="mb-4 flex w-full items-center justify-between border-b pb-3 text-xs font-mono tracking-widest"
-          style={{ borderColor: palette.border, color: palette.textMuted }}
-        >
-          <span>{boot.systemTag}</span>
-          <span className="coco-boot-pulse" style={{ color: boot.ringColor }}>
-            {readyToEnter ? 'SYNC LOCKED' : 'SYNCHRONIZING'}
-          </span>
-        </div>
-
-        {/* Sync ring + Pilot badge / custom avatar */}
-        <div className="relative my-2 flex size-40 items-center justify-center">
-          <svg className="size-full -rotate-90" viewBox="0 0 144 144">
-            <circle
-              cx="72"
-              cy="72"
-              r={ringRadius}
-              stroke={palette.border}
-              strokeWidth="6"
-              fill="none"
-            />
-            <circle
-              cx="72"
-              cy="72"
-              r={ringRadius}
-              stroke={boot.ringColor}
-              strokeWidth="6"
-              strokeLinecap="round"
-              strokeDasharray={ringCircumference}
-              strokeDashoffset={ringDashOffset}
-              fill="none"
-              className="transition-all duration-700"
-            />
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-            {assets.avatarDataUrl ? (
-              <img
-                src={assets.avatarDataUrl}
-                alt={boot.pilotName}
-                className="mb-1 size-12 rounded-full border object-cover"
-                style={{ borderColor: boot.ringColor }}
-              />
-            ) : (
-              <span
-                className="font-mono text-xs font-bold tracking-widest"
-                style={{ color: palette.textMuted }}
-              >
-                {preset.codeName}
-              </span>
-            )}
-            <span className="font-mono text-xl font-bold" style={{ color: boot.ringColor }}>
-              {syncPercentDisplay}
-            </span>
-          </div>
-        </div>
-
-        <h2 className="mt-2 text-lg font-semibold tracking-wide">{boot.pilotName}</h2>
-        <p className="mt-0.5 text-xs tracking-wider" style={{ color: palette.textMuted }}>
-          {boot.pilotTitle}
-        </p>
-
-        {/* Bilingual subtitle ticker */}
-        <div
-          className="mt-5 w-full rounded-xl border px-4 py-3 text-center"
+          className="relative z-10 flex w-full max-w-lg flex-col items-center rounded-2xl border p-7 shadow-xl"
           style={{
-            backgroundColor: palette.accentSurface,
+            backgroundColor: palette.surface,
             borderColor: palette.border
           }}
         >
-          <div className="text-xs font-medium tracking-wide" style={{ color: palette.textMuted }}>
-            {currentCue.ja}
-          </div>
-          <div className="mt-1 text-sm font-semibold">{currentCue.zh}</div>
-        </div>
-
-        {/* Step dots */}
-        <div className="mt-4 flex items-center gap-1.5">
-          {boot.cues.map((cue, idx) => (
-            <span
-              key={cue.zh}
-              className="h-1.5 rounded-full transition-all duration-300"
-              style={{
-                width: idx === cueIndex ? '22px' : '8px',
-                backgroundColor: idx <= cueIndex ? boot.ringColor : palette.border
-              }}
-            />
-          ))}
-        </div>
-
-        <div className="mt-6 flex w-full items-center justify-center gap-3">
-          <Button
-            type="button"
-            size="lg"
-            onClick={closeBoot}
-            className="min-w-[220px]"
-            style={{ backgroundColor: boot.ringColor, color: '#ffffff' }}
+          <div
+            className="mb-4 flex w-full items-center justify-between border-b pb-3 font-mono text-xs tracking-widest"
+            style={{ borderColor: palette.border, color: palette.textMuted }}
           >
-            {readyToEnter ? boot.confirmButtonLabel : '立即进入工作台'}
-          </Button>
+            <span>{boot.systemTag}</span>
+            <span className="coco-boot-pulse" style={{ color: boot.ringColor }}>
+              {readyToEnter ? 'SYNC LOCKED' : 'SYNCHRONIZING'}
+            </span>
+          </div>
+
+          <div className="relative my-2 flex size-40 items-center justify-center">
+            <svg className="size-full -rotate-90" viewBox="0 0 144 144">
+              <circle
+                cx="72"
+                cy="72"
+                r={ringRadius}
+                stroke={palette.border}
+                strokeWidth="6"
+                fill="none"
+              />
+              <circle
+                cx="72"
+                cy="72"
+                r={ringRadius}
+                stroke={boot.ringColor}
+                strokeWidth="6"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringDashOffset}
+                fill="none"
+                className="transition-all duration-700"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+              {assets.avatarDataUrl ? (
+                <img
+                  src={assets.avatarDataUrl}
+                  alt={boot.pilotName}
+                  className="mb-1 size-12 rounded-full border object-cover"
+                  style={{ borderColor: boot.ringColor }}
+                />
+              ) : (
+                <CocoThemeEmblem
+                  themeId={preset.id}
+                  color={palette.accent}
+                  accentColor={palette.messageAction}
+                  className="mb-1 size-9"
+                />
+              )}
+              <span className="font-mono text-lg font-bold" style={{ color: boot.ringColor }}>
+                {syncPercentDisplay}
+              </span>
+            </div>
+          </div>
+
+          <h2 className="mt-2 text-lg font-semibold tracking-wide">{boot.pilotName}</h2>
+          <p className="mt-0.5 text-xs tracking-wider" style={{ color: palette.textMuted }}>
+            {boot.pilotTitle}
+          </p>
+
+          <div
+            className="mt-5 w-full rounded-xl border px-4 py-3 text-center"
+            style={{
+              backgroundColor: palette.accentSurface,
+              borderColor: palette.border
+            }}
+          >
+            <div className="text-xs font-medium tracking-wide" style={{ color: palette.textMuted }}>
+              {currentCue.ja}
+            </div>
+            <div className="mt-1 text-sm font-semibold">{currentCue.zh}</div>
+          </div>
+
+          <div className="mt-4 flex items-center gap-1.5">
+            {boot.cues.map((cue, idx) => (
+              <span
+                key={cue.zh}
+                className="h-1.5 rounded-full transition-all duration-300"
+                style={{
+                  width: idx === cueIndex ? '22px' : '8px',
+                  backgroundColor: idx <= cueIndex ? boot.ringColor : palette.border
+                }}
+              />
+            ))}
+          </div>
+
+          <div className="mt-6 flex w-full items-center justify-center gap-3">
+            <Button
+              type="button"
+              size="lg"
+              onClick={closeBoot}
+              className="min-w-[220px]"
+              style={{ backgroundColor: boot.ringColor, color: '#ffffff' }}
+            >
+              {readyToEnter ? boot.confirmButtonLabel : '立即进入工作台'}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

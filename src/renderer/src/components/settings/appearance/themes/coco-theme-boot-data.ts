@@ -1,6 +1,8 @@
+import { EXTRA_COCO_THEME_BOOT_CONFIGS } from './coco-theme-boot-data-extra'
 import type { CocoThemeBootConfig, CocoThemeId } from './coco-theme-types'
 
 export const COCO_THEME_BOOT_CONFIGS: Readonly<Record<CocoThemeId, CocoThemeBootConfig>> = {
+  ...EXTRA_COCO_THEME_BOOT_CONFIGS,
   unit00: {
     systemTag: 'UNIT-00 // NERV PROTO',
     pilotName: '绫波丽 · 零号机',

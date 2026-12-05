@@ -1,21 +1,28 @@
-import type { CSSProperties } from 'react'
+import { applyCocoThemeTokensToDocument } from './coco-theme-dom-apply'
 import {
   COCO_THEME_PRESETS,
   DEFAULT_COCO_THEME_ID,
+  type CocoBackdropPattern,
+  type CocoBootExitFx,
   type CocoBootMode,
+  type CocoBootStyle,
+  type CocoResumeFx,
   type CocoThemeAppearance,
   type CocoThemeCustomAssets,
   type CocoThemeFxSettings,
   type CocoThemeId,
-  type CocoThemePaletteColors,
   type CocoThemePreset
 } from './coco-theme-preset-data'
 
 export {
   COCO_THEME_PRESETS,
   DEFAULT_COCO_THEME_ID,
+  type CocoBackdropPattern,
   type CocoBootCue,
+  type CocoBootExitFx,
   type CocoBootMode,
+  type CocoBootStyle,
+  type CocoResumeFx,
   type CocoSynthPreset,
   type CocoThemeAppearance,
   type CocoThemeBootConfig,
@@ -41,44 +48,62 @@ export const COCO_BOOT_REPLAY_EVENT = 'coco:theme-boot-replay'
 const DEFAULT_FX_SETTINGS: CocoThemeFxSettings = {
   showArtwork: true,
   showMechaChrome: true,
-  voiceEnabled: true
+  voiceEnabled: true,
+  bootStyle: 'sync',
+  bootExitFx: 'doors',
+  backdropPattern: 'grid',
+  resumeFx: 'scan',
+  artworkOpacity: 16,
+  artworkBlur: 0,
+  contentScrim: 0
 }
 
-const PREVIEW_SPECS = {
-  light: {
-    baseTarget: '#ffffff',
-    baseWeight: 0.8,
-    accent: { center: [0.72, 0.22], middleOffset: 0.28, middleOpacity: 0.72, endOffset: 0.58 },
-    action: { center: [0.18, 0.82], startOpacity: 0.45, endOffset: 0.55 },
-    scale: 1.1,
-    blurAt56Px: 3
-  },
-  dark: {
-    baseTarget: '#09090b',
-    baseWeight: 0.8,
-    accent: { center: [0.28, 0.78], middleOffset: 0.28, middleOpacity: 0.62, endOffset: 0.58 },
-    action: { center: [0.82, 0.18], startOpacity: 0.45, endOffset: 0.55 },
-    scale: 1.1,
-    blurAt56Px: 3
+function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== 'number' || Number.isNaN(value)) {
+    return fallback
   }
-} as const
+  return Math.min(max, Math.max(min, Math.round(value)))
+}
 
-export function getCocoThemeCircleStyle(
-  colors: CocoThemePaletteColors,
-  mode: CocoThemeAppearance
-): CSSProperties {
-  const spec = PREVIEW_SPECS[mode]
-  const modeBase = `color-mix(in oklab, ${colors.canvas} ${spec.baseWeight * 100}%, ${spec.baseTarget})`
-  const accentPosition = `${spec.accent.center[0] * 100}% ${spec.accent.center[1] * 100}%`
-  const actionPosition = `${spec.action.center[0] * 100}% ${spec.action.center[1] * 100}%`
+function readJsonRecord(raw: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return Object.fromEntries(Object.entries(parsed))
+    }
+  } catch {
+    // Ignore malformed JSON.
+  }
+  return null
+}
+
+function normalizeFxSettings(rec: Record<string, unknown>): CocoThemeFxSettings {
+  const bootStyle: CocoBootStyle = rec.bootStyle === 'terminal' ? 'terminal' : 'sync'
+  const bootExitFx: CocoBootExitFx =
+    rec.bootExitFx === 'decode' || rec.bootExitFx === 'glitch' || rec.bootExitFx === 'iris'
+      ? rec.bootExitFx
+      : 'doors'
+  const backdropPattern: CocoBackdropPattern =
+    rec.backdropPattern === 'diagonal' ||
+    rec.backdropPattern === 'horizon' ||
+    rec.backdropPattern === 'plain'
+      ? rec.backdropPattern
+      : 'grid'
+  const resumeFx: CocoResumeFx =
+    rec.resumeFx === 'iris' || rec.resumeFx === 'glitch' || rec.resumeFx === 'off'
+      ? rec.resumeFx
+      : 'scan'
   return {
-    backgroundColor: modeBase,
-    backgroundImage: [
-      `radial-gradient(circle at ${accentPosition} in oklab, ${colors.accent} 0%, color-mix(in oklab, ${colors.accent} ${spec.accent.middleOpacity * 100}%, transparent) ${spec.accent.middleOffset * 100}%, transparent ${spec.accent.endOffset * 100}%)`,
-      `radial-gradient(circle at ${actionPosition} in oklab, color-mix(in oklab, ${colors.messageAction} ${spec.action.startOpacity * 100}%, transparent) 0%, transparent ${spec.action.endOffset * 100}%)`
-    ].join(', '),
-    filter: `blur(${spec.blurAt56Px}px)`,
-    transform: `scale(${spec.scale})`
+    showArtwork: typeof rec.showArtwork === 'boolean' ? rec.showArtwork : true,
+    showMechaChrome: typeof rec.showMechaChrome === 'boolean' ? rec.showMechaChrome : true,
+    voiceEnabled: typeof rec.voiceEnabled === 'boolean' ? rec.voiceEnabled : true,
+    bootStyle,
+    bootExitFx,
+    backdropPattern,
+    resumeFx,
+    artworkOpacity: clampNumber(rec.artworkOpacity, DEFAULT_FX_SETTINGS.artworkOpacity, 0, 45),
+    artworkBlur: clampNumber(rec.artworkBlur, DEFAULT_FX_SETTINGS.artworkBlur, 0, 12),
+    contentScrim: clampNumber(rec.contentScrim, DEFAULT_FX_SETTINGS.contentScrim, 0, 85)
   }
 }
 
@@ -95,7 +120,7 @@ export function readStoredCocoThemePreset(mode: CocoThemeAppearance): CocoThemeI
       return matched.id
     }
   } catch {
-    // Ignore storage access errors in restricted environments.
+    // Ignore storage access errors.
   }
   return DEFAULT_COCO_THEME_ID
 }
@@ -122,37 +147,21 @@ export function getActiveCocoThemePreset(): CocoThemePreset {
   return findCocoThemePreset(readStoredCocoThemePreset(getActiveCocoThemeMode()))
 }
 
-function readJsonRecord(raw: string): Record<string, unknown> | null {
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return Object.fromEntries(Object.entries(parsed))
-    }
-  } catch {
-    // Ignore malformed JSON.
-  }
-  return null
-}
-
 export function readCocoThemeFxSettings(): CocoThemeFxSettings {
   try {
     const raw = window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.fx)
     const rec = raw ? readJsonRecord(raw) : null
     if (rec) {
-      return {
-        showArtwork: typeof rec.showArtwork === 'boolean' ? rec.showArtwork : true,
-        showMechaChrome: typeof rec.showMechaChrome === 'boolean' ? rec.showMechaChrome : true,
-        voiceEnabled: typeof rec.voiceEnabled === 'boolean' ? rec.voiceEnabled : true
-      }
+      return normalizeFxSettings(rec)
     }
   } catch {
-    // Fallback to defaults on corrupted storage.
+    // Fallback to defaults.
   }
   return DEFAULT_FX_SETTINGS
 }
 
 export function writeCocoThemeFxSettings(next: Partial<CocoThemeFxSettings>): CocoThemeFxSettings {
-  const merged: CocoThemeFxSettings = { ...readCocoThemeFxSettings(), ...next }
+  const merged = normalizeFxSettings({ ...readCocoThemeFxSettings(), ...next })
   try {
     window.localStorage.setItem(COCO_THEME_STORAGE_KEYS.fx, JSON.stringify(merged))
   } catch {
@@ -254,7 +263,7 @@ export function writeCocoThemeCustomAssets(
       JSON.stringify(merged)
     )
   } catch {
-    // Ignore quota errors cleanly.
+    // Ignore quota errors.
   }
   window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
   return merged
@@ -273,40 +282,10 @@ export function applyActiveCocoThemePreset(): void {
   if (typeof document === 'undefined') {
     return
   }
-  const root = document.documentElement
   const mode = getActiveCocoThemeMode()
   const preset = findCocoThemePreset(readStoredCocoThemePreset(mode))
   const fx = readCocoThemeFxSettings()
-  const colors = preset.previews[mode]
-
-  root.dataset.cocoTheme = preset.id
-  root.dataset.cocoFx = fx.showMechaChrome ? 'on' : 'off'
-
-  root.style.setProperty('--background', colors.canvas)
-  root.style.setProperty('--foreground', colors.text)
-  root.style.setProperty('--card', colors.surface)
-  root.style.setProperty('--card-foreground', colors.text)
-  root.style.setProperty('--popover', colors.surface)
-  root.style.setProperty('--popover-foreground', colors.text)
-  root.style.setProperty('--muted', colors.accentSurface)
-  root.style.setProperty('--muted-foreground', colors.textMuted)
-  root.style.setProperty('--accent', colors.accentSurface)
-  root.style.setProperty('--accent-foreground', colors.text)
-  root.style.setProperty('--border', colors.border)
-  root.style.setProperty('--input', colors.input)
-  root.style.setProperty('--ring', colors.focus)
-  root.style.setProperty('--worktree-sidebar', colors.sidebar)
-  root.style.setProperty('--worktree-sidebar-foreground', colors.text)
-  root.style.setProperty('--worktree-sidebar-accent', colors.accentSurface)
-  root.style.setProperty('--worktree-sidebar-accent-foreground', colors.text)
-  root.style.setProperty('--worktree-sidebar-border', colors.border)
-  root.style.setProperty('--worktree-sidebar-divider', colors.border)
-  root.style.setProperty('--worktree-sidebar-ring', colors.focus)
-  root.style.setProperty('--coco-theme-accent', colors.accent)
-  root.style.setProperty('--coco-theme-action', colors.messageAction)
-  root.style.setProperty('--coco-sidebar-gradient', colors.sidebarGradient)
-  root.style.setProperty('--coco-stripe-color', colors.stripeColor)
-  root.style.setProperty('--coco-scan-glow', colors.scanGlow)
+  applyCocoThemeTokensToDocument(preset, mode, fx)
 }
 
 let themeSyncInstalled = false
@@ -318,6 +297,10 @@ export function ensureCocoThemePresetSync(): void {
   themeSyncInstalled = true
   applyActiveCocoThemePreset()
   window.addEventListener(COCO_THEME_CHANGED_EVENT, applyActiveCocoThemePreset)
+  const syncPause = (): void => {
+    document.documentElement.dataset.cocoPaused = document.hidden ? 'true' : 'false'
+  }
+  document.addEventListener('visibilitychange', syncPause)
   const observer = new MutationObserver(() => {
     applyActiveCocoThemePreset()
   })

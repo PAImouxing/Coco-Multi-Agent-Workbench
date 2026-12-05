@@ -1,10 +1,15 @@
 import { COCO_THEME_BOOT_CONFIGS } from './coco-theme-boot-data'
 import { EXTRA_COCO_THEME_PRESETS } from './coco-theme-preset-data-extra'
+import { V2_COCO_THEME_PRESETS } from './coco-theme-preset-data-v2'
 import type { CocoThemeId, CocoThemePreset } from './coco-theme-types'
 
 export type {
+  CocoBackdropPattern,
   CocoBootCue,
+  CocoBootExitFx,
   CocoBootMode,
+  CocoBootStyle,
+  CocoResumeFx,
   CocoSynthPreset,
   CocoThemeAppearance,
   CocoThemeBootConfig,
@@ -23,6 +28,7 @@ const CORE_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
     label: '绫波丽 · 零号机',
     subtitle: '白蓝冰晶 · 暖橙同步',
     codeName: '00',
+    watermarkText: 'UNIT-00 PROTO',
     boot: COCO_THEME_BOOT_CONFIGS.unit00,
     previews: {
       light: {
@@ -64,6 +70,7 @@ const CORE_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
     label: '初音未来 · Miku 01',
     subtitle: '苍青葱绿 · 舞台声波',
     codeName: '01',
+    watermarkText: 'MIKU 01 LIVE',
     boot: COCO_THEME_BOOT_CONFIGS.miku,
     previews: {
       light: {
@@ -105,6 +112,7 @@ const CORE_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
     label: '明日香 · 贰号机',
     subtitle: '炽红警戒 · 暖橙脉冲',
     codeName: '02',
+    watermarkText: 'UNIT-02 BEAST',
     boot: COCO_THEME_BOOT_CONFIGS.unit02,
     previews: {
       light: {
@@ -146,6 +154,7 @@ const CORE_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
     label: '初号机 · 紫绿机甲',
     subtitle: '装甲紫光 · 荧光暴走',
     codeName: 'E1',
+    watermarkText: 'EVA-01 TEST',
     boot: COCO_THEME_BOOT_CONFIGS.unit01,
     previews: {
       light: {
@@ -186,5 +195,6 @@ const CORE_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
 
 export const COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
   ...CORE_COCO_THEME_PRESETS,
-  ...EXTRA_COCO_THEME_PRESETS
+  ...EXTRA_COCO_THEME_PRESETS,
+  ...V2_COCO_THEME_PRESETS
 ]

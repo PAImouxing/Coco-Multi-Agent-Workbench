@@ -10,8 +10,15 @@ export type CocoThemeId =
   | 'rem'
   | 'lucy'
   | 'gojo'
+  | 'rhine'
+  | 'prism'
+  | 'raiden'
 
 export type CocoBootMode = 'always' | 'first-run' | 'off'
+export type CocoBootStyle = 'sync' | 'terminal'
+export type CocoBootExitFx = 'doors' | 'decode' | 'glitch' | 'iris'
+export type CocoBackdropPattern = 'grid' | 'diagonal' | 'horizon' | 'plain'
+export type CocoResumeFx = 'scan' | 'iris' | 'glitch' | 'off'
 
 export type CocoSynthPreset =
   | 'nerv-cold'
@@ -23,6 +30,9 @@ export type CocoSynthPreset =
   | 'frost-chime'
   | 'cyber-sweep'
   | 'domain-bell'
+  | 'rhine-chime'
+  | 'prism-crystal'
+  | 'electro-koto'
 
 export type CocoThemePaletteColors = Readonly<{
   canvas: string
@@ -69,6 +79,7 @@ export type CocoThemePreset = Readonly<{
   label: string
   subtitle: string
   codeName: string
+  watermarkText: string
   previews: Readonly<Record<CocoThemeAppearance, CocoThemePaletteColors>>
   boot: CocoThemeBootConfig
 }>
@@ -77,6 +88,13 @@ export type CocoThemeFxSettings = Readonly<{
   showArtwork: boolean
   showMechaChrome: boolean
   voiceEnabled: boolean
+  bootStyle: CocoBootStyle
+  bootExitFx: CocoBootExitFx
+  backdropPattern: CocoBackdropPattern
+  resumeFx: CocoResumeFx
+  artworkOpacity: number
+  artworkBlur: number
+  contentScrim: number
 }>
 
 export type CocoThemeCustomAssets = Readonly<{

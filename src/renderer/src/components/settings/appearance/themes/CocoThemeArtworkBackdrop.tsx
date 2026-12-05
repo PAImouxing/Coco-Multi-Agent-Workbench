@@ -10,7 +10,7 @@ import {
   type CocoThemeFxSettings,
   type CocoThemePreset
 } from './coco-theme-presets'
-import { CocoThemeArtworkSvg } from './CocoThemeArtworkSvg'
+import { CocoThemeEmblem } from './CocoThemeEmblem'
 
 type BackdropSnapshot = {
   preset: CocoThemePreset
@@ -41,7 +41,7 @@ export function CocoThemeArtworkBackdrop(): React.JSX.Element | null {
     const observer = new MutationObserver(sync)
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['class', 'data-coco-theme', 'data-coco-fx']
+      attributeFilter: ['class', 'data-coco-theme', 'data-coco-fx', 'data-coco-pattern']
     })
     return () => {
       window.removeEventListener(COCO_THEME_CHANGED_EVENT, sync)
@@ -49,34 +49,65 @@ export function CocoThemeArtworkBackdrop(): React.JSX.Element | null {
     }
   }, [])
 
-  if (!snapshot.fx.showArtwork) {
-    return null
-  }
-
-  const palette = snapshot.preset.previews[snapshot.mode]
+  const { preset, mode, fx, assets } = snapshot
+  const palette = preset.previews[mode]
 
   return (
     <>
-      {snapshot.fx.showMechaChrome ? (
-        <div className="coco-theme-scan-beam" aria-hidden="true" />
-      ) : null}
-      <div className="coco-theme-artwork-backdrop" aria-hidden="true">
-        <div className="coco-theme-artwork-plane">
-          {snapshot.assets.artworkDataUrl ? (
-            <img
-              src={snapshot.assets.artworkDataUrl}
-              alt=""
-              className="coco-theme-artwork-custom-img"
-            />
-          ) : (
-            <CocoThemeArtworkSvg
-              themeId={snapshot.preset.id}
-              strokeColor={palette.accent}
-              accentColor={palette.messageAction}
-            />
-          )}
+      {fx.showMechaChrome ? <div className="coco-theme-scan-beam" aria-hidden="true" /> : null}
+
+      {fx.showArtwork ? (
+        <div className="coco-theme-artwork-backdrop" aria-hidden="true">
+          {/* Rhine-Lab inspired architectural archive blueprint layer */}
+          {fx.backdropPattern === 'grid' ? (
+            <div className="coco-archive-grid-layer">
+              <div className="coco-archive-cols">
+                <span>A-01</span>
+                <span>B-02</span>
+                <span>C-03</span>
+                <span>D-04</span>
+              </div>
+              <div className="coco-archive-hatch-cell" />
+              <div className="coco-archive-stamp">
+                <CocoThemeEmblem
+                  themeId={preset.id}
+                  color={palette.accent}
+                  accentColor={palette.messageAction}
+                  className="size-7"
+                />
+                <div className="coco-archive-stamp-meta">
+                  <span className="coco-archive-stamp-tag">{preset.boot.systemTag}</span>
+                  <div className="coco-archive-barcode" />
+                </div>
+              </div>
+              <div className="coco-archive-watermark">{preset.watermarkText}</div>
+            </div>
+          ) : null}
+
+          {fx.backdropPattern === 'diagonal' ? (
+            <div className="coco-archive-diagonal-layer">
+              <div className="coco-archive-watermark">{preset.watermarkText}</div>
+            </div>
+          ) : null}
+
+          {fx.backdropPattern === 'horizon' ? (
+            <div className="coco-archive-horizon-layer">
+              <div className="coco-archive-horizon-line" />
+              <div className="coco-archive-watermark">{preset.watermarkText}</div>
+            </div>
+          ) : null}
+
+          {/* User-imported custom character lineart / wallpaper */}
+          {assets.artworkDataUrl ? (
+            <div className="coco-theme-artwork-plane">
+              <img src={assets.artworkDataUrl} alt="" className="coco-theme-artwork-custom-img" />
+            </div>
+          ) : null}
+
+          {/* Optional eye-care scrim to preserve text legibility over rich wallpapers */}
+          {fx.contentScrim > 0 ? <div className="coco-theme-content-scrim" /> : null}
         </div>
-      </div>
+      ) : null}
     </>
   )
 }

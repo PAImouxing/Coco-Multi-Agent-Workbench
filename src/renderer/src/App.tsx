@@ -35,6 +35,8 @@ import { startNativeChatDraftLoad } from './components/native-chat/drafts/native
 import { ensureCocoThemePresetSync } from './components/settings/appearance/themes/coco-theme-presets'
 import { CocoThemeArtworkBackdrop } from './components/settings/appearance/themes/CocoThemeArtworkBackdrop'
 import { CocoBootSequenceOverlay } from './components/settings/appearance/themes/CocoBootSequenceOverlay'
+import { CocoResumeFxOverlay } from './components/settings/appearance/themes/CocoResumeFxOverlay'
+import { CocoThemeQuickDock } from './components/settings/appearance/themes/CocoThemeQuickDock'
 import { runWslMoveRendererStoreRewrites } from './lib/workspace/persistence/wsl-move-renderer-store-rewrites'
 
 ensureCocoThemePresetSync()
@@ -168,6 +170,8 @@ function App(): React.JSX.Element {
         </>
       )}
       <CocoThemeArtworkBackdrop />
+      <CocoResumeFxOverlay />
+      <CocoThemeQuickDock />
       <CocoBootSequenceOverlay />
       {/* Electron drag hit-testing follows DOM order, ignoring z-index; render controls last to keep them clickable. */}
       {hasCustomTitleBar && <WindowControls closeOnly={tilingWindowMode} />}
