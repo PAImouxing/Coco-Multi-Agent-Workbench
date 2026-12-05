@@ -11,6 +11,7 @@ import {
   removeEmployeeFromGroup,
   syncEmployeeUpdateWithGroup,
   syncGroupCoreRoleAgent,
+  syncGroupCoreRoleModelEffort,
   type CreateTeamGroupInput,
   type MultiModelTeamGroup,
   type MultiModelTeamWorkspaceState,
@@ -160,6 +161,14 @@ export function useMultiModelTeamWorkspace() {
     persistWorkspace(syncGroupCoreRoleAgent(workspace, activeGroup.id, role, agentId))
   }
 
+  const handleSelectCoreRoleModelEffort = (
+    role: TeamCoreRole,
+    patch: { modelId?: string | null; effort?: string | null }
+  ): void => {
+    markDirty(activeGroup.id)
+    persistWorkspace(syncGroupCoreRoleModelEffort(workspace, activeGroup.id, role, patch))
+  }
+
   const handleUpdateProjectDir = async (nextProjectDir: string | null): Promise<void> => {
     const prevProjectDir = activeGroup.projectDir
     if (prevProjectDir && prevProjectDir !== nextProjectDir) {
@@ -224,10 +233,18 @@ export function useMultiModelTeamWorkspace() {
     toast.success(`已将原生 Bot「${nativeBot.name}」拉入当前群组`)
   }
 
-  const handleApplyAndSync = async (): Promise<boolean> => {
+  const runBusy = async <T>(task: () => Promise<T>): Promise<T> => {
     setBusy(true)
     try {
-      return await syncActiveTeamGroupSkill({
+      return await task()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleApplyAndSync = (): Promise<boolean> =>
+    runBusy(() =>
+      syncActiveTeamGroupSkill({
         workspace,
         activeGroup,
         inGroupEmployees,
@@ -241,37 +258,18 @@ export function useMultiModelTeamWorkspace() {
           refreshInstalledSkills()
         }
       })
-    } finally {
-      setBusy(false)
-    }
-  }
+    )
 
-  const handleRemoveSkill = async (): Promise<void> => {
-    setBusy(true)
-    try {
-      await removeTeamGroupSkillAction(activeGroup, () => {
+  const handleRemoveSkill = (): Promise<void> =>
+    runBusy(() =>
+      removeTeamGroupSkillAction(activeGroup, () => {
         setActiveGroupSkillSynced(false)
         refreshInstalledSkills()
       })
-    } finally {
-      setBusy(false)
-    }
-  }
+    )
 
-  const handleCleanLegacySkill = async (): Promise<void> => {
-    setBusy(true)
-    try {
-      await cleanLegacyGlobalTeamSkill(refreshInstalledSkills)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const handleCopyLaunchPrompt = (): Promise<void> =>
-    copyGroupLaunchPromptAction(activeGroup, memoryPaths)
-
-  const handleExportTemplate = (): Promise<void> =>
-    exportGroupTemplateAction(activeGroup, workspace.employees)
+  const handleCleanLegacySkill = (): Promise<void> =>
+    runBusy(() => cleanLegacyGlobalTeamSkill(refreshInstalledSkills))
 
   const handleImportTemplate = (rawJson: string): boolean => {
     const res = importTeamGroupTemplateJson(rawJson, workspace)
@@ -313,6 +311,7 @@ export function useMultiModelTeamWorkspace() {
     handleCreateGroup,
     handleDeleteGroup,
     handleSelectCoreRoleAgent,
+    handleSelectCoreRoleModelEffort,
     handleUpdateProjectDir,
     handleSaveEmployee,
     handleToggleEmployeeInGroup,
@@ -321,8 +320,8 @@ export function useMultiModelTeamWorkspace() {
     handleApplyAndSync,
     handleRemoveSkill,
     handleCleanLegacySkill,
-    handleCopyLaunchPrompt,
-    handleExportTemplate,
+    handleCopyLaunchPrompt: () => copyGroupLaunchPromptAction(activeGroup, memoryPaths),
+    handleExportTemplate: () => exportGroupTemplateAction(activeGroup, workspace.employees),
     handleImportTemplate
   }
 }

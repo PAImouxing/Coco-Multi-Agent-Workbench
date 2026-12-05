@@ -1,11 +1,14 @@
 import {
-  MULTI_MODEL_AGENT_OPTIONS,
   normalizeMultiModelTeamPreset,
   type MultiModelReviewDepth,
   type MultiModelTeamPreset,
   type MultiModelTeamTemplateId
 } from './multi-model-team-preset'
-import { buildCustomEmployeesForGroup } from './multi-model-team-group-custom-members'
+import {
+  buildCustomEmployeesForGroup,
+  buildStarterEmployeesForGroup
+} from './multi-model-team-group-custom-members'
+import { cleanOptionalText } from './team-group-model-options'
 
 export type TeamBotEmployeeSource = 'custom' | 'coco-bot'
 export type TeamCoreRole = 'commander' | 'advisor' | 'executor'
@@ -16,6 +19,8 @@ export type TeamBotEmployee = {
   name: string
   roleTitle: string
   agentId: string
+  modelId?: string
+  effort?: string
   readOnly: boolean
   duties: string
   customRules: string
@@ -48,8 +53,14 @@ export type MultiModelTeamGroup = {
   projectDir: string | null
   templateId: MultiModelTeamTemplateId
   commanderAgent: string
+  commanderModelId?: string
+  commanderEffort?: string
   advisorAgent: string
+  advisorModelId?: string
+  advisorEffort?: string
   executorAgent: string
+  executorModelId?: string
+  executorEffort?: string
   memberEmployeeIds: string[]
   nativeBotGroupId?: string
   chatReplyMode?: TeamGroupChatReplyMode
@@ -67,6 +78,8 @@ export type CustomGroupMemberDraft = {
   name: string
   roleTitle?: string
   agentId: string
+  modelId?: string
+  effort?: string
   readOnly?: boolean
   duties?: string
   customRules?: string
@@ -77,8 +90,14 @@ export type CreateTeamGroupInput = {
   description?: string
   templateId?: MultiModelTeamTemplateId
   commanderAgent: string
+  commanderModelId?: string
+  commanderEffort?: string
   advisorAgent: string
+  advisorModelId?: string
+  advisorEffort?: string
   executorAgent: string
+  executorModelId?: string
+  executorEffort?: string
   projectDir?: string | null
   customSlug?: string
   customMembers?: readonly CustomGroupMemberDraft[]
@@ -88,11 +107,6 @@ export type TeamGroupMemoryPaths = {
   memoryDir: string
   baselinePath: string
   stateLogPath: string
-}
-
-function agentDisplayName(agentId: string): string {
-  const found = MULTI_MODEL_AGENT_OPTIONS.find((item) => item.id === agentId)
-  return found ? found.label : agentId
 }
 
 export function makeShortToken(seed: string, existing: ReadonlySet<string>): string {
@@ -140,54 +154,7 @@ export function buildDefaultTeamGroupRules(
   }
 }
 
-export function buildStarterEmployeesForGroup(
-  input: { commanderAgent: string; advisorAgent: string; executorAgent: string },
-  existingIds: Set<string>,
-  ownerGroupId?: string
-): TeamBotEmployee[] {
-  const specs: Omit<TeamBotEmployee, 'id'>[] = [
-    {
-      name: `总指挥 · ${agentDisplayName(input.commanderAgent)}`,
-      roleTitle: '总指挥',
-      agentId: input.commanderAgent,
-      readOnly: false,
-      duties: '理解需求、任务拆解、前端与交互验收、调度群内其他员工并汇总汇报。',
-      customRules:
-        '一轮合一先对齐目标、隐患与验收标准；硬活拆清契约派给执行员工，合并前必复核 diff。',
-      source: 'custom',
-      coreRole: 'commander',
-      ...(ownerGroupId ? { ownerGroupId } : {})
-    },
-    {
-      name: `军师顾问 · ${agentDisplayName(input.advisorAgent)}`,
-      roleTitle: '军师顾问',
-      agentId: input.advisorAgent,
-      readOnly: true,
-      duties: '大方案双路独立出稿、界面文案与交互润色、盲区风险排查。',
-      customRules: '只读分析，严禁修改任何业务文件；结论必须基于原始代码与事实依据。',
-      source: 'custom',
-      coreRole: 'advisor',
-      ...(ownerGroupId ? { ownerGroupId } : {})
-    },
-    {
-      name: `执行审查 · ${agentDisplayName(input.executorAgent)}`,
-      roleTitle: '执行与审查',
-      agentId: input.executorAgent,
-      readOnly: false,
-      duties: '承接接口定死的独立后端/算法/数据模块，并在合并前做两级代码审查。',
-      customRules: '先跑红灯单测再写实现，严格区分阻断级与建议级问题，不放宽已有测试。',
-      source: 'custom',
-      coreRole: 'executor',
-      ...(ownerGroupId ? { ownerGroupId } : {})
-    }
-  ]
-
-  return specs.map((spec) => {
-    const id = makeUniqueId('emp', existingIds)
-    existingIds.add(id)
-    return { id, ...spec }
-  })
-}
+export { buildStarterEmployeesForGroup } from './multi-model-team-group-custom-members'
 
 export function createTeamGroupWithStarterBots(
   workspace: MultiModelTeamWorkspaceState,
@@ -209,10 +176,22 @@ export function createTeamGroupWithStarterBots(
       : null
   const starters = customBuilt
     ? customBuilt.employees
-    : buildStarterEmployeesForGroup(input, existingEmpIds, groupId)
+    : buildStarterEmployeesForGroup(input, existingEmpIds, groupId, makeUniqueId)
   const resolvedCommander = customBuilt?.commanderAgent ?? (input.commanderAgent.trim() || 'claude')
   const resolvedAdvisor = customBuilt?.advisorAgent ?? (input.advisorAgent.trim() || 'antigravity')
   const resolvedExecutor = customBuilt?.executorAgent ?? (input.executorAgent.trim() || 'codex')
+  const cModel = customBuilt
+    ? customBuilt.commanderModelId
+    : cleanOptionalText(input.commanderModelId)
+  const cEffort = customBuilt
+    ? customBuilt.commanderEffort
+    : cleanOptionalText(input.commanderEffort)
+  const aModel = customBuilt ? customBuilt.advisorModelId : cleanOptionalText(input.advisorModelId)
+  const aEffort = customBuilt ? customBuilt.advisorEffort : cleanOptionalText(input.advisorEffort)
+  const eModel = customBuilt
+    ? customBuilt.executorModelId
+    : cleanOptionalText(input.executorModelId)
+  const eEffort = customBuilt ? customBuilt.executorEffort : cleanOptionalText(input.executorEffort)
   const group: MultiModelTeamGroup = {
     id: groupId,
     skillId,
@@ -221,8 +200,14 @@ export function createTeamGroupWithStarterBots(
     projectDir: input.projectDir?.trim() ? input.projectDir.trim() : null,
     templateId: input.templateId ?? 'custom',
     commanderAgent: resolvedCommander,
+    ...(cModel ? { commanderModelId: cModel } : {}),
+    ...(cEffort ? { commanderEffort: cEffort } : {}),
     advisorAgent: resolvedAdvisor,
+    ...(aModel ? { advisorModelId: aModel } : {}),
+    ...(aEffort ? { advisorEffort: aEffort } : {}),
     executorAgent: resolvedExecutor,
+    ...(eModel ? { executorModelId: eModel } : {}),
+    ...(eEffort ? { executorEffort: eEffort } : {}),
     memberEmployeeIds: starters.map((e) => e.id),
     rules: buildDefaultTeamGroupRules({
       commanderAgent: resolvedCommander,
@@ -290,5 +275,6 @@ export {
   hasSharedProjectDir,
   normalizeProjectDirKey,
   syncEmployeeUpdateWithGroup,
-  syncGroupCoreRoleAgent
+  syncGroupCoreRoleAgent,
+  syncGroupCoreRoleModelEffort
 } from './multi-model-team-group-sync'

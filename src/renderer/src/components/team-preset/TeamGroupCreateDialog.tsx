@@ -24,6 +24,8 @@ import {
   TeamGroupCustomMembersEditor,
   type EditableCustomMember
 } from './TeamGroupCustomMembersEditor'
+import { TeamAgentModelEffortSelects } from './TeamAgentModelEffortSelects'
+import { useTeamAgentModelCatalog } from './useTeamAgentModelCatalog'
 
 type TeamGroupCreateDialogProps = {
   open: boolean
@@ -80,7 +82,7 @@ export function TeamGroupCreateDialog({
 }: TeamGroupCreateDialogProps): React.JSX.Element {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>新建群组</DialogTitle>
         </DialogHeader>
@@ -110,9 +112,16 @@ function TeamGroupCreateForm({
   const [mode, setMode] = useState<CreateMode>('custom')
   const [name, setName] = useState('')
   const [templateId, setTemplateId] = useState<MultiModelTeamTemplateId>(defaults.templateId)
-  const [commanderAgent, setCommanderAgent] = useState(defaults.commanderAgent)
-  const [advisorAgent, setAdvisorAgent] = useState(defaults.advisorAgent)
-  const [executorAgent, setExecutorAgent] = useState(defaults.executorAgent)
+  const [presetRoles, setPresetRoles] = useState<
+    Record<
+      'commander' | 'advisor' | 'executor',
+      { agentId: string; modelId?: string; effort?: string }
+    >
+  >(() => ({
+    commander: { agentId: defaults.commanderAgent },
+    advisor: { agentId: defaults.advisorAgent },
+    executor: { agentId: defaults.executorAgent }
+  }))
   const [customMembers, setCustomMembers] = useState<EditableCustomMember[]>(() => [
     { key: 'm-1', name: '群主 / 协调者', agentId: defaults.primaryInstalledAgent, readOnly: false },
     { key: 'm-2', name: '执行成员', agentId: defaults.secondaryInstalledAgent, readOnly: false }
@@ -124,7 +133,8 @@ function TeamGroupCreateForm({
   const activeAgentIds =
     mode === 'custom'
       ? customMembers.map((m) => m.agentId)
-      : [commanderAgent, advisorAgent, executorAgent]
+      : [presetRoles.commander.agentId, presetRoles.advisor.agentId, presetRoles.executor.agentId]
+  const modelCatalog = useTeamAgentModelCatalog(activeAgentIds, true)
   const missingAgents = Array.from(new Set(activeAgentIds)).filter(
     (id) => id && !installedSet.has(id)
   )
@@ -133,9 +143,11 @@ function TeamGroupCreateForm({
     setTemplateId(tplId)
     const tpl = MULTI_MODEL_TEAM_PRESET_TEMPLATES.find((item) => item.id === tplId)
     if (tpl) {
-      setCommanderAgent(tpl.preset.commanderAgent)
-      setAdvisorAgent(tpl.preset.advisorAgent)
-      setExecutorAgent(tpl.preset.executorAgent)
+      setPresetRoles({
+        commander: { agentId: tpl.preset.commanderAgent },
+        advisor: { agentId: tpl.preset.advisorAgent },
+        executor: { agentId: tpl.preset.executorAgent }
+      })
     }
   }
 
@@ -185,6 +197,8 @@ function TeamGroupCreateForm({
           name: m.name.trim(),
           roleTitle: m.name.trim(),
           agentId: m.agentId,
+          ...(m.modelId ? { modelId: m.modelId } : {}),
+          ...(m.effort ? { effort: m.effort } : {}),
           readOnly: m.readOnly
         }))
         await onCreate({
@@ -203,9 +217,15 @@ function TeamGroupCreateForm({
         await onCreate({
           name: name.trim() || '新建群组',
           templateId,
-          commanderAgent,
-          advisorAgent,
-          executorAgent,
+          commanderAgent: presetRoles.commander.agentId,
+          commanderModelId: presetRoles.commander.modelId,
+          commanderEffort: presetRoles.commander.effort,
+          advisorAgent: presetRoles.advisor.agentId,
+          advisorModelId: presetRoles.advisor.modelId,
+          advisorEffort: presetRoles.advisor.effort,
+          executorAgent: presetRoles.executor.agentId,
+          executorModelId: presetRoles.executor.modelId,
+          executorEffort: presetRoles.executor.effort,
           projectDir
         })
       }
@@ -261,6 +281,7 @@ function TeamGroupCreateForm({
           <TeamGroupCustomMembersEditor
             members={customMembers}
             agentOptions={agentOptions}
+            modelCatalog={modelCatalog}
             onAdd={handleAddCustomMember}
             onUpdate={handleUpdateCustomMember}
             onRemove={handleRemoveCustomMember}
@@ -291,33 +312,59 @@ function TeamGroupCreateForm({
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  ['总指挥', commanderAgent, setCommanderAgent],
-                  ['军师顾问', advisorAgent, setAdvisorAgent],
-                  ['执行与审查', executorAgent, setExecutorAgent]
+                  ['commander', '总指挥'],
+                  ['advisor', '军师顾问'],
+                  ['executor', '执行与审查']
                 ] as const
-              ).map(([label, val, setter]) => (
-                <div key={label} className="space-y-1">
-                  <span className="text-[11px] font-medium text-muted-foreground">{label}</span>
-                  <Select
-                    value={val}
-                    onValueChange={(next) => {
-                      setTemplateId('custom')
-                      setter(next)
-                    }}
-                  >
-                    <SelectTrigger size="sm" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {agentOptions.map((opt) => (
-                        <SelectItem key={opt.id} value={opt.id}>
-                          {opt.installed ? `✓ ${opt.label}` : opt.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              ))}
+              ).map(([roleKey, label]) => {
+                const role = presetRoles[roleKey]
+                return (
+                  <div key={roleKey} className="space-y-1.5">
+                    <span className="text-[11px] font-medium text-muted-foreground">{label}</span>
+                    <Select
+                      value={role.agentId}
+                      onValueChange={(next) => {
+                        setTemplateId('custom')
+                        setPresetRoles((prev) => ({
+                          ...prev,
+                          [roleKey]: { agentId: next }
+                        }))
+                      }}
+                    >
+                      <SelectTrigger size="sm" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {agentOptions.map((opt) => (
+                          <SelectItem key={opt.id} value={opt.id}>
+                            {opt.installed ? `✓ ${opt.label}` : opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <TeamAgentModelEffortSelects
+                      agentId={role.agentId}
+                      modelId={role.modelId}
+                      effort={role.effort}
+                      discoveredModels={modelCatalog.discoveredByAgent[role.agentId]}
+                      loading={modelCatalog.loadingAgents.has(role.agentId)}
+                      layout="stack"
+                      onChangeModel={(modelId) =>
+                        setPresetRoles((prev) => ({
+                          ...prev,
+                          [roleKey]: { ...prev[roleKey], modelId }
+                        }))
+                      }
+                      onChangeEffort={(effort) =>
+                        setPresetRoles((prev) => ({
+                          ...prev,
+                          [roleKey]: { ...prev[roleKey], effort }
+                        }))
+                      }
+                    />
+                  </div>
+                )
+              })}
             </div>
           </div>
         )}

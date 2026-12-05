@@ -1,9 +1,93 @@
 import { MULTI_MODEL_AGENT_OPTIONS } from './multi-model-team-preset'
+import { cleanOptionalText } from './team-group-model-options'
 import type { CustomGroupMemberDraft, TeamBotEmployee } from './multi-model-team-groups'
 
 function agentDisplayName(agentId: string): string {
   const found = MULTI_MODEL_AGENT_OPTIONS.find((item) => item.id === agentId)
   return found ? found.label : agentId
+}
+
+export function buildStarterEmployeesForGroup(
+  input: {
+    commanderAgent: string
+    commanderModelId?: string
+    commanderEffort?: string
+    advisorAgent: string
+    advisorModelId?: string
+    advisorEffort?: string
+    executorAgent: string
+    executorModelId?: string
+    executorEffort?: string
+  },
+  existingIds: Set<string>,
+  ownerGroupId?: string,
+  makeUniqueId?: (prefix: string, existing: ReadonlySet<string>) => string
+): TeamBotEmployee[] {
+  const nextId =
+    makeUniqueId ??
+    ((prefix: string, existing: ReadonlySet<string>) => {
+      let seq = existing.size + 1
+      let candidate = `${prefix}-${Date.now().toString(36)}-${seq.toString(36)}`
+      while (existing.has(candidate)) {
+        seq += 1
+        candidate = `${prefix}-${Date.now().toString(36)}-${seq.toString(36)}`
+      }
+      return candidate
+    })
+  const cModel = cleanOptionalText(input.commanderModelId)
+  const cEffort = cleanOptionalText(input.commanderEffort)
+  const aModel = cleanOptionalText(input.advisorModelId)
+  const aEffort = cleanOptionalText(input.advisorEffort)
+  const eModel = cleanOptionalText(input.executorModelId)
+  const eEffort = cleanOptionalText(input.executorEffort)
+  const specs: Omit<TeamBotEmployee, 'id'>[] = [
+    {
+      name: `总指挥 · ${agentDisplayName(input.commanderAgent)}`,
+      roleTitle: '总指挥',
+      agentId: input.commanderAgent,
+      ...(cModel ? { modelId: cModel } : {}),
+      ...(cEffort ? { effort: cEffort } : {}),
+      readOnly: false,
+      duties: '理解需求、任务拆解、前端与交互验收、调度群内其他员工并汇总汇报。',
+      customRules:
+        '一轮合一先对齐目标、隐患与验收标准；硬活拆清契约派给执行员工，合并前必复核 diff。',
+      source: 'custom',
+      coreRole: 'commander',
+      ...(ownerGroupId ? { ownerGroupId } : {})
+    },
+    {
+      name: `军师顾问 · ${agentDisplayName(input.advisorAgent)}`,
+      roleTitle: '军师顾问',
+      agentId: input.advisorAgent,
+      ...(aModel ? { modelId: aModel } : {}),
+      ...(aEffort ? { effort: aEffort } : {}),
+      readOnly: true,
+      duties: '大方案双路独立出稿、界面文案与交互润色、盲区风险排查。',
+      customRules: '只读分析，严禁修改任何业务文件；结论必须基于原始代码与事实依据。',
+      source: 'custom',
+      coreRole: 'advisor',
+      ...(ownerGroupId ? { ownerGroupId } : {})
+    },
+    {
+      name: `执行审查 · ${agentDisplayName(input.executorAgent)}`,
+      roleTitle: '执行与审查',
+      agentId: input.executorAgent,
+      ...(eModel ? { modelId: eModel } : {}),
+      ...(eEffort ? { effort: eEffort } : {}),
+      readOnly: false,
+      duties: '承接接口定死的独立后端/算法/数据模块，并在合并前做两级代码审查。',
+      customRules: '先跑红灯单测再写实现，严格区分阻断级与建议级问题，不放宽已有测试。',
+      source: 'custom',
+      coreRole: 'executor',
+      ...(ownerGroupId ? { ownerGroupId } : {})
+    }
+  ]
+
+  return specs.map((spec) => {
+    const id = nextId('emp', existingIds)
+    existingIds.add(id)
+    return { id, ...spec }
+  })
 }
 
 export function buildCustomEmployeesForGroup(
@@ -14,13 +98,21 @@ export function buildCustomEmployeesForGroup(
 ): {
   employees: TeamBotEmployee[]
   commanderAgent: string
+  commanderModelId?: string
+  commanderEffort?: string
   advisorAgent: string
+  advisorModelId?: string
+  advisorEffort?: string
   executorAgent: string
+  executorModelId?: string
+  executorEffort?: string
 } | null {
   const validDrafts = drafts
     .map((draft) => ({
       ...draft,
       agentId: draft.agentId.trim(),
+      modelId: cleanOptionalText(draft.modelId),
+      effort: cleanOptionalText(draft.effort),
       name: draft.name.trim(),
       roleTitle: draft.roleTitle?.trim() ?? '',
       duties: draft.duties?.trim() ?? '',
@@ -45,6 +137,8 @@ export function buildCustomEmployeesForGroup(
       name: draft.name || fallbackName,
       roleTitle: draft.roleTitle || (index === commanderIndex ? '群组主责' : '自定义成员'),
       agentId: draft.agentId,
+      ...(draft.modelId ? { modelId: draft.modelId } : {}),
+      ...(draft.effort ? { effort: draft.effort } : {}),
       readOnly,
       duties:
         draft.duties ||
@@ -56,15 +150,26 @@ export function buildCustomEmployeesForGroup(
     }
   })
 
-  const commanderAgent = employees[commanderIndex]!.agentId
-  const advisorAgent =
-    employees.find((emp) => emp.readOnly)?.agentId ??
-    employees.find((_, idx) => idx !== commanderIndex)?.agentId ??
-    commanderAgent
-  const executorAgent =
-    employees.find((emp, idx) => !emp.readOnly && idx !== commanderIndex)?.agentId ??
-    employees.find((emp) => !emp.readOnly)?.agentId ??
-    commanderAgent
+  const commander = employees[commanderIndex]!
+  const advisor =
+    employees.find((emp) => emp.readOnly) ??
+    employees.find((_, idx) => idx !== commanderIndex) ??
+    commander
+  const executor =
+    employees.find((emp, idx) => !emp.readOnly && idx !== commanderIndex) ??
+    employees.find((emp) => !emp.readOnly) ??
+    commander
 
-  return { employees, commanderAgent, advisorAgent, executorAgent }
+  return {
+    employees,
+    commanderAgent: commander.agentId,
+    ...(commander.modelId ? { commanderModelId: commander.modelId } : {}),
+    ...(commander.effort ? { commanderEffort: commander.effort } : {}),
+    advisorAgent: advisor.agentId,
+    ...(advisor.modelId ? { advisorModelId: advisor.modelId } : {}),
+    ...(advisor.effort ? { advisorEffort: advisor.effort } : {}),
+    executorAgent: executor.agentId,
+    ...(executor.modelId ? { executorModelId: executor.modelId } : {}),
+    ...(executor.effort ? { executorEffort: executor.effort } : {})
+  }
 }

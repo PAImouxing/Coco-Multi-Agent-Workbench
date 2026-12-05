@@ -1,4 +1,5 @@
 import { MULTI_MODEL_AGENT_OPTIONS } from './multi-model-team-preset'
+import { cleanOptionalText } from './team-group-model-options'
 import type {
   MultiModelTeamGroup,
   MultiModelTeamWorkspaceState,
@@ -58,12 +59,21 @@ export function syncGroupCoreRoleAgent(
       return group
     }
     if (role === 'commander') {
-      return { ...group, commanderAgent: trimmedAgent, templateId: 'custom' as const }
+      const next = { ...group, commanderAgent: trimmedAgent, templateId: 'custom' as const }
+      delete next.commanderModelId
+      delete next.commanderEffort
+      return next
     }
     if (role === 'advisor') {
-      return { ...group, advisorAgent: trimmedAgent, templateId: 'custom' as const }
+      const next = { ...group, advisorAgent: trimmedAgent, templateId: 'custom' as const }
+      delete next.advisorModelId
+      delete next.advisorEffort
+      return next
     }
-    return { ...group, executorAgent: trimmedAgent, templateId: 'custom' as const }
+    const next = { ...group, executorAgent: trimmedAgent, templateId: 'custom' as const }
+    delete next.executorModelId
+    delete next.executorEffort
+    return next
   })
 
   const employees = workspace.employees.map((emp) => {
@@ -71,7 +81,104 @@ export function syncGroupCoreRoleAgent(
       return emp
     }
     const nextName = emp.name.startsWith(rolePrefix) ? nextDefaultName : emp.name
-    return { ...emp, agentId: trimmedAgent, name: nextName }
+    const next: TeamBotEmployee = { ...emp, agentId: trimmedAgent, name: nextName }
+    delete next.modelId
+    delete next.effort
+    return next
+  })
+
+  return { ...workspace, groups, employees }
+}
+
+function applyOptionalRoleFields(
+  group: MultiModelTeamGroup,
+  role: TeamCoreRole,
+  modelId: string | undefined,
+  effort: string | undefined,
+  applyModel: boolean,
+  applyEffort: boolean
+): MultiModelTeamGroup {
+  const next = { ...group, templateId: 'custom' as const }
+  const assign = (
+    key:
+      | 'commanderModelId'
+      | 'commanderEffort'
+      | 'advisorModelId'
+      | 'advisorEffort'
+      | 'executorModelId'
+      | 'executorEffort',
+    value: string | undefined
+  ): void => {
+    if (value) {
+      next[key] = value
+    } else {
+      delete next[key]
+    }
+  }
+  if (role === 'commander') {
+    if (applyModel) {
+      assign('commanderModelId', modelId)
+    }
+    if (applyEffort) {
+      assign('commanderEffort', effort)
+    }
+    return next
+  }
+  if (role === 'advisor') {
+    if (applyModel) {
+      assign('advisorModelId', modelId)
+    }
+    if (applyEffort) {
+      assign('advisorEffort', effort)
+    }
+    return next
+  }
+  if (applyModel) {
+    assign('executorModelId', modelId)
+  }
+  if (applyEffort) {
+    assign('executorEffort', effort)
+  }
+  return next
+}
+
+export function syncGroupCoreRoleModelEffort(
+  workspace: MultiModelTeamWorkspaceState,
+  groupId: string,
+  role: TeamCoreRole,
+  patch: { modelId?: string | null; effort?: string | null }
+): MultiModelTeamWorkspaceState {
+  const hasModel = 'modelId' in patch
+  const hasEffort = 'effort' in patch
+  const cleanModel = hasModel ? cleanOptionalText(patch.modelId) : undefined
+  const cleanEffort = hasEffort ? cleanOptionalText(patch.effort) : undefined
+
+  const groups = workspace.groups.map((group) =>
+    group.id === groupId
+      ? applyOptionalRoleFields(group, role, cleanModel, cleanEffort, hasModel, hasEffort)
+      : group
+  )
+
+  const employees = workspace.employees.map((emp) => {
+    if (emp.ownerGroupId !== groupId || emp.coreRole !== role) {
+      return emp
+    }
+    const next: TeamBotEmployee = { ...emp }
+    if (hasModel) {
+      if (cleanModel) {
+        next.modelId = cleanModel
+      } else {
+        delete next.modelId
+      }
+    }
+    if (hasEffort) {
+      if (cleanEffort) {
+        next.effort = cleanEffort
+      } else {
+        delete next.effort
+      }
+    }
+    return next
   })
 
   return { ...workspace, groups, employees }
@@ -85,17 +192,19 @@ export function syncEmployeeUpdateWithGroup(
   if (!updated.ownerGroupId || !updated.coreRole) {
     return { ...workspace, employees }
   }
+  const cleanModel = cleanOptionalText(updated.modelId)
+  const cleanEffort = cleanOptionalText(updated.effort)
   const groups = workspace.groups.map((group) => {
-    if (group.id !== updated.ownerGroupId) {
+    if (group.id !== updated.ownerGroupId || !updated.coreRole) {
       return group
     }
-    if (updated.coreRole === 'commander') {
-      return { ...group, commanderAgent: updated.agentId, templateId: 'custom' as const }
-    }
-    if (updated.coreRole === 'advisor') {
-      return { ...group, advisorAgent: updated.agentId, templateId: 'custom' as const }
-    }
-    return { ...group, executorAgent: updated.agentId, templateId: 'custom' as const }
+    const withAgent: MultiModelTeamGroup =
+      updated.coreRole === 'commander'
+        ? { ...group, commanderAgent: updated.agentId }
+        : updated.coreRole === 'advisor'
+          ? { ...group, advisorAgent: updated.agentId }
+          : { ...group, executorAgent: updated.agentId }
+    return applyOptionalRoleFields(withAgent, updated.coreRole, cleanModel, cleanEffort, true, true)
   })
   return { ...workspace, groups, employees }
 }

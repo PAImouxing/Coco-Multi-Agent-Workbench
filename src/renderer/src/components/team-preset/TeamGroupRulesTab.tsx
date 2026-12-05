@@ -7,9 +7,11 @@ import type {
   TeamGroupChatReplyMode,
   TeamGroupRules
 } from '../../../../shared/orchestration/multi-model-team-groups'
+import { formatTeamAgentModelSummary } from '../../../../shared/orchestration/team-group-model-options'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { TeamRoleCard, type SelectableAgentOption } from './TeamRoleCard'
+import { useTeamAgentModelCatalog } from './useTeamAgentModelCatalog'
 
 const REVIEW_DEPTH_OPTIONS: readonly MultiModelReviewDepth[] = ['high', 'xhigh']
 
@@ -82,6 +84,10 @@ type TeamGroupRulesTabProps = {
   inGroupEmployees: readonly TeamBotEmployee[]
   agentOptions: readonly SelectableAgentOption[]
   onSelectCoreRoleAgent: (role: TeamCoreRole, agentId: string) => void
+  onSelectCoreRoleModelEffort: (
+    role: TeamCoreRole,
+    patch: { modelId?: string | null; effort?: string | null }
+  ) => void
   onChangeReplyMode: (mode: TeamGroupChatReplyMode) => void
   onPatchRules: (updates: Partial<TeamGroupRules>) => void
   onEditEmployee: (employee: TeamBotEmployee) => void
@@ -93,11 +99,17 @@ export function TeamGroupRulesTab({
   inGroupEmployees,
   agentOptions,
   onSelectCoreRoleAgent,
+  onSelectCoreRoleModelEffort,
   onChangeReplyMode,
   onPatchRules,
   onEditEmployee,
   onRemoveEmployee
 }: TeamGroupRulesTabProps): React.JSX.Element {
+  const modelCatalog = useTeamAgentModelCatalog(
+    [group.commanderAgent, group.advisorAgent, group.executorAgent],
+    true
+  )
+
   return (
     <div className="space-y-5 pb-10">
       <div className="space-y-2">
@@ -111,8 +123,18 @@ export function TeamGroupRulesTab({
             roleSubtitle="需求理解 · 拆解 · 前端与汇总"
             duties="直接与你对话，拆解任务、做前端视觉验收、调度在群员工并汇总汇报。"
             selectedAgentId={group.commanderAgent}
+            selectedModelId={group.commanderModelId}
+            selectedEffort={group.commanderEffort}
+            discoveredModels={modelCatalog.discoveredByAgent[group.commanderAgent]}
+            loadingModels={modelCatalog.loadingAgents.has(group.commanderAgent)}
             options={agentOptions}
             onSelectAgent={(agentId) => onSelectCoreRoleAgent('commander', agentId)}
+            onSelectModel={(modelId) =>
+              onSelectCoreRoleModelEffort('commander', { modelId: modelId ?? null })
+            }
+            onSelectEffort={(effort) =>
+              onSelectCoreRoleModelEffort('commander', { effort: effort ?? null })
+            }
           />
           <TeamRoleCard
             icon={Lightbulb}
@@ -120,8 +142,18 @@ export function TeamGroupRulesTab({
             roleSubtitle="大方案双路出稿 · 文案与交互"
             duties="只读不改文件，基于原话独立输出方案视角，润色界面文案与交互流程。"
             selectedAgentId={group.advisorAgent}
+            selectedModelId={group.advisorModelId}
+            selectedEffort={group.advisorEffort}
+            discoveredModels={modelCatalog.discoveredByAgent[group.advisorAgent]}
+            loadingModels={modelCatalog.loadingAgents.has(group.advisorAgent)}
             options={agentOptions}
             onSelectAgent={(agentId) => onSelectCoreRoleAgent('advisor', agentId)}
+            onSelectModel={(modelId) =>
+              onSelectCoreRoleModelEffort('advisor', { modelId: modelId ?? null })
+            }
+            onSelectEffort={(effort) =>
+              onSelectCoreRoleModelEffort('advisor', { effort: effort ?? null })
+            }
           />
           <TeamRoleCard
             icon={ShieldCheck}
@@ -129,8 +161,18 @@ export function TeamGroupRulesTab({
             roleSubtitle="后端硬活 · 浏览器操控 · 两级审查"
             duties="承接接口定死的独立后端/算法/性能模块，并在合并前做严格两级审查。"
             selectedAgentId={group.executorAgent}
+            selectedModelId={group.executorModelId}
+            selectedEffort={group.executorEffort}
+            discoveredModels={modelCatalog.discoveredByAgent[group.executorAgent]}
+            loadingModels={modelCatalog.loadingAgents.has(group.executorAgent)}
             options={agentOptions}
             onSelectAgent={(agentId) => onSelectCoreRoleAgent('executor', agentId)}
+            onSelectModel={(modelId) =>
+              onSelectCoreRoleModelEffort('executor', { modelId: modelId ?? null })
+            }
+            onSelectEffort={(effort) =>
+              onSelectCoreRoleModelEffort('executor', { effort: effort ?? null })
+            }
           />
         </div>
       </div>
@@ -185,7 +227,8 @@ export function TeamGroupRulesTab({
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-xs font-medium text-foreground">{emp.name}</span>
                     <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                      {emp.agentId} · {emp.readOnly ? '只读' : '可写'}
+                      {formatTeamAgentModelSummary(emp.agentId, emp.modelId, emp.effort)} ·{' '}
+                      {emp.readOnly ? '只读' : '可写'}
                     </span>
                   </div>
                   {emp.duties ? (

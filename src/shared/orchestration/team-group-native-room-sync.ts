@@ -1,4 +1,6 @@
+import type { BotLaunch } from '../bots/bot-launch'
 import type { BotProposalSeed } from '../bots/bot-proposal'
+import { buildBotLaunchFromModelEffort } from './team-group-model-options'
 import type { MultiModelTeamWorkspaceState, TeamBotEmployee } from './multi-model-team-groups'
 import {
   buildManagedBotSeed,
@@ -21,6 +23,7 @@ function isBotNameTakenError(err: unknown): boolean {
 async function createBotWithNameRetry(
   baseName: string,
   agent: SupportedNativeBotAgent,
+  launch: BotLaunch | undefined,
   seed: BotProposalSeed,
   deps: NativeBotRoomSyncDeps
 ): Promise<NativeBotSummary> {
@@ -33,7 +36,7 @@ async function createBotWithNameRetry(
   let lastError: unknown
   for (const name of candidates) {
     try {
-      return await deps.createBot({ name, agent, seed })
+      return await deps.createBot({ name, agent, ...(launch ? { launch } : {}), seed })
     } catch (err) {
       lastError = err
       if (!isBotNameTakenError(err)) {
@@ -98,16 +101,18 @@ export async function syncTeamGroupToNativeBotRoom(
           continue
         }
         const desiredName = sanitizeBotName(`${group.name}·${emp.name}`)
+        const launch = buildBotLaunchFromModelEffort(emp.modelId, emp.effort)
         if (emp.managedNativeBotId && existingBotById.has(emp.managedNativeBotId)) {
           await deps.updateBot(emp.managedNativeBotId, {
             name: desiredName,
             agent,
+            launch: launch ?? null,
             ...(group.projectDir ? { skillProjects: [group.projectDir] } : {})
           })
           resolvedBotId = emp.managedNativeBotId
         } else {
           const seed = buildManagedBotSeed(group, emp, params.memoryDir)
-          const created = await createBotWithNameRetry(desiredName, agent, seed, deps)
+          const created = await createBotWithNameRetry(desiredName, agent, launch, seed, deps)
           if (group.projectDir) {
             await deps
               .updateBot(created.id, { skillProjects: [group.projectDir] })

@@ -1,4 +1,5 @@
 import { MULTI_MODEL_AGENT_OPTIONS } from './multi-model-team-preset'
+import { formatTeamAgentModelSummary } from './team-group-model-options'
 import type {
   MultiModelTeamGroup,
   TeamBotEmployee,
@@ -49,9 +50,10 @@ export function renderTeamGroupSkillMarkdown(
   if (inGroupEmployees.length > 0) {
     for (const emp of inGroupEmployees) {
       const perm = emp.readOnly ? '只读分析（严禁改文件）' : '可改代码与执行验证'
+      const modelSpec = formatTeamAgentModelSummary(emp.agentId, emp.modelId, emp.effort)
       const extraRule = emp.customRules.trim() ? `；专属规则：${emp.customRules.trim()}` : ''
       sections.push(
-        `- **${emp.name}**（角色：${emp.roleTitle}｜模型：\`${emp.agentId}\`｜权限：${perm}）：${emp.duties || '按群组指令协同处理'}${extraRule}`
+        `- **${emp.name}**（角色：${emp.roleTitle}｜模型：\`${modelSpec}\`｜权限：${perm}）：${emp.duties || '按群组指令协同处理'}${extraRule}`
       )
     }
   } else {

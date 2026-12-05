@@ -1,4 +1,5 @@
 import { BOT_AGENTS } from '../bots/bot-record-schemas'
+import type { BotLaunch } from '../bots/bot-launch'
 import type { BotProposalSeed } from '../bots/bot-proposal'
 import type {
   MultiModelTeamGroup,
@@ -33,6 +34,7 @@ export type NativeBotRoomSyncDeps = {
   createBot: (params: {
     name: string
     agent: SupportedNativeBotAgent
+    launch?: BotLaunch
     seed?: BotProposalSeed
   }) => Promise<NativeBotSummary>
   updateBot: (
@@ -40,6 +42,7 @@ export type NativeBotRoomSyncDeps = {
     updates: {
       name?: string
       agent?: SupportedNativeBotAgent
+      launch?: BotLaunch | null
       skillProjects?: string[]
     }
   ) => Promise<NativeBotSummary>

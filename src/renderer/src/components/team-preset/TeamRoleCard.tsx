@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
+import type { TeamAgentModelChoice } from '../../../../shared/orchestration/team-group-model-options'
 import {
   Select,
   SelectContent,
@@ -6,6 +7,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+import { TeamAgentModelEffortSelects } from './TeamAgentModelEffortSelects'
 
 export type SelectableAgentOption = {
   id: string
@@ -20,8 +22,14 @@ type TeamRoleCardProps = {
   roleSubtitle: string
   duties: string
   selectedAgentId: string
+  selectedModelId?: string
+  selectedEffort?: string
+  discoveredModels?: readonly TeamAgentModelChoice[]
+  loadingModels?: boolean
   options: readonly SelectableAgentOption[]
   onSelectAgent: (agentId: string) => void
+  onSelectModel: (modelId: string | undefined) => void
+  onSelectEffort: (effort: string | undefined) => void
 }
 
 export function TeamRoleCard({
@@ -30,8 +38,14 @@ export function TeamRoleCard({
   roleSubtitle,
   duties,
   selectedAgentId,
+  selectedModelId,
+  selectedEffort,
+  discoveredModels,
+  loadingModels,
   options,
-  onSelectAgent
+  onSelectAgent,
+  onSelectModel,
+  onSelectEffort
 }: TeamRoleCardProps): React.JSX.Element {
   const current = options.find((item) => item.id === selectedAgentId)
 
@@ -63,6 +77,16 @@ export function TeamRoleCard({
             ))}
           </SelectContent>
         </Select>
+        <TeamAgentModelEffortSelects
+          agentId={selectedAgentId}
+          modelId={selectedModelId}
+          effort={selectedEffort}
+          discoveredModels={discoveredModels}
+          loading={loadingModels}
+          layout="row"
+          onChangeModel={onSelectModel}
+          onChangeEffort={onSelectEffort}
+        />
         {current?.strength ? (
           <p className="text-[11px] text-muted-foreground">{current.strength}</p>
         ) : null}

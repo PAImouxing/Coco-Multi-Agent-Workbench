@@ -24,6 +24,10 @@ function normalizeEmployee(raw: unknown): TeamBotEmployee | null {
       typeof raw.roleTitle === 'string' && raw.roleTitle.trim() ? raw.roleTitle.trim() : '协作成员',
     agentId:
       typeof raw.agentId === 'string' && raw.agentId.trim() ? raw.agentId.trim() : 'antigravity',
+    ...(typeof raw.modelId === 'string' && raw.modelId.trim()
+      ? { modelId: raw.modelId.trim() }
+      : {}),
+    ...(typeof raw.effort === 'string' && raw.effort.trim() ? { effort: raw.effort.trim() } : {}),
     readOnly: raw.readOnly === true,
     duties: typeof raw.duties === 'string' ? raw.duties : '',
     customRules: typeof raw.customRules === 'string' ? raw.customRules : '',
@@ -124,14 +128,32 @@ export function normalizeMultiModelTeamWorkspace(
           typeof rawGroup.commanderAgent === 'string' && rawGroup.commanderAgent.trim()
             ? rawGroup.commanderAgent.trim()
             : 'claude',
+        ...(typeof rawGroup.commanderModelId === 'string' && rawGroup.commanderModelId.trim()
+          ? { commanderModelId: rawGroup.commanderModelId.trim() }
+          : {}),
+        ...(typeof rawGroup.commanderEffort === 'string' && rawGroup.commanderEffort.trim()
+          ? { commanderEffort: rawGroup.commanderEffort.trim() }
+          : {}),
         advisorAgent:
           typeof rawGroup.advisorAgent === 'string' && rawGroup.advisorAgent.trim()
             ? rawGroup.advisorAgent.trim()
             : 'antigravity',
+        ...(typeof rawGroup.advisorModelId === 'string' && rawGroup.advisorModelId.trim()
+          ? { advisorModelId: rawGroup.advisorModelId.trim() }
+          : {}),
+        ...(typeof rawGroup.advisorEffort === 'string' && rawGroup.advisorEffort.trim()
+          ? { advisorEffort: rawGroup.advisorEffort.trim() }
+          : {}),
         executorAgent:
           typeof rawGroup.executorAgent === 'string' && rawGroup.executorAgent.trim()
             ? rawGroup.executorAgent.trim()
             : 'codex',
+        ...(typeof rawGroup.executorModelId === 'string' && rawGroup.executorModelId.trim()
+          ? { executorModelId: rawGroup.executorModelId.trim() }
+          : {}),
+        ...(typeof rawGroup.executorEffort === 'string' && rawGroup.executorEffort.trim()
+          ? { executorEffort: rawGroup.executorEffort.trim() }
+          : {}),
         memberEmployeeIds: Array.from(new Set(memberIds)),
         rules: normalizeTeamGroupRules(rawGroup.rules),
         createdAt: typeof rawGroup.createdAt === 'number' ? rawGroup.createdAt : Date.now()

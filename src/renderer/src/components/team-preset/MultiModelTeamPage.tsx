@@ -126,6 +126,7 @@ export default function MultiModelTeamPage(): React.JSX.Element {
                   inGroupEmployees={team.inGroupEmployees}
                   agentOptions={team.agentOptions}
                   onSelectCoreRoleAgent={team.handleSelectCoreRoleAgent}
+                  onSelectCoreRoleModelEffort={team.handleSelectCoreRoleModelEffort}
                   onChangeReplyMode={(chatReplyMode) => team.patchActiveGroup({ chatReplyMode })}
                   onPatchRules={team.patchActiveRules}
                   onEditEmployee={(emp) => {

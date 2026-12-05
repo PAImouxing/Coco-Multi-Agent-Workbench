@@ -12,6 +12,8 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import type { SelectableAgentOption } from './TeamRoleCard'
+import { TeamAgentModelEffortSelects } from './TeamAgentModelEffortSelects'
+import { useTeamAgentModelCatalog } from './useTeamAgentModelCatalog'
 
 type TeamBotEmployeeDialogProps = {
   open: boolean
@@ -37,9 +39,12 @@ function TeamBotEmployeeForm({
   const [agentId, setAgentId] = useState(
     initialEmployee?.agentId ?? agentOptions.find((a) => a.installed)?.id ?? 'antigravity'
   )
+  const [modelId, setModelId] = useState<string | undefined>(initialEmployee?.modelId)
+  const [effort, setEffort] = useState<string | undefined>(initialEmployee?.effort)
   const [readOnly, setReadOnly] = useState(initialEmployee?.readOnly ?? false)
   const [duties, setDuties] = useState(initialEmployee?.duties ?? '')
   const [customRules, setCustomRules] = useState(initialEmployee?.customRules ?? '')
+  const modelCatalog = useTeamAgentModelCatalog([agentId], true)
 
   const handleSave = (): void => {
     onSave({
@@ -47,6 +52,8 @@ function TeamBotEmployeeForm({
       name: name.trim() || '新建 Bot 员工',
       roleTitle: roleTitle.trim() || '协作成员',
       agentId,
+      ...(modelId ? { modelId } : {}),
+      ...(effort ? { effort } : {}),
       readOnly,
       duties: duties.trim(),
       customRules: customRules.trim(),
@@ -80,8 +87,15 @@ function TeamBotEmployeeForm({
 
       <div className="grid grid-cols-2 items-end gap-2.5">
         <div className="space-y-1">
-          <label className="text-xs font-medium text-foreground">底层执行模型</label>
-          <Select value={agentId} onValueChange={setAgentId}>
+          <label className="text-xs font-medium text-foreground">底层执行代理</label>
+          <Select
+            value={agentId}
+            onValueChange={(next) => {
+              setAgentId(next)
+              setModelId(undefined)
+              setEffort(undefined)
+            }}
+          >
             <SelectTrigger size="sm" className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -98,6 +112,20 @@ function TeamBotEmployeeForm({
           <span className="text-xs text-foreground">只读分析（禁止改文件）</span>
           <Switch checked={readOnly} onCheckedChange={setReadOnly} />
         </div>
+      </div>
+
+      <div className="space-y-1">
+        <label className="text-xs font-medium text-foreground">具体模型与思考深度（可选）</label>
+        <TeamAgentModelEffortSelects
+          agentId={agentId}
+          modelId={modelId}
+          effort={effort}
+          discoveredModels={modelCatalog.discoveredByAgent[agentId]}
+          loading={modelCatalog.loadingAgents.has(agentId)}
+          layout="row"
+          onChangeModel={setModelId}
+          onChangeEffort={setEffort}
+        />
       </div>
 
       <div className="space-y-1">
