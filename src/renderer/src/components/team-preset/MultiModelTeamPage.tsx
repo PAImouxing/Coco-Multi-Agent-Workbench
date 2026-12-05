@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Copy, Database, Eye, SlidersHorizontal } from 'lucide-react'
+import { Copy, Database, Eye, Plus, SlidersHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import type { TeamBotEmployee } from '../../../../shared/orchestration/multi-model-team-groups'
 import { Button } from '@/components/ui/button'
@@ -26,14 +26,41 @@ export default function MultiModelTeamPage(): React.JSX.Element {
   const [importOpen, setImportOpen] = useState(false)
   const [importJson, setImportJson] = useState('')
 
-  const isSynced = team.activeGroup.projectDir
+  const activeGroup = team.activeGroup
+  if (!activeGroup) {
+    return (
+      <div className="flex h-full min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-background p-6 text-foreground">
+        <p className="text-sm font-medium text-foreground">当前暂无群组</p>
+        <p className="text-xs text-muted-foreground">
+          点击下方按钮或左侧栏「群组」右上角 + 即可随时新建群组。
+        </p>
+        <div className="flex items-center gap-2">
+          <Button type="button" size="sm" onClick={() => setCreateGroupOpen(true)}>
+            <Plus className="size-3.5" />
+            新建群组
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={team.closeTeamPage}>
+            返回
+          </Button>
+        </div>
+        <TeamGroupCreateDialog
+          open={createGroupOpen}
+          onOpenChange={setCreateGroupOpen}
+          agentOptions={team.agentOptions}
+          onCreate={team.handleCreateGroup}
+        />
+      </div>
+    )
+  }
+
+  const isSynced = activeGroup.projectDir
     ? team.activeGroupSkillSynced
-    : team.syncedSkillIds.has(team.activeGroup.skillId) || team.activeGroupSkillSynced
+    : team.syncedSkillIds.has(activeGroup.skillId) || team.activeGroupSkillSynced
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-background text-foreground">
       <TeamGroupHeaderBar
-        group={team.activeGroup}
+        group={activeGroup}
         isSynced={isSynced}
         isDirty={team.isActiveGroupDirty}
         hasLegacyGlobalSkill={team.hasLegacyGlobalSkill}
@@ -47,7 +74,7 @@ export default function MultiModelTeamPage(): React.JSX.Element {
         onApplyAndSync={() => void team.handleApplyAndSync()}
         onLaunchCollaboration={() =>
           void launchTeamGroupFromApp({
-            group: team.activeGroup,
+            group: activeGroup,
             isSynced,
             isDirty: team.isActiveGroupDirty,
             detectedAgentIds: team.detectedIds,
@@ -59,7 +86,7 @@ export default function MultiModelTeamPage(): React.JSX.Element {
         onOpenNativeRoom={() =>
           void openOrSyncTeamGroupNativeRoom({
             workspace: team.workspace,
-            groupId: team.activeGroup.id,
+            groupId: activeGroup.id,
             isSynced,
             isDirty: team.isActiveGroupDirty,
             memoryDir: team.memoryPaths?.memoryDir,
@@ -73,7 +100,7 @@ export default function MultiModelTeamPage(): React.JSX.Element {
       <div className="flex min-h-0 flex-1">
         <TeamGroupLeftPanel
           groups={team.workspace.groups}
-          activeGroup={team.activeGroup}
+          activeGroup={activeGroup}
           employees={team.workspace.employees}
           syncedSkillIds={team.syncedSkillIds}
           onSelectGroup={team.selectGroup}
@@ -122,7 +149,7 @@ export default function MultiModelTeamPage(): React.JSX.Element {
             <div className="mx-auto max-w-4xl">
               {activeTab === 'rules' ? (
                 <TeamGroupRulesTab
-                  group={team.activeGroup}
+                  group={activeGroup}
                   inGroupEmployees={team.inGroupEmployees}
                   agentOptions={team.agentOptions}
                   onSelectCoreRoleAgent={team.handleSelectCoreRoleAgent}
@@ -139,7 +166,7 @@ export default function MultiModelTeamPage(): React.JSX.Element {
 
               {activeTab === 'memory' ? (
                 <TeamGroupMemoryTab
-                  group={team.activeGroup}
+                  group={activeGroup}
                   isolateWithinProject={team.isolateWithinProject}
                   onUpdateProjectDir={(projectDir) => void team.handleUpdateProjectDir(projectDir)}
                   onMemoryPathsChange={team.setMemoryPaths}
@@ -152,9 +179,9 @@ export default function MultiModelTeamPage(): React.JSX.Element {
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium text-muted-foreground">
                       专属规范路径：
-                      {team.activeGroup.projectDir
-                        ? `${team.activeGroup.projectDir}/.agents/skills/${team.activeGroup.skillId}/SKILL.md`
-                        : `~/.agents/skills/${team.activeGroup.skillId}/SKILL.md`}
+                      {activeGroup.projectDir
+                        ? `${activeGroup.projectDir}/.agents/skills/${activeGroup.skillId}/SKILL.md`
+                        : `~/.agents/skills/${activeGroup.skillId}/SKILL.md`}
                     </span>
                     <Button
                       type="button"

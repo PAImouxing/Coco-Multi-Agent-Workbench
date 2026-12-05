@@ -214,9 +214,6 @@ export function deleteTeamGroupAndCleanup(
   groupId: string
 ): MultiModelTeamWorkspaceState {
   const remainingGroups = workspace.groups.filter((g) => g.id !== groupId)
-  if (remainingGroups.length === 0) {
-    return workspace
-  }
   const referencedIds = new Set(remainingGroups.flatMap((g) => g.memberEmployeeIds))
   const employees = workspace.employees.filter((emp) => {
     if (emp.ownerGroupId !== groupId) {
@@ -224,9 +221,14 @@ export function deleteTeamGroupAndCleanup(
     }
     return referencedIds.has(emp.id)
   })
+  const nextActiveId =
+    remainingGroups.length === 0
+      ? ''
+      : workspace.activeGroupId === groupId
+        ? remainingGroups[0]!.id
+        : workspace.activeGroupId
   return {
-    activeGroupId:
-      workspace.activeGroupId === groupId ? remainingGroups[0]!.id : workspace.activeGroupId,
+    activeGroupId: nextActiveId,
     groups: remainingGroups,
     employees
   }

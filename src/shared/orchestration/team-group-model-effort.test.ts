@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   createTeamGroupWithStarterBots,
+  deleteTeamGroupAndCleanup,
   normalizeMultiModelTeamWorkspace,
   syncGroupCoreRoleAgent,
   type MultiModelTeamWorkspaceState
@@ -240,5 +241,24 @@ describe('team-group model and effort support', () => {
 
     const unknownAgentEfforts = resolveTeamAgentEffortChoices('gemini', undefined)
     expect(unknownAgentEfforts).toEqual([])
+  })
+
+  it('allows deleting the last remaining group and keeps empty groups after normalization', () => {
+    const created = createTeamGroupWithStarterBots(EMPTY_WORKSPACE, {
+      name: '唯一测试群',
+      commanderAgent: 'antigravity',
+      advisorAgent: 'antigravity',
+      executorAgent: 'codex'
+    })
+    expect(created.workspace.groups).toHaveLength(1)
+
+    const afterDelete = deleteTeamGroupAndCleanup(created.workspace, created.group.id)
+    expect(afterDelete.groups).toHaveLength(0)
+    expect(afterDelete.activeGroupId).toBe('')
+    expect(afterDelete.employees).toHaveLength(0)
+
+    const reloaded = normalizeMultiModelTeamWorkspace(afterDelete, undefined)
+    expect(reloaded.groups).toHaveLength(0)
+    expect(reloaded.activeGroupId).toBe('')
   })
 })

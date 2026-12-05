@@ -168,10 +168,7 @@ export function SidebarTeamPresetNav(): React.JSX.Element {
   }
 
   const handleDeleteGroup = async (group: MultiModelTeamGroup): Promise<void> => {
-    if (workspace.groups.length <= 1) {
-      return
-    }
-    if (!window.confirm(`确认删除协同群「${group.name}」及其专属员工、技能和托管群聊？`)) {
+    if (!window.confirm(`确认删除群组「${group.name}」及其专属员工、技能和托管群聊？`)) {
       return
     }
     await window.api.skills.marketplaceUninstall(group.skillId, { projectDir: group.projectDir })
@@ -233,6 +230,15 @@ export function SidebarTeamPresetNav(): React.JSX.Element {
 
       {!collapsed ? (
         <div className="max-h-44 space-y-0.5 overflow-y-auto scrollbar-sleek px-2 pb-1">
+          {workspace.groups.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="flex w-full items-center justify-center rounded-md border border-dashed border-border/60 px-2 py-1.5 text-[11px] text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+            >
+              暂无群组，点击新建
+            </button>
+          ) : null}
           {workspace.groups.map((group) => {
             const isSelected = isSidebarTeamGroupHighlighted({
               group,
@@ -286,7 +292,6 @@ export function SidebarTeamPresetNav(): React.JSX.Element {
                   <ContextMenuSeparator />
                   <ContextMenuItem
                     variant="destructive"
-                    disabled={workspace.groups.length <= 1}
                     onSelect={() => void handleDeleteGroup(group)}
                   >
                     <Trash2 className="size-3.5" />

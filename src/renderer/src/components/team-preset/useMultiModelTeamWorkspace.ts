@@ -2,11 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { COCO_MULTI_MODEL_TEAM_SKILL_ID } from '../../../../shared/orchestration/multi-model-team-preset'
 import {
-  createTeamGroupWithStarterBots,
   deleteEmployeePermanently,
-  deleteTeamGroupAndCleanup,
   hasSharedProjectDir,
-  importTeamGroupTemplateJson,
   normalizeMultiModelTeamWorkspace,
   removeEmployeeFromGroup,
   syncEmployeeUpdateWithGroup,
@@ -23,7 +20,13 @@ import {
 import { renderTeamGroupSkillMarkdown } from '../../../../shared/orchestration/multi-model-team-group-skill'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useAppStore } from '@/store/index'
-import { cleanupTeamGroupNativeRoomOnDelete } from './teamGroupNativeRoomActions'
+import {
+  appendEmployeeToGroup,
+  createGroupAndInitMemory,
+  deleteGroupAndCleanupAll,
+  importGroupTemplateIntoWorkspace,
+  uninstallPreviousProjectDirSkillIfChanged
+} from './teamGroupWorkspaceMutations'
 import {
   buildSelectableAgentOptions,
   cleanLegacyGlobalTeamSkill,
@@ -50,16 +53,20 @@ export function useMultiModelTeamWorkspace() {
     [settings?.multiModelTeamPreset, settings?.multiModelTeamWorkspace]
   )
   const activeGroup = useMemo(
-    () => workspace.groups.find((g) => g.id === workspace.activeGroupId) ?? workspace.groups[0]!,
+    () =>
+      workspace.groups.find((g) => g.id === workspace.activeGroupId) ?? workspace.groups[0] ?? null,
     [workspace]
   )
   const inGroupEmployees = useMemo(
-    () => workspace.employees.filter((e) => activeGroup.memberEmployeeIds.includes(e.id)),
-    [activeGroup.memberEmployeeIds, workspace.employees]
+    () =>
+      activeGroup
+        ? workspace.employees.filter((e) => activeGroup.memberEmployeeIds.includes(e.id))
+        : [],
+    [activeGroup, workspace.employees]
   )
   const isolateWithinProject = useMemo(
-    () => hasSharedProjectDir(workspace.groups, activeGroup.id),
-    [activeGroup.id, workspace.groups]
+    () => (activeGroup ? hasSharedProjectDir(workspace.groups, activeGroup.id) : false),
+    [activeGroup, workspace.groups]
   )
 
   const [syncedSkillIds, setSyncedSkillIds] = useState<Set<string>>(() => new Set())
@@ -87,6 +94,11 @@ export function useMultiModelTeamWorkspace() {
   }, [refreshInstalledSkills])
 
   useEffect(() => {
+    if (!activeGroup) {
+      setMemoryPaths(null)
+      setActiveGroupSkillSynced(false)
+      return
+    }
     let cancelled = false
     void window.api.skills
       .teamGroupReadMemory({
@@ -105,7 +117,7 @@ export function useMultiModelTeamWorkspace() {
     return () => {
       cancelled = true
     }
-  }, [activeGroup.id, activeGroup.projectDir, activeGroup.skillId, isolateWithinProject])
+  }, [activeGroup, isolateWithinProject])
 
   const agentOptions = useMemo(() => buildSelectableAgentOptions(detectedIds), [detectedIds])
 
@@ -116,122 +128,113 @@ export function useMultiModelTeamWorkspace() {
     [updateSettings]
   )
 
-  const patchActiveGroup = (updates: Partial<MultiModelTeamGroup>): void => {
-    markDirty(activeGroup.id)
-    persistWorkspace({
-      ...workspace,
-      groups: workspace.groups.map((g) => (g.id === activeGroup.id ? { ...g, ...updates } : g))
-    })
+  const withActive = (fn: (group: MultiModelTeamGroup) => void): void => {
+    if (activeGroup) {
+      fn(activeGroup)
+    }
   }
 
-  const patchActiveRules = (updates: Partial<TeamGroupRules>): void => {
-    patchActiveGroup({ rules: { ...activeGroup.rules, ...updates } })
-  }
+  const patchActiveGroup = (updates: Partial<MultiModelTeamGroup>): void =>
+    withActive((g) => {
+      markDirty(g.id)
+      persistWorkspace({
+        ...workspace,
+        groups: workspace.groups.map((item) => (item.id === g.id ? { ...item, ...updates } : item))
+      })
+    })
+
+  const patchActiveRules = (updates: Partial<TeamGroupRules>): void =>
+    withActive((g) => patchActiveGroup({ rules: { ...g.rules, ...updates } }))
 
   const generatedMarkdown = useMemo(
-    () => renderTeamGroupSkillMarkdown(activeGroup, inGroupEmployees, memoryPaths),
+    () =>
+      activeGroup ? renderTeamGroupSkillMarkdown(activeGroup, inGroupEmployees, memoryPaths) : '',
     [activeGroup, inGroupEmployees, memoryPaths]
   )
 
-  const handleCreateGroup = async (input: CreateTeamGroupInput): Promise<void> => {
-    const { group, workspace: nextWs } = createTeamGroupWithStarterBots(workspace, input)
-    await updateSettings({ multiModelTeamWorkspace: nextWs })
-    await window.api.skills.teamGroupInitMemory({
-      groupId: group.id,
-      groupName: group.name,
-      projectDir: group.projectDir,
-      isolateWithinProject: hasSharedProjectDir(nextWs.groups, group.id)
+  const handleCreateGroup = (input: CreateTeamGroupInput): Promise<void> =>
+    createGroupAndInitMemory(workspace, input, async (nextWs) => {
+      await updateSettings({ multiModelTeamWorkspace: nextWs })
     })
-    toast.success(`已创建群组「${group.name}」（${group.memberEmployeeIds.length} 人）`)
-  }
 
-  const handleDeleteGroup = async (group: MultiModelTeamGroup): Promise<void> => {
-    if (workspace.groups.length <= 1) {
-      return
-    }
-    await window.api.skills.marketplaceUninstall(group.skillId, { projectDir: group.projectDir })
-    await cleanupTeamGroupNativeRoomOnDelete(workspace, group.id)
-    persistWorkspace(deleteTeamGroupAndCleanup(workspace, group.id))
-    refreshInstalledSkills()
-    toast.success(`已删除群组「${group.name}」、专属员工与技能（磁盘记忆库文件已安全保留）`)
-  }
+  const handleDeleteGroup = (group: MultiModelTeamGroup): Promise<void> =>
+    deleteGroupAndCleanupAll(workspace, group, persistWorkspace, refreshInstalledSkills)
 
-  const handleSelectCoreRoleAgent = (role: TeamCoreRole, agentId: string): void => {
-    markDirty(activeGroup.id)
-    persistWorkspace(syncGroupCoreRoleAgent(workspace, activeGroup.id, role, agentId))
-  }
+  const handleSelectCoreRoleAgent = (role: TeamCoreRole, agentId: string): void =>
+    withActive((g) => {
+      markDirty(g.id)
+      persistWorkspace(syncGroupCoreRoleAgent(workspace, g.id, role, agentId))
+    })
 
   const handleSelectCoreRoleModelEffort = (
     role: TeamCoreRole,
     patch: { modelId?: string | null; effort?: string | null }
-  ): void => {
-    markDirty(activeGroup.id)
-    persistWorkspace(syncGroupCoreRoleModelEffort(workspace, activeGroup.id, role, patch))
-  }
+  ): void =>
+    withActive((g) => {
+      markDirty(g.id)
+      persistWorkspace(syncGroupCoreRoleModelEffort(workspace, g.id, role, patch))
+    })
 
   const handleUpdateProjectDir = async (nextProjectDir: string | null): Promise<void> => {
-    const prevProjectDir = activeGroup.projectDir
-    if (prevProjectDir && prevProjectDir !== nextProjectDir) {
-      await window.api.skills.marketplaceUninstall(activeGroup.skillId, {
-        projectDir: prevProjectDir
-      })
+    if (!activeGroup) {
+      return
     }
+    await uninstallPreviousProjectDirSkillIfChanged(
+      activeGroup.skillId,
+      activeGroup.projectDir,
+      nextProjectDir
+    )
     patchActiveGroup({ projectDir: nextProjectDir })
     setActiveGroupSkillSynced(false)
     refreshInstalledSkills()
   }
 
-  const handleSaveEmployee = (payload: Omit<TeamBotEmployee, 'id'> & { id?: string }): void => {
-    markDirty(activeGroup.id)
-    if (payload.id) {
-      const existing = workspace.employees.find((e) => e.id === payload.id)
-      const updated: TeamBotEmployee = { ...existing, ...payload, id: payload.id }
-      persistWorkspace(syncEmployeeUpdateWithGroup(workspace, updated))
-      toast.success(`已更新员工：${payload.name}`)
-      return
-    }
-    const newId = `emp-${Date.now().toString(36)}`
-    const created: TeamBotEmployee = { ...payload, id: newId, ownerGroupId: activeGroup.id }
-    persistWorkspace({
-      ...workspace,
-      employees: [...workspace.employees, created],
-      groups: workspace.groups.map((g) =>
-        g.id === activeGroup.id ? { ...g, memberEmployeeIds: [...g.memberEmployeeIds, newId] } : g
-      )
+  const handleSaveEmployee = (payload: Omit<TeamBotEmployee, 'id'> & { id?: string }): void =>
+    withActive((g) => {
+      markDirty(g.id)
+      if (payload.id) {
+        const existing = workspace.employees.find((e) => e.id === payload.id)
+        persistWorkspace(
+          syncEmployeeUpdateWithGroup(workspace, { ...existing, ...payload, id: payload.id })
+        )
+        toast.success(`已更新员工：${payload.name}`)
+        return
+      }
+      const created: TeamBotEmployee = {
+        ...payload,
+        id: `emp-${Date.now().toString(36)}`,
+        ownerGroupId: g.id
+      }
+      persistWorkspace(appendEmployeeToGroup(workspace, g.id, created))
+      toast.success(`已新建并拉入员工：${created.name}`)
     })
-    toast.success(`已新建并拉入员工：${created.name}`)
-  }
 
-  const handleToggleEmployeeInGroup = (employeeId: string, inGroup: boolean): void => {
-    markDirty(activeGroup.id)
-    if (!inGroup) {
-      persistWorkspace(removeEmployeeFromGroup(workspace, activeGroup.id, employeeId))
-      return
-    }
-    patchActiveGroup({
-      memberEmployeeIds: Array.from(new Set([...activeGroup.memberEmployeeIds, employeeId]))
+  const handleToggleEmployeeInGroup = (employeeId: string, inGroup: boolean): void =>
+    withActive((g) => {
+      markDirty(g.id)
+      if (!inGroup) {
+        persistWorkspace(removeEmployeeFromGroup(workspace, g.id, employeeId))
+        return
+      }
+      patchActiveGroup({
+        memberEmployeeIds: Array.from(new Set([...g.memberEmployeeIds, employeeId]))
+      })
     })
-  }
 
   const handleDeleteEmployee = (emp: TeamBotEmployee): void => {
     persistWorkspace(deleteEmployeePermanently(workspace, emp.id))
     toast.success(`已永久删除员工：${emp.name}`)
   }
 
-  const handlePullNativeBot = (nativeBot: { id: string; name: string; agent?: string }): void => {
-    markDirty(activeGroup.id)
-    const created = createNativeBotEmployee(nativeBot)
-    persistWorkspace({
-      ...workspace,
-      employees: [...workspace.employees, created],
-      groups: workspace.groups.map((g) =>
-        g.id === activeGroup.id
-          ? { ...g, memberEmployeeIds: [...g.memberEmployeeIds, created.id] }
-          : g
-      )
+  const handleImportTemplate = (rawJson: string): boolean =>
+    importGroupTemplateIntoWorkspace(workspace, rawJson, persistWorkspace)
+
+  const handlePullNativeBot = (nativeBot: { id: string; name: string; agent?: string }): void =>
+    withActive((g) => {
+      markDirty(g.id)
+      persistWorkspace(appendEmployeeToGroup(workspace, g.id, createNativeBotEmployee(nativeBot)))
+      toast.success(`已将原生 Bot「${nativeBot.name}」拉入当前群组`)
     })
-    toast.success(`已将原生 Bot「${nativeBot.name}」拉入当前群组`)
-  }
 
   const runBusy = async <T>(task: () => Promise<T>): Promise<T> => {
     setBusy(true)
@@ -243,44 +246,37 @@ export function useMultiModelTeamWorkspace() {
   }
 
   const handleApplyAndSync = (): Promise<boolean> =>
-    runBusy(() =>
-      syncActiveTeamGroupSkill({
-        workspace,
-        activeGroup,
-        inGroupEmployees,
-        isolateWithinProject,
-        memoryPaths,
-        updateSettings,
-        onMemoryPaths: setMemoryPaths,
-        onSynced: () => {
-          setActiveGroupSkillSynced(true)
-          clearDirty(activeGroup.id)
-          refreshInstalledSkills()
-        }
-      })
-    )
+    activeGroup
+      ? runBusy(() =>
+          syncActiveTeamGroupSkill({
+            workspace,
+            activeGroup,
+            inGroupEmployees,
+            isolateWithinProject,
+            memoryPaths,
+            updateSettings,
+            onMemoryPaths: setMemoryPaths,
+            onSynced: () => {
+              setActiveGroupSkillSynced(true)
+              clearDirty(activeGroup.id)
+              refreshInstalledSkills()
+            }
+          })
+        )
+      : Promise.resolve(false)
 
   const handleRemoveSkill = (): Promise<void> =>
-    runBusy(() =>
-      removeTeamGroupSkillAction(activeGroup, () => {
-        setActiveGroupSkillSynced(false)
-        refreshInstalledSkills()
-      })
-    )
+    activeGroup
+      ? runBusy(() =>
+          removeTeamGroupSkillAction(activeGroup, () => {
+            setActiveGroupSkillSynced(false)
+            refreshInstalledSkills()
+          })
+        )
+      : Promise.resolve()
 
   const handleCleanLegacySkill = (): Promise<void> =>
     runBusy(() => cleanLegacyGlobalTeamSkill(refreshInstalledSkills))
-
-  const handleImportTemplate = (rawJson: string): boolean => {
-    const res = importTeamGroupTemplateJson(rawJson, workspace)
-    if (!res.ok) {
-      toast.error(res.error)
-      return false
-    }
-    persistWorkspace(res.workspace)
-    toast.success(`已导入协同群「${res.group.name}」`)
-    return true
-  }
 
   const allSyncedSkillIds = useMemo(
     () => new Set([...syncedSkillIds, ...projectSyncedSkillIds]),
@@ -297,7 +293,7 @@ export function useMultiModelTeamWorkspace() {
     memoryPaths,
     syncedSkillIds: allSyncedSkillIds,
     activeGroupSkillSynced,
-    isActiveGroupDirty: dirtyGroupIds.has(activeGroup.id),
+    isActiveGroupDirty: activeGroup ? dirtyGroupIds.has(activeGroup.id) : false,
     hasLegacyGlobalSkill: syncedSkillIds.has(COCO_MULTI_MODEL_TEAM_SKILL_ID),
     busy,
     generatedMarkdown,
@@ -320,8 +316,10 @@ export function useMultiModelTeamWorkspace() {
     handleApplyAndSync,
     handleRemoveSkill,
     handleCleanLegacySkill,
-    handleCopyLaunchPrompt: () => copyGroupLaunchPromptAction(activeGroup, memoryPaths),
-    handleExportTemplate: () => exportGroupTemplateAction(activeGroup, workspace.employees),
+    handleCopyLaunchPrompt: () =>
+      activeGroup ? copyGroupLaunchPromptAction(activeGroup, memoryPaths) : Promise.resolve(),
+    handleExportTemplate: () =>
+      activeGroup ? exportGroupTemplateAction(activeGroup, workspace.employees) : Promise.resolve(),
     handleImportTemplate
   }
 }

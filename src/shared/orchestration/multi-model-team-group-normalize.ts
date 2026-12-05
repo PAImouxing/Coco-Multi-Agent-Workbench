@@ -83,11 +83,7 @@ export function normalizeMultiModelTeamWorkspace(
   rawWorkspace: unknown,
   legacyPreset?: Partial<MultiModelTeamPreset> | null
 ): MultiModelTeamWorkspaceState {
-  if (
-    isRecord(rawWorkspace) &&
-    Array.isArray(rawWorkspace.groups) &&
-    rawWorkspace.groups.length > 0
-  ) {
+  if (isRecord(rawWorkspace) && Array.isArray(rawWorkspace.groups)) {
     const employees = Array.isArray(rawWorkspace.employees)
       ? rawWorkspace.employees
           .map(normalizeEmployee)
@@ -166,6 +162,9 @@ export function normalizeMultiModelTeamWorkspace(
           ? rawWorkspace.activeGroupId
           : groups[0]!.id
       return { activeGroupId, groups, employees }
+    }
+    if (rawWorkspace.groups.length === 0) {
+      return { activeGroupId: '', groups: [], employees }
     }
   }
 

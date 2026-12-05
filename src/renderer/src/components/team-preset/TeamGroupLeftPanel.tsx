@@ -183,31 +183,29 @@ export function TeamGroupLeftPanel({
                   title="已同步到本机代理技能目录"
                 />
               ) : null}
-              {groups.length > 1 ? (
-                confirmDeleteKey === `grp:${group.id}` ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setConfirmDeleteKey(null)
-                      onDeleteGroup(group)
-                    }}
-                    onBlur={() => setConfirmDeleteKey(null)}
-                    className="shrink-0 rounded bg-destructive/15 px-1.5 py-0.5 text-[10px] font-medium text-destructive"
-                  >
-                    确认删?
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteKey(`grp:${group.id}`)}
-                    aria-label={`删除群组 ${group.name}`}
-                    title="删除群组（保留磁盘记忆文件）"
-                    className="hidden shrink-0 rounded p-0.5 text-muted-foreground hover:text-destructive group-hover:inline-flex"
-                  >
-                    <Trash2 className="size-3" />
-                  </button>
-                )
-              ) : null}
+              {confirmDeleteKey === `grp:${group.id}` ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDeleteKey(null)
+                    onDeleteGroup(group)
+                  }}
+                  onBlur={() => setConfirmDeleteKey(null)}
+                  className="shrink-0 rounded bg-destructive/15 px-1.5 py-0.5 text-[10px] font-medium text-destructive"
+                >
+                  确认删?
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteKey(`grp:${group.id}`)}
+                  aria-label={`删除群组 ${group.name}`}
+                  title="删除群组（保留磁盘记忆文件）"
+                  className="hidden shrink-0 rounded p-0.5 text-muted-foreground hover:text-destructive group-hover:inline-flex"
+                >
+                  <Trash2 className="size-3" />
+                </button>
+              )}
             </div>
           )
         })}
