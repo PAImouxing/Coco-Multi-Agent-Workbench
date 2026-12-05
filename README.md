@@ -114,6 +114,11 @@ corepack pnpm run typecheck
 
 ## Changelog
 
+### v1.1.3
+
+- **Model & Reasoning Effort Pickers Across All Group Flows**: Added live-discovered model and reasoning-effort (`effort`) selectors beside every agent picker (Create Group custom members & preset roles, Group Settings core roles & employee editor), automatically clearing stale model/effort on agent switch and forwarding `launch: { model, options: { effort } }` (or `null` when reset) to native multi-Bot group chats.
+- **Allow Deleting the Last Group**: Removed the minimum-one-group lock so all groups can be deleted cleanly without auto-respawning a default group, paired with a clean empty state and quick-create prompt.
+
 ### v1.1.2
 
 - **UI Renamed to "Groups"**: Unified "Multi-Model Team" labels across the sidebar, creation dialog, group settings, and managed `Bots` context menus into concise **"Groups" (群组)** while keeping all storage keys 100% backward compatible.
