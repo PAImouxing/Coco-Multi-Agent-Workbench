@@ -31,23 +31,11 @@ export function CocoThemeEmblem({
         </g>
       )}
 
-      {themeId === 'miku' && (
-        <g stroke={color} strokeWidth="1.7" strokeLinecap="round">
-          <path d="M7 22v-5a11 11 0 0 1 22 0v5" />
-          <rect x="4.5" y="19" width="4" height="9" rx="2" fill={accent} stroke="none" />
-          <rect x="27.5" y="19" width="4" height="9" rx="2" fill={accent} stroke="none" />
-          <path d="M13 24v-7M18 26V13M23 24v-9" stroke={color} strokeWidth="2" />
-        </g>
-      )}
-
-      {themeId === 'unit02' && (
-        <g stroke={color} strokeWidth="1.6" strokeLinejoin="round">
-          <polygon points="18,4 32,16 26,31 18,26 10,31 4,16" />
-          <circle cx="13" cy="16" r="1.8" fill={accent} stroke="none" />
-          <circle cx="16.5" cy="14.5" r="1.4" fill={accent} stroke="none" />
-          <circle cx="19.5" cy="14.5" r="1.4" fill={accent} stroke="none" />
-          <circle cx="23" cy="16" r="1.8" fill={accent} stroke="none" />
-          <path d="M12 22h12" stroke={accent} />
+      {themeId === 'rhine' && (
+        <g stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M18 4L30 11v10M30 25L18 32 6 25V15" />
+          <path d="M18 11l6 3.5v7L18 25l-6-3.5v-7z" stroke={accent} />
+          <circle cx="18" cy="18" r="2.2" fill={accent} stroke="none" />
         </g>
       )}
 
@@ -62,15 +50,6 @@ export function CocoThemeEmblem({
         </g>
       )}
 
-      {themeId === 'frieren' && (
-        <g stroke={color} strokeWidth="1.5" strokeLinejoin="round">
-          <circle cx="18" cy="18" r="13.5" strokeOpacity="0.7" />
-          <polygon points="18,6 28,23.5 8,23.5" />
-          <polygon points="18,30 28,12.5 8,12.5" stroke={accent} />
-          <circle cx="18" cy="18" r="2.5" fill={accent} stroke="none" />
-        </g>
-      )}
-
       {themeId === 'lucy' && (
         <g stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M22 6a12 12 0 1 0 0 24 9 9 0 1 1 0-24z" stroke={accent} />
@@ -79,24 +58,12 @@ export function CocoThemeEmblem({
         </g>
       )}
 
-      {themeId === 'gojo' && (
-        <g stroke={color} strokeWidth="1.6">
-          <circle cx="18" cy="18" r="13" strokeOpacity="0.65" />
-          <circle cx="18" cy="18" r="8" stroke={accent} strokeDasharray="3 2" />
-          <path
-            d="M11 18c0-3 3.5-3 7 0s7 3 7 0-3.5-3-7 0-7 3-7 0z"
-            stroke={accent}
-            strokeWidth="1.8"
-          />
-        </g>
-      )}
-
-      {themeId === 'rhine' && (
-        <g stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          {/* Open-cell hexagon inspired by Rhine Lab research emblem */}
-          <path d="M18 4L30 11v10M30 25L18 32 6 25V15" />
-          <path d="M18 11l6 3.5v7L18 25l-6-3.5v-7z" stroke={accent} />
-          <circle cx="18" cy="18" r="2.2" fill={accent} stroke="none" />
+      {themeId === 'miku' && (
+        <g stroke={color} strokeWidth="1.7" strokeLinecap="round">
+          <path d="M7 22v-5a11 11 0 0 1 22 0v5" />
+          <rect x="4.5" y="19" width="4" height="9" rx="2" fill={accent} stroke="none" />
+          <rect x="27.5" y="19" width="4" height="9" rx="2" fill={accent} stroke="none" />
+          <path d="M13 24v-7M18 26V13M23 24v-9" stroke={color} strokeWidth="2" />
         </g>
       )}
 

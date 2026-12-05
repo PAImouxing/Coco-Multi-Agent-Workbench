@@ -22,8 +22,32 @@ const SYNTH_RECIPES: Readonly<Record<CocoSynthPreset, SynthRecipe>> = {
     type: 'sine',
     harmonicRatio: 1.5,
     filterHz: 2400,
-    durationSec: 0.48,
-    gain: 0.055
+    durationSec: 0.44,
+    gain: 0.05
+  },
+  'rhine-chime': {
+    notes: [440, 587.33, 659.25, 880],
+    type: 'sine',
+    harmonicRatio: 1.5,
+    filterHz: 2200,
+    durationSec: 0.46,
+    gain: 0.05
+  },
+  'eva-berserk': {
+    notes: [220, 329.63, 440, 659.25],
+    type: 'sawtooth',
+    harmonicRatio: 1.5,
+    filterHz: 1500,
+    durationSec: 0.4,
+    gain: 0.032
+  },
+  'cyber-sweep': {
+    notes: [293.66, 440, 587.33, 880],
+    type: 'triangle',
+    harmonicRatio: 1.5,
+    filterHz: 2600,
+    durationSec: 0.38,
+    gain: 0.045
   },
   'vocaloid-arp': {
     notes: [587.33, 739.99, 880, 1174.66, 1318.51],
@@ -31,63 +55,15 @@ const SYNTH_RECIPES: Readonly<Record<CocoSynthPreset, SynthRecipe>> = {
     harmonicRatio: 2,
     filterHz: 4200,
     durationSec: 0.36,
-    gain: 0.06
-  },
-  'nerv-alert': {
-    notes: [440, 554.37, 659.25, 880],
-    type: 'sawtooth',
-    harmonicRatio: 1.25,
-    filterHz: 1800,
-    durationSec: 0.34,
-    gain: 0.036
-  },
-  'eva-berserk': {
-    notes: [220, 329.63, 440, 659.25],
-    type: 'sawtooth',
-    harmonicRatio: 1.5,
-    filterHz: 1400,
-    durationSec: 0.44,
-    gain: 0.034
-  },
-  'arcane-harp': {
-    notes: [392, 493.88, 587.33, 783.99, 987.77],
-    type: 'sine',
-    harmonicRatio: 2,
-    filterHz: 3200,
-    durationSec: 0.65,
     gain: 0.055
-  },
-  'cyber-sweep': {
-    notes: [293.66, 440, 587.33, 880],
-    type: 'triangle',
-    harmonicRatio: 1.5,
-    filterHz: 2600,
-    durationSec: 0.4,
-    gain: 0.045
-  },
-  'domain-bell': {
-    notes: [220, 329.63, 493.88, 659.25],
-    type: 'sine',
-    harmonicRatio: 1.5,
-    filterHz: 1600,
-    durationSec: 0.72,
-    gain: 0.06
   },
   'electro-koto': {
     notes: [329.63, 440, 493.88, 659.25, 880],
     type: 'triangle',
     harmonicRatio: 1.5,
     filterHz: 3000,
-    durationSec: 0.52,
-    gain: 0.052
-  },
-  'rhine-chime': {
-    notes: [440, 587.33, 659.25, 880],
-    type: 'sine',
-    harmonicRatio: 1.5,
-    filterHz: 2200,
-    durationSec: 0.5,
-    gain: 0.052
+    durationSec: 0.48,
+    gain: 0.05
   }
 }
 
@@ -105,6 +81,44 @@ function getOrCreateUiAudioCtx(): AudioContext | null {
     void sharedUiAudioCtx.resume().catch(() => undefined)
   }
   return sharedUiAudioCtx
+}
+
+export function playCocoInteractiveTone(freqHz: number, wave: OscillatorType = 'triangle'): void {
+  try {
+    const ctx = getOrCreateUiAudioCtx()
+    if (!ctx) {
+      return
+    }
+    const t0 = ctx.currentTime
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.setValueAtTime(3200, t0)
+    filter.connect(ctx.destination)
+
+    const osc = ctx.createOscillator()
+    const oscHarm = ctx.createOscillator()
+    const env = ctx.createGain()
+
+    osc.type = wave
+    oscHarm.type = 'sine'
+    osc.frequency.setValueAtTime(freqHz, t0)
+    oscHarm.frequency.setValueAtTime(freqHz * 1.5, t0)
+
+    env.gain.setValueAtTime(0.0001, t0)
+    env.gain.exponentialRampToValueAtTime(0.055, t0 + 0.02)
+    env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.34)
+
+    osc.connect(env)
+    oscHarm.connect(env)
+    env.connect(filter)
+
+    osc.start(t0)
+    oscHarm.start(t0)
+    osc.stop(t0 + 0.36)
+    oscHarm.stop(t0 + 0.36)
+  } catch {
+    // Ignore headless WebAudio errors.
+  }
 }
 
 export function playCocoUiSfx(themeId: CocoThemeId, kind: CocoUiSfxKind): void {
@@ -131,7 +145,7 @@ export function playCocoUiSfx(themeId: CocoThemeId, kind: CocoUiSfxKind): void {
 
     const filter = ctx.createBiquadFilter()
     filter.type = 'lowpass'
-    filter.frequency.setValueAtTime(2800, t0)
+    filter.frequency.setValueAtTime(2600, t0)
     filter.connect(ctx.destination)
 
     const osc1 = ctx.createOscillator()
@@ -144,8 +158,8 @@ export function playCocoUiSfx(themeId: CocoThemeId, kind: CocoUiSfxKind): void {
     osc2.frequency.setValueAtTime(profile.sfxBaseHz * r2, t0 + 0.045)
 
     env.gain.setValueAtTime(0.0001, t0)
-    env.gain.exponentialRampToValueAtTime(0.032, t0 + 0.015)
-    env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16)
+    env.gain.exponentialRampToValueAtTime(0.028, t0 + 0.015)
+    env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15)
 
     osc1.connect(env)
     osc2.connect(env)
@@ -153,8 +167,8 @@ export function playCocoUiSfx(themeId: CocoThemeId, kind: CocoUiSfxKind): void {
 
     osc1.start(t0)
     osc2.start(t0 + 0.045)
-    osc1.stop(t0 + 0.16)
-    osc2.stop(t0 + 0.17)
+    osc1.stop(t0 + 0.15)
+    osc2.stop(t0 + 0.16)
   } catch {
     // Ignore WebAudio restrictions in headless/test environments.
   }

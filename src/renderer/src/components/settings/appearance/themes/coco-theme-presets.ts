@@ -24,6 +24,7 @@ export {
   type CocoBootStyle,
   type CocoChromeStyle,
   type CocoFontTone,
+  type CocoInteractiveBootKind,
   type CocoResumeFx,
   type CocoSurfaceStyle,
   type CocoSynthPreset,
@@ -39,8 +40,9 @@ export {
 } from './coco-theme-preset-data'
 
 export const COCO_THEME_STORAGE_KEYS = {
-  light: 'coco:theme-preset-light',
-  dark: 'coco:theme-preset-dark',
+  active: 'coco:theme-active-id',
+  legacyLight: 'coco:theme-preset-light',
+  legacyDark: 'coco:theme-preset-dark',
   fx: 'coco:theme-fx-settings',
   bootMode: 'coco:theme-boot-mode',
   bootPlayedPrefix: 'coco:theme-boot-played:',
@@ -59,9 +61,8 @@ const DEFAULT_FX_SETTINGS: CocoThemeFxSettings = {
   bootExitFx: 'doors',
   backdropPattern: 'grid',
   resumeFx: 'scan',
-  artworkOpacity: 24,
-  artworkBlur: 0,
-  contentScrim: 18
+  artworkOpacity: 18,
+  artworkBlur: 0
 }
 
 function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
@@ -108,9 +109,8 @@ function normalizeFxSettings(rec: Record<string, unknown>): CocoThemeFxSettings 
     bootExitFx,
     backdropPattern,
     resumeFx,
-    artworkOpacity: clampNumber(rec.artworkOpacity, DEFAULT_FX_SETTINGS.artworkOpacity, 0, 45),
-    artworkBlur: clampNumber(rec.artworkBlur, DEFAULT_FX_SETTINGS.artworkBlur, 0, 12),
-    contentScrim: clampNumber(rec.contentScrim, DEFAULT_FX_SETTINGS.contentScrim, 0, 85)
+    artworkOpacity: clampNumber(rec.artworkOpacity, DEFAULT_FX_SETTINGS.artworkOpacity, 0, 40),
+    artworkBlur: clampNumber(rec.artworkBlur, DEFAULT_FX_SETTINGS.artworkBlur, 0, 12)
   }
 }
 
@@ -119,9 +119,12 @@ export function findCocoThemePreset(id: string | null | undefined): CocoThemePre
   return matched ?? COCO_THEME_PRESETS[0]
 }
 
-export function readStoredCocoThemePreset(mode: CocoThemeAppearance): CocoThemeId {
+export function readStoredCocoThemeId(): CocoThemeId {
   try {
-    const stored = window.localStorage.getItem(COCO_THEME_STORAGE_KEYS[mode])
+    const stored =
+      window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.active) ??
+      window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.legacyDark) ??
+      window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.legacyLight)
     const matched = COCO_THEME_PRESETS.find((preset) => preset.id === stored)
     if (matched) {
       return matched.id
@@ -132,10 +135,10 @@ export function readStoredCocoThemePreset(mode: CocoThemeAppearance): CocoThemeI
   return DEFAULT_COCO_THEME_ID
 }
 
-export function writeStoredCocoThemePreset(mode: CocoThemeAppearance, presetId: CocoThemeId): void {
+export function writeStoredCocoThemeId(presetId: CocoThemeId): void {
   const validPreset = findCocoThemePreset(presetId)
   try {
-    window.localStorage.setItem(COCO_THEME_STORAGE_KEYS[mode], validPreset.id)
+    window.localStorage.setItem(COCO_THEME_STORAGE_KEYS.active, validPreset.id)
   } catch {
     // Ignore storage access errors.
   }
@@ -143,15 +146,12 @@ export function writeStoredCocoThemePreset(mode: CocoThemeAppearance, presetId: 
   window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
 }
 
-export function getActiveCocoThemeMode(): CocoThemeAppearance {
-  if (typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) {
-    return 'dark'
-  }
-  return 'light'
+export function getActiveCocoThemePreset(): CocoThemePreset {
+  return findCocoThemePreset(readStoredCocoThemeId())
 }
 
-export function getActiveCocoThemePreset(): CocoThemePreset {
-  return findCocoThemePreset(readStoredCocoThemePreset(getActiveCocoThemeMode()))
+export function getActiveCocoThemeMode(): CocoThemeAppearance {
+  return getActiveCocoThemePreset().lockedMode
 }
 
 export function readCocoThemeFxSettings(): CocoThemeFxSettings {
@@ -167,28 +167,30 @@ export function readCocoThemeFxSettings(): CocoThemeFxSettings {
   return DEFAULT_FX_SETTINGS
 }
 
-export function writeCocoThemeFxSettings(next: Partial<CocoThemeFxSettings>): CocoThemeFxSettings {
-  const merged = normalizeFxSettings({ ...readCocoThemeFxSettings(), ...next })
+export function writeCocoThemeFxSettings(patch: Partial<CocoThemeFxSettings>): void {
+  const next: CocoThemeFxSettings = {
+    ...readCocoThemeFxSettings(),
+    ...patch
+  }
   try {
-    window.localStorage.setItem(COCO_THEME_STORAGE_KEYS.fx, JSON.stringify(merged))
+    window.localStorage.setItem(COCO_THEME_STORAGE_KEYS.fx, JSON.stringify(next))
   } catch {
-    // Ignore storage errors.
+    // Ignore storage quota errors.
   }
   applyActiveCocoThemePreset()
   window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
-  return merged
 }
 
 export function readCocoBootMode(): CocoBootMode {
   try {
-    const stored = window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.bootMode)
-    if (stored === 'always' || stored === 'first-run' || stored === 'off') {
-      return stored
+    const raw = window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.bootMode)
+    if (raw === 'always' || raw === 'first-run' || raw === 'off') {
+      return raw
     }
   } catch {
     // Ignore storage errors.
   }
-  return 'always'
+  return 'first-run'
 }
 
 export function writeCocoBootMode(mode: CocoBootMode): void {
@@ -222,16 +224,10 @@ export function shouldRunCocoBootSequence(mode: CocoBootMode, alreadyPlayed: boo
   if (mode === 'off') {
     return false
   }
-  if (mode === 'first-run') {
-    return !alreadyPlayed
+  if (mode === 'always') {
+    return true
   }
-  return true
-}
-
-export function requestCocoBootReplay(): void {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(COCO_BOOT_REPLAY_EVENT))
-  }
+  return !alreadyPlayed
 }
 
 export function readCocoThemeCustomAssets(themeId: CocoThemeId): CocoThemeCustomAssets {
@@ -240,40 +236,36 @@ export function readCocoThemeCustomAssets(themeId: CocoThemeId): CocoThemeCustom
       `${COCO_THEME_STORAGE_KEYS.customAssetsPrefix}${themeId}`
     )
     const rec = raw ? readJsonRecord(raw) : null
-    if (rec) {
-      const out: { artworkDataUrl?: string; avatarDataUrl?: string; audioDataUrl?: string } = {}
-      if (typeof rec.artworkDataUrl === 'string' && rec.artworkDataUrl.length > 0) {
-        out.artworkDataUrl = rec.artworkDataUrl
-      }
-      if (typeof rec.avatarDataUrl === 'string' && rec.avatarDataUrl.length > 0) {
-        out.avatarDataUrl = rec.avatarDataUrl
-      }
-      if (typeof rec.audioDataUrl === 'string' && rec.audioDataUrl.length > 0) {
-        out.audioDataUrl = rec.audioDataUrl
-      }
-      return out
+    if (!rec) {
+      return {}
+    }
+    return {
+      artworkDataUrl: typeof rec.artworkDataUrl === 'string' ? rec.artworkDataUrl : undefined,
+      avatarDataUrl: typeof rec.avatarDataUrl === 'string' ? rec.avatarDataUrl : undefined,
+      audioDataUrl: typeof rec.audioDataUrl === 'string' ? rec.audioDataUrl : undefined
     }
   } catch {
-    // Ignore parse errors.
+    return {}
   }
-  return {}
 }
 
 export function writeCocoThemeCustomAssets(
   themeId: CocoThemeId,
   patch: Partial<CocoThemeCustomAssets>
-): CocoThemeCustomAssets {
-  const merged = { ...readCocoThemeCustomAssets(themeId), ...patch }
+): void {
+  const next: CocoThemeCustomAssets = {
+    ...readCocoThemeCustomAssets(themeId),
+    ...patch
+  }
   try {
     window.localStorage.setItem(
       `${COCO_THEME_STORAGE_KEYS.customAssetsPrefix}${themeId}`,
-      JSON.stringify(merged)
+      JSON.stringify(next)
     )
   } catch {
-    // Ignore quota errors.
+    // Ignore storage quota errors.
   }
   window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
-  return merged
 }
 
 export function clearCocoThemeCustomAssets(themeId: CocoThemeId): void {
@@ -285,34 +277,33 @@ export function clearCocoThemeCustomAssets(themeId: CocoThemeId): void {
   window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
 }
 
-export function applyActiveCocoThemePreset(): void {
-  if (typeof document === 'undefined') {
-    return
+export function requestCocoBootReplay(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(COCO_BOOT_REPLAY_EVENT))
   }
-  const mode = getActiveCocoThemeMode()
-  const preset = findCocoThemePreset(readStoredCocoThemePreset(mode))
-  const fx = readCocoThemeFxSettings()
-  applyCocoThemeTokensToDocument(preset, mode, fx)
 }
 
-let themeSyncInstalled = false
+export function applyActiveCocoThemePreset(): void {
+  const preset = getActiveCocoThemePreset()
+  const fx = readCocoThemeFxSettings()
+  applyCocoThemeTokensToDocument(preset, fx)
+}
+
+let themeObserverAttached = false
 
 export function ensureCocoThemePresetSync(): void {
-  if (themeSyncInstalled || typeof window === 'undefined' || typeof document === 'undefined') {
+  applyActiveCocoThemePreset()
+  if (
+    themeObserverAttached ||
+    typeof document === 'undefined' ||
+    typeof MutationObserver === 'undefined'
+  ) {
     return
   }
-  themeSyncInstalled = true
-  applyActiveCocoThemePreset()
-  window.addEventListener(COCO_THEME_CHANGED_EVENT, applyActiveCocoThemePreset)
-  const syncPause = (): void => {
+  themeObserverAttached = true
+  const syncVisibility = (): void => {
     document.documentElement.dataset.cocoPaused = document.hidden ? 'true' : 'false'
   }
-  document.addEventListener('visibilitychange', syncPause)
-  const observer = new MutationObserver(() => {
-    applyActiveCocoThemePreset()
-  })
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['class']
-  })
+  syncVisibility()
+  document.addEventListener('visibilitychange', syncVisibility)
 }

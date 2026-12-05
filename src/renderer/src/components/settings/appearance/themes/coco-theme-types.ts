@@ -1,15 +1,6 @@
 export type CocoThemeAppearance = 'light' | 'dark'
 
-export type CocoThemeId =
-  | 'unit00'
-  | 'miku'
-  | 'unit02'
-  | 'unit01'
-  | 'frieren'
-  | 'lucy'
-  | 'gojo'
-  | 'raiden'
-  | 'rhine'
+export type CocoThemeId = 'unit00' | 'rhine' | 'unit01' | 'lucy' | 'miku' | 'raiden'
 
 export type CocoBootMode = 'always' | 'first-run' | 'off'
 export type CocoBootStyle = 'sync' | 'terminal'
@@ -18,48 +9,46 @@ export type CocoBackdropPattern = 'grid' | 'diagonal' | 'horizon' | 'plain'
 export type CocoResumeFx = 'scan' | 'iris' | 'glitch' | 'off'
 
 export type CocoSurfaceStyle =
-  | 'mecha'
-  | 'glass-stage'
-  | 'tactical'
-  | 'berserk'
-  | 'arcane'
+  | 'rei-clean'
+  | 'rhine-archive'
+  | 'nerv-magi'
   | 'cyber-chamfer'
-  | 'void-float'
-  | 'lacquer'
-  | 'lab-archive'
+  | 'miku-glass'
+  | 'inazuma-lacquer'
 
 export type CocoChromeStyle =
-  | 'nerv-hex'
-  | 'miku-eq'
-  | 'nerv-alert'
-  | 'eva-grid'
-  | 'arcane-circle'
-  | 'cyber-scan'
-  | 'void-rings'
-  | 'inazuma-electro'
-  | 'rhine-archive'
+  | 'rei-brackets'
+  | 'rhine-index'
+  | 'nerv-hazard'
+  | 'cyber-neon'
+  | 'miku-stage'
+  | 'inazuma-gold'
 
 export type CocoFontTone =
   | 'precision'
-  | 'modern-round'
+  | 'archive-clean'
   | 'tactical-bold'
-  | 'serif-arcane'
   | 'cyber-mono'
-  | 'void-clean'
+  | 'modern-round'
   | 'serif-regal'
+
+export type CocoInteractiveBootKind =
+  | 'sync-slider'
+  | 'rhine-clearance'
+  | 'magi-vote'
+  | 'cyber-breach'
+  | 'miku-synth'
+  | 'raiden-tomoe'
 
 export type CocoUiSfxKind = 'select' | 'click' | 'send' | 'tab'
 
 export type CocoSynthPreset =
   | 'nerv-cold'
-  | 'vocaloid-arp'
-  | 'nerv-alert'
-  | 'eva-berserk'
-  | 'arcane-harp'
-  | 'cyber-sweep'
-  | 'domain-bell'
-  | 'electro-koto'
   | 'rhine-chime'
+  | 'eva-berserk'
+  | 'cyber-sweep'
+  | 'vocaloid-arp'
+  | 'electro-koto'
 
 export type CocoThemeStyleProfile = Readonly<{
   radius: string
@@ -67,6 +56,8 @@ export type CocoThemeStyleProfile = Readonly<{
   chromeStyle: CocoChromeStyle
   fontTone: CocoFontTone
   displayFont: string
+  interactiveBootKind: CocoInteractiveBootKind
+  statusBadge: string
   defaultBootStyle: CocoBootStyle
   defaultExitFx: CocoBootExitFx
   defaultResumeFx: CocoResumeFx
@@ -121,8 +112,9 @@ export type CocoThemePreset = Readonly<{
   subtitle: string
   codeName: string
   watermarkText: string
+  lockedMode: CocoThemeAppearance
   styleProfile: CocoThemeStyleProfile
-  previews: Readonly<Record<CocoThemeAppearance, CocoThemePaletteColors>>
+  palette: CocoThemePaletteColors
   boot: CocoThemeBootConfig
 }>
 
@@ -137,7 +129,6 @@ export type CocoThemeFxSettings = Readonly<{
   resumeFx: CocoResumeFx
   artworkOpacity: number
   artworkBlur: number
-  contentScrim: number
 }>
 
 export type CocoThemeCustomAssets = Readonly<{

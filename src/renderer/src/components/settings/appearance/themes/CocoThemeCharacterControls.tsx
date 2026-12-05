@@ -72,7 +72,7 @@ export function CocoThemeCharacterControls({
   const handleResetAssets = (): void => {
     clearCocoThemeCustomAssets(activePreset.id)
     onRefresh()
-    toast.success(`已恢复「${activePreset.label}」默认档案与语音`)
+    toast.success(`已恢复「${activePreset.label}」默认配置`)
   }
 
   const hasCustomAssets = Boolean(
@@ -80,23 +80,22 @@ export function CocoThemeCharacterControls({
   )
 
   return (
-    <div className="space-y-3 rounded-xl border border-border/60 bg-card/50 p-4">
+    <div className="space-y-3 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-sm font-medium text-foreground">
-            当前主题视觉与开机仪式 · {activePreset.label}
+          <div className="text-sm font-semibold text-foreground">
+            当前主题交互开屏与音效 · {activePreset.label}
           </div>
           <div className="text-xs text-muted-foreground">
-            {activePreset.boot.systemTag} · 同步目标 {activePreset.boot.targetSyncLabel}
+            {activePreset.styleProfile.statusBadge} · {activePreset.boot.pilotTitle}
           </div>
         </div>
         <Button type="button" size="sm" onClick={requestCocoBootReplay}>
           <Play className="size-3.5" />
-          立即预览开机仪式
+          立即体验交互式开机台
         </Button>
       </div>
 
-      {/* Core switches */}
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
@@ -105,7 +104,7 @@ export function CocoThemeCharacterControls({
           onClick={() => patchFx({ showArtwork: !fx.showArtwork })}
         >
           <Sparkles className="size-3" />
-          背景档案图纸：{fx.showArtwork ? '开' : '关'}
+          深色主题底层背景：{fx.showArtwork ? '开' : '关'}
         </Button>
         <Button
           type="button"
@@ -113,7 +112,7 @@ export function CocoThemeCharacterControls({
           size="xs"
           onClick={() => patchFx({ showMechaChrome: !fx.showMechaChrome })}
         >
-          机能斜纹与渐变：{fx.showMechaChrome ? '开' : '关'}
+          顶栏光束与角标：{fx.showMechaChrome ? '开' : '关'}
         </Button>
         <Button
           type="button"
@@ -122,7 +121,7 @@ export function CocoThemeCharacterControls({
           onClick={() => patchFx({ voiceEnabled: !fx.voiceEnabled })}
         >
           <Volume2 className="size-3" />
-          开机语音与音效：{fx.voiceEnabled ? '开' : '关'}
+          开机音效与语音：{fx.voiceEnabled ? '开' : '关'}
         </Button>
         <Button
           type="button"
@@ -135,22 +134,25 @@ export function CocoThemeCharacterControls({
         </Button>
       </div>
 
-      {/* Boot style + exit fx + pattern + resume fx */}
-      <div className="grid grid-cols-1 gap-2.5 border-t border-border/50 pt-2.5 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2.5 border-t border-border/60 pt-2.5 md:grid-cols-2">
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <span>开屏风格：</span>
+          <span>开机频率：</span>
           {(
             [
-              ['sync', '角色同步'],
-              ['terminal', '莱茵终端解密']
+              ['first-run', '新主题首次（推荐）'],
+              ['always', '每次启动'],
+              ['off', '仅手动预览']
             ] as const
           ).map(([val, label]) => (
             <Button
               key={val}
               type="button"
               size="xs"
-              variant={fx.bootStyle === val ? 'default' : 'outline'}
-              onClick={() => patchFx({ bootStyle: val })}
+              variant={bootMode === val ? 'default' : 'outline'}
+              onClick={() => {
+                writeCocoBootMode(val)
+                onRefresh()
+              }}
             >
               {label}
             </Button>
@@ -178,156 +180,10 @@ export function CocoThemeCharacterControls({
             </Button>
           ))}
         </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <span>档案背景：</span>
-          {(
-            [
-              ['grid', '档案网格'],
-              ['diagonal', '斜纹'],
-              ['horizon', '地平线'],
-              ['plain', '素净']
-            ] as const
-          ).map(([val, label]) => (
-            <Button
-              key={val}
-              type="button"
-              size="xs"
-              variant={fx.backdropPattern === val ? 'default' : 'outline'}
-              onClick={() => patchFx({ backdropPattern: val })}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <span>切回动效：</span>
-          {(
-            [
-              ['scan', '扫描'],
-              ['iris', '光圈'],
-              ['glitch', '闪切'],
-              ['off', '关闭']
-            ] as const
-          ).map(([val, label]) => (
-            <Button
-              key={val}
-              type="button"
-              size="xs"
-              variant={fx.resumeFx === val ? 'default' : 'outline'}
-              onClick={() => patchFx({ resumeFx: val })}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
       </div>
 
-      {/* Eye-care sliders */}
-      <div className="grid grid-cols-1 gap-3 border-t border-border/50 pt-2.5 sm:grid-cols-3">
-        <label className="space-y-1 text-xs text-muted-foreground">
-          <div className="flex justify-between">
-            <span>背景透明度</span>
-            <span className="font-mono text-foreground">{fx.artworkOpacity}%</span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={45}
-            value={fx.artworkOpacity}
-            onChange={(e) => patchFx({ artworkOpacity: Number(e.target.value) })}
-            className="w-full accent-primary"
-          />
-        </label>
-        <label className="space-y-1 text-xs text-muted-foreground">
-          <div className="flex justify-between">
-            <span>私人壁纸模糊</span>
-            <span className="font-mono text-foreground">{fx.artworkBlur}px</span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={12}
-            value={fx.artworkBlur}
-            onChange={(e) => patchFx({ artworkBlur: Number(e.target.value) })}
-            className="w-full accent-primary"
-          />
-        </label>
-        <label className="space-y-1 text-xs text-muted-foreground">
-          <div className="flex justify-between">
-            <span>阅读区护眼遮罩</span>
-            <span className="font-mono text-foreground">{fx.contentScrim}%</span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={85}
-            value={fx.contentScrim}
-            onChange={(e) => patchFx({ contentScrim: Number(e.target.value) })}
-            className="w-full accent-primary"
-          />
-        </label>
-      </div>
-
-      {/* Boot trigger frequency */}
-      <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-2.5 text-xs text-muted-foreground">
-        <span>开机触发：</span>
-        {(
-          [
-            ['always', '每次启动'],
-            ['first-run', '每个主题仅首次'],
-            ['off', '仅手动预览']
-          ] as const
-        ).map(([mode, text]) => (
-          <Button
-            key={mode}
-            type="button"
-            variant={bootMode === mode ? 'default' : 'outline'}
-            size="xs"
-            onClick={() => {
-              writeCocoBootMode(mode)
-              onRefresh()
-            }}
-          >
-            {text}
-          </Button>
-        ))}
-      </div>
-
-      {/* Per-character custom local assets */}
-      <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-2.5">
-        <span className="text-xs text-muted-foreground">本机私人素材（按主题隔离）：</span>
-        <input
-          ref={artworkInputRef}
-          type="file"
-          accept="image/png,image/webp,image/jpeg,image/svg+xml"
-          className="hidden"
-          onChange={(e) => {
-            handleAssetUpload('artworkDataUrl', '背景图/线稿', e.target.files?.[0])
-            e.target.value = ''
-          }}
-        />
-        <input
-          ref={avatarInputRef}
-          type="file"
-          accept="image/png,image/webp,image/jpeg"
-          className="hidden"
-          onChange={(e) => {
-            handleAssetUpload('avatarDataUrl', '驾驶员头像', e.target.files?.[0])
-            e.target.value = ''
-          }}
-        />
-        <input
-          ref={audioInputRef}
-          type="file"
-          accept="audio/wav,audio/mpeg,audio/ogg,audio/mp4"
-          className="hidden"
-          onChange={(e) => {
-            handleAssetUpload('audioDataUrl', '开机语音', e.target.files?.[0])
-            e.target.value = ''
-          }}
-        />
+      <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2.5">
+        <span className="text-xs text-muted-foreground">本机私人替换（可选）：</span>
         <Button
           type="button"
           variant="outline"
@@ -335,7 +191,7 @@ export function CocoThemeCharacterControls({
           onClick={() => artworkInputRef.current?.click()}
         >
           <ImagePlus className="size-3" />
-          {customAssets.artworkDataUrl ? '更换私人立绘' : '导入私人立绘'}
+          {customAssets.artworkDataUrl ? '更换背景图' : '自定义背景图'}
         </Button>
         <Button
           type="button"
@@ -344,7 +200,7 @@ export function CocoThemeCharacterControls({
           onClick={() => avatarInputRef.current?.click()}
         >
           <UserCircle2 className="size-3" />
-          {customAssets.avatarDataUrl ? '更换头像' : '导入头像'}
+          {customAssets.avatarDataUrl ? '更换头像' : '自定义头像'}
         </Button>
         <Button
           type="button"
@@ -353,7 +209,7 @@ export function CocoThemeCharacterControls({
           onClick={() => audioInputRef.current?.click()}
         >
           <Music2 className="size-3" />
-          {customAssets.audioDataUrl ? '更换语音' : '导入语音'}
+          {customAssets.audioDataUrl ? '更换开机音频' : '自定义音频'}
         </Button>
         {hasCustomAssets ? (
           <Button type="button" variant="ghost-muted" size="xs" onClick={handleResetAssets}>
@@ -361,6 +217,37 @@ export function CocoThemeCharacterControls({
             恢复默认
           </Button>
         ) : null}
+
+        <input
+          ref={artworkInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            handleAssetUpload('artworkDataUrl', '背景图', e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
+        <input
+          ref={avatarInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            handleAssetUpload('avatarDataUrl', '头像', e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
+        <input
+          ref={audioInputRef}
+          type="file"
+          accept="audio/*"
+          className="hidden"
+          onChange={(e) => {
+            handleAssetUpload('audioDataUrl', '开机音频', e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
       </div>
     </div>
   )
