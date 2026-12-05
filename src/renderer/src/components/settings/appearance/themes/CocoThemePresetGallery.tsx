@@ -16,11 +16,13 @@ import {
   readCocoThemeCustomAssets,
   readCocoThemeFxSettings,
   readStoredCocoThemePreset,
+  writeCocoThemeFxSettings,
   writeStoredCocoThemePreset,
   type CocoThemeAppearance,
   type CocoThemeId,
   type CocoThemePreset
 } from './coco-theme-presets'
+import { playCocoUiSfx } from './coco-boot-audio'
 import { CocoThemeCharacterControls } from './CocoThemeCharacterControls'
 import { CocoThemeEmblem } from './CocoThemeEmblem'
 
@@ -69,6 +71,14 @@ export function CocoThemePresetGallery({
 
   const handleSelectMode = (preset: CocoThemePreset, mode: CocoThemeAppearance): void => {
     writeStoredCocoThemePreset(mode, preset.id)
+    writeCocoThemeFxSettings({
+      bootStyle: preset.styleProfile.defaultBootStyle,
+      bootExitFx: preset.styleProfile.defaultExitFx,
+      resumeFx: preset.styleProfile.defaultResumeFx
+    })
+    if (readCocoThemeFxSettings().uiSfxEnabled) {
+      playCocoUiSfx(preset.id, 'select')
+    }
     if (settings.theme !== mode) {
       updateSettings({ theme: mode })
       applyTheme(mode)
@@ -99,7 +109,8 @@ export function CocoThemePresetGallery({
             {t('auto.components.settings.AppearancePane.932ff1fbff', '角色与机能主题工作台')}
           </h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            12 套专属徽标与整机配色 · 随时按 Alt+Shift+R 呼出实时悬浮控制台
+            9 套旗舰独立 UI 骨架 · 内置高清背景、专属徽标、开屏仪式与交互音效（Alt+Shift+R
+            随时呼出）
           </p>
         </div>
         {!isWebClientLocation() ? (
@@ -165,9 +176,14 @@ export function CocoThemePresetGallery({
                   </div>
                 </div>
 
-                {/* Mini workspace canvas */}
-                <div className="relative flex flex-1 flex-col justify-between p-2">
-                  <div className="flex items-center justify-between">
+                {/* Mini workspace canvas with built-in high-res backdrop */}
+                <div className="relative flex flex-1 flex-col justify-between overflow-hidden p-2">
+                  <img
+                    src={preset.styleProfile.backdropUrl}
+                    alt=""
+                    className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-45"
+                  />
+                  <div className="relative z-10 flex items-center justify-between">
                     <span
                       className="font-mono text-[9px] font-semibold tracking-widest"
                       style={{ color: previewPalette.textMuted }}
@@ -179,7 +195,7 @@ export function CocoThemePresetGallery({
                       style={{ backgroundColor: previewPalette.messageAction }}
                     />
                   </div>
-                  <div className="space-y-1">
+                  <div className="relative z-10 space-y-1">
                     <div
                       className="h-2.5 w-3/4 rounded"
                       style={{ backgroundColor: previewPalette.accentSurface }}

@@ -1,12 +1,18 @@
-/* Coco Theme Workbench v2 — Rhine Lab Archive + Prism Glass + 0fps Idle Sleep */
+/* Coco Flagship Character Themes v3 — Distinct UI Skeletons + Built-In Backdrops + 0fps Sleep */
 
 :root[data-coco-fx='on'] .app-layout {
   position: relative;
 }
 
-/* Subtle left & right industrial accent strips */
-:root[data-coco-fx='on'] .app-layout::before,
-:root[data-coco-fx='on'] .app-layout::after {
+/* 1. Industrial accent strips ONLY for EVA & Rhine Lab worlds */
+:root[data-coco-fx='on'][data-coco-chrome='nerv-hex'] .app-layout::before,
+:root[data-coco-fx='on'][data-coco-chrome='nerv-hex'] .app-layout::after,
+:root[data-coco-fx='on'][data-coco-chrome='nerv-alert'] .app-layout::before,
+:root[data-coco-fx='on'][data-coco-chrome='nerv-alert'] .app-layout::after,
+:root[data-coco-fx='on'][data-coco-chrome='eva-grid'] .app-layout::before,
+:root[data-coco-fx='on'][data-coco-chrome='eva-grid'] .app-layout::after,
+:root[data-coco-fx='on'][data-coco-chrome='rhine-archive'] .app-layout::before,
+:root[data-coco-fx='on'][data-coco-chrome='rhine-archive'] .app-layout::after {
   content: '';
   position: fixed;
   top: 112px;
@@ -14,10 +20,13 @@
   width: 4px;
   pointer-events: none;
   z-index: 35;
-  opacity: 0.36;
+  opacity: 0.38;
 }
 
-:root[data-coco-fx='on'] .app-layout::before {
+:root[data-coco-fx='on'][data-coco-chrome='nerv-hex'] .app-layout::before,
+:root[data-coco-fx='on'][data-coco-chrome='nerv-alert'] .app-layout::before,
+:root[data-coco-fx='on'][data-coco-chrome='eva-grid'] .app-layout::before,
+:root[data-coco-fx='on'][data-coco-chrome='rhine-archive'] .app-layout::before {
   left: 1px;
   background: repeating-linear-gradient(
     135deg,
@@ -26,7 +35,10 @@
   );
 }
 
-:root[data-coco-fx='on'] .app-layout::after {
+:root[data-coco-fx='on'][data-coco-chrome='nerv-hex'] .app-layout::after,
+:root[data-coco-fx='on'][data-coco-chrome='nerv-alert'] .app-layout::after,
+:root[data-coco-fx='on'][data-coco-chrome='eva-grid'] .app-layout::after,
+:root[data-coco-fx='on'][data-coco-chrome='rhine-archive'] .app-layout::after {
   right: 1px;
   background: repeating-linear-gradient(
     45deg,
@@ -35,13 +47,39 @@
   );
 }
 
-/* Sidebar character gradient tint */
+/* 2. Character-distinct surface treatments across sidebar, cards & bubbles */
 :root[data-coco-fx='on'] [data-sidebar='sidebar'],
 :root[data-coco-fx='on'] .worktree-sidebar-surface {
   background-image: var(--coco-sidebar-gradient);
 }
 
-/* Top scan beam accent */
+:root[data-coco-surface='glass-stage'] [data-sidebar='sidebar'],
+:root[data-coco-surface='glass-stage'] .worktree-sidebar-surface {
+  backdrop-filter: blur(12px);
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--coco-theme-accent) 45%, transparent);
+}
+
+:root[data-coco-surface='arcane'] [data-sidebar='sidebar'],
+:root[data-coco-surface='arcane'] .worktree-sidebar-surface {
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--coco-theme-action) 38%, transparent);
+}
+
+:root[data-coco-surface='cyber-chamfer'] [data-sidebar='sidebar'],
+:root[data-coco-surface='cyber-chamfer'] .worktree-sidebar-surface {
+  box-shadow: inset -1px 0 14px color-mix(in srgb, var(--coco-theme-accent) 26%, transparent);
+}
+
+:root[data-coco-surface='lacquer'] [data-sidebar='sidebar'],
+:root[data-coco-surface='lacquer'] .worktree-sidebar-surface {
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--coco-theme-action) 42%, transparent);
+}
+
+:root[data-coco-surface='void-float'] [data-sidebar='sidebar'],
+:root[data-coco-surface='void-float'] .worktree-sidebar-surface {
+  box-shadow: inset -1px 0 18px color-mix(in srgb, var(--coco-theme-accent) 18%, transparent);
+}
+
+/* 3. Top beam styled per world */
 :root[data-coco-fx='on'] .coco-theme-scan-beam {
   position: fixed;
   top: 0;
@@ -59,10 +97,22 @@
     transparent 100%
   );
   box-shadow: 0 0 10px var(--coco-scan-glow, transparent);
-  opacity: 0.72;
+  opacity: 0.78;
 }
 
-/* Backdrop container */
+:root[data-coco-chrome='arcane-circle'] .coco-theme-scan-beam,
+:root[data-coco-chrome='void-rings'] .coco-theme-scan-beam {
+  height: 1px;
+  opacity: 0.48;
+}
+
+:root[data-coco-chrome='miku-eq'] .coco-theme-scan-beam,
+:root[data-coco-chrome='cyber-scan'] .coco-theme-scan-beam {
+  height: 3px;
+  opacity: 0.9;
+}
+
+/* 4. Backdrop container & built-in high-res WebP artwork */
 .coco-theme-artwork-backdrop {
   position: fixed;
   inset: 0;
@@ -71,11 +121,32 @@
   overflow: hidden;
 }
 
-/* 1. Rhine-Lab inspired archive blueprint grid */
+.coco-theme-artwork-plane {
+  position: absolute;
+  inset: 0;
+  opacity: var(--coco-artwork-opacity, 0.24);
+  filter: blur(var(--coco-artwork-blur, 0px));
+}
+
+.coco-theme-artwork-custom-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+}
+
+.coco-theme-content-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--background);
+  opacity: var(--coco-content-scrim, 0.18);
+}
+
+/* 5. Rhine Lab archive blueprint overlay */
 .coco-archive-grid-layer {
   position: absolute;
   inset: 0;
-  opacity: var(--coco-artwork-opacity, 0.16);
+  opacity: 0.34;
   background-image:
     linear-gradient(to right, var(--border) 1px, transparent 1px),
     linear-gradient(to bottom, var(--border) 1px, transparent 1px);
@@ -92,7 +163,7 @@
   font-size: 10px;
   letter-spacing: 0.18em;
   color: var(--muted-foreground);
-  opacity: 0.7;
+  opacity: 0.72;
 }
 
 .coco-archive-hatch-cell {
@@ -148,110 +219,234 @@
   opacity: 0.65;
 }
 
-.coco-archive-watermark {
+/* 6. Miku dynamic stage equalizer bars */
+.coco-miku-eq-layer {
   position: absolute;
-  right: 32px;
-  bottom: 24px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: clamp(32px, 5vw, 68px);
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  color: transparent;
-  -webkit-text-stroke: 1px var(--coco-theme-accent, var(--border));
-  opacity: 0.45;
-  white-space: nowrap;
+  right: 26px;
+  bottom: 22px;
+  opacity: 0.42;
 }
 
-/* 2. Diagonal slats */
-.coco-archive-diagonal-layer {
+.coco-miku-eq-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  height: 44px;
+}
+
+.coco-miku-eq-bar {
+  width: 4px;
+  height: 16px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--coco-theme-action), var(--coco-theme-accent));
+  animation: cocoMikuEqPulse 1.5s ease-in-out infinite alternate;
+}
+
+.coco-miku-eq-bar:nth-child(2n) {
+  animation-delay: 0.25s;
+}
+
+.coco-miku-eq-bar:nth-child(3n) {
+  animation-delay: 0.55s;
+}
+
+@keyframes cocoMikuEqPulse {
+  0% {
+    height: 10px;
+  }
+  100% {
+    height: 42px;
+  }
+}
+
+/* 7. Frieren slowly rotating pale-moon magic circle */
+.coco-arcane-circle-layer {
+  position: absolute;
+  right: -36px;
+  bottom: -36px;
+  width: 260px;
+  height: 260px;
+  color: var(--coco-theme-accent);
+  opacity: 0.28;
+}
+
+.coco-arcane-svg {
+  width: 100%;
+  height: 100%;
+  animation: cocoSlowSpin 38s linear infinite;
+}
+
+/* 8. Lucy Cyberpunk netrunner scanlines */
+.coco-cyber-scan-layer {
   position: absolute;
   inset: 0;
-  opacity: var(--coco-artwork-opacity, 0.16);
-  background: repeating-linear-gradient(-35deg, var(--border) 0 1px, transparent 1px 28px);
-}
-
-/* 3. Horizon survey ruler */
-.coco-archive-horizon-layer {
-  position: absolute;
-  inset: 0;
-  opacity: var(--coco-artwork-opacity, 0.16);
-}
-
-.coco-archive-horizon-line {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 62%;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--coco-theme-accent, var(--border)) 30%,
-    var(--coco-theme-action, var(--border)) 70%,
-    transparent 100%
+  opacity: 0.14;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0 3px,
+    color-mix(in srgb, var(--coco-theme-accent) 45%, transparent) 3px 4px
   );
 }
 
-/* User custom wallpaper / lineart plane */
-.coco-theme-artwork-plane {
+/* 9. Gojo Infinite Void breathing concentric rings */
+.coco-void-rings-layer {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  width: min(56vw, 720px);
-  height: min(88vh, 800px);
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  opacity: var(--coco-artwork-opacity, 0.16);
-  filter: blur(var(--coco-artwork-blur, 0px));
-  transition:
-    opacity 240ms ease,
-    filter 240ms ease;
+  right: 36px;
+  bottom: 36px;
+  width: 180px;
+  height: 180px;
+  opacity: 0.28;
 }
 
-.coco-theme-artwork-custom-img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: right bottom;
-}
-
-.coco-theme-content-scrim {
+.coco-void-ring {
   position: absolute;
   inset: 0;
-  background-color: var(--background);
-  opacity: var(--coco-content-scrim, 0);
+  border-radius: 999px;
+  border: 1px solid var(--coco-theme-accent);
 }
 
-/* Boot & Resume animations */
-@keyframes coco-boot-scanline {
-  0% {
-    transform: translateY(-100%);
-  }
-  100% {
-    transform: translateY(100vh);
-  }
+.coco-void-ring-a {
+  animation: cocoVoidPulse 5.4s ease-in-out infinite;
 }
 
-.coco-boot-scanline {
-  animation: coco-boot-scanline 4.4s linear infinite;
+.coco-void-ring-b {
+  inset: 24px;
+  border-color: var(--coco-theme-action);
+  animation: cocoVoidPulse 5.4s ease-in-out infinite reverse;
 }
 
-@keyframes coco-boot-pulse {
+@keyframes cocoVoidPulse {
   0%,
   100% {
-    opacity: 0.55;
+    transform: scale(0.94);
+    opacity: 0.35;
   }
   50% {
+    transform: scale(1.06);
+    opacity: 0.78;
+  }
+}
+
+/* 10. Raiden Shogun electro triple-tomoe mark */
+.coco-inazuma-layer {
+  position: absolute;
+  right: 28px;
+  bottom: 24px;
+  opacity: 0.26;
+}
+
+.coco-inazuma-emblem {
+  width: 96px;
+  height: 96px;
+  filter: drop-shadow(0 0 14px var(--coco-scan-glow));
+}
+
+/* 11. EVA NERV tactical corner telemetry tag */
+.coco-nerv-hud-layer {
+  position: absolute;
+  right: 28px;
+  bottom: 22px;
+  opacity: 0.36;
+}
+
+.coco-nerv-hud-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--coco-theme-accent);
+  border-bottom: 1px solid var(--coco-theme-accent);
+  padding-bottom: 2px;
+}
+
+/* 12. Boot overlay animations & 4 exit styles */
+.coco-boot-overlay {
+  animation: cocoBootFadeIn 220ms ease-out;
+}
+
+@keyframes cocoBootFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
     opacity: 1;
   }
 }
 
-.coco-boot-pulse {
-  animation: coco-boot-pulse 2.2s ease-in-out infinite;
+.coco-boot-exit-doors {
+  animation: cocoExitDoors 420ms cubic-bezier(0.7, 0, 0.2, 1) forwards;
 }
 
-@keyframes coco-spin-slow {
+@keyframes cocoExitDoors {
+  0% {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0 50% 0 50%);
+    opacity: 0;
+  }
+}
+
+.coco-boot-exit-decode {
+  animation: cocoExitDecode 420ms ease-in forwards;
+}
+
+@keyframes cocoExitDecode {
+  0% {
+    filter: blur(0px);
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    filter: blur(14px);
+    transform: scale(1.04);
+    opacity: 0;
+  }
+}
+
+.coco-boot-exit-glitch {
+  animation: cocoExitGlitch 400ms steps(4, end) forwards;
+}
+
+@keyframes cocoExitGlitch {
+  0% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  35% {
+    transform: translateX(-10px) skewX(6deg);
+    opacity: 0.85;
+  }
+  70% {
+    transform: translateX(12px) skewX(-8deg);
+    opacity: 0.4;
+  }
+  100% {
+    transform: translateX(0) scaleY(0.05);
+    opacity: 0;
+  }
+}
+
+.coco-boot-exit-iris {
+  animation: cocoExitIris 420ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes cocoExitIris {
+  0% {
+    clip-path: circle(100% at 50% 50%);
+    opacity: 1;
+  }
+  100% {
+    clip-path: circle(0% at 50% 50%);
+    opacity: 0;
+  }
+}
+
+.coco-boot-spin-slow {
+  animation: cocoSlowSpin 14s linear infinite;
+}
+
+@keyframes cocoSlowSpin {
   from {
     transform: rotate(0deg);
   }
@@ -260,85 +455,67 @@
   }
 }
 
-.coco-spin-slow {
-  animation: coco-spin-slow 12s linear infinite;
+/* 13. Lightweight window resume transition */
+.coco-resume-fx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
 }
 
-/* 4 Cinema Exit Transitions */
-.coco-boot-exit-doors .coco-boot-door-left {
-  transform: translateX(-105%);
+.coco-resume-fx-scan {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    var(--coco-scan-glow, rgba(56, 189, 248, 0.35)) 50%,
+    transparent 100%
+  );
+  animation: cocoResumeScan 440ms ease-out forwards;
 }
 
-.coco-boot-exit-doors .coco-boot-door-right {
-  transform: translateX(105%);
-}
-
-.coco-boot-exit-decode {
-  opacity: 0;
-  transform: scale(1.06);
-  filter: blur(10px);
-  transition:
-    opacity 420ms ease,
-    transform 420ms ease,
-    filter 420ms ease;
-}
-
-.coco-boot-exit-glitch {
-  opacity: 0;
-  transform: skewX(8deg) scale(1.03);
-  filter: hue-rotate(40deg) contrast(1.4);
-  transition:
-    opacity 360ms ease,
-    transform 360ms ease,
-    filter 360ms ease;
-}
-
-.coco-boot-exit-iris {
-  clip-path: polygon(50% 50%, 50% 50%, 50% 50%, 50% 50%, 50% 50%, 50% 50%);
-  opacity: 0;
-  transition:
-    clip-path 460ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 420ms ease;
-}
-
-/* Resume lightweight transition */
-@keyframes coco-resume-scan {
+@keyframes cocoResumeScan {
   0% {
-    transform: translateY(-20vh);
+    transform: translateY(-100%);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+.coco-resume-fx-iris {
+  background: radial-gradient(circle, transparent 25%, var(--background) 85%);
+  animation: cocoResumeIris 440ms ease-out forwards;
+}
+
+@keyframes cocoResumeIris {
+  0% {
     opacity: 0.85;
+    transform: scale(0.82);
   }
   100% {
-    transform: translateY(110vh);
     opacity: 0;
+    transform: scale(1.2);
   }
 }
 
-.coco-resume-scan {
-  animation: coco-resume-scan 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.coco-resume-fx-glitch {
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0 6px,
+    var(--coco-scan-glow, rgba(56, 189, 248, 0.3)) 6px 8px
+  );
+  animation: cocoResumeGlitch 360ms steps(3, end) forwards;
 }
 
-@keyframes coco-resume-iris {
+@keyframes cocoResumeGlitch {
   0% {
-    transform: scale(0.35);
     opacity: 0.7;
-  }
-  100% {
-    transform: scale(2.4);
-    opacity: 0;
-  }
-}
-
-.coco-resume-iris {
-  animation: coco-resume-iris 460ms ease-out forwards;
-}
-
-@keyframes coco-resume-glitch {
-  0% {
-    opacity: 0.55;
     transform: translateX(-6px);
   }
   50% {
-    opacity: 0.35;
+    opacity: 0.4;
     transform: translateX(6px);
   }
   100% {
@@ -347,13 +524,9 @@
   }
 }
 
-.coco-resume-glitch {
-  animation: coco-resume-glitch 340ms steps(4) forwards;
-}
-
-/* 0fps idle sleep when window is hidden */
-:root[data-coco-paused='true'] .coco-boot-scanline,
-:root[data-coco-paused='true'] .coco-boot-pulse,
-:root[data-coco-paused='true'] .coco-spin-slow {
+/* 14. 0fps idle sleep when window/tab is hidden */
+:root[data-coco-paused='true'] *,
+:root[data-coco-paused='true'] *::before,
+:root[data-coco-paused='true'] *::after {
   animation-play-state: paused !important;
 }

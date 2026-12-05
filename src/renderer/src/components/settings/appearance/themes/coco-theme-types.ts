@@ -6,13 +6,10 @@ export type CocoThemeId =
   | 'unit02'
   | 'unit01'
   | 'frieren'
-  | 'zerotwo'
-  | 'rem'
   | 'lucy'
   | 'gojo'
-  | 'rhine'
-  | 'prism'
   | 'raiden'
+  | 'rhine'
 
 export type CocoBootMode = 'always' | 'first-run' | 'off'
 export type CocoBootStyle = 'sync' | 'terminal'
@@ -20,19 +17,63 @@ export type CocoBootExitFx = 'doors' | 'decode' | 'glitch' | 'iris'
 export type CocoBackdropPattern = 'grid' | 'diagonal' | 'horizon' | 'plain'
 export type CocoResumeFx = 'scan' | 'iris' | 'glitch' | 'off'
 
+export type CocoSurfaceStyle =
+  | 'mecha'
+  | 'glass-stage'
+  | 'tactical'
+  | 'berserk'
+  | 'arcane'
+  | 'cyber-chamfer'
+  | 'void-float'
+  | 'lacquer'
+  | 'lab-archive'
+
+export type CocoChromeStyle =
+  | 'nerv-hex'
+  | 'miku-eq'
+  | 'nerv-alert'
+  | 'eva-grid'
+  | 'arcane-circle'
+  | 'cyber-scan'
+  | 'void-rings'
+  | 'inazuma-electro'
+  | 'rhine-archive'
+
+export type CocoFontTone =
+  | 'precision'
+  | 'modern-round'
+  | 'tactical-bold'
+  | 'serif-arcane'
+  | 'cyber-mono'
+  | 'void-clean'
+  | 'serif-regal'
+
+export type CocoUiSfxKind = 'select' | 'click' | 'send' | 'tab'
+
 export type CocoSynthPreset =
   | 'nerv-cold'
   | 'vocaloid-arp'
   | 'nerv-alert'
   | 'eva-berserk'
   | 'arcane-harp'
-  | 'franxx-pulse'
-  | 'frost-chime'
   | 'cyber-sweep'
   | 'domain-bell'
-  | 'rhine-chime'
-  | 'prism-crystal'
   | 'electro-koto'
+  | 'rhine-chime'
+
+export type CocoThemeStyleProfile = Readonly<{
+  radius: string
+  surfaceStyle: CocoSurfaceStyle
+  chromeStyle: CocoChromeStyle
+  fontTone: CocoFontTone
+  displayFont: string
+  defaultBootStyle: CocoBootStyle
+  defaultExitFx: CocoBootExitFx
+  defaultResumeFx: CocoResumeFx
+  backdropUrl: string
+  sfxBaseHz: number
+  sfxWave: OscillatorType
+}>
 
 export type CocoThemePaletteColors = Readonly<{
   canvas: string
@@ -80,6 +121,7 @@ export type CocoThemePreset = Readonly<{
   subtitle: string
   codeName: string
   watermarkText: string
+  styleProfile: CocoThemeStyleProfile
   previews: Readonly<Record<CocoThemeAppearance, CocoThemePaletteColors>>
   boot: CocoThemeBootConfig
 }>
@@ -88,6 +130,7 @@ export type CocoThemeFxSettings = Readonly<{
   showArtwork: boolean
   showMechaChrome: boolean
   voiceEnabled: boolean
+  uiSfxEnabled: boolean
   bootStyle: CocoBootStyle
   bootExitFx: CocoBootExitFx
   backdropPattern: CocoBackdropPattern

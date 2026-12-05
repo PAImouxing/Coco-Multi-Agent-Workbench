@@ -1,4 +1,5 @@
 import { COCO_THEME_BOOT_CONFIGS } from './coco-theme-boot-data'
+import { COCO_THEME_STYLE_PROFILES } from './coco-theme-style-profiles'
 import type { CocoThemePreset } from './coco-theme-types'
 
 export const EXTRA_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
@@ -8,6 +9,7 @@ export const EXTRA_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
     subtitle: '月光银白 · 苍蓝魔导',
     codeName: 'FR',
     watermarkText: 'AUREOLE ARCHIVE',
+    styleProfile: COCO_THEME_STYLE_PROFILES.frieren,
     boot: COCO_THEME_BOOT_CONFIGS.frieren,
     previews: {
       light: {
@@ -45,95 +47,12 @@ export const EXTRA_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
     }
   },
   {
-    id: 'zerotwo',
-    label: '02 · 绯红樱刃',
-    subtitle: '樱粉黑曜 · 霓虹绯红',
-    codeName: '002',
-    watermarkText: 'STRELIZIA 002',
-    boot: COCO_THEME_BOOT_CONFIGS.zerotwo,
-    previews: {
-      light: {
-        canvas: '#fff8fb',
-        surface: '#ffffff',
-        sidebar: '#fce0ec',
-        sidebarGradient: 'linear-gradient(160deg, #f9b3cf 0%, #fbd2e2 185px, #fef0f6 440px)',
-        stripeColor: '#f43f7f',
-        scanGlow: '#f43f7f88',
-        text: '#4a182b',
-        textMuted: '#8a4c64',
-        border: '#f2bfd3',
-        input: '#ea9fbe',
-        focus: '#e11d60',
-        accent: '#f43f7f',
-        accentSurface: '#fbdce9',
-        messageAction: '#e11d48'
-      },
-      dark: {
-        canvas: '#121015',
-        surface: '#1b1720',
-        sidebar: '#17141b',
-        sidebarGradient: 'linear-gradient(165deg, #3b1728 0%, #26141e 190px, #161219 440px)',
-        stripeColor: '#fb4f8c',
-        scanGlow: '#fb4f8c77',
-        text: '#fdf0f5',
-        textMuted: '#c997ab',
-        border: '#3e2331',
-        input: '#4f2c3e',
-        focus: '#fb5b95',
-        accent: '#fb5b95',
-        accentSurface: '#341a28',
-        messageAction: '#ff3864'
-      }
-    }
-  },
-  {
-    id: 'rem',
-    label: '雷姆 · 冰蓝星夜',
-    subtitle: '霜雪浅蓝 · 樱粉星芒',
-    codeName: 'RM',
-    watermarkText: 'FROST STAR REM',
-    boot: COCO_THEME_BOOT_CONFIGS.rem,
-    previews: {
-      light: {
-        canvas: '#f5fbff',
-        surface: '#ffffff',
-        sidebar: '#d8f0fd',
-        sidebarGradient: 'linear-gradient(160deg, #9ddbf9 0%, #c8e9fb 185px, #ecf7fe 440px)',
-        stripeColor: '#38bdf8',
-        scanGlow: '#38bdf888',
-        text: '#163850',
-        textMuted: '#4c718c',
-        border: '#b5dff5',
-        input: '#9ad0ee',
-        focus: '#0284c7',
-        accent: '#38bdf8',
-        accentSurface: '#d6eefc',
-        messageAction: '#ec4899'
-      },
-      dark: {
-        canvas: '#0d1424',
-        surface: '#141e33',
-        sidebar: '#111a2c',
-        sidebarGradient: 'linear-gradient(165deg, #1b3154 0%, #152540 190px, #0f192b 440px)',
-        stripeColor: '#38bdf8',
-        scanGlow: '#f472b677',
-        text: '#eaf5ff',
-        textMuted: '#8eb1d4',
-        border: '#223659',
-        input: '#2b446e',
-        focus: '#56ccf2',
-        accent: '#56ccf2',
-        accentSurface: '#1b2e4d',
-        messageAction: '#f472b6'
-      }
-    }
-  },
-  {
     id: 'lucy',
     label: '露西 · 赛博夜城',
     subtitle: '霓虹青光 · 荧光品红',
     codeName: 'LC',
     watermarkText: 'NIGHT CITY 77',
+    styleProfile: COCO_THEME_STYLE_PROFILES.lucy,
     boot: COCO_THEME_BOOT_CONFIGS.lucy,
     previews: {
       light: {

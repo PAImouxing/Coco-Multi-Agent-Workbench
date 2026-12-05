@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import {
   COCO_THEME_CHANGED_EVENT,
   COCO_THEME_PRESETS,
+  findCocoThemePreset,
   getActiveCocoThemeMode,
   getActiveCocoThemePreset,
   readCocoThemeFxSettings,
@@ -12,6 +13,7 @@ import {
   writeStoredCocoThemePreset,
   type CocoThemeId
 } from './coco-theme-presets'
+import { playCocoUiSfx } from './coco-boot-audio'
 import { CocoThemeEmblem } from './CocoThemeEmblem'
 
 export function CocoThemeQuickDock(): React.JSX.Element {
@@ -44,7 +46,16 @@ export function CocoThemeQuickDock(): React.JSX.Element {
   const palette = preset.previews[mode]
 
   const handleSelectTheme = (id: CocoThemeId): void => {
+    const nextPreset = findCocoThemePreset(id)
     writeStoredCocoThemePreset(mode, id)
+    writeCocoThemeFxSettings({
+      bootStyle: nextPreset.styleProfile.defaultBootStyle,
+      bootExitFx: nextPreset.styleProfile.defaultExitFx,
+      resumeFx: nextPreset.styleProfile.defaultResumeFx
+    })
+    if (readCocoThemeFxSettings().uiSfxEnabled) {
+      playCocoUiSfx(id, 'select')
+    }
     sync()
   }
 

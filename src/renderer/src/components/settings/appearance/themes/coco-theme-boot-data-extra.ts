@@ -1,7 +1,7 @@
 import type { CocoThemeBootConfig } from './coco-theme-types'
 
 export const EXTRA_COCO_THEME_BOOT_CONFIGS: Readonly<
-  Record<'rhine' | 'prism' | 'raiden', CocoThemeBootConfig>
+  Record<'rhine' | 'raiden', CocoThemeBootConfig>
 > = {
   rhine: {
     systemTag: 'RHINE LAB // ARCHIVE 0001',
@@ -21,26 +21,6 @@ export const EXTRA_COCO_THEME_BOOT_CONFIGS: Readonly<
       { ja: 'クリアランスレベル三、確認完了。', zh: '权限等级 LV.3 确认通过' },
       { ja: 'セキュリティゲート、開放。', zh: '安全闸门解除 · 访问授权' },
       { ja: 'ようこそ、ライン生命ワークベンチへ。', zh: '欢迎接入莱茵生命工作台' }
-    ]
-  },
-  prism: {
-    systemTag: 'PRISM // OBSIDIAN FACET',
-    pilotName: '黑曜棱镜 · Obsidian Prism',
-    pilotTitle: 'OPTICAL CORE · 切面光学矩阵',
-    confirmButtonLabel: '折射展开 · 进入工作台',
-    targetSyncPercent: 100,
-    targetSyncLabel: '300Hz OK',
-    ringColor: '#3b82f6',
-    liquidColor: '#8b5cf6',
-    liquidGlow: 'rgba(59, 130, 246, 0.36)',
-    voice: { pitch: 0.96, rate: 0.95, synthPreset: 'prism-crystal' },
-    cues: [
-      { ja: 'プリズム光学コア、起動開始。', zh: '棱镜光学核心启动' },
-      { ja: 'オブシディアン結晶面、較正中。', zh: '黑曜石切面玻璃校准' },
-      { ja: 'スペクトル波長、同期完了。', zh: '全光谱色域同步完成' },
-      { ja: 'インターフェース深度、最適化確認。', zh: '视觉层级深度确认' },
-      { ja: 'プリズムアクセス、認証済み。', zh: '光学工作台权限授权' },
-      { ja: 'オブシディアン・プリズム、オンライン。', zh: '黑曜棱镜工作台在线' }
     ]
   },
   raiden: {
