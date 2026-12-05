@@ -17,27 +17,9 @@ import {
 export {
   COCO_THEME_PRESETS,
   DEFAULT_COCO_THEME_ID,
-  type CocoBackdropPattern,
-  type CocoBootCue,
-  type CocoBootExitFx,
-  type CocoBootMode,
-  type CocoBootStyle,
-  type CocoChromeStyle,
-  type CocoFontTone,
-  type CocoInteractiveBootKind,
-  type CocoResumeFx,
-  type CocoSurfaceStyle,
-  type CocoSynthPreset,
-  type CocoThemeAppearance,
-  type CocoThemeBootConfig,
-  type CocoThemeCustomAssets,
-  type CocoThemeFxSettings,
-  type CocoThemeId,
-  type CocoThemePaletteColors,
-  type CocoThemePreset,
-  type CocoThemeStyleProfile,
-  type CocoTactileSfxKind
+  matchDesktopVideoToThemeId
 } from './coco-theme-preset-data'
+export type * from './coco-theme-types'
 
 export const COCO_THEME_STORAGE_KEYS = {
   active: 'coco:theme-active-id',
@@ -46,6 +28,7 @@ export const COCO_THEME_STORAGE_KEYS = {
   fx: 'coco:theme-fx-settings',
   bootMode: 'coco:theme-boot-mode',
   bootPlayedPrefix: 'coco:theme-boot-played:',
+  bootSessionPlayed: 'coco:theme-boot-session-played',
   customAssetsPrefix: 'coco:theme-custom-assets:'
 } as const
 
@@ -58,31 +41,32 @@ const DEFAULT_FX_SETTINGS: CocoThemeFxSettings = {
   voiceEnabled: true,
   uiSfxEnabled: true,
   clickSparkEnabled: true,
+  auroraRainEnabled: true,
+  singleVideoDualUse: true,
   bootStyle: 'sync',
   bootExitFx: 'doors',
   backdropPattern: 'grid',
   resumeFx: 'scan',
-  artworkOpacity: 48,
-  artworkBlur: 0
+  artworkOpacity: 64,
+  artworkBlur: 0,
+  glassBlur: 14
 }
 
 function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
-  if (typeof value !== 'number' || Number.isNaN(value)) {
-    return fallback
-  }
-  return Math.min(max, Math.max(min, Math.round(value)))
+  return typeof value === 'number' && !Number.isNaN(value)
+    ? Math.min(max, Math.max(min, Math.round(value)))
+    : fallback
 }
 
 function readJsonRecord(raw: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(raw)
-    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return Object.fromEntries(Object.entries(parsed))
-    }
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? Object.fromEntries(Object.entries(parsed))
+      : null
   } catch {
-    // Ignore malformed JSON.
+    return null
   }
-  return null
 }
 
 function normalizeFxSettings(rec: Record<string, unknown>): CocoThemeFxSettings {
@@ -107,12 +91,15 @@ function normalizeFxSettings(rec: Record<string, unknown>): CocoThemeFxSettings 
     voiceEnabled: typeof rec.voiceEnabled === 'boolean' ? rec.voiceEnabled : true,
     uiSfxEnabled: typeof rec.uiSfxEnabled === 'boolean' ? rec.uiSfxEnabled : true,
     clickSparkEnabled: typeof rec.clickSparkEnabled === 'boolean' ? rec.clickSparkEnabled : true,
+    auroraRainEnabled: typeof rec.auroraRainEnabled === 'boolean' ? rec.auroraRainEnabled : true,
+    singleVideoDualUse: typeof rec.singleVideoDualUse === 'boolean' ? rec.singleVideoDualUse : true,
     bootStyle,
     bootExitFx,
     backdropPattern,
     resumeFx,
-    artworkOpacity: clampNumber(rec.artworkOpacity, DEFAULT_FX_SETTINGS.artworkOpacity, 0, 80),
-    artworkBlur: clampNumber(rec.artworkBlur, DEFAULT_FX_SETTINGS.artworkBlur, 0, 12)
+    artworkOpacity: clampNumber(rec.artworkOpacity, DEFAULT_FX_SETTINGS.artworkOpacity, 0, 100),
+    artworkBlur: clampNumber(rec.artworkBlur, DEFAULT_FX_SETTINGS.artworkBlur, 0, 12),
+    glassBlur: clampNumber(rec.glassBlur, DEFAULT_FX_SETTINGS.glassBlur, 0, 28)
   }
 }
 
@@ -127,8 +114,14 @@ export function readStoredCocoThemeId(): CocoThemeId {
       window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.active) ??
       window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.legacyDark) ??
       window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.legacyLight)
-    if (stored === 'unit01' || stored === 'unit02') {
+    if (stored === 'unit01' || stored === 'unit02' || stored === 'rhine') {
       return 'asuka'
+    }
+    if (stored === 'unit00') {
+      return 'isekai'
+    }
+    if (stored === 'raiden') {
+      return 'madoka'
     }
     const matched = COCO_THEME_PRESETS.find((preset) => preset.id === stored)
     if (matched) {
@@ -195,7 +188,7 @@ export function readCocoBootMode(): CocoBootMode {
   } catch {
     // Ignore storage errors.
   }
-  return 'first-run'
+  return 'always'
 }
 
 export function writeCocoBootMode(mode: CocoBootMode): void {
@@ -217,20 +210,33 @@ export function hasCocoBootSequencePlayed(themeId: CocoThemeId): boolean {
   }
 }
 
+export function hasCocoBootPlayedInCurrentSession(): boolean {
+  try {
+    return window.sessionStorage.getItem(COCO_THEME_STORAGE_KEYS.bootSessionPlayed) === '1'
+  } catch {
+    return false
+  }
+}
+
 export function markCocoBootSequencePlayed(themeId: CocoThemeId): void {
   try {
     window.localStorage.setItem(`${COCO_THEME_STORAGE_KEYS.bootPlayedPrefix}${themeId}`, '1')
+    window.sessionStorage.setItem(COCO_THEME_STORAGE_KEYS.bootSessionPlayed, '1')
   } catch {
     // Ignore storage errors.
   }
 }
 
-export function shouldRunCocoBootSequence(mode: CocoBootMode, alreadyPlayed: boolean): boolean {
+export function shouldRunCocoBootSequence(
+  mode: CocoBootMode,
+  alreadyPlayed: boolean,
+  sessionPlayed = false
+): boolean {
   if (mode === 'off') {
     return false
   }
   if (mode === 'always') {
-    return true
+    return !sessionPlayed
   }
   return !alreadyPlayed
 }

@@ -1,11 +1,11 @@
 import type { CocoThemeId } from './coco-theme-types'
 
 type EvaUnitWatermarkProps = {
-  themeId: Extract<CocoThemeId, 'asuka' | 'unit00'>
+  themeId: Extract<CocoThemeId, 'asuka' | 'isekai'>
 }
 
 export function CocoEvaUnitWatermark({ themeId }: EvaUnitWatermarkProps): React.JSX.Element {
-  if (themeId === 'unit00') {
+  if (themeId === 'isekai') {
     return (
       <svg
         viewBox="0 0 600 600"

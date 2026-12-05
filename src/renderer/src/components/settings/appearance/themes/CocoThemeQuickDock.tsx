@@ -1,20 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Eye, EyeOff, Film, ImagePlus, Play, Trash2, Volume2, VolumeX, X } from 'lucide-react'
+import {
+  Eye,
+  EyeOff,
+  Film,
+  FolderInput,
+  ImagePlus,
+  Play,
+  Sparkles,
+  Trash2,
+  Volume2,
+  VolumeX,
+  X
+} from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
-  clearCocoBootVideo,
-  loadCocoBootVideoBlob,
-  saveCocoBootVideo
-} from './coco-boot-video-store'
+  clearCocoThemeMedia,
+  hasCocoThemeMedia,
+  saveCocoThemeMedia
+} from './coco-theme-media-store'
 import {
   COCO_THEME_CHANGED_EVENT,
   COCO_THEME_PRESETS,
   findCocoThemePreset,
   getActiveCocoThemePreset,
-  readCocoThemeCustomAssets,
+  matchDesktopVideoToThemeId,
   readCocoThemeFxSettings,
   requestCocoBootReplay,
-  writeCocoThemeCustomAssets,
   writeCocoThemeFxSettings,
   writeStoredCocoThemeId,
   type CocoThemeId
@@ -26,28 +38,25 @@ export function CocoThemeQuickDock(): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [preset, setPreset] = useState(getActiveCocoThemePreset)
   const [fx, setFx] = useState(readCocoThemeFxSettings)
-  const [hasCustomVideo, setHasCustomVideo] = useState(false)
-  const [hasCustomArtwork, setHasCustomArtwork] = useState(() =>
-    Boolean(readCocoThemeCustomAssets(getActiveCocoThemePreset().id).artworkDataUrl)
-  )
-  const videoInputRef = useRef<HTMLInputElement | null>(null)
-  const artworkInputRef = useRef<HTMLInputElement | null>(null)
+  const [hasBootVideo, setHasBootVideo] = useState(false)
+  const [hasWallpaper, setHasWallpaper] = useState(false)
+  const bootVideoInputRef = useRef<HTMLInputElement | null>(null)
+  const wallpaperInputRef = useRef<HTMLInputElement | null>(null)
+  const batchInputRef = useRef<HTMLInputElement | null>(null)
 
   const sync = useCallback((): void => {
     const activePreset = getActiveCocoThemePreset()
     setPreset(activePreset)
     setFx(readCocoThemeFxSettings())
-    setHasCustomArtwork(Boolean(readCocoThemeCustomAssets(activePreset.id).artworkDataUrl))
-    void loadCocoBootVideoBlob(activePreset.id).then((blob) => {
-      setHasCustomVideo(blob !== null)
+    void hasCocoThemeMedia(activePreset.id, 'bootVideo').then((status) => {
+      setHasBootVideo(status.hasBootVideo)
+      setHasWallpaper(status.hasWallpaper)
     })
   }, [])
 
   useEffect(() => {
-    void loadCocoBootVideoBlob(preset.id).then((blob) => {
-      setHasCustomVideo(blob !== null)
-    })
-  }, [preset.id])
+    sync()
+  }, [sync])
 
   useEffect(() => {
     window.addEventListener(COCO_THEME_CHANGED_EVENT, sync)
@@ -80,17 +89,35 @@ export function CocoThemeQuickDock(): React.JSX.Element {
     sync()
   }
 
+  const handleBatchImport = async (files: FileList | null): Promise<void> => {
+    if (!files || files.length === 0) {
+      return
+    }
+    let matchedCount = 0
+    for (const file of Array.from(files)) {
+      const targetId = matchDesktopVideoToThemeId(file.name)
+      if (!targetId) {
+        continue
+      }
+      const ok = await saveCocoThemeMedia(targetId, 'wallpaper', file, file.name)
+      if (ok) {
+        matchedCount++
+      }
+    }
+    if (matchedCount > 0) {
+      writeCocoThemeFxSettings({ singleVideoDualUse: true, showArtwork: true })
+      window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
+      toast.success(`已自动配对导入 ${matchedCount} 套主题动态壁纸`)
+    } else {
+      toast.error('未识别到匹配的主题文件名，请单独为当前主题导入')
+    }
+    sync()
+  }
+
   return (
     <div className="fixed right-3 bottom-8 z-40">
       {open ? (
-        <div
-          className="mb-2 w-80 rounded-2xl border p-3.5 shadow-2xl"
-          style={{
-            backgroundColor: palette.surface,
-            borderColor: palette.border,
-            color: palette.text
-          }}
-        >
+        <div className="coco-quickdock-panel mb-2 w-80 rounded-2xl border p-3.5 shadow-floating">
           <div className="mb-2.5 flex items-center justify-between border-b border-border/60 pb-2">
             <div className="flex items-center gap-2">
               <CocoThemeEmblem
@@ -101,14 +128,15 @@ export function CocoThemeQuickDock(): React.JSX.Element {
               />
               <span className="text-xs font-semibold">Coco 主题控制台</span>
             </div>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={() => setOpen(false)}
               aria-label="关闭主题控制台"
-              className="rounded p-1 text-muted-foreground hover:bg-accent"
             >
               <X className="size-3.5" />
-            </button>
+            </Button>
           </div>
 
           <div className="mb-3 grid grid-cols-2 gap-1.5">
@@ -120,7 +148,7 @@ export function CocoThemeQuickDock(): React.JSX.Element {
                   key={item.id}
                   type="button"
                   onClick={() => handleSelectTheme(item.id)}
-                  className="flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left text-[11px] font-medium transition-colors"
+                  className="flex cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left text-2xs font-medium transition-colors"
                   style={{
                     borderColor: active ? p.accent : palette.border,
                     backgroundColor: active ? p.accentSurface : 'transparent'
@@ -139,66 +167,93 @@ export function CocoThemeQuickDock(): React.JSX.Element {
           </div>
 
           <div className="mb-2.5 space-y-2 border-t border-border/50 pt-2.5">
-            <label className="flex items-center justify-between text-[11px]">
-              <span className="text-muted-foreground">背景线稿浓度</span>
-              <span className="font-mono text-[10px] tabular-nums">{fx.artworkOpacity}%</span>
+            <label className="flex items-center justify-between text-2xs">
+              <span className="text-muted-foreground">动态壁纸亮度</span>
+              <span className="font-mono text-3xs tabular-nums">{fx.artworkOpacity}%</span>
             </label>
             <input
               type="range"
               min={0}
-              max={80}
+              max={100}
               step={2}
               value={fx.artworkOpacity}
               onChange={(e) => {
                 writeCocoThemeFxSettings({ artworkOpacity: Number(e.target.value) })
                 sync()
               }}
-              aria-label="背景线稿浓度"
+              aria-label="动态壁纸亮度"
               className="h-1.5 w-full cursor-pointer accent-primary"
             />
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <Button
-                type="button"
-                size="xs"
-                variant={fx.showArtwork ? 'outline' : 'default'}
-                onClick={() => {
-                  writeCocoThemeFxSettings({ showArtwork: !fx.showArtwork })
-                  sync()
-                }}
-              >
-                {fx.showArtwork ? <Eye className="size-3" /> : <EyeOff className="size-3" />}
-                {fx.showArtwork ? '专注隐背景' : '已开启专注'}
-              </Button>
+            <label className="flex items-center justify-between text-2xs">
+              <span className="text-muted-foreground">面板磨砂通透度</span>
+              <span className="font-mono text-3xs tabular-nums">{fx.glassBlur}px</span>
+            </label>
+            <input
+              type="range"
+              min={0}
+              max={28}
+              step={2}
+              value={fx.glassBlur}
+              onChange={(e) => {
+                writeCocoThemeFxSettings({ glassBlur: Number(e.target.value) })
+                sync()
+              }}
+              aria-label="面板磨砂通透度"
+              className="h-1.5 w-full cursor-pointer accent-primary"
+            />
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <input
-                ref={artworkInputRef}
+                ref={batchInputRef}
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
+                multiple
+                accept="video/mp4,video/webm"
                 className="hidden"
                 onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  if (!file || file.size > 4 * 1024 * 1024) {
-                    e.target.value = ''
-                    return
-                  }
-                  const reader = new FileReader()
-                  reader.onload = () => {
-                    if (typeof reader.result === 'string') {
-                      writeCocoThemeCustomAssets(preset.id, { artworkDataUrl: reader.result })
-                      sync()
-                    }
-                  }
-                  reader.readAsDataURL(file)
+                  void handleBatchImport(e.target.files)
                   e.target.value = ''
                 }}
               />
-              {hasCustomArtwork ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                onClick={() => batchInputRef.current?.click()}
+              >
+                <FolderInput className="size-3" />
+                批量配对桌面视频
+              </Button>
+
+              <input
+                ref={wallpaperInputRef}
+                type="file"
+                accept="video/mp4,video/webm,image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (!file) {
+                    return
+                  }
+                  void saveCocoThemeMedia(preset.id, 'wallpaper', file, file.name).then((ok) => {
+                    if (ok) {
+                      window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
+                      toast.success(`已导入「${preset.label}」动态壁纸`)
+                      sync()
+                    }
+                  })
+                  e.target.value = ''
+                }}
+              />
+              {hasWallpaper ? (
                 <Button
                   type="button"
                   size="xs"
                   variant="outline"
                   onClick={() => {
-                    writeCocoThemeCustomAssets(preset.id, { artworkDataUrl: undefined })
-                    sync()
+                    void clearCocoThemeMedia(preset.id, 'wallpaper').then(() => {
+                      window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
+                      sync()
+                    })
                   }}
                 >
                   <Trash2 className="size-3" />
@@ -209,14 +264,15 @@ export function CocoThemeQuickDock(): React.JSX.Element {
                   type="button"
                   size="xs"
                   variant="outline"
-                  onClick={() => artworkInputRef.current?.click()}
+                  onClick={() => wallpaperInputRef.current?.click()}
                 >
                   <ImagePlus className="size-3" />
-                  导入壁纸
+                  导入壁纸/视频
                 </Button>
               )}
+
               <input
-                ref={videoInputRef}
+                ref={bootVideoInputRef}
                 type="file"
                 accept="video/mp4,video/webm"
                 className="hidden"
@@ -225,35 +281,40 @@ export function CocoThemeQuickDock(): React.JSX.Element {
                   if (!file) {
                     return
                   }
-                  void saveCocoBootVideo(preset.id, file).then((ok) => {
+                  void saveCocoThemeMedia(preset.id, 'bootVideo', file, file.name).then((ok) => {
                     if (ok) {
-                      setHasCustomVideo(true)
+                      window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
+                      toast.success(`已导入「${preset.label}」开机视频`)
+                      sync()
                     }
                   })
                   e.target.value = ''
                 }}
               />
-              {hasCustomVideo ? (
+              {hasBootVideo ? (
                 <Button
                   type="button"
                   size="xs"
                   variant="outline"
                   onClick={() => {
-                    void clearCocoBootVideo(preset.id).then(() => setHasCustomVideo(false))
+                    void clearCocoThemeMedia(preset.id, 'bootVideo').then(() => {
+                      window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
+                      sync()
+                    })
                   }}
                 >
                   <Trash2 className="size-3" />
-                  清除片头视频
+                  清除开机视频
                 </Button>
               ) : (
                 <Button
                   type="button"
                   size="xs"
                   variant="outline"
-                  onClick={() => videoInputRef.current?.click()}
+                  onClick={() => bootVideoInputRef.current?.click()}
                 >
                   <Film className="size-3" />
-                  导入视频片头
+                  独立开机视频
                 </Button>
               )}
             </div>
@@ -263,13 +324,26 @@ export function CocoThemeQuickDock(): React.JSX.Element {
             <Button
               type="button"
               size="xs"
-              variant={fx.clickSparkEnabled ? 'default' : 'outline'}
+              variant={fx.showArtwork ? 'outline' : 'default'}
               onClick={() => {
-                writeCocoThemeFxSettings({ clickSparkEnabled: !fx.clickSparkEnabled })
+                writeCocoThemeFxSettings({ showArtwork: !fx.showArtwork })
                 sync()
               }}
             >
-              点击光尘：{fx.clickSparkEnabled ? '开' : '关'}
+              {fx.showArtwork ? <Eye className="size-3" /> : <EyeOff className="size-3" />}
+              {fx.showArtwork ? '隐背景' : '已专注'}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant={fx.auroraRainEnabled ? 'default' : 'outline'}
+              onClick={() => {
+                writeCocoThemeFxSettings({ auroraRainEnabled: !fx.auroraRainEnabled })
+                sync()
+              }}
+            >
+              <Sparkles className="size-3" />
+              光雨
             </Button>
             <Button
               type="button"
@@ -281,7 +355,7 @@ export function CocoThemeQuickDock(): React.JSX.Element {
               }}
             >
               {fx.uiSfxEnabled ? <Volume2 className="size-3" /> : <VolumeX className="size-3" />}
-              触感音：{fx.uiSfxEnabled ? '开' : '关'}
+              音效
             </Button>
             <Button
               type="button"
@@ -303,11 +377,7 @@ export function CocoThemeQuickDock(): React.JSX.Element {
         onClick={() => setOpen((prev) => !prev)}
         title="Coco 主题实时控制台 (Alt+Shift+R)"
         aria-label="打开 Coco 主题实时控制台"
-        className="flex size-9 items-center justify-center rounded-xl border shadow-lg transition-transform hover:scale-105"
-        style={{
-          backgroundColor: palette.surface,
-          borderColor: palette.accent
-        }}
+        className="coco-quickdock-trigger flex size-9 cursor-pointer items-center justify-center rounded-xl border shadow-floating transition-transform hover:scale-105"
       >
         <CocoThemeEmblem
           themeId={preset.id}

@@ -1,124 +1,178 @@
 import type { CocoThemeBootConfig, CocoThemeId } from './coco-theme-types'
 
 export const COCO_THEME_BOOT_CONFIGS: Readonly<Record<CocoThemeId, CocoThemeBootConfig>> = {
-  unit00: {
-    systemTag: 'NERV // UNIT-00 PROTO',
-    pilotName: '绫波丽 · 零号机',
-    pilotTitle: 'FIRST CHILDREN · 神经同步交互台',
-    confirmButtonLabel: '驾驶员确认 · 进入工作台',
-    targetSyncPercent: 99.2,
-    targetSyncLabel: '99.2%',
-    ringColor: '#2563eb',
-    liquidColor: '#f97316',
-    liquidGlow: 'rgba(37, 99, 235, 0.3)',
-    voice: { pitch: 1.05, rate: 0.94, synthPreset: 'nerv-cold' },
-    cues: [
-      { ja: 'システム起動。零号機、接続準備。', zh: '零号机精密终端已唤醒' },
-      { ja: 'LCL加圧完了。神経回路、安定。', zh: '拖动滑块完成神经同步校准' },
-      { ja: 'シンクロ率測定中。異常なし。', zh: '同步率校准中 · 神经波形稳定' },
-      { ja: 'パイロット認証、承認されました。', zh: '驾驶员身份校验通过' },
-      { ja: 'ローカル権限、アクセス許可。', zh: '工作台控制权限已释放' },
-      { ja: '準備完了。ワークベンチ、オンライン。', zh: '零号机工作台已就绪' }
-    ]
-  },
   asuka: {
-    systemTag: 'NERV // UNIT-02 SECOND CHILDREN',
-    pilotName: '明日香 · 贰号机',
-    pilotTitle: 'SECOND CHILDREN · 贰号机启动交互台',
-    confirmButtonLabel: '第二适格者确认 · 出击',
+    systemTag: 'EVA-02 // AFTERNOON LIGHT',
+    pilotName: '明日香 · 兰格雷',
+    pilotTitle: 'SECOND CHILDREN · 午后暖阳',
+    confirmButtonLabel: '进入工作台',
     targetSyncPercent: 100,
     targetSyncLabel: 'SYNC 100%',
-    ringColor: '#ef4444',
-    liquidColor: '#f59e0b',
-    liquidGlow: 'rgba(239, 68, 68, 0.36)',
-    voice: { pitch: 1.12, rate: 1.04, synthPreset: 'asuka-pulse' },
+    ringColor: '#d97706',
+    liquidColor: '#e11d48',
+    liquidGlow: 'rgba(217, 119, 6, 0.34)',
+    codeLines: [
+      '// 神经链路 · 午后暖阳初始化',
+      "const seed = 'eva://asuka/unit-02';",
+      'await boot(seed); // editorial canvas online',
+      "const photons = collect('amber', 'crimson');",
+      'await light.trace({ contrast: 0.92 });',
+      'face.mesh({ density: 0.36 });',
+      'await scene.ready(); // workbench online'
+    ],
+    voice: { pitch: 1.08, rate: 1.02, synthPreset: 'asuka-pulse' },
     cues: [
-      { ja: 'あんたバカぁ？弐号機、起動するわよ！', zh: '第二适格者 · 贰号机神经连接开始！' },
-      { ja: '三つのリミッターを解除して同期開始！', zh: '点击解除 3 项作战约束解锁贰号机' },
-      { ja: 'シンクロ率上昇中、完璧ね！', zh: '同步率急速攀升 · 神经反应极佳' },
-      { ja: '全システムグリーン、準備万端よ！', zh: '全作战模块绿灯就绪' },
-      { ja: 'アクセス承認、主導権は私が握るわ。', zh: '工作台控制权限已接管' },
-      { ja: 'さあ、行くわよ！弐号機、発進！', zh: '贰号机工作台已上线！' }
-    ]
-  },
-  rhine: {
-    systemTag: 'RHINE LAB // ARCHIVE 0001',
-    pilotName: '莱茵生命 · 暖纸',
-    pilotTitle: 'CLEARANCE LV.3 · 权限核验终端',
-    confirmButtonLabel: '开启闸门 · 进入工作台',
-    targetSyncPercent: 99.7,
-    targetSyncLabel: 'LV.3 OK',
-    ringColor: '#ea580c',
-    liquidColor: '#0d9488',
-    liquidGlow: 'rgba(234, 88, 12, 0.28)',
-    voice: { pitch: 0.9, rate: 0.92, synthPreset: 'rhine-chime' },
-    cues: [
-      { ja: 'ライン生命、内部端末を起動。', zh: '莱茵生命内部终端已上线' },
-      { ja: '研究モジュールを順次認証してください。', zh: '点击核验 4 项科研模块' },
-      { ja: 'サンプルアーカイブ、同期開始。', zh: '档案网格数据同步中' },
-      { ja: 'クリアランスレベル三、確認完了。', zh: '权限等级 LV.3 确认通过' },
-      { ja: 'セキュリティゲート、開放。', zh: '安全闸门解除 · 访问授权' },
-      { ja: 'ようこそ、ライン生命ワークベンチへ。', zh: '欢迎接入莱茵生命工作台' }
+      { ja: '弐号機、システム起動。', zh: '明日香主题工作台唤醒' },
+      { ja: '午後の光、視界クリア。', zh: '午后暖光纸透玻璃已同步' },
+      { ja: 'シンクロ率、完璧ね。', zh: '同步率校准完成' },
+      { ja: '全モジュール、オールグリーン。', zh: '全模块就绪' },
+      { ja: 'ワークベンチ、アクセス許可。', zh: '工作台控制权限已释放' },
+      { ja: 'さあ、始めるわよ。', zh: '欢迎回到 Coco 工作台' }
     ]
   },
   miku: {
-    systemTag: 'VOCALOID 01 // STAGE LIVE',
-    pilotName: '初音未来 · Miku 01',
-    pilotTitle: 'CV-01 · 电子音阶舞台启动台',
-    confirmButtonLabel: '音轨就绪 · 点亮舞台',
+    systemTag: 'MIKU 01 // VIRTUAL & REAL',
+    pilotName: '初音未来 · 虚与实',
+    pilotTitle: 'VOCALOID 01 · 晴空海岸',
+    confirmButtonLabel: '进入工作台',
     targetSyncPercent: 100,
-    targetSyncLabel: '39 LIVE!',
-    ringColor: '#39c5bb',
-    liquidColor: '#f43f8e',
-    liquidGlow: 'rgba(57, 197, 187, 0.36)',
-    voice: { pitch: 1.32, rate: 1.04, synthPreset: 'vocaloid-arp' },
+    targetSyncLabel: '39.0 Hz',
+    ringColor: '#0d9488',
+    liquidColor: '#0284c7',
+    liquidGlow: 'rgba(13, 148, 136, 0.34)',
+    codeLines: [
+      '// 声波海岸 · 虚与实同步',
+      "const seed = 'miku://shore/39hz';",
+      'await boot(seed); // acoustic glass online',
+      "const wave = collect('teal', 'sky');",
+      'await light.trace({ reflection: 0.88 });',
+      'stage.calibrate({ freq: 39.0 });',
+      'await scene.ready(); // virtual & real linked'
+    ],
+    voice: { pitch: 1.26, rate: 1.02, synthPreset: 'vocaloid-arp' },
     cues: [
-      { ja: 'ミク、システム起動するよ！', zh: '初音未来 01 号舞台系统启动！' },
-      { ja: '四つのキーを鳴らしてステージを開こう！', zh: '点击弹奏 4 颗发光琴键点亮舞台！' },
-      { ja: 'サウンドチェック、完璧だよ！', zh: '声波频谱与节拍同步中' },
-      { ja: 'ライブステージ、オールグリーン！', zh: '全息舞台灯光已全部点亮' },
-      { ja: '開発セッション、準備オッケー！', zh: '舞台控制权限已就绪' },
-      { ja: 'さあ、一緒にコードを書こう！', zh: '来吧，一起开始编码演出！' }
+      { ja: '虚と実、海岸ステージ起動。', zh: '初音未来 · 虚与实启动' },
+      { ja: '青空と波音、同期完了。', zh: '晴空清透玻璃已同步' },
+      { ja: 'サウンドチェック、問題なし。', zh: '39.0Hz 声波校准完成' },
+      { ja: 'チャンネル01、接続完了。', zh: '全息通道在线' },
+      { ja: 'ワークベンチ、準備オッケー。', zh: '工作台已就绪' },
+      { ja: '一緒にコードを書こう。', zh: '欢迎回到 Coco 工作台' }
+    ]
+  },
+  isekai: {
+    systemTag: 'ISEKAI // CRYSTAL BLOOM',
+    pilotName: '情绪 · 异世界',
+    pilotTitle: 'CRYSTAL PETAL · 冰晶雪白',
+    confirmButtonLabel: '进入工作台',
+    targetSyncPercent: 99.6,
+    targetSyncLabel: '99.6%',
+    ringColor: '#0ea5e9',
+    liquidColor: '#f97316',
+    liquidGlow: 'rgba(14, 165, 233, 0.34)',
+    codeLines: [
+      '// 冰晶花瓣 · 异世界唤醒',
+      "const seed = 'isekai://crystal/bloom';",
+      'await boot(seed); // pure air glass online',
+      "const petals = collect('azure', 'snow');",
+      'await light.trace({ clarity: 0.96 });',
+      'aura.settle({ warmth: 0.24 });',
+      'await scene.ready(); // serenity online'
+    ],
+    voice: { pitch: 1.06, rate: 0.94, synthPreset: 'nerv-cold' },
+    cues: [
+      { ja: '異世界の光、静かに起動。', zh: '情绪 · 异世界冰晶唤醒' },
+      { ja: '蒼い花びら、視界展開。', zh: '清透冰晶玻璃同步完成' },
+      { ja: '呼吸とリズム、安定。', zh: '静谧氛围就绪' },
+      { ja: '空間レイヤー、透明化完了。', zh: '空间透光层校准完成' },
+      { ja: 'ワークベンチ、開放。', zh: '工作台已开放' },
+      { ja: 'ようこそ、静かな作業空間へ。', zh: '欢迎回到 Coco 工作台' }
     ]
   },
   lucy: {
-    systemTag: 'NET-LUCY // BREACH PROTOCOL',
-    pilotName: '露西 · 夜城微霓虹',
-    pilotTitle: 'NETRUNNER · 冰墙破解交互台',
-    confirmButtonLabel: '突破冰墙 · 接入夜城',
+    systemTag: 'NET-LUCY // COLD MIST 77',
+    pilotName: '露西 · 赛博冷雾',
+    pilotTitle: 'NETRUNNER · 夜城冷雾雪夜',
+    confirmButtonLabel: '接入夜城',
     targetSyncPercent: 99.4,
     targetSyncLabel: 'BREACHED',
-    ringColor: '#22d3ee',
-    liquidColor: '#f43f8e',
-    liquidGlow: 'rgba(34, 211, 238, 0.36)',
+    ringColor: '#38bdf8',
+    liquidColor: '#f43f5e',
+    liquidGlow: 'rgba(56, 189, 248, 0.36)',
+    codeLines: [
+      '// 深度潜入 · 冷雾冰墙协议',
+      "const seed = 'nightcity://lucy/moon';",
+      'await boot(seed); // neural matrix online',
+      "const photons = collect('cyan', 'crimson');",
+      'await light.trace({ mist: 0.78 });',
+      'face.mesh({ density: 0.36 });',
+      'await scene.ready(); // consciousness online'
+    ],
     voice: { pitch: 0.94, rate: 1.04, synthPreset: 'cyber-sweep' },
     cues: [
-      { ja: 'サイバーデッキ、ブート開始。', zh: '赛博接入仓启动 · 扫描目标冰墙' },
-      { ja: 'ブリーチコードを選択して突破して。', zh: '按序点击高亮黑客代码格完成入侵' },
-      { ja: 'ディープダイブ、神経同期。', zh: '深度潜入神经链同步中' },
-      { ja: 'ルートアクセス、確保完了。', zh: '冰墙已穿透 · Root 权限到手' },
-      { ja: 'ローカルシステム、完全掌握。', zh: '夜之城终端权限已接管' },
-      { ja: '準備完了。ナイトシティへようこそ。', zh: '欢迎回到夜之城工作台' }
+      { ja: 'サイバーデッキ、ブート開始。', zh: '赛博冷雾接入仓启动' },
+      { ja: 'ディープダイブ、神経同期。', zh: '神经链与冷雾玻璃同步中' },
+      { ja: 'ルートアクセス、確保完了。', zh: '冰墙已穿透' },
+      { ja: 'データストリーム、安定。', zh: '极光数据流稳定' },
+      { ja: 'ローカル権限、掌握完了。', zh: '本地工作台权限接管' },
+      { ja: 'ナイトシティへようこそ。', zh: '欢迎回到 Coco 工作台' }
     ]
   },
-  raiden: {
-    systemTag: 'INAZUMA // EUTHIMIYA',
-    pilotName: '雷电将军 · 一心净土',
-    pilotTitle: 'ELECTRO ARCHON · 雷之三重巴纹',
-    confirmButtonLabel: '无想一刀 · 步入净土',
-    targetSyncPercent: 99.9,
-    targetSyncLabel: '永恒 99.9%',
-    ringColor: '#c084fc',
-    liquidColor: '#eab308',
-    liquidGlow: 'rgba(192, 132, 252, 0.36)',
-    voice: { pitch: 0.86, rate: 0.9, synthPreset: 'electro-koto' },
+  madoka: {
+    systemTag: 'LAW OF CYCLES // ASTRAL',
+    pilotName: '魔法少女小圆 · 星穹',
+    pilotTitle: 'ASTRAL RIBBON · 樱粉星穹',
+    confirmButtonLabel: '步入星穹',
+    targetSyncPercent: 100,
+    targetSyncLabel: 'ETERNAL',
+    ringColor: '#f472b6',
+    liquidColor: '#fbbf24',
+    liquidGlow: 'rgba(244, 114, 182, 0.38)',
+    codeLines: [
+      '// 圆环之理 · 星穹祈愿初始化',
+      "const seed = 'astral://madoka/cycles';",
+      'await boot(seed); // starlight matrix online',
+      "const ribbons = collect('sakura', 'gold');",
+      'await light.trace({ bloom: 0.85 });',
+      'orbit.align({ cosmos: true });',
+      'await scene.ready(); // hope online'
+    ],
+    voice: { pitch: 1.14, rate: 0.96, synthPreset: 'rhine-chime' },
     cues: [
-      { ja: '一心浄土、雷鳴の扉を開く。', zh: '一心净土 · 雷鸣之门开启' },
-      { ja: '三つの巴紋を灯し、永遠を刻め。', zh: '依次点亮 3 枚雷之巴纹印记汇聚雷光' },
-      { ja: '雷元素エネルギー、収束完了。', zh: '稻妻雷元素力汇聚完成' },
-      { ja: '永遠の理、乱れなし。', zh: '永恒之理稳定确认' },
-      { ja: '稲光、すなわち永遠なり。', zh: '稻光亦是永恒 · 访问授权' },
-      { ja: '常道恢弘、鳴神永恒。', zh: '一心净土工作台在线' }
+      { ja: '円環の理、星穹を起動。', zh: '樱粉星穹工作台唤醒' },
+      { ja: '希望の光、軌道収束。', zh: '星穹微光玻璃同步中' },
+      { ja: 'リボンプロトコル、同期完了。', zh: '命运丝带光效校准完成' },
+      { ja: 'すべての祈り、オンライン。', zh: '全模块就绪' },
+      { ja: 'ワークベンチ、開門。', zh: '工作台已就绪' },
+      { ja: 'もう何も怖くないよ。', zh: '欢迎回到 Coco 工作台' }
+    ]
+  },
+  sora: {
+    systemTag: 'SORA // AWAKENED INK',
+    pilotName: 'SORA · 觉醒',
+    pilotTitle: 'WALLHACK · 黑白水墨觉醒',
+    confirmButtonLabel: '觉醒接入',
+    targetSyncPercent: 100,
+    targetSyncLabel: 'AWAKENED',
+    ringColor: '#f4f4f5',
+    liquidColor: '#a1a1aa',
+    liquidGlow: 'rgba(244, 244, 245, 0.34)',
+    codeLines: [
+      '// 觉醒分镜 · 黑白极锐协议',
+      "const seed = 'sora://awaken/monochrome';",
+      'await boot(seed); // obsidian ink online',
+      "const strokes = collect('white', 'silver');",
+      'await light.trace({ edge: 0.95 });',
+      'eyes.flash({ starlight: true });',
+      'await scene.ready(); // awakened online'
+    ],
+    voice: { pitch: 0.88, rate: 0.98, synthPreset: 'electro-koto' },
+    cues: [
+      { ja: '覚醒プロトコル、始動。', zh: 'SORA 觉醒协议启动' },
+      { ja: '白と黒の境界、展開。', zh: '极锐黑白玻璃同步完成' },
+      { ja: '星芒コントラスト、最大。', zh: '高对比星芒轮廓锁定' },
+      { ja: 'ノイズ除去、完了。', zh: '全通道零干扰就绪' },
+      { ja: 'システム制御、解放。', zh: '工作台控制权限已释放' },
+      { ja: '覚醒完了。ワークベンチ起動。', zh: '欢迎回到 Coco 工作台' }
     ]
   }
 }

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { cn } from '@/lib/class-names'
 import {
   COCO_BOOT_REPLAY_EVENT,
   getActiveCocoThemePreset,
+  hasCocoBootPlayedInCurrentSession,
   hasCocoBootSequencePlayed,
   markCocoBootSequencePlayed,
   readCocoBootMode,
@@ -10,32 +10,36 @@ import {
   readCocoThemeFxSettings,
   shouldRunCocoBootSequence,
   writeCocoThemeFxSettings,
-  type CocoBootExitFx,
   type CocoThemeCustomAssets,
   type CocoThemePreset
 } from './coco-theme-presets'
 import { CocoBootAudioController } from './coco-boot-audio'
 import { CocoAnimeOpBootView } from './CocoAnimeOpBootView'
-import { CocoMikuBootView } from './CocoMikuBootView'
 
 type ActiveBootState = {
   preset: CocoThemePreset
   assets: CocoThemeCustomAssets
-  exitFx: CocoBootExitFx
+  singleVideoDualUse: boolean
 }
 
 export function CocoBootSequenceOverlay(): React.JSX.Element | null {
   const [bootState, setBootState] = useState<ActiveBootState | null>(() => {
     const preset = getActiveCocoThemePreset()
     const mode = readCocoBootMode()
-    if (!shouldRunCocoBootSequence(mode, hasCocoBootSequencePlayed(preset.id))) {
+    if (
+      !shouldRunCocoBootSequence(
+        mode,
+        hasCocoBootSequencePlayed(preset.id),
+        hasCocoBootPlayedInCurrentSession()
+      )
+    ) {
       return null
     }
     const fx = readCocoThemeFxSettings()
     return {
       preset,
       assets: readCocoThemeCustomAssets(preset.id),
-      exitFx: fx.bootExitFx
+      singleVideoDualUse: fx.singleVideoDualUse
     }
   })
   const [exiting, setExiting] = useState(false)
@@ -53,7 +57,7 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
     closeTimerRef.current = window.setTimeout(() => {
       setBootState(null)
       setExiting(false)
-    }, 340)
+    }, 320)
   }, [bootState, exiting])
 
   useEffect(() => {
@@ -69,7 +73,7 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
       setBootState({
         preset,
         assets: readCocoThemeCustomAssets(preset.id),
-        exitFx: fx.bootExitFx
+        singleVideoDualUse: fx.singleVideoDualUse
       })
     }
     window.addEventListener(COCO_BOOT_REPLAY_EVENT, onReplay)
@@ -83,7 +87,8 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
       return
     }
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault()
         closeBoot()
       }
     }
@@ -110,8 +115,6 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
     return null
   }
 
-  const { preset, assets, exitFx } = bootState
-
   const handleToggleVoice = (): void => {
     const next = !voiceOn
     setVoiceOn(next)
@@ -123,31 +126,23 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
 
   return (
     <div
-      className={cn(
-        'coco-boot-overlay fixed inset-0 z-[120]',
-        exiting ? `coco-boot-exit-${exitFx}` : ''
-      )}
+      className={
+        exiting
+          ? 'coco-boot-overlay coco-boot-exit-iris fixed inset-0 z-[120]'
+          : 'coco-boot-overlay fixed inset-0 z-[120]'
+      }
       role="dialog"
       aria-modal="true"
-      aria-label={`${preset.label} 开机仪式`}
+      aria-label={`${bootState.preset.label} 开机动画`}
     >
-      {preset.id === 'miku' ? (
-        <CocoMikuBootView
-          preset={preset}
-          assets={assets}
-          voiceOn={voiceOn}
-          onToggleVoice={handleToggleVoice}
-          onEnter={closeBoot}
-        />
-      ) : (
-        <CocoAnimeOpBootView
-          preset={preset}
-          assets={assets}
-          voiceOn={voiceOn}
-          onToggleVoice={handleToggleVoice}
-          onEnter={closeBoot}
-        />
-      )}
+      <CocoAnimeOpBootView
+        preset={bootState.preset}
+        assets={bootState.assets}
+        singleVideoDualUse={bootState.singleVideoDualUse}
+        voiceOn={voiceOn}
+        onToggleVoice={handleToggleVoice}
+        onEnter={closeBoot}
+      />
     </div>
   )
 }

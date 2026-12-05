@@ -114,6 +114,11 @@ corepack pnpm run typecheck
 
 ## Changelog
 
+### v1.1.8
+
+- **6 Built-in Official Animated Video Theme Presets (3 Light + 3 Dark, Offline Ready Out-of-the-Box)**: Bundled 6 curated 1080p looping live-wallpaper & boot videos (`Asuka`, `Miku`, `Isekai`, `Lucy`, `Madoka`, `Sora`; ~33 MB total) with matching translucent frosted-glass tokens across all 3 columns and composer input.
+- **Dual-Track Boot Experience & Energy Curtain Transition**: Plays the active theme's built-in boot video once per app launch with a 0.8s accent energy-curtain dissolve into the live-wallpaper workbench, instant skip (`Esc`/`Space`/`Enter`/click), 6s/20s stall guards, optional aurora data rain, and `0fps` auto-pause when hidden.
+
 ### v1.1.4
 
 - Replaced the 6 legacy appearance presets with **9 anime/mecha character workbench themes** (each with Light & Dark palettes, gradient sidebar, hazard stripes, and scan beam): **Rei · Unit-00** (default), **Hatsune Miku · 01**, **Asuka · Unit-02**, **EVA-01**, **Frieren**, **Zero Two**, **Rem**, **Lucy (Night City)**, and **Gojo (Infinite Void)**.

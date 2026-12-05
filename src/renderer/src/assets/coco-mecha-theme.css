@@ -748,3 +748,187 @@
 :root[data-coco-paused='true'] *::after {
   animation-play-state: paused !important;
 }
+
+/* ==========================================================================
+   Full-Window Dynamic Video Skin & Translucent Glass Workbench (3 Light + 3 Dark)
+   ========================================================================== */
+.coco-theme-video-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  opacity: var(--coco-artwork-opacity, 0.64);
+  filter: blur(var(--coco-artwork-blur, 0px));
+}
+
+.coco-theme-aurora-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+:root[data-coco-mode='light'] .coco-theme-aurora-canvas {
+  mix-blend-mode: multiply;
+  opacity: 0.45;
+}
+
+/* When a live video or custom wallpaper is active, lift the 3-column chrome into crystal frosted glass */
+:root[data-coco-video-bg='on'] .app-layout,
+:root[data-coco-video-bg='on'] .bg-background {
+  background-color: transparent;
+}
+
+:root[data-coco-video-bg='on'][data-coco-mode='dark'] [data-sidebar='sidebar'],
+:root[data-coco-video-bg='on'][data-coco-mode='dark'] .worktree-sidebar-surface {
+  background-image: none;
+  background-color: color-mix(in srgb, var(--sidebar) 62%, transparent);
+  backdrop-filter: blur(var(--coco-glass-blur, 14px)) saturate(1.18);
+  border-color: color-mix(in srgb, var(--coco-theme-accent) 22%, var(--border));
+}
+
+:root[data-coco-video-bg='on'][data-coco-mode='light'] [data-sidebar='sidebar'],
+:root[data-coco-video-bg='on'][data-coco-mode='light'] .worktree-sidebar-surface {
+  background-image: none;
+  background-color: color-mix(in srgb, var(--sidebar) 68%, transparent);
+  backdrop-filter: blur(var(--coco-glass-blur, 14px)) saturate(1.15);
+  border-color: color-mix(in srgb, var(--coco-theme-accent) 22%, var(--border));
+}
+
+:root[data-coco-video-bg='on'][data-coco-mode='dark'] .bg-card:not([data-security-surface]),
+:root[data-coco-video-bg='on'][data-coco-mode='dark']
+  [class*='bg-card/']:not([data-security-surface]) {
+  background-color: color-mix(in srgb, var(--card) 64%, transparent);
+  backdrop-filter: blur(var(--coco-glass-blur, 14px)) saturate(1.15);
+}
+
+:root[data-coco-video-bg='on'][data-coco-mode='light'] .bg-card:not([data-security-surface]),
+:root[data-coco-video-bg='on'][data-coco-mode='light']
+  [class*='bg-card/']:not([data-security-surface]) {
+  background-color: color-mix(in srgb, var(--card) 74%, transparent);
+  backdrop-filter: blur(var(--coco-glass-blur, 14px)) saturate(1.12);
+}
+
+:root[data-coco-video-bg='on'] .native-chat-composer-card {
+  background-color: color-mix(in srgb, var(--card) 72%, transparent);
+  backdrop-filter: blur(calc(var(--coco-glass-blur, 14px) + 4px)) saturate(1.2);
+  border-color: color-mix(in srgb, var(--coco-theme-accent) 44%, var(--border));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--coco-theme-accent) 24%, transparent),
+    0 10px 30px color-mix(in srgb, var(--coco-theme-accent) 14%, rgba(0, 0, 0, 0.28));
+}
+
+:root[data-coco-surface='sora-ink'] .bg-card,
+:root[data-coco-surface='sora-ink'] .native-chat-composer-card {
+  border-width: 1px;
+  border-color: color-mix(in srgb, var(--coco-theme-accent) 32%, var(--border));
+}
+
+/* ==========================================================================
+   Dual-Track Boot Stage (Video + Codex Code Stream + Neon Contour + Curtain)
+   ========================================================================== */
+.coco-boot-video-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #05060a;
+  color: #f8fafc;
+}
+
+.coco-boot-video-el {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 720ms var(--coco-spring);
+}
+
+.coco-boot-video-el[data-dissolving='true'] {
+  opacity: 0;
+}
+
+.coco-boot-curtain-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.coco-boot-status-pill {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 20;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: rgba(248, 250, 252, 0.78);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+}
+
+.coco-boot-skip-pill {
+  position: fixed;
+  right: 24px;
+  bottom: 20px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(8, 10, 16, 0.48);
+  color: rgba(248, 250, 252, 0.86);
+  padding: 6px 14px;
+  font-size: 11px;
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+}
+
+.coco-boot-skip-pill:hover {
+  background: rgba(8, 10, 16, 0.72);
+  color: #ffffff;
+}
+
+.coco-boot-code-pane {
+  position: absolute;
+  left: clamp(28px, 6vw, 88px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(44vw, 520px);
+  z-index: 12;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.85;
+  pointer-events: none;
+}
+
+.coco-boot-contour-canvas {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: min(62vw, 900px);
+  height: 100%;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.coco-quickdock-trigger {
+  background-color: var(--card);
+  border-color: var(--coco-theme-accent);
+  color: var(--foreground);
+}
+
+.coco-quickdock-panel {
+  background-color: color-mix(in srgb, var(--popover) 90%, transparent);
+  border-color: var(--border);
+  color: var(--popover-foreground);
+  backdrop-filter: blur(16px);
+}

@@ -80,7 +80,8 @@ export function applyCocoThemeTokensToDocument(
     '--coco-stripe-color': colors.stripeColor,
     '--coco-scan-glow': colors.scanGlow,
     '--coco-artwork-opacity': String(fx.artworkOpacity / 100),
-    '--coco-artwork-blur': `${fx.artworkBlur}px`
+    '--coco-artwork-blur': `${fx.artworkBlur}px`,
+    '--coco-glass-blur': `${fx.glassBlur}px`
   }
 
   for (const [key, value] of Object.entries(tokenMap)) {

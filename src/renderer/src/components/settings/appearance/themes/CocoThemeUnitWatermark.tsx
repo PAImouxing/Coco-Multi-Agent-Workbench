@@ -6,7 +6,7 @@ type ThemeUnitWatermarkProps = {
 }
 
 export function CocoThemeUnitWatermark({ themeId }: ThemeUnitWatermarkProps): React.JSX.Element {
-  if (themeId === 'asuka' || themeId === 'unit00') {
+  if (themeId === 'asuka' || themeId === 'isekai') {
     return <CocoEvaUnitWatermark themeId={themeId} />
   }
 
@@ -98,7 +98,7 @@ export function CocoThemeUnitWatermark({ themeId }: ThemeUnitWatermarkProps): Re
     )
   }
 
-  if (themeId === 'raiden') {
+  if (themeId === 'madoka') {
     return (
       <svg
         viewBox="0 0 600 600"

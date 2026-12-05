@@ -22,39 +22,12 @@ export function CocoThemeEmblem({
       className={className}
       aria-hidden="true"
     >
-      {themeId === 'unit00' && (
-        <g stroke={color} strokeWidth="1.6" strokeLinejoin="round">
-          <polygon points="18,3 31,10.5 31,25.5 18,33 5,25.5 5,10.5" />
-          <circle cx="18" cy="18" r="5.5" stroke={accent} />
-          <circle cx="18" cy="18" r="2" fill={accent} stroke="none" />
-          <path d="M18 3v6M18 27v6M5 18h5M26 18h5" strokeOpacity="0.6" />
-        </g>
-      )}
-
-      {themeId === 'rhine' && (
-        <g stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M18 4L30 11v10M30 25L18 32 6 25V15" />
-          <path d="M18 11l6 3.5v7L18 25l-6-3.5v-7z" stroke={accent} />
-          <circle cx="18" cy="18" r="2.2" fill={accent} stroke="none" />
-        </g>
-      )}
-
       {themeId === 'asuka' && (
         <g stroke={color} strokeWidth="1.6" strokeLinejoin="round">
           <polygon points="18,4 32,16 26,31 18,26 10,31 4,16" />
           <circle cx="13" cy="16" r="1.8" fill={accent} stroke="none" />
-          <circle cx="16.5" cy="14.5" r="1.4" fill={accent} stroke="none" />
-          <circle cx="19.5" cy="14.5" r="1.4" fill={accent} stroke="none" />
           <circle cx="23" cy="16" r="1.8" fill={accent} stroke="none" />
           <path d="M12 22h12" stroke={accent} />
-        </g>
-      )}
-
-      {themeId === 'lucy' && (
-        <g stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M22 6a12 12 0 1 0 0 24 9 9 0 1 1 0-24z" stroke={accent} />
-          <path d="M16 14h6l3 4h5M16 22h5l3-2h6" />
-          <circle cx="30" cy="18" r="1.8" fill={accent} stroke="none" />
         </g>
       )}
 
@@ -67,13 +40,34 @@ export function CocoThemeEmblem({
         </g>
       )}
 
-      {themeId === 'raiden' && (
-        <g stroke={color} strokeWidth="1.6" strokeLinecap="round">
-          <circle cx="18" cy="18" r="13" strokeOpacity="0.7" />
-          <circle cx="18" cy="11" r="2.4" fill={accent} stroke="none" />
-          <circle cx="12" cy="21.5" r="2.4" fill={accent} stroke="none" />
-          <circle cx="24" cy="21.5" r="2.4" fill={accent} stroke="none" />
-          <path d="M18 11c3 1 5 4 4 7M12 21.5c1-3 4-5 7-4M24 21.5c-3 1-6-1-6.5-4" stroke={accent} />
+      {themeId === 'isekai' && (
+        <g stroke={color} strokeWidth="1.6" strokeLinejoin="round">
+          <path d="M18 4l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" />
+          <circle cx="18" cy="18" r="3" fill={accent} stroke="none" />
+        </g>
+      )}
+
+      {themeId === 'lucy' && (
+        <g stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M22 6a12 12 0 1 0 0 24 9 9 0 1 1 0-24z" stroke={accent} />
+          <path d="M16 14h6l3 4h5M16 22h5l3-2h6" />
+          <circle cx="30" cy="18" r="1.8" fill={accent} stroke="none" />
+        </g>
+      )}
+
+      {themeId === 'madoka' && (
+        <g stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="18" cy="18" r="12" strokeOpacity="0.65" />
+          <path d="M18 7l2.6 7.4L28 17l-7.4 2.6L18 27l-2.6-7.4L8 17l7.4-2.6z" stroke={accent} />
+          <circle cx="18" cy="17" r="2.2" fill={accent} stroke="none" />
+        </g>
+      )}
+
+      {themeId === 'sora' && (
+        <g stroke={color} strokeWidth="1.8" strokeLinejoin="miter">
+          <polygon points="18,3 33,18 18,33 3,18" />
+          <path d="M18 8v20M8 18h20" stroke={accent} strokeWidth="1.4" />
+          <circle cx="18" cy="18" r="2.5" fill={accent} stroke="none" />
         </g>
       )}
     </svg>

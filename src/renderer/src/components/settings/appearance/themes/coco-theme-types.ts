@@ -1,6 +1,6 @@
 export type CocoThemeAppearance = 'light' | 'dark'
 
-export type CocoThemeId = 'unit00' | 'asuka' | 'rhine' | 'miku' | 'lucy' | 'raiden'
+export type CocoThemeId = 'asuka' | 'miku' | 'isekai' | 'lucy' | 'madoka' | 'sora'
 
 export type CocoBootMode = 'always' | 'first-run' | 'off'
 export type CocoBootStyle = 'sync' | 'terminal'
@@ -9,45 +9,45 @@ export type CocoBackdropPattern = 'grid' | 'diagonal' | 'horizon' | 'plain'
 export type CocoResumeFx = 'scan' | 'iris' | 'glitch' | 'off'
 
 export type CocoSurfaceStyle =
-  | 'rei-glass'
-  | 'asuka-obsidian'
-  | 'rhine-paper'
-  | 'miku-glass'
+  | 'asuka-paper'
+  | 'miku-sky'
+  | 'isekai-crystal'
   | 'lucy-neon'
-  | 'raiden-lacquer'
+  | 'madoka-astral'
+  | 'sora-ink'
 
 export type CocoChromeStyle =
-  | 'rei-minimal'
-  | 'asuka-tactical'
-  | 'rhine-editorial'
+  | 'asuka-editorial'
   | 'miku-stage'
+  | 'isekai-minimal'
   | 'lucy-midnight'
-  | 'raiden-gold'
+  | 'madoka-starlight'
+  | 'sora-sharp'
 
 export type CocoFontTone =
-  | 'precision'
-  | 'tactical-clean'
   | 'editorial-clean'
   | 'modern-round'
+  | 'precision'
   | 'cyber-clean'
   | 'serif-regal'
+  | 'tactical-clean'
 
 export type CocoInteractiveBootKind =
-  | 'sync-slider'
   | 'asuka-beast'
-  | 'rhine-clearance'
   | 'miku-synth'
+  | 'isekai-crystal'
   | 'cyber-breach'
-  | 'raiden-tomoe'
+  | 'madoka-ribbon'
+  | 'sora-awake'
 
 export type CocoTactileSfxKind = 'click' | 'switch' | 'confirm'
 
 export type CocoSynthPreset =
-  | 'nerv-cold'
   | 'asuka-pulse'
-  | 'rhine-chime'
   | 'vocaloid-arp'
+  | 'nerv-cold'
   | 'cyber-sweep'
+  | 'rhine-chime'
   | 'electro-koto'
 
 export type CocoThemeStyleProfile = Readonly<{
@@ -62,6 +62,7 @@ export type CocoThemeStyleProfile = Readonly<{
   defaultExitFx: CocoBootExitFx
   defaultResumeFx: CocoResumeFx
   backdropUrl: string
+  defaultVideoUrl: string
   lineartUrl?: string
   avatarUrl?: string
   sparkColor: string
@@ -101,6 +102,7 @@ export type CocoThemeBootConfig = Readonly<{
   ringColor: string
   liquidColor: string
   liquidGlow: string
+  codeLines: readonly string[]
   voice: Readonly<{
     pitch: number
     rate: number
@@ -127,12 +129,15 @@ export type CocoThemeFxSettings = Readonly<{
   voiceEnabled: boolean
   uiSfxEnabled: boolean
   clickSparkEnabled: boolean
+  auroraRainEnabled: boolean
+  singleVideoDualUse: boolean
   bootStyle: CocoBootStyle
   bootExitFx: CocoBootExitFx
   backdropPattern: CocoBackdropPattern
   resumeFx: CocoResumeFx
   artworkOpacity: number
   artworkBlur: number
+  glassBlur: number
 }>
 
 export type CocoThemeCustomAssets = Readonly<{

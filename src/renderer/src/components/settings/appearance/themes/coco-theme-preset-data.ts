@@ -25,163 +25,186 @@ export type {
   CocoThemeStyleProfile
 } from './coco-theme-types'
 
-export const DEFAULT_COCO_THEME_ID: CocoThemeId = 'unit00'
+export const DEFAULT_COCO_THEME_ID: CocoThemeId = 'asuka'
+
+export function matchDesktopVideoToThemeId(fileName: string): CocoThemeId | null {
+  const lower = fileName.toLowerCase()
+  if (lower.includes('明日香') || lower.includes('asuka') || lower.includes('eva')) {
+    return 'asuka'
+  }
+  if (lower.includes('初音') || lower.includes('miku') || lower.includes('虚与实')) {
+    return 'miku'
+  }
+  if (lower.includes('异世界') || lower.includes('情绪') || lower.includes('isekai')) {
+    return 'isekai'
+  }
+  if (lower.includes('露西') || lower.includes('lucy') || lower.includes('cyberpunk')) {
+    return 'lucy'
+  }
+  if (lower.includes('小圆') || lower.includes('madoka') || lower.includes('魔法少女')) {
+    return 'madoka'
+  }
+  if (lower.includes('sora') || lower.includes('觉醒') || lower.includes('wallhack')) {
+    return 'sora'
+  }
+  return null
+}
 
 export const COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
   {
-    id: 'unit00',
-    label: '绫波丽 · EVANGELION-00',
-    subtitle: '清透冰蓝白 · 精细线稿 · 00圆环',
-    codeName: '00',
-    watermarkText: 'EVANGELION-00',
-    lockedMode: 'light',
-    styleProfile: COCO_THEME_STYLE_PROFILES.unit00,
-    boot: COCO_THEME_BOOT_CONFIGS.unit00,
-    palette: {
-      canvas: '#eff6fa',
-      surface: '#f7fbfd',
-      sidebar: '#e6f0f7',
-      sidebarGradient: 'linear-gradient(180deg, #e5f0f7 0%, #eff6fa 100%)',
-      stripeColor: '#176b91',
-      scanGlow: 'rgba(23, 107, 145, 0.22)',
-      text: '#203849',
-      textMuted: '#476173',
-      border: '#cadde9',
-      input: '#bcd3e2',
-      focus: '#176b91',
-      accent: '#176b91',
-      accentSurface: '#dcecf5',
-      messageAction: '#176b91'
-    }
-  },
-  {
     id: 'asuka',
-    label: '明日香 · EVANGELION-02',
-    subtitle: '纯炭黑 · 猩红线稿 · 02装甲',
+    label: '明日香 · 午后暖阳',
+    subtitle: '亮色报纸暖白 · 琥珀金发 · 绯红微点缀',
     codeName: '02',
-    watermarkText: 'EVANGELION-02',
-    lockedMode: 'dark',
+    watermarkText: 'ASUKA LANGLEY',
+    lockedMode: 'light',
     styleProfile: COCO_THEME_STYLE_PROFILES.asuka,
     boot: COCO_THEME_BOOT_CONFIGS.asuka,
     palette: {
-      canvas: '#0d0f13',
-      surface: '#14171c',
-      sidebar: '#0a0c10',
-      sidebarGradient: 'linear-gradient(180deg, #12141a 0%, #0a0c10 100%)',
-      stripeColor: '#ff354d',
-      scanGlow: 'rgba(255, 53, 77, 0.30)',
-      text: '#fff1e7',
-      textMuted: '#c6b7ac',
-      border: '#2c1d22',
-      input: '#3a242a',
-      focus: '#ff354d',
-      accent: '#ff354d',
-      accentSurface: '#2a161c',
-      messageAction: '#e5a24f'
-    }
-  },
-  {
-    id: 'rhine',
-    label: '莱茵生命 · 暖纸',
-    subtitle: '护眼暖纸白 · 科研极简',
-    codeName: 'RL',
-    watermarkText: 'RHINE LAB',
-    lockedMode: 'light',
-    styleProfile: COCO_THEME_STYLE_PROFILES.rhine,
-    boot: COCO_THEME_BOOT_CONFIGS.rhine,
-    palette: {
-      canvas: '#f7f5f0',
-      surface: '#ffffff',
-      sidebar: '#f0ede6',
-      sidebarGradient: 'linear-gradient(180deg, #ede9e0 0%, #f5f2ec 100%)',
-      stripeColor: '#ea580c',
-      scanGlow: 'rgba(234, 88, 12, 0.22)',
-      text: '#1c1917',
-      textMuted: '#57534e',
-      border: '#e2ddd3',
-      input: '#d6d0c4',
-      focus: '#ea580c',
-      accent: '#ea580c',
-      accentSurface: '#f7ece3',
-      messageAction: '#0d9488'
+      canvas: '#f7f2ea',
+      surface: '#fcf9f4',
+      sidebar: '#efe7dc',
+      sidebarGradient: 'linear-gradient(180deg, #f2ebe0 0%, #eae1d4 100%)',
+      stripeColor: '#d97706',
+      scanGlow: 'rgba(217, 119, 6, 0.24)',
+      text: '#231a16',
+      textMuted: '#695950',
+      border: '#dfd3c4',
+      input: '#d5c6b4',
+      focus: '#2563eb',
+      accent: '#d97706',
+      accentSurface: '#f4e6d3',
+      messageAction: '#e11d48'
     }
   },
   {
     id: 'miku',
-    label: '初音未来 · Miku 01',
-    subtitle: '深海玻璃 · 葱绿微光',
+    label: '初音 · 虚与实',
+    subtitle: '亮色晴空海岸 · 初音葱绿 · 电车朱红',
     codeName: '39',
-    watermarkText: 'MIKU 01',
-    lockedMode: 'dark',
+    watermarkText: 'MIKU · VIRTUAL',
+    lockedMode: 'light',
     styleProfile: COCO_THEME_STYLE_PROFILES.miku,
     boot: COCO_THEME_BOOT_CONFIGS.miku,
     palette: {
-      canvas: '#081216',
-      surface: '#0f1e24',
-      sidebar: '#0b171c',
-      sidebarGradient: 'linear-gradient(180deg, #0f232a 0%, #091419 100%)',
-      stripeColor: '#39c5bb',
-      scanGlow: 'rgba(57, 197, 187, 0.28)',
-      text: '#f0fdfa',
-      textMuted: '#89b8b5',
-      border: '#1b363d',
-      input: '#22454e',
-      focus: '#39c5bb',
-      accent: '#39c5bb',
-      accentSurface: '#132e34',
-      messageAction: '#f43f8e'
+      canvas: '#eef6fc',
+      surface: '#f7fbff',
+      sidebar: '#e2f0fa',
+      sidebarGradient: 'linear-gradient(180deg, #e7f3fc 0%, #dbeaf7 100%)',
+      stripeColor: '#0d9488',
+      scanGlow: 'rgba(13, 148, 136, 0.24)',
+      text: '#132c38',
+      textMuted: '#4b6b7c',
+      border: '#c5dfee',
+      input: '#b5d4e7',
+      focus: '#0284c7',
+      accent: '#0d9488',
+      accentSurface: '#d6f0ee',
+      messageAction: '#e85d4a'
+    }
+  },
+  {
+    id: 'isekai',
+    label: '情绪 · 异世界',
+    subtitle: '亮色雪白冰晶 · 澄澈天蓝 · 空气留白',
+    codeName: '❄',
+    watermarkText: 'ISEKAI CRYSTAL',
+    lockedMode: 'light',
+    styleProfile: COCO_THEME_STYLE_PROFILES.isekai,
+    boot: COCO_THEME_BOOT_CONFIGS.isekai,
+    palette: {
+      canvas: '#f4f9ff',
+      surface: '#fafdff',
+      sidebar: '#e8f3fe',
+      sidebarGradient: 'linear-gradient(180deg, #edf6ff 0%, #e1effd 100%)',
+      stripeColor: '#0ea5e9',
+      scanGlow: 'rgba(14, 165, 233, 0.24)',
+      text: '#172536',
+      textMuted: '#526880',
+      border: '#cee4f8',
+      input: '#bddaf5',
+      focus: '#0ea5e9',
+      accent: '#0ea5e9',
+      accentSurface: '#dceffd',
+      messageAction: '#f97316'
     }
   },
   {
     id: 'lucy',
-    label: '露西 · 夜城微霓虹',
-    subtitle: '极夜深紫 · 青粉柔光',
+    label: '露西 · 赛博冷雾',
+    subtitle: '深色冷雾蓝紫 · 冰青流光 · 绯红眼影',
     codeName: '77',
     watermarkText: 'NIGHT CITY',
     lockedMode: 'dark',
     styleProfile: COCO_THEME_STYLE_PROFILES.lucy,
     boot: COCO_THEME_BOOT_CONFIGS.lucy,
     palette: {
-      canvas: '#090710',
-      surface: '#120e1e',
-      sidebar: '#0d0a16',
-      sidebarGradient: 'linear-gradient(180deg, #161026 0%, #0b0813 100%)',
-      stripeColor: '#22d3ee',
-      scanGlow: 'rgba(34, 211, 238, 0.26)',
-      text: '#f8fafc',
-      textMuted: '#9aa5be',
-      border: '#251f3a',
-      input: '#32294e',
-      focus: '#22d3ee',
-      accent: '#22d3ee',
-      accentSurface: '#1b1631',
-      messageAction: '#f43f8e'
+      canvas: '#0c1020',
+      surface: '#141a30',
+      sidebar: '#0f1426',
+      sidebarGradient: 'linear-gradient(180deg, #161d36 0%, #0d1222 100%)',
+      stripeColor: '#38bdf8',
+      scanGlow: 'rgba(56, 189, 248, 0.28)',
+      text: '#f1f5f9',
+      textMuted: '#9aa8c7',
+      border: '#263052',
+      input: '#323f68',
+      focus: '#38bdf8',
+      accent: '#38bdf8',
+      accentSurface: '#192442',
+      messageAction: '#f43f5e'
     }
   },
   {
-    id: 'raiden',
-    label: '雷电将军 · 一心净土',
-    subtitle: '墨紫漆器 · 御建细金',
-    codeName: '⚡',
-    watermarkText: 'INAZUMA',
+    id: 'madoka',
+    label: '魔法少女小圆 · 星穹',
+    subtitle: '深色星夜紫黑 · 圣洁樱粉 · 命运暖金',
+    codeName: '✦',
+    watermarkText: 'LAW OF CYCLES',
     lockedMode: 'dark',
-    styleProfile: COCO_THEME_STYLE_PROFILES.raiden,
-    boot: COCO_THEME_BOOT_CONFIGS.raiden,
+    styleProfile: COCO_THEME_STYLE_PROFILES.madoka,
+    boot: COCO_THEME_BOOT_CONFIGS.madoka,
     palette: {
-      canvas: '#0c0914',
-      surface: '#161124',
-      sidebar: '#100c1b',
-      sidebarGradient: 'linear-gradient(180deg, #1c1330 0%, #0e0a18 100%)',
-      stripeColor: '#c084fc',
-      scanGlow: 'rgba(192, 132, 252, 0.26)',
-      text: '#faf5ff',
-      textMuted: '#b0a2c7',
-      border: '#2d2246',
-      input: '#3a2c59',
-      focus: '#c084fc',
-      accent: '#c084fc',
-      accentSurface: '#23193b',
-      messageAction: '#eab308'
+      canvas: '#120c1c',
+      surface: '#1c132b',
+      sidebar: '#160f22',
+      sidebarGradient: 'linear-gradient(180deg, #211634 0%, #130d1e 100%)',
+      stripeColor: '#f472b6',
+      scanGlow: 'rgba(244, 114, 182, 0.28)',
+      text: '#fdf2f8',
+      textMuted: '#c4a8c8',
+      border: '#36244a',
+      input: '#462f5f',
+      focus: '#f9a8d4',
+      accent: '#f472b6',
+      accentSurface: '#2b1b3d',
+      messageAction: '#fbbf24'
+    }
+  },
+  {
+    id: 'sora',
+    label: 'SORA · 觉醒',
+    subtitle: '深色纯墨漫画 · 高对比宣纸白 · 星芒极锐',
+    codeName: '⚡',
+    watermarkText: 'SORA AWAKENED',
+    lockedMode: 'dark',
+    styleProfile: COCO_THEME_STYLE_PROFILES.sora,
+    boot: COCO_THEME_BOOT_CONFIGS.sora,
+    palette: {
+      canvas: '#08080a',
+      surface: '#111115',
+      sidebar: '#0c0c0f',
+      sidebarGradient: 'linear-gradient(180deg, #141419 0%, #09090b 100%)',
+      stripeColor: '#f4f4f5',
+      scanGlow: 'rgba(244, 244, 245, 0.24)',
+      text: '#fafafa',
+      textMuted: '#a1a1aa',
+      border: '#27272c',
+      input: '#34343b',
+      focus: '#ffffff',
+      accent: '#f4f4f5',
+      accentSurface: '#1c1c22',
+      messageAction: '#d4d4d8'
     }
   }
 ]
