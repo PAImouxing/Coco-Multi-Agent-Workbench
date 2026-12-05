@@ -33,6 +33,8 @@ import { useAppShellServices } from './app-shell/use-app-shell-services'
 import { useAppStartupHydration } from './app-shell/startup/use-app-startup-hydration'
 import { startNativeChatDraftLoad } from './components/native-chat/drafts/native-chat-draft-startup'
 import { ensureCocoThemePresetSync } from './components/settings/appearance/themes/coco-theme-presets'
+import { CocoThemeArtworkBackdrop } from './components/settings/appearance/themes/CocoThemeArtworkBackdrop'
+import { CocoBootSequenceOverlay } from './components/settings/appearance/themes/CocoBootSequenceOverlay'
 import { runWslMoveRendererStoreRewrites } from './lib/workspace/persistence/wsl-move-renderer-store-rewrites'
 
 ensureCocoThemePresetSync()
@@ -165,6 +167,8 @@ function App(): React.JSX.Element {
           <RunningTerminalCloseDialog />
         </>
       )}
+      <CocoThemeArtworkBackdrop />
+      <CocoBootSequenceOverlay />
       {/* Electron drag hit-testing follows DOM order, ignoring z-index; render controls last to keep them clickable. */}
       {hasCustomTitleBar && <WindowControls closeOnly={tilingWindowMode} />}
     </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Copy, Moon, Store, Sun } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
@@ -11,12 +11,18 @@ import {
   COCO_THEME_CHANGED_EVENT,
   COCO_THEME_PRESETS,
   ensureCocoThemePresetSync,
+  getActiveCocoThemePreset,
   getCocoThemeCircleStyle,
+  readCocoBootMode,
+  readCocoThemeCustomAssets,
+  readCocoThemeFxSettings,
   readStoredCocoThemePreset,
   writeStoredCocoThemePreset,
   type CocoThemeAppearance,
+  type CocoThemeId,
   type CocoThemePreset
 } from './coco-theme-presets'
+import { CocoThemeCharacterControls } from './CocoThemeCharacterControls'
 
 function circleEdgeShadow(mode: CocoThemeAppearance): string {
   return mode === 'dark'
@@ -34,35 +40,49 @@ export function CocoThemePresetGallery({
   applyTheme: (theme: 'system' | 'dark' | 'light') => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [lightPresetId, setLightPresetId] = useState(() => readStoredCocoThemePreset('light'))
-  const [darkPresetId, setDarkPresetId] = useState(() => readStoredCocoThemePreset('dark'))
+  const [lightPresetId, setLightPresetId] = useState<CocoThemeId>(() =>
+    readStoredCocoThemePreset('light')
+  )
+  const [darkPresetId, setDarkPresetId] = useState<CocoThemeId>(() =>
+    readStoredCocoThemePreset('dark')
+  )
+  const [fx, setFx] = useState(() => readCocoThemeFxSettings())
+  const [bootMode, setBootMode] = useState(() => readCocoBootMode())
+  const [activePreset, setActivePreset] = useState<CocoThemePreset>(() =>
+    getActiveCocoThemePreset()
+  )
+  const [customAssets, setCustomAssets] = useState(() =>
+    readCocoThemeCustomAssets(getActiveCocoThemePreset().id)
+  )
+
+  const syncAll = useCallback((): void => {
+    const current = getActiveCocoThemePreset()
+    setLightPresetId(readStoredCocoThemePreset('light'))
+    setDarkPresetId(readStoredCocoThemePreset('dark'))
+    setFx(readCocoThemeFxSettings())
+    setBootMode(readCocoBootMode())
+    setActivePreset(current)
+    setCustomAssets(readCocoThemeCustomAssets(current.id))
+  }, [])
 
   useEffect(() => {
     ensureCocoThemePresetSync()
-    const sync = (): void => {
-      setLightPresetId(readStoredCocoThemePreset('light'))
-      setDarkPresetId(readStoredCocoThemePreset('dark'))
-    }
-    window.addEventListener(COCO_THEME_CHANGED_EVENT, sync)
-    return () => window.removeEventListener(COCO_THEME_CHANGED_EVENT, sync)
-  }, [])
+    window.addEventListener(COCO_THEME_CHANGED_EVENT, syncAll)
+    return () => window.removeEventListener(COCO_THEME_CHANGED_EVENT, syncAll)
+  }, [syncAll])
 
   const handleSelectMode = (preset: CocoThemePreset, mode: CocoThemeAppearance): void => {
     writeStoredCocoThemePreset(mode, preset.id)
-    if (mode === 'light') {
-      setLightPresetId(preset.id)
-    } else {
-      setDarkPresetId(preset.id)
-    }
     if (settings.theme !== mode) {
       updateSettings({ theme: mode })
       applyTheme(mode)
     }
+    syncAll()
   }
 
   const handleCopyPalette = (preset: CocoThemePreset): void => {
     const payload = JSON.stringify(
-      { id: preset.id, name: preset.label, colors: preset.previews },
+      { id: preset.id, name: preset.label, codeName: preset.codeName, colors: preset.previews },
       null,
       2
     )
@@ -76,11 +96,16 @@ export function CocoThemePresetGallery({
   }
 
   return (
-    <section className="space-y-3">
+    <section className="space-y-3.5">
       <div className="flex items-center justify-between gap-3 px-1">
-        <h3 className="text-base font-semibold leading-tight text-foreground">
-          {t('auto.components.settings.AppearancePane.932ff1fbff', '主题')}
-        </h3>
+        <div>
+          <h3 className="text-base font-semibold leading-tight text-foreground">
+            {t('auto.components.settings.AppearancePane.932ff1fbff', '角色主题工作台')}
+          </h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            每套主题含浅/深双色板、专属角色线稿暗纹、机能斜纹与专属语音开机仪式
+          </p>
+        </div>
         {!isWebClientLocation() ? (
           <Button
             type="button"
@@ -155,13 +180,23 @@ export function CocoThemePresetGallery({
               </div>
 
               <div className="mt-1 flex items-center justify-between gap-2 px-1 pt-1">
-                <span className="truncate text-sm font-medium text-foreground">{preset.label}</span>
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium text-foreground">
+                    <span className="mr-1.5 font-mono text-[11px] text-muted-foreground">
+                      {preset.codeName}
+                    </span>
+                    {preset.label}
+                  </div>
+                  <div className="truncate text-[11px] text-muted-foreground">
+                    {preset.subtitle}
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => handleCopyPalette(preset)}
-                  title={t('settings.appearance.copyThemePalette', '复制色板')}
-                  aria-label={t('settings.appearance.copyThemePalette', '复制色板')}
-                  className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  title={t('settings.appearance.copyCocoThemePalette', '复制主题色板 JSON')}
+                  aria-label={`复制 ${preset.label} 主题色板`}
+                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
                 >
                   <Copy className="size-3.5" />
                 </button>
@@ -170,6 +205,14 @@ export function CocoThemePresetGallery({
           )
         })}
       </div>
+
+      <CocoThemeCharacterControls
+        activePreset={activePreset}
+        fx={fx}
+        bootMode={bootMode}
+        customAssets={customAssets}
+        onRefresh={syncAll}
+      />
     </section>
   )
 }
