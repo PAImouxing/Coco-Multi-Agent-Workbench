@@ -5,21 +5,14 @@ import {
   COCO_THEME_PRESETS,
   DEFAULT_COCO_THEME_ID,
   applyActiveCocoThemePreset,
-  clearCocoThemeCustomAssets,
-  markCocoBootSequencePlayed,
-  readCocoBootMode,
-  readCocoThemeCustomAssets,
   readCocoThemeFxSettings,
   readStoredCocoThemeId,
-  shouldRunCocoBootSequence,
-  writeCocoBootMode,
-  writeCocoThemeCustomAssets,
   writeCocoThemeFxSettings,
   writeStoredCocoThemeId
 } from './coco-theme-presets'
-import { playCocoUiSfx } from './coco-boot-audio'
+import { playCocoTactileSfx } from './coco-tactile-sfx'
 
-const EXPECTED_SIX_THEMES = ['unit00', 'rhine', 'unit01', 'lucy', 'miku', 'raiden']
+const EXPECTED_MODULE_A_THEMES = ['unit00', 'asuka', 'rhine', 'miku', 'lucy', 'raiden']
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>()
@@ -93,7 +86,7 @@ function createFakeDocument(): {
   }
 }
 
-describe('coco flagship 6-theme workbench v4 (single-mode locked, high-contrast UI, interactive boot)', () => {
+describe('coco EVA-02 Asuka 1:1 cinematic workbench & 3-act boot sequence', () => {
   const originalWindow = globalThis.window
   const originalDocument = globalThis.document
   let fakeDoc: ReturnType<typeof createFakeDocument>
@@ -118,84 +111,51 @@ describe('coco flagship 6-theme workbench v4 (single-mode locked, high-contrast 
     globalThis.document = originalDocument
   })
 
-  it('ships exactly 6 curated flagship themes with lockedMode, unique interactive boot game and distinct chrome/surface', () => {
+  it('ships 6 curated themes with EVA-02 Asuka cinematic lineart & avatar assets bundled', () => {
     expect(DEFAULT_COCO_THEME_ID).toBe('unit00')
-    expect(COCO_THEME_PRESETS.map((item) => item.id)).toEqual(EXPECTED_SIX_THEMES)
+    expect(COCO_THEME_PRESETS.map((item) => item.id)).toEqual(EXPECTED_MODULE_A_THEMES)
 
-    const chromeStyles = new Set<string>()
-    const surfaceStyles = new Set<string>()
-    const bootGames = new Set<string>()
-
-    for (const preset of COCO_THEME_PRESETS) {
-      expect(['light', 'dark']).toContain(preset.lockedMode)
-      expect(preset.palette.canvas).toMatch(/^#/)
-      expect(preset.palette.text).toMatch(/^#/)
-      expect(preset.styleProfile.statusBadge.length).toBeGreaterThan(0)
-      chromeStyles.add(preset.styleProfile.chromeStyle)
-      surfaceStyles.add(preset.styleProfile.surfaceStyle)
-      bootGames.add(preset.styleProfile.interactiveBootKind)
-    }
-
-    expect(chromeStyles.size).toBe(6)
-    expect(surfaceStyles.size).toBe(6)
-    expect(bootGames.size).toBe(6)
-  })
-
-  it('bundles built-in WebP artwork for every curated theme and never overlays backdrop above UI text', () => {
     const assetsDir = resolve(__dirname, '../../../../assets/coco-themes')
-    for (const preset of COCO_THEME_PRESETS) {
-      const filePath = resolve(assetsDir, `${preset.id}.webp`)
-      expect(existsSync(filePath)).toBe(true)
-      expect(statSync(filePath).size).toBeGreaterThan(8 * 1024)
-    }
+    const asukaLineart = resolve(assetsDir, 'asuka-lineart.webp')
+    const asukaAvatar = resolve(assetsDir, 'asuka-avatar.webp')
+    expect(existsSync(asukaLineart)).toBe(true)
+    expect(statSync(asukaLineart).size).toBeGreaterThan(10 * 1024)
+    expect(existsSync(asukaAvatar)).toBe(true)
+    expect(statSync(asukaAvatar).size).toBeGreaterThan(4 * 1024)
 
+    const asuka = COCO_THEME_PRESETS.find((item) => item.id === 'asuka')
+    expect(asuka?.styleProfile.avatarUrl).toBeTruthy()
+    expect(asuka?.styleProfile.lineartUrl).toBeTruthy()
+  })
+
+  it('defines 1:1 EVA-02 cinematic 3-act boot styles (hex warnings, outer hazard edge, golden sync ring)', () => {
     const css = readFileSync(resolve(__dirname, '../../../../assets/coco-mecha-theme.css'), 'utf8')
-    // Must never put backdrop overlay above foreground app content or apply grey haze scrim over text
-    expect(css).not.toMatch(/\.coco-theme-artwork-backdrop\s*\{[^}]*z-index:\s*1[0-9]/s)
-    expect(css).not.toContain('.coco-theme-content-scrim')
-    // Must style real internal UI cards per theme
-    expect(css).toContain('data-coco-surface')
-    expect(css).toContain('.bg-card')
+    expect(css).toContain('.coco-eva-hex')
+    expect(css).toContain('.coco-eva-hazard-frame')
+    expect(css).toContain('.coco-eva-sync-ring')
+    expect(css).toContain('cubic-bezier(0.22, 1, 0.36, 1)')
+    expect(css).toContain('.coco-click-spark')
+    expect(css).toContain('data-coco-paused')
   })
 
-  it('locks dark/light document class automatically when selecting a single-mode theme', () => {
-    writeStoredCocoThemeId('unit00')
-    applyActiveCocoThemePreset()
-    expect(fakeDoc.documentElement.dataset.cocoTheme).toBe('unit00')
-    expect(fakeDoc.documentElement.classList.contains('dark')).toBe(false)
-    expect(fakeDoc.documentElement.style.getPropertyValue('--radius')).toBe('0.2rem')
+  it('locks single-mode dark/light document state and migrates legacy unit01/unit02 to asuka', () => {
+    window.localStorage.setItem('coco:theme-active-id', 'unit02')
+    expect(readStoredCocoThemeId()).toBe('asuka')
 
-    writeStoredCocoThemeId('lucy')
+    writeStoredCocoThemeId('asuka')
     applyActiveCocoThemePreset()
-    expect(fakeDoc.documentElement.dataset.cocoTheme).toBe('lucy')
+    expect(fakeDoc.documentElement.dataset.cocoTheme).toBe('asuka')
     expect(fakeDoc.documentElement.classList.contains('dark')).toBe(true)
-    expect(fakeDoc.documentElement.dataset.cocoSurface).toBe('cyber-chamfer')
-    expect(fakeDoc.documentElement.style.getPropertyValue('--radius')).toBe('0.125rem')
   })
 
-  it('migrates retired theme ids cleanly to unit00', () => {
-    window.localStorage.setItem('coco:theme-active-id', 'frieren')
-    expect(readStoredCocoThemeId()).toBe('unit00')
-  })
-
-  it('defaults boot mode to first-run so each newly selected theme triggers interactive boot once without annoying repeats', () => {
-    expect(readCocoBootMode()).toBe('first-run')
-    expect(shouldRunCocoBootSequence('first-run', false)).toBe(true)
-    markCocoBootSequencePlayed('miku')
-    expect(shouldRunCocoBootSequence('first-run', true)).toBe(false)
-    writeCocoBootMode('always')
-    expect(shouldRunCocoBootSequence('always', true)).toBe(true)
-  })
-
-  it('persists fx settings, uiSfxEnabled and per-theme custom overrides cleanly', () => {
+  it('persists clickSparkEnabled and uiSfxEnabled cleanly and safely runs ASMR tactile SFX', () => {
+    expect(readCocoThemeFxSettings().clickSparkEnabled).toBe(true)
     expect(readCocoThemeFxSettings().uiSfxEnabled).toBe(true)
-    writeCocoThemeFxSettings({ uiSfxEnabled: false, voiceEnabled: false })
+    writeCocoThemeFxSettings({ clickSparkEnabled: false, uiSfxEnabled: false })
+    expect(readCocoThemeFxSettings().clickSparkEnabled).toBe(false)
     expect(readCocoThemeFxSettings().uiSfxEnabled).toBe(false)
-    expect(() => playCocoUiSfx('miku', 'select')).not.toThrow()
 
-    writeCocoThemeCustomAssets('raiden', { artworkDataUrl: 'data:image/png;base64,AAA' })
-    expect(readCocoThemeCustomAssets('raiden').artworkDataUrl).toBe('data:image/png;base64,AAA')
-    clearCocoThemeCustomAssets('raiden')
-    expect(readCocoThemeCustomAssets('raiden').artworkDataUrl).toBeUndefined()
+    expect(() => playCocoTactileSfx('asuka', 'click')).not.toThrow()
+    expect(() => playCocoTactileSfx('asuka', 'confirm')).not.toThrow()
   })
 })

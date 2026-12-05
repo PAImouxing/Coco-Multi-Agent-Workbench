@@ -1,11 +1,4 @@
-import { COCO_THEME_STYLE_PROFILES } from './coco-theme-style-profiles'
-import type {
-  CocoBootCue,
-  CocoSynthPreset,
-  CocoThemeBootConfig,
-  CocoThemeId,
-  CocoUiSfxKind
-} from './coco-theme-types'
+import type { CocoBootCue, CocoSynthPreset, CocoThemeBootConfig } from './coco-theme-types'
 
 type SynthRecipe = Readonly<{
   notes: readonly number[]
@@ -33,13 +26,13 @@ const SYNTH_RECIPES: Readonly<Record<CocoSynthPreset, SynthRecipe>> = {
     durationSec: 0.46,
     gain: 0.05
   },
-  'eva-berserk': {
-    notes: [220, 329.63, 440, 659.25],
-    type: 'sawtooth',
+  'asuka-pulse': {
+    notes: [440, 554.37, 659.25, 880],
+    type: 'triangle',
     harmonicRatio: 1.5,
-    filterHz: 1500,
-    durationSec: 0.4,
-    gain: 0.032
+    filterHz: 2400,
+    durationSec: 0.36,
+    gain: 0.045
   },
   'cyber-sweep': {
     notes: [293.66, 440, 587.33, 880],
@@ -68,7 +61,6 @@ const SYNTH_RECIPES: Readonly<Record<CocoSynthPreset, SynthRecipe>> = {
 }
 
 let sharedUiAudioCtx: AudioContext | null = null
-let lastUiSfxAt = 0
 
 function getOrCreateUiAudioCtx(): AudioContext | null {
   if (typeof window === 'undefined' || window.AudioContext === undefined) {
@@ -118,59 +110,6 @@ export function playCocoInteractiveTone(freqHz: number, wave: OscillatorType = '
     oscHarm.stop(t0 + 0.36)
   } catch {
     // Ignore headless WebAudio errors.
-  }
-}
-
-export function playCocoUiSfx(themeId: CocoThemeId, kind: CocoUiSfxKind): void {
-  const nowMs = Date.now()
-  if (nowMs - lastUiSfxAt < 65) {
-    return
-  }
-  lastUiSfxAt = nowMs
-
-  try {
-    const ctx = getOrCreateUiAudioCtx()
-    if (!ctx) {
-      return
-    }
-    const profile = COCO_THEME_STYLE_PROFILES[themeId]
-    const ratioByKind: Readonly<Record<CocoUiSfxKind, readonly [number, number]>> = {
-      select: [1, 1.25],
-      click: [1.1, 1.35],
-      send: [1, 1.5],
-      tab: [0.9, 1.12]
-    }
-    const [r1, r2] = ratioByKind[kind]
-    const t0 = ctx.currentTime
-
-    const filter = ctx.createBiquadFilter()
-    filter.type = 'lowpass'
-    filter.frequency.setValueAtTime(2600, t0)
-    filter.connect(ctx.destination)
-
-    const osc1 = ctx.createOscillator()
-    const osc2 = ctx.createOscillator()
-    const env = ctx.createGain()
-
-    osc1.type = profile.sfxWave
-    osc2.type = 'sine'
-    osc1.frequency.setValueAtTime(profile.sfxBaseHz * r1, t0)
-    osc2.frequency.setValueAtTime(profile.sfxBaseHz * r2, t0 + 0.045)
-
-    env.gain.setValueAtTime(0.0001, t0)
-    env.gain.exponentialRampToValueAtTime(0.028, t0 + 0.015)
-    env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15)
-
-    osc1.connect(env)
-    osc2.connect(env)
-    env.connect(filter)
-
-    osc1.start(t0)
-    osc2.start(t0 + 0.045)
-    osc1.stop(t0 + 0.15)
-    osc2.stop(t0 + 0.16)
-  } catch {
-    // Ignore WebAudio restrictions in headless/test environments.
   }
 }
 

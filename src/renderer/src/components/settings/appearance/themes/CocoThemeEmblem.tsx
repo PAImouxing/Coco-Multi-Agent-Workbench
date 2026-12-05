@@ -39,14 +39,14 @@ export function CocoThemeEmblem({
         </g>
       )}
 
-      {themeId === 'unit01' && (
+      {themeId === 'asuka' && (
         <g stroke={color} strokeWidth="1.6" strokeLinejoin="round">
-          <path d="M18 3l3 10 9 4-4 12-8 4-8-4-4-12 9-4z" />
-          <polyline
-            points="10,21 14,21 16,16 19,25 22,19 26,21"
-            stroke={accent}
-            strokeWidth="1.8"
-          />
+          <polygon points="18,4 32,16 26,31 18,26 10,31 4,16" />
+          <circle cx="13" cy="16" r="1.8" fill={accent} stroke="none" />
+          <circle cx="16.5" cy="14.5" r="1.4" fill={accent} stroke="none" />
+          <circle cx="19.5" cy="14.5" r="1.4" fill={accent} stroke="none" />
+          <circle cx="23" cy="16" r="1.8" fill={accent} stroke="none" />
+          <path d="M12 22h12" stroke={accent} />
         </g>
       )}
 

@@ -37,6 +37,7 @@ import { CocoThemeArtworkBackdrop } from './components/settings/appearance/theme
 import { CocoBootSequenceOverlay } from './components/settings/appearance/themes/CocoBootSequenceOverlay'
 import { CocoResumeFxOverlay } from './components/settings/appearance/themes/CocoResumeFxOverlay'
 import { CocoThemeQuickDock } from './components/settings/appearance/themes/CocoThemeQuickDock'
+import { CocoMicroInteractionLayer } from './components/settings/appearance/themes/CocoMicroInteractionLayer'
 import { runWslMoveRendererStoreRewrites } from './lib/workspace/persistence/wsl-move-renderer-store-rewrites'
 
 ensureCocoThemePresetSync()
@@ -170,6 +171,7 @@ function App(): React.JSX.Element {
         </>
       )}
       <CocoThemeArtworkBackdrop />
+      <CocoMicroInteractionLayer />
       <CocoResumeFxOverlay />
       <CocoThemeQuickDock />
       <CocoBootSequenceOverlay />

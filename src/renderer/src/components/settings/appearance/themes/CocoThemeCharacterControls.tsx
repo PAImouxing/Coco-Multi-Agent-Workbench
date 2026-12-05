@@ -130,7 +130,16 @@ export function CocoThemeCharacterControls({
           onClick={() => patchFx({ uiSfxEnabled: !fx.uiSfxEnabled })}
         >
           <Volume2 className="size-3" />
-          日常交互音效：{fx.uiSfxEnabled ? '开' : '关'}
+          ASMR 触感微音效：{fx.uiSfxEnabled ? '开' : '关'}
+        </Button>
+        <Button
+          type="button"
+          variant={fx.clickSparkEnabled ? 'default' : 'outline'}
+          size="xs"
+          onClick={() => patchFx({ clickSparkEnabled: !fx.clickSparkEnabled })}
+        >
+          <Sparkles className="size-3" />
+          全局点击光尘：{fx.clickSparkEnabled ? '开' : '关'}
         </Button>
       </div>
 

@@ -36,7 +36,7 @@ export {
   type CocoThemePaletteColors,
   type CocoThemePreset,
   type CocoThemeStyleProfile,
-  type CocoUiSfxKind
+  type CocoTactileSfxKind
 } from './coco-theme-preset-data'
 
 export const COCO_THEME_STORAGE_KEYS = {
@@ -57,11 +57,12 @@ const DEFAULT_FX_SETTINGS: CocoThemeFxSettings = {
   showMechaChrome: true,
   voiceEnabled: true,
   uiSfxEnabled: true,
+  clickSparkEnabled: true,
   bootStyle: 'sync',
   bootExitFx: 'doors',
   backdropPattern: 'grid',
   resumeFx: 'scan',
-  artworkOpacity: 18,
+  artworkOpacity: 48,
   artworkBlur: 0
 }
 
@@ -105,11 +106,12 @@ function normalizeFxSettings(rec: Record<string, unknown>): CocoThemeFxSettings 
     showMechaChrome: typeof rec.showMechaChrome === 'boolean' ? rec.showMechaChrome : true,
     voiceEnabled: typeof rec.voiceEnabled === 'boolean' ? rec.voiceEnabled : true,
     uiSfxEnabled: typeof rec.uiSfxEnabled === 'boolean' ? rec.uiSfxEnabled : true,
+    clickSparkEnabled: typeof rec.clickSparkEnabled === 'boolean' ? rec.clickSparkEnabled : true,
     bootStyle,
     bootExitFx,
     backdropPattern,
     resumeFx,
-    artworkOpacity: clampNumber(rec.artworkOpacity, DEFAULT_FX_SETTINGS.artworkOpacity, 0, 40),
+    artworkOpacity: clampNumber(rec.artworkOpacity, DEFAULT_FX_SETTINGS.artworkOpacity, 0, 80),
     artworkBlur: clampNumber(rec.artworkBlur, DEFAULT_FX_SETTINGS.artworkBlur, 0, 12)
   }
 }
@@ -125,6 +127,9 @@ export function readStoredCocoThemeId(): CocoThemeId {
       window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.active) ??
       window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.legacyDark) ??
       window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.legacyLight)
+    if (stored === 'unit01' || stored === 'unit02') {
+      return 'asuka'
+    }
     const matched = COCO_THEME_PRESETS.find((preset) => preset.id === stored)
     if (matched) {
       return matched.id

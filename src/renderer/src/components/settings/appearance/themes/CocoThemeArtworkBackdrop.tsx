@@ -8,6 +8,7 @@ import {
   type CocoThemeFxSettings,
   type CocoThemePreset
 } from './coco-theme-presets'
+import { CocoThemeUnitWatermark } from './CocoThemeUnitWatermark'
 
 type BackdropSnapshot = {
   preset: CocoThemePreset
@@ -38,36 +39,45 @@ export function CocoThemeArtworkBackdrop(): React.JSX.Element | null {
   }, [])
 
   const { preset, fx, assets } = snapshot
-  const isDarkTheme = preset.lockedMode === 'dark'
-  // Light themes stay razor-sharp pure/warm white with zero dark backdrop haze unless user explicitly uploads custom art
-  const backdropSrc =
-    assets.artworkDataUrl ?? (isDarkTheme ? preset.styleProfile.backdropUrl : null)
+  const isAsuka = preset.id === 'asuka'
+  const customArtwork = assets.artworkDataUrl
+  const lineartSrc = preset.styleProfile.lineartUrl ?? null
 
   return (
     <>
       {fx.showMechaChrome ? <div className="coco-theme-scan-beam" aria-hidden="true" /> : null}
 
-      {fx.showArtwork && backdropSrc ? (
+      {/* EVA-02 outer-edge hairline hazard strip (strictly on window perimeter, never on cards) */}
+      {fx.showMechaChrome && isAsuka ? (
+        <div className="coco-eva-outer-edge" aria-hidden="true" />
+      ) : null}
+
+      {fx.showArtwork && customArtwork ? (
         <div className="coco-theme-artwork-backdrop" aria-hidden="true">
-          <div className="coco-theme-artwork-plane">
-            <img src={backdropSrc} alt="" className="coco-theme-artwork-custom-img" />
+          <div
+            className="coco-theme-artwork-plane"
+            style={{ opacity: Math.max(0, Math.min(0.85, fx.artworkOpacity / 100)) }}
+          >
+            <img src={customArtwork} alt="" className="coco-theme-artwork-custom-img" />
           </div>
         </div>
-      ) : null}
-
-      {fx.showMechaChrome && preset.id === 'miku' ? (
-        <div className="coco-miku-eq-layer" aria-hidden="true">
-          <div className="coco-miku-eq-bars">
-            {[0, 1, 2, 3, 4, 5, 6].map((idx) => (
-              <span key={idx} className="coco-miku-eq-bar" />
-            ))}
+      ) : fx.showArtwork ? (
+        <div
+          className="coco-theme-artwork-backdrop"
+          data-coco-backdrop-theme={preset.id}
+          aria-hidden="true"
+        >
+          {lineartSrc ? (
+            <img
+              src={lineartSrc}
+              alt=""
+              className="coco-eva-portrait-lineart"
+              style={{ opacity: Math.max(0, Math.min(0.85, fx.artworkOpacity / 100)) }}
+            />
+          ) : null}
+          <div className="coco-eva-geometry-watermark">
+            <CocoThemeUnitWatermark themeId={preset.id} />
           </div>
-        </div>
-      ) : null}
-
-      {fx.showMechaChrome ? (
-        <div className="coco-corner-badge" aria-hidden="true">
-          <span>{preset.styleProfile.statusBadge}</span>
         </div>
       ) : null}
     </>

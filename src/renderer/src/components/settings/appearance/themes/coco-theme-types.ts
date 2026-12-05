@@ -1,6 +1,6 @@
 export type CocoThemeAppearance = 'light' | 'dark'
 
-export type CocoThemeId = 'unit00' | 'rhine' | 'unit01' | 'lucy' | 'miku' | 'raiden'
+export type CocoThemeId = 'unit00' | 'asuka' | 'rhine' | 'miku' | 'lucy' | 'raiden'
 
 export type CocoBootMode = 'always' | 'first-run' | 'off'
 export type CocoBootStyle = 'sync' | 'terminal'
@@ -9,45 +9,45 @@ export type CocoBackdropPattern = 'grid' | 'diagonal' | 'horizon' | 'plain'
 export type CocoResumeFx = 'scan' | 'iris' | 'glitch' | 'off'
 
 export type CocoSurfaceStyle =
-  | 'rei-clean'
-  | 'rhine-archive'
-  | 'nerv-magi'
-  | 'cyber-chamfer'
+  | 'rei-glass'
+  | 'asuka-obsidian'
+  | 'rhine-paper'
   | 'miku-glass'
-  | 'inazuma-lacquer'
+  | 'lucy-neon'
+  | 'raiden-lacquer'
 
 export type CocoChromeStyle =
-  | 'rei-brackets'
-  | 'rhine-index'
-  | 'nerv-hazard'
-  | 'cyber-neon'
+  | 'rei-minimal'
+  | 'asuka-tactical'
+  | 'rhine-editorial'
   | 'miku-stage'
-  | 'inazuma-gold'
+  | 'lucy-midnight'
+  | 'raiden-gold'
 
 export type CocoFontTone =
   | 'precision'
-  | 'archive-clean'
-  | 'tactical-bold'
-  | 'cyber-mono'
+  | 'tactical-clean'
+  | 'editorial-clean'
   | 'modern-round'
+  | 'cyber-clean'
   | 'serif-regal'
 
 export type CocoInteractiveBootKind =
   | 'sync-slider'
+  | 'asuka-beast'
   | 'rhine-clearance'
-  | 'magi-vote'
-  | 'cyber-breach'
   | 'miku-synth'
+  | 'cyber-breach'
   | 'raiden-tomoe'
 
-export type CocoUiSfxKind = 'select' | 'click' | 'send' | 'tab'
+export type CocoTactileSfxKind = 'click' | 'switch' | 'confirm'
 
 export type CocoSynthPreset =
   | 'nerv-cold'
+  | 'asuka-pulse'
   | 'rhine-chime'
-  | 'eva-berserk'
-  | 'cyber-sweep'
   | 'vocaloid-arp'
+  | 'cyber-sweep'
   | 'electro-koto'
 
 export type CocoThemeStyleProfile = Readonly<{
@@ -62,8 +62,11 @@ export type CocoThemeStyleProfile = Readonly<{
   defaultExitFx: CocoBootExitFx
   defaultResumeFx: CocoResumeFx
   backdropUrl: string
-  sfxBaseHz: number
-  sfxWave: OscillatorType
+  lineartUrl?: string
+  avatarUrl?: string
+  sparkColor: string
+  sparkSecondary: string
+  tactileBaseHz: number
 }>
 
 export type CocoThemePaletteColors = Readonly<{
@@ -123,6 +126,7 @@ export type CocoThemeFxSettings = Readonly<{
   showMechaChrome: boolean
   voiceEnabled: boolean
   uiSfxEnabled: boolean
+  clickSparkEnabled: boolean
   bootStyle: CocoBootStyle
   bootExitFx: CocoBootExitFx
   backdropPattern: CocoBackdropPattern

@@ -23,7 +23,7 @@ import {
   type CocoThemeId,
   type CocoThemePreset
 } from './coco-theme-presets'
-import { playCocoUiSfx } from './coco-boot-audio'
+import { playCocoTactileSfx } from './coco-tactile-sfx'
 import { CocoThemeCharacterControls } from './CocoThemeCharacterControls'
 import { CocoThemeEmblem } from './CocoThemeEmblem'
 
@@ -74,7 +74,7 @@ export function CocoThemePresetGallery({
       applyTheme(preset.lockedMode)
     }
     if (readCocoThemeFxSettings().uiSfxEnabled) {
-      playCocoUiSfx(preset.id, 'select')
+      playCocoTactileSfx(preset.id, 'switch')
     }
     syncAll()
     if (shouldRunCocoBootSequence(readCocoBootMode(), hasCocoBootSequencePlayed(preset.id))) {

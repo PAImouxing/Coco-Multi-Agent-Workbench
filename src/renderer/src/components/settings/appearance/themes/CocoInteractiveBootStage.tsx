@@ -35,7 +35,7 @@ export function CocoInteractiveBootStage({
   const palette = preset.palette
   const kind = preset.styleProfile.interactiveBootKind
 
-  const triggerTone = (hz: number, wave: OscillatorType = preset.styleProfile.sfxWave): void => {
+  const triggerTone = (hz: number, wave: OscillatorType = 'triangle'): void => {
     if (soundEnabled) {
       playCocoInteractiveTone(hz, wave)
     }
@@ -125,14 +125,14 @@ export function CocoInteractiveBootStage({
     )
   }
 
-  if (kind === 'magi-vote') {
+  if (kind === 'asuka-beast') {
     return (
       <div
-        className="w-full space-y-2.5 border p-4"
+        className="w-full space-y-2.5 rounded-xl border p-4"
         style={{ borderColor: palette.accent, backgroundColor: palette.surface }}
       >
         <div className="font-mono text-xs font-semibold" style={{ color: palette.messageAction }}>
-          MAGI 三联超算决裁 · 点击三核全票批准（{checkedKeys.length}/3）
+          UNIT-02 // 点击解除 3 项作战约束解锁第二适格者（{checkedKeys.length}/3）
         </div>
         <div className="grid grid-cols-3 gap-2">
           {MAGI_CORES.map((core, idx) => {
@@ -141,8 +141,8 @@ export function CocoInteractiveBootStage({
               <button
                 key={core}
                 type="button"
-                onClick={() => toggleItem(core, MAGI_CORES.length, 260 + idx * 110)}
-                className="flex flex-col items-center gap-1 border px-2 py-3 font-mono text-xs font-bold transition-all"
+                onClick={() => toggleItem(core, MAGI_CORES.length, 320 + idx * 120)}
+                className="flex flex-col items-center gap-1 rounded-lg border px-2 py-3 font-mono text-xs font-bold transition-all"
                 style={{
                   borderColor: approved ? palette.accent : palette.border,
                   backgroundColor: approved ? palette.accentSurface : palette.canvas,
@@ -150,7 +150,7 @@ export function CocoInteractiveBootStage({
                 }}
               >
                 <span>{core}</span>
-                <span className="text-[10px]">{approved ? 'APPROVED' : 'CLICK VOTE'}</span>
+                <span className="text-[10px]">{approved ? 'UNLOCKED' : 'RELEASE'}</span>
               </button>
             )
           })}
