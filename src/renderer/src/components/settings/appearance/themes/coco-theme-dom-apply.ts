@@ -1,19 +1,22 @@
-import type { CocoThemeAppearance, CocoThemeFxSettings, CocoThemePreset } from './coco-theme-types'
+import type { CocoThemeFxSettings, CocoThemePreset } from './coco-theme-types'
 
 export function applyCocoThemeTokensToDocument(
   preset: CocoThemePreset,
-  mode: CocoThemeAppearance,
   fx: CocoThemeFxSettings
 ): void {
   if (typeof document === 'undefined') {
     return
   }
   const root = document.documentElement
-  const colors = preset.previews[mode]
+  const colors = preset.palette
   const profile = preset.styleProfile
-  const primaryFg = mode === 'dark' ? '#090d14' : '#ffffff'
+  const isDark = preset.lockedMode === 'dark'
+  const primaryFg = isDark ? '#070a10' : '#ffffff'
 
+  // Lock document dark/light class to the theme's signature mode so themes never clash with OS mode
+  root.classList.toggle('dark', isDark)
   root.dataset.cocoTheme = preset.id
+  root.dataset.cocoMode = preset.lockedMode
   root.dataset.cocoFx = fx.showMechaChrome ? 'on' : 'off'
   root.dataset.cocoPattern = fx.backdropPattern
   root.dataset.cocoChrome = profile.chromeStyle
@@ -77,8 +80,7 @@ export function applyCocoThemeTokensToDocument(
     '--coco-stripe-color': colors.stripeColor,
     '--coco-scan-glow': colors.scanGlow,
     '--coco-artwork-opacity': String(fx.artworkOpacity / 100),
-    '--coco-artwork-blur': `${fx.artworkBlur}px`,
-    '--coco-content-scrim': String(fx.contentScrim / 100)
+    '--coco-artwork-blur': `${fx.artworkBlur}px`
   }
 
   for (const [key, value] of Object.entries(tokenMap)) {

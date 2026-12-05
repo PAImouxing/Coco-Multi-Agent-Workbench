@@ -1,21 +1,20 @@
 import unit00Backdrop from '../../../../assets/coco-themes/unit00.webp'
-import mikuBackdrop from '../../../../assets/coco-themes/miku.webp'
-import unit02Backdrop from '../../../../assets/coco-themes/unit02.webp'
-import unit01Backdrop from '../../../../assets/coco-themes/unit01.webp'
-import frierenBackdrop from '../../../../assets/coco-themes/frieren.webp'
-import lucyBackdrop from '../../../../assets/coco-themes/lucy.webp'
-import gojoBackdrop from '../../../../assets/coco-themes/gojo.webp'
-import raidenBackdrop from '../../../../assets/coco-themes/raiden.webp'
 import rhineBackdrop from '../../../../assets/coco-themes/rhine.webp'
+import unit01Backdrop from '../../../../assets/coco-themes/unit01.webp'
+import lucyBackdrop from '../../../../assets/coco-themes/lucy.webp'
+import mikuBackdrop from '../../../../assets/coco-themes/miku.webp'
+import raidenBackdrop from '../../../../assets/coco-themes/raiden.webp'
 import type { CocoThemeId, CocoThemeStyleProfile } from './coco-theme-types'
 
 export const COCO_THEME_STYLE_PROFILES: Readonly<Record<CocoThemeId, CocoThemeStyleProfile>> = {
   unit00: {
     radius: '0.2rem',
-    surfaceStyle: 'mecha',
-    chromeStyle: 'nerv-hex',
+    surfaceStyle: 'rei-clean',
+    chromeStyle: 'rei-brackets',
     fontTone: 'precision',
     displayFont: "'JetBrains Mono', 'Cascadia Mono', ui-monospace, monospace",
+    interactiveBootKind: 'sync-slider',
+    statusBadge: 'UNIT-00 // PROTO',
     defaultBootStyle: 'sync',
     defaultExitFx: 'doors',
     defaultResumeFx: 'scan',
@@ -23,38 +22,29 @@ export const COCO_THEME_STYLE_PROFILES: Readonly<Record<CocoThemeId, CocoThemeSt
     sfxBaseHz: 660,
     sfxWave: 'sine'
   },
-  miku: {
-    radius: '0.85rem',
-    surfaceStyle: 'glass-stage',
-    chromeStyle: 'miku-eq',
-    fontTone: 'modern-round',
-    displayFont: "'Segoe UI Variable', 'PingFang SC', 'Microsoft YaHei UI', sans-serif",
-    defaultBootStyle: 'sync',
-    defaultExitFx: 'iris',
-    defaultResumeFx: 'iris',
-    backdropUrl: mikuBackdrop,
-    sfxBaseHz: 880,
-    sfxWave: 'triangle'
-  },
-  unit02: {
-    radius: '0.15rem',
-    surfaceStyle: 'tactical',
-    chromeStyle: 'nerv-alert',
-    fontTone: 'tactical-bold',
-    displayFont: "'DIN Alternate', 'Bahnschrift', 'Segoe UI', sans-serif",
-    defaultBootStyle: 'sync',
+  rhine: {
+    radius: '0.35rem',
+    surfaceStyle: 'rhine-archive',
+    chromeStyle: 'rhine-index',
+    fontTone: 'archive-clean',
+    displayFont: "'JetBrains Mono', 'Cascadia Mono', ui-monospace, monospace",
+    interactiveBootKind: 'rhine-clearance',
+    statusBadge: 'RHINE // LV.3',
+    defaultBootStyle: 'terminal',
     defaultExitFx: 'doors',
-    defaultResumeFx: 'glitch',
-    backdropUrl: unit02Backdrop,
-    sfxBaseHz: 520,
-    sfxWave: 'sawtooth'
+    defaultResumeFx: 'scan',
+    backdropUrl: rhineBackdrop,
+    sfxBaseHz: 554.37,
+    sfxWave: 'sine'
   },
   unit01: {
-    radius: '0.25rem',
-    surfaceStyle: 'berserk',
-    chromeStyle: 'eva-grid',
+    radius: '0rem',
+    surfaceStyle: 'nerv-magi',
+    chromeStyle: 'nerv-hazard',
     fontTone: 'tactical-bold',
-    displayFont: "'Bahnschrift', 'Segoe UI', sans-serif",
+    displayFont: "'Bahnschrift', 'DIN Alternate', 'Segoe UI', sans-serif",
+    interactiveBootKind: 'magi-vote',
+    statusBadge: 'NERV // MAGI-01',
     defaultBootStyle: 'sync',
     defaultExitFx: 'glitch',
     defaultResumeFx: 'glitch',
@@ -62,25 +52,14 @@ export const COCO_THEME_STYLE_PROFILES: Readonly<Record<CocoThemeId, CocoThemeSt
     sfxBaseHz: 330,
     sfxWave: 'sawtooth'
   },
-  frieren: {
-    radius: '0.95rem',
-    surfaceStyle: 'arcane',
-    chromeStyle: 'arcane-circle',
-    fontTone: 'serif-arcane',
-    displayFont: "'Georgia', 'Songti SC', 'SimSun', serif",
-    defaultBootStyle: 'sync',
-    defaultExitFx: 'decode',
-    defaultResumeFx: 'iris',
-    backdropUrl: frierenBackdrop,
-    sfxBaseHz: 587.33,
-    sfxWave: 'sine'
-  },
   lucy: {
     radius: '0.125rem',
     surfaceStyle: 'cyber-chamfer',
-    chromeStyle: 'cyber-scan',
+    chromeStyle: 'cyber-neon',
     fontTone: 'cyber-mono',
     displayFont: "'Cascadia Code', 'JetBrains Mono', ui-monospace, monospace",
+    interactiveBootKind: 'cyber-breach',
+    statusBadge: 'NC-77 // NET',
     defaultBootStyle: 'terminal',
     defaultExitFx: 'glitch',
     defaultResumeFx: 'glitch',
@@ -88,43 +67,34 @@ export const COCO_THEME_STYLE_PROFILES: Readonly<Record<CocoThemeId, CocoThemeSt
     sfxBaseHz: 440,
     sfxWave: 'triangle'
   },
-  gojo: {
-    radius: '0.75rem',
-    surfaceStyle: 'void-float',
-    chromeStyle: 'void-rings',
-    fontTone: 'void-clean',
-    displayFont: "'Inter', 'Segoe UI Variable', 'PingFang SC', sans-serif",
+  miku: {
+    radius: '0.875rem',
+    surfaceStyle: 'miku-glass',
+    chromeStyle: 'miku-stage',
+    fontTone: 'modern-round',
+    displayFont: "'Segoe UI Variable', 'PingFang SC', 'Microsoft YaHei UI', sans-serif",
+    interactiveBootKind: 'miku-synth',
+    statusBadge: 'MIKU // 39Hz',
     defaultBootStyle: 'sync',
     defaultExitFx: 'iris',
     defaultResumeFx: 'iris',
-    backdropUrl: gojoBackdrop,
-    sfxBaseHz: 293.66,
-    sfxWave: 'sine'
+    backdropUrl: mikuBackdrop,
+    sfxBaseHz: 880,
+    sfxWave: 'triangle'
   },
   raiden: {
     radius: '0.3rem',
-    surfaceStyle: 'lacquer',
-    chromeStyle: 'inazuma-electro',
+    surfaceStyle: 'inazuma-lacquer',
+    chromeStyle: 'inazuma-gold',
     fontTone: 'serif-regal',
     displayFont: "'Georgia', 'KaiTi', 'Songti SC', serif",
+    interactiveBootKind: 'raiden-tomoe',
+    statusBadge: 'INAZUMA // 永恒',
     defaultBootStyle: 'sync',
     defaultExitFx: 'decode',
     defaultResumeFx: 'scan',
     backdropUrl: raidenBackdrop,
     sfxBaseHz: 493.88,
     sfxWave: 'triangle'
-  },
-  rhine: {
-    radius: '0.375rem',
-    surfaceStyle: 'lab-archive',
-    chromeStyle: 'rhine-archive',
-    fontTone: 'precision',
-    displayFont: "'JetBrains Mono', 'Cascadia Mono', ui-monospace, monospace",
-    defaultBootStyle: 'terminal',
-    defaultExitFx: 'doors',
-    defaultResumeFx: 'scan',
-    backdropUrl: rhineBackdrop,
-    sfxBaseHz: 554.37,
-    sfxWave: 'sine'
   }
 }

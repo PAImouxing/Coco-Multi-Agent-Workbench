@@ -1,41 +1,40 @@
 import { useEffect, useState } from 'react'
 import {
-  getActiveCocoThemeMode,
   getActiveCocoThemePreset,
   readCocoThemeFxSettings,
   type CocoResumeFx
 } from './coco-theme-presets'
 
 export function CocoResumeFxOverlay(): React.JSX.Element | null {
-  const [activeFx, setActiveFx] = useState<{ fx: CocoResumeFx; color: string; id: number } | null>(
-    null
-  )
+  const [activeFx, setActiveFx] = useState<{
+    fx: Exclude<CocoResumeFx, 'off'>
+    glow: string
+  } | null>(null)
 
   useEffect(() => {
-    let hideTimer: number | null = null
-    const onVisibility = (): void => {
+    let timer: number | null = null
+    const handleVisibility = (): void => {
       if (document.hidden) {
         return
       }
-      const fx = readCocoThemeFxSettings().resumeFx
-      if (fx === 'off') {
+      const settings = readCocoThemeFxSettings()
+      if (settings.resumeFx === 'off') {
         return
       }
       const preset = getActiveCocoThemePreset()
-      const palette = preset.previews[getActiveCocoThemeMode()]
-      setActiveFx({ fx, color: palette.accent, id: Date.now() })
-      if (hideTimer !== null) {
-        window.clearTimeout(hideTimer)
+      setActiveFx({ fx: settings.resumeFx, glow: preset.palette.scanGlow })
+      if (timer !== null) {
+        window.clearTimeout(timer)
       }
-      hideTimer = window.setTimeout(() => {
+      timer = window.setTimeout(() => {
         setActiveFx(null)
-      }, 480)
+      }, 450)
     }
-    document.addEventListener('visibilitychange', onVisibility)
+    document.addEventListener('visibilitychange', handleVisibility)
     return () => {
-      document.removeEventListener('visibilitychange', onVisibility)
-      if (hideTimer !== null) {
-        window.clearTimeout(hideTimer)
+      document.removeEventListener('visibilitychange', handleVisibility)
+      if (timer !== null) {
+        window.clearTimeout(timer)
       }
     }
   }, [])
@@ -44,36 +43,5 @@ export function CocoResumeFxOverlay(): React.JSX.Element | null {
     return null
   }
 
-  return (
-    <div
-      key={activeFx.id}
-      className="pointer-events-none fixed inset-0 z-40 overflow-hidden"
-      aria-hidden="true"
-    >
-      {activeFx.fx === 'scan' ? (
-        <div
-          className="coco-resume-scan absolute inset-x-0 top-0 h-20"
-          style={{
-            background: `linear-gradient(180deg, transparent 0%, ${activeFx.color}55 50%, transparent 100%)`
-          }}
-        />
-      ) : null}
-      {activeFx.fx === 'iris' ? (
-        <div className="flex size-full items-center justify-center">
-          <div
-            className="coco-resume-iris size-64 rounded-full border-2"
-            style={{ borderColor: activeFx.color }}
-          />
-        </div>
-      ) : null}
-      {activeFx.fx === 'glitch' ? (
-        <div
-          className="coco-resume-glitch absolute inset-0"
-          style={{
-            background: `repeating-linear-gradient(0deg, ${activeFx.color}22 0 3px, transparent 3px 12px)`
-          }}
-        />
-      ) : null}
-    </div>
-  )
+  return <div className={`coco-resume-fx-layer coco-resume-fx-${activeFx.fx}`} aria-hidden="true" />
 }

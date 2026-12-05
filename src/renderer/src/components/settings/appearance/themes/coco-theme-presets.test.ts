@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
@@ -10,26 +10,16 @@ import {
   readCocoBootMode,
   readCocoThemeCustomAssets,
   readCocoThemeFxSettings,
-  readStoredCocoThemePreset,
+  readStoredCocoThemeId,
   shouldRunCocoBootSequence,
   writeCocoBootMode,
   writeCocoThemeCustomAssets,
   writeCocoThemeFxSettings,
-  writeStoredCocoThemePreset
+  writeStoredCocoThemeId
 } from './coco-theme-presets'
 import { playCocoUiSfx } from './coco-boot-audio'
 
-const EXPECTED_FLAGSHIP_THEME_IDS = [
-  'unit00',
-  'miku',
-  'unit02',
-  'unit01',
-  'frieren',
-  'lucy',
-  'gojo',
-  'raiden',
-  'rhine'
-]
+const EXPECTED_SIX_THEMES = ['unit00', 'rhine', 'unit01', 'lucy', 'miku', 'raiden']
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>()
@@ -103,7 +93,7 @@ function createFakeDocument(): {
   }
 }
 
-describe('coco flagship character themes v3 (built-in packs & distinct UI skeletons)', () => {
+describe('coco flagship 6-theme workbench v4 (single-mode locked, high-contrast UI, interactive boot)', () => {
   const originalWindow = globalThis.window
   const originalDocument = globalThis.document
   let fakeDoc: ReturnType<typeof createFakeDocument>
@@ -128,106 +118,84 @@ describe('coco flagship character themes v3 (built-in packs & distinct UI skelet
     globalThis.document = originalDocument
   })
 
-  it('ships exactly 9 flagship themes with distinct styleProfiles and complete boot metadata', () => {
+  it('ships exactly 6 curated flagship themes with lockedMode, unique interactive boot game and distinct chrome/surface', () => {
     expect(DEFAULT_COCO_THEME_ID).toBe('unit00')
-    expect(COCO_THEME_PRESETS.map((item) => item.id)).toEqual(EXPECTED_FLAGSHIP_THEME_IDS)
+    expect(COCO_THEME_PRESETS.map((item) => item.id)).toEqual(EXPECTED_SIX_THEMES)
 
     const chromeStyles = new Set<string>()
     const surfaceStyles = new Set<string>()
-    const radii = new Set<string>()
+    const bootGames = new Set<string>()
 
     for (const preset of COCO_THEME_PRESETS) {
-      expect(preset.codeName.length).toBeGreaterThan(0)
-      expect(preset.watermarkText.length).toBeGreaterThan(0)
-      expect(preset.boot.cues).toHaveLength(6)
-      expect(preset.boot.voice.pitch).toBeGreaterThan(0.5)
-      expect(preset.boot.voice.rate).toBeGreaterThan(0.5)
-      expect(preset.styleProfile.radius).toMatch(/rem$/)
-      expect(preset.styleProfile.chromeStyle.length).toBeGreaterThan(0)
-      expect(preset.styleProfile.surfaceStyle.length).toBeGreaterThan(0)
-      expect(preset.styleProfile.fontTone.length).toBeGreaterThan(0)
+      expect(['light', 'dark']).toContain(preset.lockedMode)
+      expect(preset.palette.canvas).toMatch(/^#/)
+      expect(preset.palette.text).toMatch(/^#/)
+      expect(preset.styleProfile.statusBadge.length).toBeGreaterThan(0)
       chromeStyles.add(preset.styleProfile.chromeStyle)
       surfaceStyles.add(preset.styleProfile.surfaceStyle)
-      radii.add(preset.styleProfile.radius)
+      bootGames.add(preset.styleProfile.interactiveBootKind)
     }
 
-    // All 9 flagship themes must have unique chrome visual languages and diverse surfaces/radii
-    expect(chromeStyles.size).toBe(9)
-    expect(surfaceStyles.size).toBeGreaterThanOrEqual(7)
-    expect(radii.size).toBeGreaterThanOrEqual(6)
+    expect(chromeStyles.size).toBe(6)
+    expect(surfaceStyles.size).toBe(6)
+    expect(bootGames.size).toBe(6)
   })
 
-  it('bundles a real non-empty built-in WebP backdrop artwork file for every flagship theme', () => {
+  it('bundles built-in WebP artwork for every curated theme and never overlays backdrop above UI text', () => {
     const assetsDir = resolve(__dirname, '../../../../assets/coco-themes')
     for (const preset of COCO_THEME_PRESETS) {
       const filePath = resolve(assetsDir, `${preset.id}.webp`)
       expect(existsSync(filePath)).toBe(true)
       expect(statSync(filePath).size).toBeGreaterThan(8 * 1024)
     }
+
+    const css = readFileSync(resolve(__dirname, '../../../../assets/coco-mecha-theme.css'), 'utf8')
+    // Must never put backdrop overlay above foreground app content or apply grey haze scrim over text
+    expect(css).not.toMatch(/\.coco-theme-artwork-backdrop\s*\{[^}]*z-index:\s*1[0-9]/s)
+    expect(css).not.toContain('.coco-theme-content-scrim')
+    // Must style real internal UI cards per theme
+    expect(css).toContain('data-coco-surface')
+    expect(css).toContain('.bg-card')
   })
 
-  it('migrates legacy and retired theme ids cleanly to unit00', () => {
-    window.localStorage.setItem('coco:theme-preset-light', 'prism')
-    window.localStorage.setItem('coco:theme-preset-dark', 'zerotwo')
-    expect(readStoredCocoThemePreset('light')).toBe('unit00')
-    expect(readStoredCocoThemePreset('dark')).toBe('unit00')
-  })
-
-  it('injects character-specific skeleton tokens (--radius, chrome, surface, font) alongside 48 color tokens', () => {
-    writeStoredCocoThemePreset('light', 'frieren')
-    writeStoredCocoThemePreset('dark', 'lucy')
-
+  it('locks dark/light document class automatically when selecting a single-mode theme', () => {
+    writeStoredCocoThemeId('unit00')
     applyActiveCocoThemePreset()
-    const style = fakeDoc.documentElement.style
-    expect(fakeDoc.documentElement.dataset.cocoTheme).toBe('frieren')
-    expect(fakeDoc.documentElement.dataset.cocoChrome).toBe('arcane-circle')
-    expect(fakeDoc.documentElement.dataset.cocoSurface).toBe('arcane')
-    expect(fakeDoc.documentElement.dataset.cocoFont).toBe('serif-arcane')
-    expect(style.getPropertyValue('--radius')).toBe('0.95rem')
-    expect(style.getPropertyValue('--primary')).toBeTruthy()
-    expect(style.getPropertyValue('--sidebar')).toBeTruthy()
-    expect(style.getPropertyValue('--tab-bar')).toBeTruthy()
+    expect(fakeDoc.documentElement.dataset.cocoTheme).toBe('unit00')
+    expect(fakeDoc.documentElement.classList.contains('dark')).toBe(false)
+    expect(fakeDoc.documentElement.style.getPropertyValue('--radius')).toBe('0.2rem')
 
-    fakeDoc.documentElement.classList.toggle('dark', true)
+    writeStoredCocoThemeId('lucy')
     applyActiveCocoThemePreset()
     expect(fakeDoc.documentElement.dataset.cocoTheme).toBe('lucy')
-    expect(fakeDoc.documentElement.dataset.cocoChrome).toBe('cyber-scan')
+    expect(fakeDoc.documentElement.classList.contains('dark')).toBe(true)
     expect(fakeDoc.documentElement.dataset.cocoSurface).toBe('cyber-chamfer')
-    expect(style.getPropertyValue('--radius')).toBe('0.125rem')
+    expect(fakeDoc.documentElement.style.getPropertyValue('--radius')).toBe('0.125rem')
   })
 
-  it('persists fx settings including uiSfxEnabled and safely invokes UI SFX without AudioContext crash', () => {
-    expect(readCocoThemeFxSettings().uiSfxEnabled).toBe(true)
-    writeCocoThemeFxSettings({
-      uiSfxEnabled: false,
-      bootStyle: 'terminal',
-      bootExitFx: 'glitch',
-      backdropPattern: 'horizon',
-      resumeFx: 'iris',
-      artworkOpacity: 28,
-      artworkBlur: 4,
-      contentScrim: 35
-    })
-    const fx = readCocoThemeFxSettings()
-    expect(fx.uiSfxEnabled).toBe(false)
-    expect(fx.bootStyle).toBe('terminal')
-    expect(fx.artworkOpacity).toBe(28)
-
-    expect(() => playCocoUiSfx('miku', 'select')).not.toThrow()
-    expect(() => playCocoUiSfx('raiden', 'click')).not.toThrow()
+  it('migrates retired theme ids cleanly to unit00', () => {
+    window.localStorage.setItem('coco:theme-active-id', 'frieren')
+    expect(readStoredCocoThemeId()).toBe('unit00')
   })
 
-  it('tracks boot mode and per-theme custom asset overrides cleanly', () => {
-    expect(readCocoBootMode()).toBe('always')
-    expect(shouldRunCocoBootSequence('always', true)).toBe(true)
-    writeCocoBootMode('first-run')
+  it('defaults boot mode to first-run so each newly selected theme triggers interactive boot once without annoying repeats', () => {
+    expect(readCocoBootMode()).toBe('first-run')
     expect(shouldRunCocoBootSequence('first-run', false)).toBe(true)
-    markCocoBootSequencePlayed('gojo')
+    markCocoBootSequencePlayed('miku')
     expect(shouldRunCocoBootSequence('first-run', true)).toBe(false)
+    writeCocoBootMode('always')
+    expect(shouldRunCocoBootSequence('always', true)).toBe(true)
+  })
 
-    writeCocoThemeCustomAssets('gojo', { artworkDataUrl: 'data:image/png;base64,AAA' })
-    expect(readCocoThemeCustomAssets('gojo').artworkDataUrl).toBe('data:image/png;base64,AAA')
-    clearCocoThemeCustomAssets('gojo')
-    expect(readCocoThemeCustomAssets('gojo').artworkDataUrl).toBeUndefined()
+  it('persists fx settings, uiSfxEnabled and per-theme custom overrides cleanly', () => {
+    expect(readCocoThemeFxSettings().uiSfxEnabled).toBe(true)
+    writeCocoThemeFxSettings({ uiSfxEnabled: false, voiceEnabled: false })
+    expect(readCocoThemeFxSettings().uiSfxEnabled).toBe(false)
+    expect(() => playCocoUiSfx('miku', 'select')).not.toThrow()
+
+    writeCocoThemeCustomAssets('raiden', { artworkDataUrl: 'data:image/png;base64,AAA' })
+    expect(readCocoThemeCustomAssets('raiden').artworkDataUrl).toBe('data:image/png;base64,AAA')
+    clearCocoThemeCustomAssets('raiden')
+    expect(readCocoThemeCustomAssets('raiden').artworkDataUrl).toBeUndefined()
   })
 })
