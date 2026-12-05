@@ -103,46 +103,6 @@ export const COCO_THEME_BOOT_CONFIGS: Readonly<Record<CocoThemeId, CocoThemeBoot
       { ja: '旅の支度、整ったよ。', zh: '魔导工作台在线' }
     ]
   },
-  zerotwo: {
-    systemTag: 'CODE:002 // STRELIZIA',
-    pilotName: '02 · 绯红樱刃',
-    pilotTitle: 'CODE 002 · 鹤望兰神经链接',
-    confirmButtonLabel: '搭档确认 · 进入工作台',
-    targetSyncPercent: 99.9,
-    targetSyncLabel: '99.9%',
-    ringColor: '#f43f7f',
-    liquidColor: '#e11d48',
-    liquidGlow: 'rgba(244, 63, 127, 0.42)',
-    voice: { pitch: 1.06, rate: 1, synthPreset: 'franxx-pulse' },
-    cues: [
-      { ja: 'コードゼロゼロツー、起動するよ。', zh: 'Code:002 系统唤醒' },
-      { ja: 'ストレリチア、神経リンク開始。', zh: '鹤望兰神经接入' },
-      { ja: 'ダーリン、シンクロ合わせて。', zh: '双人同步率校准' },
-      { ja: 'ポジティブ接続、確認完了。', zh: '神经连接确认' },
-      { ja: 'スタンピード制御、承認済み。', zh: '驾驶权限已授权' },
-      { ja: '準備完了。行こう、ダーリン。', zh: '绯红工作台在线' }
-    ]
-  },
-  rem: {
-    systemTag: 'MAID-REM // ROSWAAL NIGHT',
-    pilotName: '雷姆 · 冰蓝星夜',
-    pilotTitle: 'BLUE STAR · 霜雪守护序列',
-    confirmButtonLabel: '从零开始 · 进入工作台',
-    targetSyncPercent: 99.5,
-    targetSyncLabel: '99.5%',
-    ringColor: '#38bdf8',
-    liquidColor: '#f472b6',
-    liquidGlow: 'rgba(56, 189, 248, 0.36)',
-    voice: { pitch: 1.18, rate: 0.96, synthPreset: 'frost-chime' },
-    cues: [
-      { ja: 'レム、システムを起動いたします。', zh: '星夜系统启动' },
-      { ja: '氷晶マナ、循環開始です。', zh: '冰晶魔力循环注入' },
-      { ja: '星夜のリンク、同期中です。', zh: '星夜守望同步中' },
-      { ja: 'ゼロからの再起動、確認しました。', zh: '从零同步确认' },
-      { ja: 'すべての権限、ご主人様へ開放。', zh: '工作区权限已授权' },
-      { ja: '準備万端です。お任せください。', zh: '冰蓝工作台在线' }
-    ]
-  },
   lucy: {
     systemTag: 'NET-LUCY // NIGHT CITY',
     pilotName: '露西 · 赛博夜城',

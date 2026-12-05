@@ -124,6 +124,15 @@ export function CocoThemeCharacterControls({
           <Volume2 className="size-3" />
           开机语音与音效：{fx.voiceEnabled ? '开' : '关'}
         </Button>
+        <Button
+          type="button"
+          variant={fx.uiSfxEnabled ? 'default' : 'outline'}
+          size="xs"
+          onClick={() => patchFx({ uiSfxEnabled: !fx.uiSfxEnabled })}
+        >
+          <Volume2 className="size-3" />
+          日常交互音效：{fx.uiSfxEnabled ? '开' : '关'}
+        </Button>
       </div>
 
       {/* Boot style + exit fx + pattern + resume fx */}

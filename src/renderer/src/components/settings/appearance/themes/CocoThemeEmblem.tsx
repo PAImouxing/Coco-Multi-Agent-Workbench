@@ -71,21 +71,6 @@ export function CocoThemeEmblem({
         </g>
       )}
 
-      {themeId === 'zerotwo' && (
-        <g stroke={color} strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
-          <path d="M12 16L9 5l6 8M24 16l3-11-6 8" stroke={accent} />
-          <polygon points="18,11 28,21 18,31 8,21" />
-          <circle cx="18" cy="21" r="2.5" fill={accent} stroke="none" />
-        </g>
-      )}
-
-      {themeId === 'rem' && (
-        <g stroke={color} strokeWidth="1.6" strokeLinecap="round">
-          <path d="M18 4v28M4 18h28M8 8l20 20M28 8L8 28" />
-          <circle cx="18" cy="18" r="4.5" fill={accent} fillOpacity="0.25" stroke={accent} />
-        </g>
-      )}
-
       {themeId === 'lucy' && (
         <g stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M22 6a12 12 0 1 0 0 24 9 9 0 1 1 0-24z" stroke={accent} />
@@ -112,14 +97,6 @@ export function CocoThemeEmblem({
           <path d="M18 4L30 11v10M30 25L18 32 6 25V15" />
           <path d="M18 11l6 3.5v7L18 25l-6-3.5v-7z" stroke={accent} />
           <circle cx="18" cy="18" r="2.2" fill={accent} stroke="none" />
-        </g>
-      )}
-
-      {themeId === 'prism' && (
-        <g stroke={color} strokeWidth="1.6" strokeLinejoin="round">
-          <polygon points="18,4 31,18 18,32 5,18" />
-          <polyline points="18,4 22,18 18,32" stroke={accent} />
-          <line x1="5" y1="18" x2="31" y2="18" strokeOpacity="0.65" />
         </g>
       )}
 

@@ -10,13 +10,19 @@ export function applyCocoThemeTokensToDocument(
   }
   const root = document.documentElement
   const colors = preset.previews[mode]
+  const profile = preset.styleProfile
   const primaryFg = mode === 'dark' ? '#090d14' : '#ffffff'
 
   root.dataset.cocoTheme = preset.id
   root.dataset.cocoFx = fx.showMechaChrome ? 'on' : 'off'
   root.dataset.cocoPattern = fx.backdropPattern
+  root.dataset.cocoChrome = profile.chromeStyle
+  root.dataset.cocoSurface = profile.surfaceStyle
+  root.dataset.cocoFont = profile.fontTone
 
   const tokenMap: Record<string, string> = {
+    '--radius': profile.radius,
+    '--coco-font-display': profile.displayFont,
     '--background': colors.canvas,
     '--editor-surface': colors.canvas,
     '--foreground': colors.text,

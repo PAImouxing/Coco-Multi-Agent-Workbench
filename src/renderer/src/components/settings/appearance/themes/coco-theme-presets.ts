@@ -22,7 +22,10 @@ export {
   type CocoBootExitFx,
   type CocoBootMode,
   type CocoBootStyle,
+  type CocoChromeStyle,
+  type CocoFontTone,
   type CocoResumeFx,
+  type CocoSurfaceStyle,
   type CocoSynthPreset,
   type CocoThemeAppearance,
   type CocoThemeBootConfig,
@@ -30,7 +33,9 @@ export {
   type CocoThemeFxSettings,
   type CocoThemeId,
   type CocoThemePaletteColors,
-  type CocoThemePreset
+  type CocoThemePreset,
+  type CocoThemeStyleProfile,
+  type CocoUiSfxKind
 } from './coco-theme-preset-data'
 
 export const COCO_THEME_STORAGE_KEYS = {
@@ -49,13 +54,14 @@ const DEFAULT_FX_SETTINGS: CocoThemeFxSettings = {
   showArtwork: true,
   showMechaChrome: true,
   voiceEnabled: true,
+  uiSfxEnabled: true,
   bootStyle: 'sync',
   bootExitFx: 'doors',
   backdropPattern: 'grid',
   resumeFx: 'scan',
-  artworkOpacity: 16,
+  artworkOpacity: 24,
   artworkBlur: 0,
-  contentScrim: 0
+  contentScrim: 18
 }
 
 function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
@@ -97,6 +103,7 @@ function normalizeFxSettings(rec: Record<string, unknown>): CocoThemeFxSettings 
     showArtwork: typeof rec.showArtwork === 'boolean' ? rec.showArtwork : true,
     showMechaChrome: typeof rec.showMechaChrome === 'boolean' ? rec.showMechaChrome : true,
     voiceEnabled: typeof rec.voiceEnabled === 'boolean' ? rec.voiceEnabled : true,
+    uiSfxEnabled: typeof rec.uiSfxEnabled === 'boolean' ? rec.uiSfxEnabled : true,
     bootStyle,
     bootExitFx,
     backdropPattern,

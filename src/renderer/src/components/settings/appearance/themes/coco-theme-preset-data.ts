@@ -1,6 +1,7 @@
 import { COCO_THEME_BOOT_CONFIGS } from './coco-theme-boot-data'
 import { EXTRA_COCO_THEME_PRESETS } from './coco-theme-preset-data-extra'
 import { V2_COCO_THEME_PRESETS } from './coco-theme-preset-data-v2'
+import { COCO_THEME_STYLE_PROFILES } from './coco-theme-style-profiles'
 import type { CocoThemeId, CocoThemePreset } from './coco-theme-types'
 
 export type {
@@ -9,7 +10,10 @@ export type {
   CocoBootExitFx,
   CocoBootMode,
   CocoBootStyle,
+  CocoChromeStyle,
+  CocoFontTone,
   CocoResumeFx,
+  CocoSurfaceStyle,
   CocoSynthPreset,
   CocoThemeAppearance,
   CocoThemeBootConfig,
@@ -17,7 +21,9 @@ export type {
   CocoThemeFxSettings,
   CocoThemeId,
   CocoThemePaletteColors,
-  CocoThemePreset
+  CocoThemePreset,
+  CocoThemeStyleProfile,
+  CocoUiSfxKind
 } from './coco-theme-types'
 
 export const DEFAULT_COCO_THEME_ID: CocoThemeId = 'unit00'
@@ -29,6 +35,7 @@ const CORE_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
     subtitle: '白蓝冰晶 · 暖橙同步',
     codeName: '00',
     watermarkText: 'UNIT-00 PROTO',
+    styleProfile: COCO_THEME_STYLE_PROFILES.unit00,
     boot: COCO_THEME_BOOT_CONFIGS.unit00,
     previews: {
       light: {
@@ -71,6 +78,7 @@ const CORE_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
     subtitle: '苍青葱绿 · 舞台声波',
     codeName: '01',
     watermarkText: 'MIKU 01 LIVE',
+    styleProfile: COCO_THEME_STYLE_PROFILES.miku,
     boot: COCO_THEME_BOOT_CONFIGS.miku,
     previews: {
       light: {
@@ -113,6 +121,7 @@ const CORE_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
     subtitle: '炽红警戒 · 暖橙脉冲',
     codeName: '02',
     watermarkText: 'UNIT-02 BEAST',
+    styleProfile: COCO_THEME_STYLE_PROFILES.unit02,
     boot: COCO_THEME_BOOT_CONFIGS.unit02,
     previews: {
       light: {
@@ -155,6 +164,7 @@ const CORE_COCO_THEME_PRESETS: readonly CocoThemePreset[] = [
     subtitle: '装甲紫光 · 荧光暴走',
     codeName: 'E1',
     watermarkText: 'EVA-01 TEST',
+    styleProfile: COCO_THEME_STYLE_PROFILES.unit01,
     boot: COCO_THEME_BOOT_CONFIGS.unit01,
     previews: {
       light: {
