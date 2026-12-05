@@ -27,7 +27,7 @@
 ## 1. 项目概览与隔离红线
 
 - **专属工作目录**：`D:\软件\coco`
-- **远程仓库**：`coco = https://github.com/PAImouxing/Coco-Multi-Agent-Workbench.git`（私有，分支 `main`）
+- **远程仓库**：`coco = https://github.com/PAImouxing/Coco-Multi-Agent-Workbench.git`（Public，分支 `main`）
 - **上游基线**：`https://github.com/stablyai/orca`（基线 commit `da74eeb8fa6`，上游 version `1.4.214`，MIT License；`upstream` 远程只读、`blob:none`）
 - **品牌常量**（单一真相源）：`config/coco-branding.cjs` —— appId `com.coco.desktop`、productName `Coco`、协议 `coco://`
 - **支持平台**：仅 Windows（macOS / Linux 打包链路与产物已移除；源码中跨平台分支保留未删）。
