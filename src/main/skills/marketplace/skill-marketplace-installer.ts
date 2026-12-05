@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { declaredSkillMetadata } from '../../../shared/skills/discovery/skill-metadata'
 import {
   allKnownProviderSkillRoots,
   allKnownWorkspaceSkillRoots,
@@ -42,6 +43,13 @@ export function isValidMarketplaceSkillId(skillId: string): boolean {
 
 export function isAllowedMarketplaceSkillUrl(rawSkillUrl: string): boolean {
   return rawSkillUrl.startsWith(ALLOWED_RAW_GITHUB_PREFIX) && rawSkillUrl.endsWith('/SKILL.md')
+}
+
+export function validateSkillMarkdownFrontmatter(markdown: string): string | null {
+  if (!declaredSkillMetadata(markdown)) {
+    return 'SKILL.md 缺少合法的 YAML frontmatter（必须以 --- 包裹并声明非空的 name 与 description），已取消写入。'
+  }
+  return null
 }
 
 export function listInstalledMarketplaceSkillIds(
@@ -143,6 +151,10 @@ export async function installMarketplaceSkill(params: {
   if (!fetched.text.trim()) {
     return { ok: false, error: '远端 SKILL.md 内容为空，已取消安装。' }
   }
+  const frontmatterError = validateSkillMarkdownFrontmatter(fetched.text)
+  if (frontmatterError) {
+    return { ok: false, error: frontmatterError }
+  }
 
   const writtenPaths: string[] = []
   try {
@@ -188,6 +200,10 @@ export function writeLocalMarketplaceSkill(params: {
   }
   if (!params.content.trim()) {
     return { ok: false, error: 'Skill 内容为空，已取消写入。' }
+  }
+  const frontmatterError = validateSkillMarkdownFrontmatter(params.content)
+  if (frontmatterError) {
+    return { ok: false, error: frontmatterError }
   }
   const hasProjectDir = typeof params.projectDir === 'string' && params.projectDir.trim().length > 0
   if (hasProjectDir && !isValidDirectory(params.projectDir)) {

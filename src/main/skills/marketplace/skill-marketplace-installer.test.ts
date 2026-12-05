@@ -106,7 +106,11 @@ describe('skill-marketplace-installer', () => {
       skillId: 'docx',
       rawSkillUrl: 'https://raw.githubusercontent.com/anthropics/skills/main/skills/docx/SKILL.md',
       homeDir: fakeHome,
-      fetchText: async () => ({ ok: true, status: 200, text: '# docx skill\n' })
+      fetchText: async () => ({
+        ok: true,
+        status: 200,
+        text: '---\nname: docx\ndescription: Word document skill\n---\n# docx skill\n'
+      })
     }
 
     const first = await installMarketplaceSkill(installParams)
@@ -207,5 +211,95 @@ describe('skill-marketplace-installer', () => {
     expect(removed.ok).toBe(true)
     expect(existsSync(join(projectDir, '.agents', 'skills', 'coco-team-shop'))).toBe(false)
     expect(existsSync(join(projectDir, '.claude', 'skills', 'coco-team-shop'))).toBe(false)
+  })
+
+  it('accepts valid frontmatter with BOM, CRLF, and multiline YAML description verbatim', async () => {
+    const root = makeSkillsRoot()
+    const content =
+      '\uFEFF---\r\nname: docx-helper\r\ndescription: >-\r\n  Create and edit Word documents\r\n  with tracked changes.\r\n---\r\n# Docx\r\n'
+
+    const installed = await installMarketplaceSkill({
+      skillId: 'docx-helper',
+      rawSkillUrl: 'https://raw.githubusercontent.com/anthropics/skills/main/skills/docx/SKILL.md',
+      skillsRoot: root,
+      fetchText: async () => ({ ok: true, status: 200, text: content })
+    })
+
+    expect(installed.ok).toBe(true)
+    const targetFile = join(root, 'docx-helper', 'SKILL.md')
+    expect(existsSync(targetFile)).toBe(true)
+    expect(readFileSync(targetFile, 'utf-8')).toBe(content)
+  })
+
+  it('rejects malformed or incomplete frontmatter without creating residual directories and recovers on retry', async () => {
+    const root = makeSkillsRoot()
+    const invalidPayloads = [
+      '# docx skill\n',
+      '---\nname: unclosed\ndescription: missing closing fence\n# body\n',
+      '---\nname: missing-description\n---\n# body\n',
+      '---\ndescription: missing name\n---\n# body\n',
+      '---\nname:   \ndescription: ""\n---\n# body\n'
+    ]
+
+    for (const [index, text] of invalidPayloads.entries()) {
+      const skillId = `bad-frontmatter-${index}`
+      const res = await installMarketplaceSkill({
+        skillId,
+        rawSkillUrl: `https://raw.githubusercontent.com/anthropics/skills/main/skills/${skillId}/SKILL.md`,
+        skillsRoot: root,
+        fetchText: async () => ({ ok: true, status: 200, text })
+      })
+      expect(res.ok).toBe(false)
+      if (!res.ok) {
+        expect(res.error).toContain('frontmatter')
+      }
+      expect(existsSync(join(root, skillId))).toBe(false)
+    }
+
+    // Retrying same skillId with valid frontmatter succeeds and uninstalls cleanly
+    const retrySkillId = 'bad-frontmatter-0'
+    const validContent = '---\nname: recovered-skill\ndescription: Valid after retry\n---\n# OK\n'
+    const retried = await installMarketplaceSkill({
+      skillId: retrySkillId,
+      rawSkillUrl: `https://raw.githubusercontent.com/anthropics/skills/main/skills/${retrySkillId}/SKILL.md`,
+      skillsRoot: root,
+      fetchText: async () => ({ ok: true, status: 200, text: validContent })
+    })
+    expect(retried.ok).toBe(true)
+    expect(readFileSync(join(root, retrySkillId, 'SKILL.md'), 'utf-8')).toBe(validContent)
+    expect(uninstallMarketplaceSkill(retrySkillId, root).ok).toBe(true)
+    expect(existsSync(join(root, retrySkillId))).toBe(false)
+  })
+
+  it('rejects invalid frontmatter in writeLocalMarketplaceSkill before purging existing copies', () => {
+    const fakeHome = makeSkillsRoot()
+    const validContent = '---\nname: coco-team-safe\ndescription: Existing valid skill\n---\n# OK\n'
+
+    const initial = writeLocalMarketplaceSkill({
+      skillId: 'coco-team-safe',
+      content: validContent,
+      targetAgentIds: ['claude'],
+      homeDir: fakeHome,
+      cleanOtherRoots: true
+    })
+    expect(initial.ok).toBe(true)
+    const existingClaudeFile = join(fakeHome, '.claude', 'skills', 'coco-team-safe', 'SKILL.md')
+    expect(existsSync(existingClaudeFile)).toBe(true)
+
+    const badOverwrite = writeLocalMarketplaceSkill({
+      skillId: 'coco-team-safe',
+      content: '# missing frontmatter\n',
+      targetAgentIds: ['codex'],
+      homeDir: fakeHome,
+      cleanOtherRoots: true
+    })
+    expect(badOverwrite.ok).toBe(false)
+    if (!badOverwrite.ok) {
+      expect(badOverwrite.error).toContain('frontmatter')
+    }
+    // Must not purge existing valid copy or create new partial copy
+    expect(existsSync(existingClaudeFile)).toBe(true)
+    expect(readFileSync(existingClaudeFile, 'utf-8')).toBe(validContent)
+    expect(existsSync(join(fakeHome, '.agents', 'skills', 'coco-team-safe', 'SKILL.md'))).toBe(true)
   })
 })
