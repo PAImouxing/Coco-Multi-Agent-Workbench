@@ -1,19 +1,21 @@
 # Coco（Orca 魔改版）AI Agent 交接文档
 
-> 状态更新于 2026-12-04。当前已发布最新版本 **v1.1.0**（公开自动更新仓库 `PAImouxing/Coco-Releases`，本机已静默覆盖安装并拉起）；源码公开仓库 `PAImouxing/Coco-Multi-Agent-Workbench`（分支 `main`）最新发版提交 **`073fd5c21c4`**。
+> 状态更新于 2026-12-05。当前已发布最新版本 **v1.1.1**（公开自动更新仓库 `PAImouxing/Coco-Releases`，本机已静默覆盖安装并拉起）；源码公开仓库 `PAImouxing/Coco-Multi-Agent-Workbench`（分支 `main`）。
 
 ## 0. 当前工作区状态快照（先读这里）
 
 - **项目记忆锚点**：
   - 基线：`v1.2`（[BASELINE.md](file:///D:/软件/coco/.project-memory/BASELINE.md)）
-  - 滚动日志：最新 `#27`（[STATE_LOG.md](file:///D:/软件/coco/.project-memory/STATE_LOG.md)，`#1`–`#16` 已归档至 `.project-memory/archive/STATE_LOG_202612.md`）
-  - 本地全局规则与偏好：`C:\Users\amd\.gemini\config\rules\global-rules.md`（已加固「三问前置」）、`C:\Users\amd\.gemini\memory\preferences.md`、`lessons-learned.md`
-- **当前已发布最新安装包**：**`v1.1.0`**（[PAImouxing/Coco-Releases v1.1.0](https://github.com/PAImouxing/Coco-Releases/releases/tag/v1.1.0)，含 `coco-windows-setup.exe`（208,925,991 字节）、`latest.yml`、`.blockmap`，公网匿名核验 `latest.yml` 为 `version: 1.1.0`，本机已静默覆盖安装至 `C:\Users\amd\AppData\Local\Programs\coco\Coco.exe`）。
-- **本轮已完成并发布 `v1.1.0` 的核心改动（`#27`）**：
-  1. **模块 A（群组「单会话发起」闭环）**：自动校验并同步未同步/有改动的群技能，按 Windows 路径归一化精准复用或自动挂载绑定目录，用总指挥模型新开对话并将本群启动口令预填至输入框（`promptDelivery: 'draft'`），未安装模型拒绝静默降级并引导去环境体检中心。
-  2. **模块 B（内置「一键环境体检与自愈中心」）**：侧边栏「多模型协同」右侧新增直达入口（`activeView: 'health'`），并行检测 Git/工具链/磁盘/CLI 登录态、`api.github.com` 5 秒连通性与代理配置、旧版全局 `coco-multi-model-team` 残留冲突与群绑定目录有效性，每项红灯自带一键自愈与脱敏诊断报告导出。
-  3. **模块 C（桥接原生 `BotGroup` 真实多 Bot 群聊）**：支持一键物化并增量同步协同群与 Bot 员工为原生 `Bot` + `BotGroup` 房间，直接打开原生 `BotGroupChat` 生产级群聊；默认总指挥主导（可切仅 `@` 点名 / 全员并发），自动注入岗位读写权限边界 `seed`、拦截不支持原生 Bot 的模型并处理重名退避，删群时安全回收仅本群托管创建的原生资源。
-  4. **模块 D（右侧栏群组 Token 分布与高占用压缩提醒）**：右侧栏用量看板新增「按协同群组 / 项目分布」聚合视图，并在当前会话上下文占用达到 `>= 75%` / `>= 90%` 时于标题栏被动显示语义色徽标（点击一键复制 `/compact` 并展开上下文详情）。
+  - 滚动日志：最新 `#30`（[STATE_LOG.md](file:///D:/软件/coco/.project-memory/STATE_LOG.md)，`#1`–`#16` 已归档至 `.project-memory/archive/STATE_LOG_202612.md`）
+  - 本地全局规则与偏好：`C:\Users\amd\.gemini\config\rules\global-rules.md`、`C:\Users\amd\.gemini\memory\preferences.md`、`lessons-learned.md`
+- **当前已发布最新安装包**：**`v1.1.1`**（[PAImouxing/Coco-Releases v1.1.1](https://github.com/PAImouxing/Coco-Releases/releases/tag/v1.1.1)，本机已静默覆盖安装至 `C:\Users\amd\AppData\Local\Programs\coco\Coco.exe`）。
+- **本轮已完成并发布 `v1.1.1` 的核心改动（`#28`–`#30`）**：
+  1. **「多模型协同」聊天优先交互**：左侧栏点击协同群左键直接秒开/自动物化进入原生多 Bot 群聊（含不支持模型显式报错回落设置页 + 连点并发锁防重复建群），右键菜单打开「群详细设置… / 单会话发起 / 删除群组」，`Bots` 托管群右键同步直达「协同群详细设置…」。
+  2. **Skill 安装器双入口 frontmatter 强校验**：复用 `declaredSkillMetadata` 在远端拉取与本地写入前统一拦截损坏/缺失 frontmatter 的 `SKILL.md`。
+  3. **模块 A（群组「单会话发起」闭环）**：自动校验并同步未同步/有改动的群技能，按 Windows 路径归一化精准复用或自动挂载绑定目录，用总指挥模型新开对话并将本群启动口令预填至输入框（`promptDelivery: 'draft'`），未安装模型拒绝静默降级并引导去环境体检中心。
+  4. **模块 B（内置「一键环境体检与自愈中心」）**：侧边栏「多模型协同」右侧新增直达入口（`activeView: 'health'`），并行检测 Git/工具链/磁盘/CLI 登录态、`api.github.com` 5 秒连通性与代理配置、旧版全局 `coco-multi-model-team` 残留冲突与群绑定目录有效性，每项红灯自带一键自愈与脱敏诊断报告导出。
+  5. **模块 C（桥接原生 `BotGroup` 真实多 Bot 群聊）**：支持一键物化并增量同步协同群与 Bot 员工为原生 `Bot` + `BotGroup` 房间，直接打开原生 `BotGroupChat` 生产级群聊；默认总指挥主导（可切仅 `@` 点名 / 全员并发），自动注入岗位读写权限边界 `seed`、拦截不支持原生 Bot 的模型并处理重名退避，删群时安全回收仅本群托管创建的原生资源。
+  6. **模块 D（右侧栏群组 Token 分布与高占用压缩提醒）**：右侧栏用量看板新增「按协同群组 / 项目分布」聚合视图，并在当前会话上下文占用达到 `>= 75%` / `>= 90%` 时于标题栏被动显示语义色徽标（点击一键复制 `/compact` 并展开上下文详情）。
 - **当前待办队列（新对话直接从这里继续）**：
   - 等待用户在本机 `v1.1.0` 实机目视验收 A / B / C / D 四大能力，按反馈规划下一迭代。
 - **协作模式与硬红线**：

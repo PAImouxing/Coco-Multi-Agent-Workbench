@@ -2,6 +2,14 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.1.1 (2026-12-05)
+
+- **「多模型协同」升级为聊天优先交互（左键直进群聊，右键群详细设置）**：
+  - 左侧栏「多模型协同」下的协同群支持**左键直接进入真实多 Bot 群聊**：已物化的原生群聊直接秒开，不再重复走同步 RPC；未物化或原生群已删时自动同步并打开；若群内包含暂不支持原生 Bot 的模型（如 `Gemini CLI`），显式报错并自动跳转至该群「群详细设置」页。
+  - 新增原生风格右键菜单（**进入群聊 / 群详细设置… / 单会话发起 / 删除群组**），内置连点防重入并发锁防止重复建群，并联动原生群聊与设置页双态高亮；同时在 `Bots` 侧边栏的托管群右键菜单中新增「协同群详细设置…」直达入口。
+- **Skill 安装器双入口 YAML frontmatter 强校验**：
+  - `installMarketplaceSkill` 与 `writeLocalMarketplaceSkill` 统一复用内核 `declaredSkillMetadata` 在写盘前做 Fail Fast 校验，彻底拦截缺少合法 YAML frontmatter（`---` 包裹且含非空 `name` 与 `description`）的损坏内容落盘，避免污染本机全局技能目录。
+
 ## v1.1.0 (2026-12-04)
 
 - **真实多 Bot 群聊协同（桥接原生 `BotGroup` 引擎）**：

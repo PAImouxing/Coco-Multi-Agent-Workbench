@@ -114,6 +114,11 @@ corepack pnpm run typecheck
 
 ## Changelog
 
+### v1.1.1
+
+- **Chat-First Multi-Model Team Sidebar**: Left-clicking any Multi-Model Team group in the sidebar now fast-opens its native multi-Bot group chat directly (auto-syncing on first open, falling back to group settings with a clear error when unsupported models are present, with an in-flight lock to prevent duplicate rooms). Right-clicking opens a native context menu (**Enter Group Chat / Group Details & Settings… / Single-Session Launch / Delete Group**), and managed groups in the `Bots` list also expose a direct **Team Group Settings…** menu item.
+- **Skill Installer Frontmatter Guard**: Both marketplace remote installs and local skill writes now validate YAML frontmatter (`name` + `description`) via `declaredSkillMetadata` before touching disk, preventing malformed `SKILL.md` files from breaking host skill loaders.
+
 ### v1.1.0
 
 - **Real Multi-Bot Group Chat (Native `BotGroup` Bridge)**: One-click materialization and incremental sync of Multi-Model Team groups and Bot employees into native Coco `Bot` / `BotGroup` rooms with `@mentions`, hand-off loop guards, approval dock, and selectable reply modes (`Commander-led` default / `Mentions only` / `All`), plus safe managed-resource cleanup on group deletion.
