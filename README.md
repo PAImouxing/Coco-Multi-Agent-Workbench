@@ -114,6 +114,12 @@ corepack pnpm run typecheck
 
 ## Changelog
 
+### v1.1.4
+
+- Replaced the 6 legacy appearance presets with **9 anime/mecha character workbench themes** (each with Light & Dark palettes, gradient sidebar, hazard stripes, and scan beam): **Rei · Unit-00** (default), **Hatsune Miku · 01**, **Asuka · Unit-02**, **EVA-01**, **Frieren**, **Zero Two**, **Rem**, **Lucy (Night City)**, and **Gojo (Infinite Void)**.
+- Added per-character translucent **SVG lineart backdrops** and a non-blocking **boot sync ceremony** with tailored bilingual cues, sync ring, Web Speech character voices, 9 Web Audio synth recipes, and instant `Esc` skip.
+- Added per-character local custom asset imports (lineart image, pilot avatar, and custom boot WAV/MP3 audio) in Settings → Appearance.
+
 ### v1.1.3
 
 - **Model & Reasoning Effort Pickers Across All Group Flows**: Added live-discovered model and reasoning-effort (`effort`) selectors beside every agent picker (Create Group custom members & preset roles, Group Settings core roles & employee editor), automatically clearing stale model/effort on agent switch and forwarding `launch: { model, options: { effort } }` (or `null` when reset) to native multi-Bot group chats.
