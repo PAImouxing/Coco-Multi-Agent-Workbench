@@ -143,10 +143,15 @@ export function useMarketplaceState() {
             toast.error(result.error)
           }
         } else {
-          const result = await window.api.skills.marketplaceInstall({
-            skillId: item.id,
-            rawSkillUrl: item.rawSkillUrl
-          })
+          const result = item.inlineContent
+            ? await window.api.skills.marketplaceWriteLocal({
+                skillId: item.id,
+                content: item.inlineContent
+              })
+            : await window.api.skills.marketplaceInstall({
+                skillId: item.id,
+                rawSkillUrl: item.rawSkillUrl ?? ''
+              })
           if (result.ok) {
             await refresh()
             const syncCount = result.installedPaths?.length ?? 1
@@ -167,10 +172,14 @@ export function useMarketplaceState() {
   )
 
   const openSkillPreview = useCallback(async (item: CocoSkillMarketItem): Promise<void> => {
+    if (item.inlineContent) {
+      setPreviewState({ item, loading: false, content: item.inlineContent, error: null })
+      return
+    }
     setPreviewState({ item, loading: true, content: null, error: null })
     const result = await window.api.skills.marketplacePreview({
       skillId: item.id,
-      rawSkillUrl: item.rawSkillUrl
+      rawSkillUrl: item.rawSkillUrl ?? ''
     })
     setPreviewState({
       item,

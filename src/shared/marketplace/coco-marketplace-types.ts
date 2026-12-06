@@ -4,8 +4,12 @@ export type ExpertMarketCategoryId =
   | 'all'
   | 'engineering'
   | 'design'
-  | 'research'
+  | 'office'
   | 'content'
+  | 'marketing'
+  | 'finance'
+  | 'research'
+  | 'legal'
   | 'data'
   | 'automation'
 
@@ -42,6 +46,7 @@ export type MarketplaceCategoryDef<T extends string = string> = {
 export type PluginMarketCategoryId =
   | 'all'
   | 'office'
+  | 'cn-platform'
   | 'dev'
   | 'browser'
   | 'data'
@@ -50,10 +55,15 @@ export type PluginMarketCategoryId =
 
 export type SkillMarketCategoryId =
   | 'all'
+  | 'documents'
   | 'engineering'
   | 'debugging'
-  | 'documents'
   | 'frontend'
+  | 'content'
+  | 'marketing'
+  | 'finance'
+  | 'research'
+  | 'legal'
   | 'planning'
   | 'workflow'
 
@@ -101,7 +111,8 @@ export type CocoSkillMarketItem = {
   category: Exclude<SkillMarketCategoryId, 'all'>
   sourceRepo: string
   repoUrl: string
-  rawSkillUrl: string
+  rawSkillUrl?: string
+  inlineContent?: string
   badge?: string
   featured?: boolean
   tags: string[]

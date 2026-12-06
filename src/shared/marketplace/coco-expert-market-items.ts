@@ -4,19 +4,25 @@ import type {
   MarketplaceCategoryDef,
   MarketplaceFeaturedCollection
 } from './coco-marketplace-types'
+import { COCO_EXPERT_MARKET_CN_BUSINESS } from './coco-expert-market-cn-business'
+import { COCO_EXPERT_MARKET_CN_PRO } from './coco-expert-market-cn-pro'
 
 export const COCO_EXPERT_MARKET_CATEGORIES: readonly MarketplaceCategoryDef<ExpertMarketCategoryId>[] =
   [
     { id: 'all', label: '全部' },
     { id: 'engineering', label: '技术工程' },
     { id: 'design', label: '产品设计' },
-    { id: 'research', label: '调研分析' },
+    { id: 'office', label: '办公管理' },
     { id: 'content', label: '内容创作' },
+    { id: 'marketing', label: '营销电商' },
+    { id: 'finance', label: '金融投研' },
+    { id: 'research', label: '教育科研' },
+    { id: 'legal', label: '法律财税' },
     { id: 'data', label: '数据智能' },
     { id: 'automation', label: '效率自动化' }
   ]
 
-export const COCO_EXPERT_MARKET_ITEMS: readonly CocoExpertMarketItem[] = [
+const COCO_EXPERT_MARKET_CORE_ITEMS: readonly CocoExpertMarketItem[] = [
   {
     id: 'fullstack-architect',
     name: '全栈架构专家',
@@ -124,6 +130,12 @@ export const COCO_EXPERT_MARKET_ITEMS: readonly CocoExpertMarketItem[] = [
   }
 ]
 
+export const COCO_EXPERT_MARKET_ITEMS: readonly CocoExpertMarketItem[] = [
+  ...COCO_EXPERT_MARKET_CORE_ITEMS,
+  ...COCO_EXPERT_MARKET_CN_BUSINESS,
+  ...COCO_EXPERT_MARKET_CN_PRO
+]
+
 export const COCO_MARKETPLACE_FEATURED_COLLECTIONS: readonly MarketplaceFeaturedCollection[] = [
   {
     id: 'experts-engineering',
@@ -175,62 +187,62 @@ export const COCO_MARKETPLACE_FEATURED_COLLECTIONS: readonly MarketplaceFeatured
     ]
   },
   {
+    id: 'skills-office',
+    tab: 'skills',
+    title: '办公与文档全套',
+    subtitle: 'Word/PPT/Excel/PDF 检查、标书与周报提炼',
+    categoryId: 'documents',
+    iconKey: 'doc',
+    quickItems: [
+      { label: 'Word 文档检查', query: 'Word' },
+      { label: '方案与标书生成', query: '标书' }
+    ]
+  },
+  {
+    id: 'skills-content',
+    tab: 'skills',
+    title: '内容与营销电商',
+    subtitle: '去 AI 味、公众号/小红书图文与电商转化',
+    categoryId: 'content',
+    iconKey: 'sparkles',
+    quickItems: [
+      { label: '去 AI 味改写', query: '去AI味' },
+      { label: '公众号与小红书', query: '小红书' }
+    ]
+  },
+  {
     id: 'skills-engineering',
     tab: 'skills',
-    title: '工程开发规范',
-    subtitle: '代码审查、架构规划与高效排障',
+    title: '研发与设计规范',
+    subtitle: '系统排障、精准改代码与 UI/UX 审查',
     categoryId: 'engineering',
     iconKey: 'code',
     quickItems: [
-      { label: '系统排障与调试', query: 'debug' },
-      { label: '代码审查与重构', query: 'review' }
+      { label: '外科手术式改代码', query: '精准' },
+      { label: 'UI/UX 高级审查', query: 'UI' }
     ]
   },
   {
-    id: 'skills-frontend',
-    tab: 'skills',
-    title: '前端与界面设计',
-    subtitle: 'UI 审美指南与现代化页面构建',
-    categoryId: 'frontend',
-    iconKey: 'design',
-    quickItems: [
-      { label: '前端设计指南', query: 'design' },
-      { label: '页面体验审查', query: 'ui' }
-    ]
-  },
-  {
-    id: 'skills-workflow',
-    tab: 'skills',
-    title: '文档与工作流',
-    subtitle: '方案沉淀、文档处理与自动化协作',
-    categoryId: 'workflow',
-    iconKey: 'workflow',
-    quickItems: [
-      { label: '文档生成与整理', query: 'doc' },
-      { label: '工作流编排', query: 'workflow' }
-    ]
-  },
-  {
-    id: 'plugins-office',
+    id: 'plugins-cn-platform',
     tab: 'plugins',
-    title: '办公与文档协作',
-    subtitle: '连接团队文档、消息与任务看板',
-    categoryId: 'office',
-    iconKey: 'notion',
+    title: '国内官方生态',
+    subtitle: '企微/公众号、B站开放平台、飞书与高德',
+    categoryId: 'cn-platform',
+    iconKey: 'feishu',
     quickItems: [
-      { label: 'Notion 知识库', query: 'notion' },
-      { label: '飞书 / 钉钉协作', query: '飞书' }
+      { label: '企业微信 / 公众号', query: '微信' },
+      { label: 'B站 / 火山引擎', query: '火山' }
     ]
   },
   {
     id: 'plugins-dev',
     tab: 'plugins',
-    title: '研发与代码工具链',
-    subtitle: '直连 GitHub、文档检索与代码库',
+    title: '研发与 AI 推理链',
+    subtitle: 'GitHub、Context7、DeepSeek 推理与云效',
     categoryId: 'dev',
     iconKey: 'github',
     quickItems: [
-      { label: 'GitHub MCP', query: 'github' },
+      { label: 'DeepSeek 深度推理', query: 'deepseek' },
       { label: 'Context7 文档检索', query: 'context7' }
     ]
   },
@@ -238,12 +250,12 @@ export const COCO_MARKETPLACE_FEATURED_COLLECTIONS: readonly MarketplaceFeatured
     id: 'plugins-browser',
     tab: 'plugins',
     title: '浏览器与数据连接',
-    subtitle: '网页自动化、数据库与实时搜索',
+    subtitle: 'Playwright、Chrome DevTools 与数据库',
     categoryId: 'browser',
     iconKey: 'playwright',
     quickItems: [
       { label: 'Playwright 浏览器', query: 'playwright' },
-      { label: '数据库与检索', query: 'sql' }
+      { label: 'SQLite / Postgres', query: 'sql' }
     ]
   }
 ]
