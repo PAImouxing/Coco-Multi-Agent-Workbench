@@ -377,30 +377,26 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
               />
             ) : (
               <>
-                <div className="grid grid-cols-[repeat(auto-fit,minmax(104px,1fr))] gap-1.5">
-                  <div className="coco-quota-stat-tile min-w-0 rounded-2xl px-3 py-2">
-                    <div className="truncate text-[10px] font-medium tracking-wide text-muted-foreground">
-                      在线代理
-                    </div>
-                    <div className="mt-0.5 truncate text-[14px] font-semibold tabular-nums text-foreground">
-                      {summary.activeCount} / {summary.totalCount}
-                    </div>
-                  </div>
-                  <div className="coco-quota-stat-tile min-w-0 rounded-2xl px-3 py-2">
-                    <div className="truncate text-[10px] font-medium tracking-wide text-muted-foreground">
-                      最高占用
-                    </div>
-                    <div
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1 py-0.5 text-[11px] text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>在线代理</span>
+                    <span className="font-semibold tabular-nums text-foreground">
+                      {summary.activeCount}/{summary.totalCount}
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>最高占用</span>
+                    <span
                       className={cn(
-                        'mt-0.5 truncate text-[14px] font-semibold tabular-nums',
+                        'font-semibold tabular-nums',
                         summary.peakUsedPercent === null
                           ? 'text-muted-foreground'
                           : QUOTA_TEXT_TONE_CLASS[summary.peakTone]
                       )}
                     >
                       {summary.peakUsedPercent === null ? '—' : `${summary.peakUsedPercent}%`}
-                    </div>
-                  </div>
+                    </span>
+                  </span>
                 </div>
 
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2">

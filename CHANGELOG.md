@@ -2,6 +2,14 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.1.18 (2026-12-06)
+
+- **严格按 Apple HIG（`dickwu/apple-design-skill`）与真实光学 Liquid Glass（`admos98/liquid-glass-suite`）重构全站与各子页面**：
+  - **欢迎页彻底去白板化**：删除居中大白卡片与多余堆砌信息，改为画面最底部 `44px` 极轻盈 Clear Liquid Glass 悬浮胶囊 Dock（仅放 `创建工作区`、`添加项目` 与最近工作区快启），把 90%+ 高清动态壁纸完整还给画面、绝不遮脸。
+  - **真实光学折光边 + 去塑料重外投影**：为灵动岛、底部悬浮 Dock 与悬浮球落地四向内折光 rim 与 `mask-composite: exclude` 渐变镜面折光边框，移除廉价塑料感重外投影。
+  - **De-nest 禁止玻璃套玻璃 + 右侧栏减法**：毛玻璃侧栏内部卡片取消叠加模糊与厚白底；砍掉「在线代理 / 最高占用」两块臃肿大白砖，合并为顶部一行极轻纯文字状态摘要。
+  - **全子页面统一**：市场页（技能/专家/连接器）升级清透顶栏 + 胶囊搜索框 + 去重影冰瓷卡片；设置中心与弹窗统一为 macOS 风格大圆角 Regular 液态玻璃。
+
 ## v1.1.17 (2026-12-06)
 
 - **全主题自适应 iPhone Liquid Glass 液态玻璃设计语言**：

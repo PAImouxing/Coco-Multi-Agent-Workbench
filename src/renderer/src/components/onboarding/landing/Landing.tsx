@@ -9,14 +9,12 @@ import {
   githubProjectKeys,
   isPreflightIssueDismissed
 } from './landing-preflight-dismissal'
-import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { hasGitHubBackedProject, type PreflightIssue } from './landing-preflight-issues'
 import { useLandingPreflightRuntime } from './landing-preflight-runtime'
 import { useLandingOrcaStarState, type LandingStarState } from './landing-github-star-state'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type { LandingShortcutItem } from './landing-layout'
 import { CocoLandingCommandHub } from './CocoLandingCommandHub'
 
 // Do not deep-link to /stargazers: GitHub 404s that page for users without repo write access.
@@ -214,9 +212,6 @@ export default function Landing(): React.JSX.Element {
     repos.length > 0 && repos.every((repo) => isGitRepoKind(repo))
       ? t('auto.components.NewWorkspaceComposerModal.createWorktree', 'Create worktree')
       : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')
-  const moveUpLabel = t('auto.components.Landing.moveUpWorkspace', 'Move up workspace')
-  const moveDownLabel = t('auto.components.Landing.moveDownWorkspace', 'Move down workspace')
-  const hasProjects = repos.length > 0
   const hasGitHubProject = useMemo(() => hasGitHubBackedProject(repos), [repos])
   const showGitHubSupportFooter = repos.length === 0 || hasGitHubProject
 
@@ -224,31 +219,11 @@ export default function Landing(): React.JSX.Element {
   const { preflightIssues } = useLandingPreflightRuntime()
   const [starState, setStarState] = useLandingOrcaStarState()
 
-  const createWorktreeShortcut = useShortcutKeyDetails('workspace.create')
-  const previousWorktreeShortcut = useShortcutKeyDetails('worktree.navigateUp')
-  const nextWorktreeShortcut = useShortcutKeyDetails('worktree.navigateDown')
-  const shortcuts = useMemo<LandingShortcutItem[]>(() => {
-    return [
-      { id: 'create', shortcut: createWorktreeShortcut, action: createActionLabel },
-      { id: 'up', shortcut: previousWorktreeShortcut, action: moveUpLabel },
-      { id: 'down', shortcut: nextWorktreeShortcut, action: moveDownLabel }
-    ]
-  }, [
-    createActionLabel,
-    moveUpLabel,
-    moveDownLabel,
-    createWorktreeShortcut,
-    nextWorktreeShortcut,
-    previousWorktreeShortcut
-  ])
-
   return (
-    <div className="absolute inset-0 flex items-end justify-center bg-background pb-10">
+    <div className="absolute inset-0 flex items-end justify-center bg-background pb-7">
       <div className="flex w-full justify-center px-6">
         <CocoLandingCommandHub
-          hasProjects={hasProjects}
           createActionLabel={createActionLabel}
-          shortcuts={shortcuts}
           preflightSlot={
             preflightIssues.length > 0 ? (
               <PreflightBanner issues={preflightIssues} repos={repos} />

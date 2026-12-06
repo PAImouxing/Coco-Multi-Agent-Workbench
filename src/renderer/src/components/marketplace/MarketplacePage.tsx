@@ -210,7 +210,7 @@ export default function MarketplacePage(): React.JSX.Element {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-background text-foreground">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-card/80 px-6 py-3">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/40 bg-background/35 px-6 py-3 backdrop-blur-md">
         <div className="flex items-center gap-6">
           {tabs.map((tab) => {
             const Icon = tab.icon
@@ -239,7 +239,7 @@ export default function MarketplacePage(): React.JSX.Element {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex h-8 w-56 items-center gap-1.5 rounded-md border border-input bg-card/60 px-2.5">
+          <div className="flex h-8 w-56 items-center gap-1.5 rounded-full border border-border/50 bg-background/45 px-3">
             <Search className="size-3.5 shrink-0 text-muted-foreground" />
             <input
               type="text"
