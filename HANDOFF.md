@@ -1,41 +1,25 @@
 # Coco（Orca 魔改版）AI Agent 交接文档
 
-> 状态更新于 2026-12-05。当前已发布最新版本 **v1.1.7**（公开自动更新仓库 `PAImouxing/Coco-Releases`，公网 `latest.yml` HTTP 200，本机已静默覆盖安装 `1.1.7.0` 并拉起）；源码公开仓库 `PAImouxing/Coco-Multi-Agent-Workbench`（分支 `main`，commit `0a549ee0d37`）。
+> 状态更新于 2026-12-05。当前已发布最新版本 **v1.1.9**（公开自动更新仓库 `PAImouxing/Coco-Releases`，本机已静默覆盖安装 `1.1.9`）；源码公开仓库 `PAImouxing/Coco-Multi-Agent-Workbench`（分支 `main`，commit `f13a4cf87df`）。
 
 ## 0. 当前工作区状态快照（先读这里）
 
 - **项目记忆锚点**：
   - 基线：`v1.2`（[BASELINE.md](file:///D:/软件/coco/.project-memory/BASELINE.md)）
-  - 滚动日志：最新 `#39`（[STATE_LOG.md](file:///D:/软件/coco/.project-memory/STATE_LOG.md)，`#1`–`#16` 已归档至 `.project-memory/archive/STATE_LOG_202612.md`）
-  - 本地全局规则与审美记忆：`C:\Users\amd\.gemini\config\rules\global-rules.md`、`C:\Users\amd\.gemini\memory\design-aesthetics.md`、`preferences.md`、`lessons-learned.md`
-- **当前已发布最新安装包**：**`v1.1.7`**（[PAImouxing/Coco-Releases v1.1.7](https://github.com/PAImouxing/Coco-Releases/releases/tag/v1.1.7)，`coco-windows-setup.exe` `210,471,535` 字节；本机已静默覆盖安装至 `C:\Users\amd\AppData\Local\Programs\coco\Coco.exe`，`InstalledVersion=1.1.7.0`）。
-- **最新核心交付（`v1.1.7` / `#39`）**：
-  1. **6 套单模式角色主题一镜到底审美重构（零割裂感、100% 适配 Coco 真实三栏工作台）**：
-     - `asuka`（明日香深色炭黑 `#0d0f13`/`#ff354d`）、`unit00`（绫波丽浅色冰蓝白 `#eff6fa`/`#176b91`）、`lucy`（露西赛博）、`raiden`（雷电将军一心净土）、`rhine`（莱茵生命）全部升级为同源无水印超清线稿/壁纸「一镜到底」开场（`CocoAnimeOpBootView.tsx`），平滑归位至工作台右侧安全区（精准避开左栏导航与右栏额度看板，内置官方 `nerv-logo.svg` 与 6 套独立原创几何母题 `CocoThemeUnitWatermark.tsx`）。
-     - `miku`（初音未来）独立定制黑胶唱片旋转 + 横屏 DAW 声波 3 幕开场（`CocoMikuBootView.tsx`）与深色玻璃胶囊材质。
-     - 全面替换 6 套无水印高清线稿（`*-lineart.webp`）与 6 套独立高分现代动画头像（`*-avatar.webp`）。
-  2. **3 项高价值拓展（`CocoThemeQuickDock.tsx` + `coco-boot-video-store.ts` + `coco-mecha-theme.css`）**：
-     - **自定义本地视频片头 + 同源工作台壁纸导入**：支持每套主题独立导入/清除本地 `MP4/WebM` 视频片头（IndexedDB 持久化）与工作台壁纸（PNG/JPG/WebP，上限 4 MB）；导入壁纸同时联动一镜到底开场与工作台背景。
-     - **主题自适应流光渐变边框输入框**：零侵入挂载到 Coco 原生聊天输入框 `.native-chat-composer-card`（后台休眠自动 `0fps` 暂停）。
-     - **背景线稿浓度滑块与专注模式**：右下角快捷控制台（`Alt+Shift+R`）支持 0%–80% 实时浓度滑块（默认 48%，同时联动自定义壁纸）与「专注隐背景」一键开关。
-  3. **既有核心能力基线（`v1.1.0`–`v1.1.6`）**：
-     - 真实多 Bot 群聊协同（桥接原生 `BotGroup`、自定义成员/预设模板双模式、具体模型 + 思考深度透传、允许删空所有群组 + 0 群空态）、一键环境体检与自愈中心、Skill 安装器 YAML frontmatter 强校验、右侧栏群组 Token 分布与高占用压缩提醒。
-- **关键源码锚点（下次改主题/视觉直接定位）**：
-  - 开场路由与引擎：`src/renderer/src/components/settings/appearance/themes/CocoBootSequenceOverlay.tsx`、`CocoAnimeOpBootView.tsx`、`CocoMikuBootView.tsx`、`coco-boot-video-store.ts`
-  - 三栏背景、母题与控制台：`CocoThemeArtworkBackdrop.tsx`、`CocoThemeUnitWatermark.tsx`、`CocoEvaUnitWatermark.tsx`、`CocoThemeQuickDock.tsx`
-  - 预设与样式：`coco-theme-presets.ts`、`coco-theme-preset-data.ts`、`coco-theme-style-profiles.ts`、`src/renderer/src/assets/coco-mecha-theme.css`
-  - 原生聊天输入框锚点：`src/renderer/src/components/native-chat/composer/editor/NativeChatComposerField.tsx`（`.native-chat-composer-card`）
-- **验证状态（`v1.1.7`）**：
-  - **已实测通过**：`coco-theme-presets.test.ts`（4/4）、`npm run check:code-quality:changed`（9 项门禁 0 findings）、`typecheck:web`（16,984 文件 0 errors）及打包期 5 大项目全量 `typecheck`（0 errors）、Husky `pre-commit`、Windows 生产打包（退出码 0，6 项封装校验全 OK）、公网 `latest.yml`（HTTP 200，`version: 1.1.7`）、本机静默覆盖安装（退出码 0，`InstalledVersion=1.1.7.0`）。
-  - **未验证**：用户在实装版 `v1.1.7` 中的实机目视与交互验收。
-- **当前待办队列（下次接手直接从这里继续）**：
-  1. 收集用户在实装版 `v1.1.7` 中对 6 套主题、自定义视频片头/壁纸导入与流光输入框的实机反馈，按需做细节微调。
-  2. 用户确认无需保留旧预览图后，清理 `D:\软件\豆包\下载` 下的临时验收截图（如 `coco-eva-oneshot-dual.png`、`coco-miku-bespoke-4acts.png` 等）。
-  3. 后续可选迭代项（见 `backlog.md`）：SSH 闭包、NativeChat 用量 Dock、i18n 孤儿文案回收等。
+  - 滚动日志：最新 `#42`（[STATE_LOG.md](file:///D:/软件/coco/.project-memory/STATE_LOG.md)，`#1`–`#16` 已归档至 `.project-memory/archive/STATE_LOG_202612.md`）
+  - 本地全局规则与审美记忆：`C:\Users\amd\.gemini\config\rules\global-rules.md`（已补入「用户钻牛角尖时当场叫停给现成开源方案」+「视觉与多媒体零盲交门禁」两条硬红线）、`C:\Users\amd\.gemini\memory\design-aesthetics.md`、`preferences.md`、`lessons-learned.md`
+  - **已装全局设计/交互 Skill**（位于 `C:\Users\amd\.gemini\config\skills\`）：`leibox`、`lsf-website-design`、`frontend-design`、`web-design-guidelines`。
+- **当前已发布最新安装包**：**`v1.1.9`**（[PAImouxing/Coco-Releases v1.1.9](https://github.com/PAImouxing/Coco-Releases/releases/tag/v1.1.9)，commit `f13a4cf87df`，`coco-windows-setup.exe` `303,518,095` 字节；本机已静默覆盖安装至 `C:\Users\amd\AppData\Local\Programs\coco\Coco.exe`，`InstalledVersion=1.1.9`，未触碰 Orca）。
+- **`v1.1.9` 已落地核心特性（`#42`）**：
+  1. **7 套跨生态 100% 纯动态视频官方预设**（零静态图、零水印、离线开箱秒播，共 `74.79 MB`）：`1. 鲸鱼娘·深海蓝瞳`（8s 大肥鱼线稿片头）、`2. 雨夜透明伞·霓虹`、`3. 星海之心·蓝光`（8s 流光线稿→睁眼片头）、`4. 星花觉醒·2K线稿`（12s 星点线稿→花海睁眼 + `5.5s–11.6s` 高光段循环）、`5. 鸣潮·守岸人星海`（15s 3D CG 回眸 + `7.5s–14.8s` 高光段循环）、`6. 赛博紫金·地平线`（8s 紫金脉冲片头 + 配套网格背景）、`7. 银发琉璃·4K梦境`（4K 动态 + 纯视频柔焦渐清）；旧主题 ID 自动平滑迁移。
+  2. **每套自带开源免版权氛围 BGM + 失焦/最小化自动暂停 + 主页面一键开关**：7 首响度均衡轻音乐（共 `14.64 MB`）；[CocoThemeBgmPlayer.tsx](file:///D:/软件/coco/src/renderer/src/components/settings/appearance/themes/CocoThemeBgmPlayer.tsx) 监听 `blur` / `focus` / `visibilitychange` / `pagehide` / `beforeunload`，窗口最小化、关闭或切到其他软件时 200ms 淡出暂停，切回聚焦时 300ms 淡入恢复，开机片头播音时自动避让；主页面右下角常驻独立一键音乐开关按钮。
+  3. **零闪屏纯净开机片头 + 透明手写线条欢迎页 + 极透玻璃与额度条融色**：同步初始化内置片头视频彻底根治首帧闪黑底代码页 Bug，彻底移除居中文字标题与底部进度条；欢迎页移除正中黑底方块，改为底部居中避让人物面部 + Coco 原版透明手写线条标；全站极透轻烟熏玻璃 + 右侧额度条主题双色渐变 + 极简清透水波纹点击；100% 保留原版左右侧栏布局与 Bots 头像。
+- **待用户确认的收尾项**：
+  - 临时目录 `D:\软件\豆包\下载\`（含 `.lineart-venv`、`dsh-skins-catalog`、`dynamic-skins-v4`、`boot-intros-v5`、`v119-verify`、`coco-skin-gallery.html`）按规则保留至用户确认项目完结后再清理。
 - **协作纪律与硬红线（严禁触犯）**：
-  - **先白话复述 + 主动衍生拓展 + 三问前置硬阻断**：每轮正式方案或阶段推进回复必须先用白话复述目标与进度，主动指出体验/架构盲点；涉及新功能、架构/视觉方案变更或跨文件改造时，首轮严禁调用改代码工具，必须完成三问核验并获明确拍板后再动代码。
-  - **视觉与素材红线**：严格对照 `design-aesthetics.md`；绝不加桌宠；绝不套用单一开机模板；绝不把参考图直接裁剪塞进产品；绝不用算法从彩图硬抠伪线稿。
-  - **仓库与环境红线**：严禁触碰本机正式版 Orca（`*\Programs\orca`、`%APPDATA%\Orca` 及 Orca 进程）；严禁 `--no-verify`；未经许可不派活 Codex；禁止在 shadcn `<Button>` 上追加自定义样式覆盖、禁止 `0.0`/`1.0` 小数写法、禁止 SVG 硬编码 `fill="#..."`；打包脚本路径 `C:\Users\amd\.gemini\antigravity\brain\42936dec-6e13-4b0a-acc5-8e48a206d279\scratch\build-win-v111.bat`（执行前务必 `Set-Location "D:\软件\coco"` 再调 `cmd /c`）。
+  - **先白话复述 + 三问前置硬阻断**：涉及新功能、架构/视觉方案变更或跨文件改造时，未获明确拍板严禁改正式源码。
+  - **视觉与素材红线**：绝不加桌宠；绝不乱配不相关开机片头；绝不擅改原版左右栏布局；绝不未自查截屏就交差。
+  - **仓库与环境红线**：严禁触碰本机正式版 Orca（`*\Programs\orca`、`%APPDATA%\Orca` 及 Orca 进程）；严禁 `--no-verify`；未经许可不派活 Codex；遵循 `oxlint-design-system.json` 与 `STYLEGUIDE.md`。
 - **隔离启动命令（本机 `cmd` 执行，严禁触碰 `%APPDATA%\Orca`）**：
   ```bat
   set "ORCA_DEV_USER_DATA_PATH=D:\软件\coco\.coco-dev-profile" && "D:\软件\coco\node_modules\electron\dist\electron.exe" "D:\软件\coco" --user-data-dir="D:\软件\coco\.coco-dev-profile"
