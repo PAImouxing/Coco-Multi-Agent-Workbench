@@ -4,7 +4,7 @@
 
 ## 1. 当前状态快照
 
-- **版本与仓库**：`v1.1.11` 已本地提交（`71a365dbc79`，尚未推送至远端/Releases）并完成打包（`dist\coco-windows-setup.exe` `289.69 MB`）；本机已静默覆盖安装至 `C:\Users\amd\AppData\Local\Programs\coco\Coco.exe`（`1.1.11.0`，未触碰 Orca）；源码仓库 `PAImouxing/Coco-Multi-Agent-Workbench`（`main`）。
+- **版本与仓库**：`v1.1.11` 已发布至 `PAImouxing/Coco-Releases`（`coco-windows-setup.exe` `289.69 MB`）；源码 `PAImouxing/Coco-Multi-Agent-Workbench`（`main` 已同步）；本机已静默覆盖安装至 `C:\Users\amd\AppData\Local\Programs\coco\Coco.exe`（`1.1.11.0`，未触碰 Orca）。
 - **核心已落地（#44–#46）**：7 套纯动态视频预设按实拍抽帧重做独立色板（星花觉醒/银发琉璃切清透浅色琉璃，其余 5 套深色拉开明显色相）+ 左右侧栏 `.bg-worktree-sidebar`/`.bg-sidebar` 单层对称毛玻璃；左侧能力入口重构为单入口「专家 · 技能 · 连接器」三标签能力中心（含 9 个专家模板与专题卡）；客户端网络实现 `net.request` 账密探测、严格 opt-in 子进程注入防绕过、账密失焦脱敏与零设计系统告警。
 - **待确认收尾**：临时目录 `D:\软件\豆包\下载\` 保留至用户确认项目完结后再清理。
 
