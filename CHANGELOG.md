@@ -2,6 +2,15 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.1.10 (2026-12-05)
+
+- **根治动态壁纸压盖前景文字与面板磨砂滑块失效双 Bug**：
+  - 将全屏动态视频层通过 `createPortal(..., document.body)` 物理剥离至 `document.body` 最底层（`z-index: 0`），主界面 `#root` 固定于 `z-index: 1`，彻底根治壁纸亮度拉高时压盖左右侧栏与欢迎页文字的问题。
+  - 将右侧栏 `.bg-sidebar` 补齐进毛玻璃规则，与左侧栏和卡片统一绑定 `--coco-glass-blur`，使「面板磨砂通透度」滑块（`0px–28px`）实时生效。
+- **修复「Coco 客户端网络」擅改本地配置与强行覆盖终端/CLI 代理环境漏洞**：
+  - 彻底解耦「检测连通性与出口 IP」与本地保存（探测仅用当前草稿走隔离探针，绝不落盘）；移除输入框失焦（`onBlur`）自动保存，新增「保存并应用」与「放弃」按钮。
+  - 新增「同步注入内置终端与 AI CLI 代理环境」开关（`httpProxyInjectChildEnv`，默认关闭），保护本机终端及 Antigravity / Claude / Codex 原有代理环境不被强行覆盖。
+
 ## v1.1.9 (2026-12-05)
 
 - **7 套跨生态纯动态视频皮肤 + 独立大片开机片头 + 专属氛围背景音乐（BGM）与失焦自动暂停**：

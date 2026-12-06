@@ -12,6 +12,7 @@ import { cn } from '@/lib/class-names'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
+import { Switch } from '../../ui/switch'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 
@@ -40,6 +41,7 @@ export function CocoClientNetworkSection({
 }: CocoClientNetworkSectionProps): React.JSX.Element {
   const savedProxyUrl = settings.httpProxyUrl ?? ''
   const savedBypass = settings.httpProxyBypassRules ?? ''
+  const injectChildEnv = settings.httpProxyInjectChildEnv === true
 
   const [proxyDraft, setProxyDraft] = useState(savedProxyUrl)
   const [proxyDraftSource, setProxyDraftSource] = useState(savedProxyUrl)
@@ -86,6 +88,13 @@ export function CocoClientNetworkSection({
     return { ok: true, proxyUrl: normalized.value, bypassRules: normalizedBypass }
   }
 
+  const handleDiscardDraft = (): void => {
+    setProxyDraft(savedProxyUrl)
+    setBypassDraft(savedBypass)
+    setUrlError(null)
+    setTestResult(null)
+  }
+
   const handleClearProxy = (): void => {
     setProxyDraft('')
     setUrlError(null)
@@ -95,25 +104,29 @@ export function CocoClientNetworkSection({
     }
   }
 
+  // Test uses current draft in an isolated probe session without mutating saved local settings.
   const handleTestConnectivity = async (): Promise<void> => {
     if (testing) {
       return
     }
-    const saved = saveNetworkConfig()
-    if (!saved.ok) {
+    const normalized = normalizeProxyUrl(proxyDraft)
+    if (!normalized.ok) {
+      setUrlError(proxyErrorCopy(normalized.code))
       return
     }
+    const normalizedBypass = normalizeProxyBypassRules(bypassDraft)
+    setUrlError(null)
     setTesting(true)
     setTestResult(null)
     try {
       const result = await window.api.settings.testProxyConnection?.({
-        httpProxyUrl: saved.proxyUrl,
-        httpProxyBypassRules: saved.bypassRules
+        httpProxyUrl: normalized.value,
+        httpProxyBypassRules: normalizedBypass
       })
       setTestResult(
         result ?? {
           ok: false,
-          mode: saved.proxyUrl ? 'configured' : 'system',
+          mode: normalized.value ? 'configured' : 'system',
           egressIp: null,
           latencyMs: null,
           endpoint: null,
@@ -123,7 +136,7 @@ export function CocoClientNetworkSection({
     } catch (error) {
       setTestResult({
         ok: false,
-        mode: saved.proxyUrl ? 'configured' : 'system',
+        mode: normalized.value ? 'configured' : 'system',
         egressIp: null,
         latencyMs: null,
         endpoint: null,
@@ -173,8 +186,8 @@ export function CocoClientNetworkSection({
               </span>
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              配置后，Coco 客户端、自动更新、内置浏览器及 Antigravity / Claude / Codex /
-              终端子进程将统一走此代理线路，避免调用代理时切换 IP 触发风控。
+              默认仅作用于 Coco 客户端、自动更新与内置浏览器，不改写系统代理或本机终端/CLI
+              配置；先检测连通性，点击「保存并应用」后才正式生效。
             </p>
           </div>
         </div>
@@ -194,9 +207,6 @@ export function CocoClientNetworkSection({
                   setUrlError(null)
                 }
               }}
-              onBlur={() => {
-                saveNetworkConfig()
-              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   saveNetworkConfig()
@@ -206,9 +216,14 @@ export function CocoClientNetworkSection({
               className="min-w-[240px] flex-1 font-mono text-xs"
             />
             {hasUnsavedChanges ? (
-              <Button type="button" size="sm" onClick={() => saveNetworkConfig()}>
-                保存
-              </Button>
+              <>
+                <Button type="button" size="sm" onClick={() => saveNetworkConfig()}>
+                  保存并应用
+                </Button>
+                <Button type="button" size="sm" variant="ghost" onClick={handleDiscardDraft}>
+                  放弃
+                </Button>
+              </>
             ) : null}
             {isLockedProxy ? (
               <Button type="button" size="sm" variant="outline" onClick={handleClearProxy}>
@@ -228,9 +243,6 @@ export function CocoClientNetworkSection({
             type="text"
             value={bypassDraft}
             onChange={(event) => setBypassDraft(event.target.value)}
-            onBlur={() => {
-              saveNetworkConfig()
-            }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 saveNetworkConfig()
@@ -238,6 +250,22 @@ export function CocoClientNetworkSection({
             }}
             placeholder="localhost, 127.0.0.1, *.local"
             className="font-mono text-xs"
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-md border border-border/70 bg-muted/25 px-3 py-2">
+          <div className="min-w-0 space-y-0.5">
+            <Label htmlFor="coco-client-proxy-inject-child" className="text-xs font-medium">
+              同步注入内置终端与 AI CLI 代理环境
+            </Label>
+            <p className="text-[11px] text-muted-foreground">
+              关闭时保持本机终端及 Antigravity / Claude / Codex 原有代理配置不被覆盖。
+            </p>
+          </div>
+          <Switch
+            id="coco-client-proxy-inject-child"
+            checked={injectChildEnv}
+            onCheckedChange={(checked) => updateSettings({ httpProxyInjectChildEnv: checked })}
           />
         </div>
 

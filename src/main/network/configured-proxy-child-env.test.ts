@@ -82,4 +82,15 @@ describe('withConfiguredProxyEnv', () => {
     expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
     expect(withConfiguredProxyEnv(undefined)).toBeUndefined()
   })
+
+  it('keeps caller env untouched when httpProxyInjectChildEnv is false', () => {
+    const callerEnv = { PATH: '/usr/bin' }
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: 'localhost',
+      httpProxyInjectChildEnv: false
+    }))
+
+    expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
+  })
 })

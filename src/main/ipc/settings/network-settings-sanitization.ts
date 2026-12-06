@@ -14,6 +14,9 @@ export function sanitizeNetworkSettings(
   if ('httpProxyBypassRules' in args) {
     sanitized.httpProxyBypassRules = normalizeProxyBypassRules(args.httpProxyBypassRules)
   }
+  if ('httpProxyInjectChildEnv' in args && typeof args.httpProxyInjectChildEnv === 'boolean') {
+    sanitized.httpProxyInjectChildEnv = args.httpProxyInjectChildEnv
+  }
   if ('nodeDistMirrorUrl' in args) {
     sanitized.nodeDistMirrorUrl = normalizeNodeDistMirrorUrl(args.nodeDistMirrorUrl).value
   }

@@ -1,6 +1,17 @@
 export type NetworkProxySettings = {
   httpProxyUrl?: string | null
   httpProxyBypassRules?: string | null
+  /** Opt-in: inject proxy env vars into child terminals & AI CLIs; false keeps local CLI/shell env untouched. */
+  httpProxyInjectChildEnv?: boolean | null
+}
+
+export type GlobalNetworkProxySettings = {
+  /** Optional app-level proxy for Electron networking; empty preserves system/inherited proxy env. */
+  httpProxyUrl?: string
+  /** Optional semicolon/comma/newline-separated bypass rules for httpProxyUrl. */
+  httpProxyBypassRules?: string
+  /** Opt-in: inject httpProxyUrl into local PTY terminals and AI CLI child processes (default false to protect local env). */
+  httpProxyInjectChildEnv?: boolean
 }
 
 // One English table: `message` stays English; the settings UI translates by code.
@@ -106,6 +117,9 @@ export function getProxyBypassRulesFromEnvironment(
 export function buildConfiguredProxyEnv(
   settings: NetworkProxySettings | null | undefined
 ): Record<string, string> {
+  if (settings?.httpProxyInjectChildEnv === false) {
+    return {}
+  }
   const proxy = normalizeProxyUrl(settings?.httpProxyUrl)
   if (!proxy.ok || !proxy.value) {
     return {}

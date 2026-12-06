@@ -183,10 +183,6 @@ export type GlobalSettings = GlobalSettingsBase &
     /** Experimental Claude Agent Teams; native panes use a tmux-compatible shim so teammate output stays on the normal PTY path. */
     claudeAgentTeamsMode?: ClaudeAgentTeamsMode
     terminalScrollbackRows: number
-    /** Optional app-level proxy for Electron networking and local PTYs; empty preserves system/inherited proxy env. */
-    httpProxyUrl?: string
-    /** Optional semicolon/comma/newline-separated bypass rules for httpProxyUrl. */
-    httpProxyBypassRules?: string
     /** Optional mirror of nodejs.org/dist for the Node runtime Orca installs on SSH and WSL servers. */
     nodeDistMirrorUrl?: string
     /** Why: corporate TLS-intercepting proxies can break HTTP/2 downloads; opt-in Chromium process-wide HTTP/1.1 switch. */
