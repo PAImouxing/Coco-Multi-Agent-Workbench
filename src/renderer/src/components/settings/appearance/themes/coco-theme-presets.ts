@@ -1,4 +1,4 @@
-import { applyCocoThemeTokensToDocument } from './coco-theme-dom-apply'
+import { applyCocoThemeTokensToDocument, migrateLegacyGlassBlur } from './coco-theme-dom-apply'
 import {
   COCO_THEME_PRESETS,
   DEFAULT_COCO_THEME_ID,
@@ -51,7 +51,7 @@ const DEFAULT_FX_SETTINGS: CocoThemeFxSettings = {
   resumeFx: 'off',
   artworkOpacity: 100,
   artworkBlur: 0,
-  glassBlur: 12
+  glassBlur: 2
 }
 
 function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
@@ -168,7 +168,7 @@ export function readCocoThemeFxSettings(): CocoThemeFxSettings {
     const raw = window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.fx)
     const rec = raw ? readJsonRecord(raw) : null
     if (rec) {
-      return normalizeFxSettings(rec)
+      return migrateLegacyGlassBlur(normalizeFxSettings(rec))
     }
   } catch {
     // Fallback to defaults.

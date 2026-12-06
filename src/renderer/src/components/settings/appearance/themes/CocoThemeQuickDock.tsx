@@ -1,20 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  Eye,
-  EyeOff,
-  Film,
-  FolderInput,
-  ImagePlus,
-  Music,
-  Play,
-  Sparkles,
-  Trash2,
-  Volume2,
-  VolumeX,
-  X
-} from 'lucide-react'
+import { Film, FolderInput, ImagePlus, Music, Trash2, VolumeX, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { CocoThemeQuickDockToggles, type QuickDockFxKey } from './CocoThemeQuickDockToggles'
 import {
   clearCocoThemeMedia,
   hasCocoThemeMedia,
@@ -136,9 +124,7 @@ export function CocoThemeQuickDock(): React.JSX.Element {
     })
   }
 
-  const toggleFx = (
-    key: 'showArtwork' | 'auroraRainEnabled' | 'bgmEnabled' | 'uiSfxEnabled'
-  ): void => {
+  const toggleFx = (key: QuickDockFxKey): void => {
     writeCocoThemeFxSettings({ [key]: !fx[key] })
     sync()
   }
@@ -213,10 +199,25 @@ export function CocoThemeQuickDock(): React.JSX.Element {
               aria-label="动态壁纸亮度"
               className="h-1.5 w-full cursor-pointer accent-primary"
             />
-            <label className="flex items-center justify-between text-2xs">
+            <div className="flex items-center justify-between text-2xs">
               <span className="text-muted-foreground">面板磨砂通透度</span>
-              <span className="font-mono text-3xs tabular-nums">{fx.glassBlur}px</span>
-            </label>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    writeCocoThemeFxSettings({
+                      glassBlur: fx.glassBlur === 0 ? 2 : 0,
+                      artworkOpacity: 100
+                    })
+                    sync()
+                  }}
+                  className="cursor-pointer rounded border border-border/60 px-1.5 py-0.5 text-3xs font-medium text-foreground transition-colors hover:bg-muted/60"
+                >
+                  {fx.glassBlur === 0 ? '已高清直显' : '高清直显 0px'}
+                </button>
+                <span className="font-mono text-3xs tabular-nums">{fx.glassBlur}px</span>
+              </div>
+            </div>
             <input
               type="range"
               min={0}
@@ -319,56 +320,15 @@ export function CocoThemeQuickDock(): React.JSX.Element {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-border/50 pt-2.5">
-            <Button
-              type="button"
-              size="xs"
-              variant={fx.showArtwork ? 'outline' : 'default'}
-              onClick={() => toggleFx('showArtwork')}
-            >
-              {fx.showArtwork ? <Eye className="size-3" /> : <EyeOff className="size-3" />}
-              {fx.showArtwork ? '隐背景' : '已专注'}
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              variant={fx.auroraRainEnabled ? 'default' : 'outline'}
-              onClick={() => toggleFx('auroraRainEnabled')}
-            >
-              <Sparkles className="size-3" />
-              光雨
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              variant={fx.bgmEnabled ? 'default' : 'outline'}
-              onClick={() => toggleFx('bgmEnabled')}
-              title={preset.styleProfile.bgmTitle}
-            >
-              {fx.bgmEnabled ? <Music className="size-3" /> : <VolumeX className="size-3" />}
-              音乐
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              variant={fx.uiSfxEnabled ? 'default' : 'outline'}
-              onClick={() => toggleFx('uiSfxEnabled')}
-            >
-              {fx.uiSfxEnabled ? <Volume2 className="size-3" /> : <VolumeX className="size-3" />}
-              音效
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              onClick={() => {
-                setOpen(false)
-                requestCocoBootReplay()
-              }}
-            >
-              <Play className="size-3" />
-              开屏
-            </Button>
-          </div>
+          <CocoThemeQuickDockToggles
+            fx={fx}
+            bgmTitle={preset.styleProfile.bgmTitle}
+            onToggleFx={toggleFx}
+            onReplayBoot={() => {
+              setOpen(false)
+              requestCocoBootReplay()
+            }}
+          />
         </div>
       ) : null}
 

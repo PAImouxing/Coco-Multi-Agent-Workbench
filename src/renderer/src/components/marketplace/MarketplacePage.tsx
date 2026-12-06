@@ -183,6 +183,14 @@ export default function MarketplacePage(): React.JSX.Element {
     }
   }
 
+  const handleCopySkillUsage = async (item: { id: string; name: string }): Promise<void> => {
+    const prompt = `请使用「${item.name}」（/${item.id}）技能，严格按其流程与检查清单帮我处理：`
+    await navigator.clipboard.writeText(prompt).then(
+      () => toast.success(`已复制「${item.name}」调用口令，粘贴到任意对话框即可触发`),
+      () => toast.error('复制失败，请检查剪贴板权限')
+    )
+  }
+
   const handleCreateExpertBot = async (expert: CocoExpertMarketItem): Promise<void> => {
     const existing = localBotsByName.get(expert.name.trim().toLowerCase())
     if (existing) {
@@ -223,7 +231,7 @@ export default function MarketplacePage(): React.JSX.Element {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-background text-foreground">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-card/80 px-6 py-3 backdrop-blur-md">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-card/80 px-6 py-3">
         <div className="flex items-center gap-6">
           {tabs.map((tab) => {
             const Icon = tab.icon
@@ -328,7 +336,7 @@ export default function MarketplacePage(): React.JSX.Element {
           ) : null}
 
           <section className="space-y-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/50 bg-card/65 px-3 py-2 backdrop-blur-md">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/50 bg-card/65 px-3 py-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {categories.map((category) => {
                   const selected = activeCategory === category.id
@@ -374,6 +382,7 @@ export default function MarketplacePage(): React.JSX.Element {
                 installedSkillSet={state.installedSkillSet}
                 busyId={state.busyId}
                 onPreview={(item) => void state.openSkillPreview(item)}
+                onCopyUsage={(item) => void handleCopySkillUsage(item)}
                 onAction={(item) => void state.handleSkillAction(item)}
               />
             )}

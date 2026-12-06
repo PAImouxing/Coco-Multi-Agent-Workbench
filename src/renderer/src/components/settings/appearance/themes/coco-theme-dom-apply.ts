@@ -89,3 +89,13 @@ export function applyCocoThemeTokensToDocument(
     root.style.setProperty(key, value)
   }
 }
+
+export function migrateLegacyGlassBlur(fx: CocoThemeFxSettings): CocoThemeFxSettings {
+  if (fx.glassBlur !== 12 || window.localStorage.getItem('coco.theme.glassBlurV2') === '1') {
+    return fx
+  }
+  const next: CocoThemeFxSettings = { ...fx, glassBlur: 2 }
+  window.localStorage.setItem('coco:theme-fx-settings', JSON.stringify(next))
+  window.localStorage.setItem('coco.theme.glassBlurV2', '1')
+  return next
+}
