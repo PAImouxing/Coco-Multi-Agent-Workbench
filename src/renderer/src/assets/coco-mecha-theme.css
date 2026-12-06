@@ -5,10 +5,14 @@
   --coco-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Keep foreground application strictly above any ambient backdrop layer */
+/* Keep foreground application strictly above the portaled ambient backdrop layer */
+#root {
+  position: relative;
+  z-index: 1;
+}
+
 .app-layout {
   position: relative;
-  z-index: 2;
 }
 
 /* Unified restrained selection & sleek scrollbars */
@@ -132,13 +136,14 @@
   opacity: 0.65;
 }
 
-/* Ambient backdrop strictly behind foreground content */
+/* Ambient backdrop portaled to document.body, strictly behind #root foreground content */
 .coco-theme-artwork-backdrop {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 0;
   overflow: hidden;
+  background-color: var(--background);
 }
 
 .coco-theme-artwork-plane {
@@ -760,24 +765,29 @@
   opacity: 0.45;
 }
 
-/* When a live video or custom wallpaper is active, lift the 3-column chrome into ultra-clear smoked glass */
+/* When a live video or custom wallpaper is active, lift the 3-column chrome into true frosted glass */
+:root[data-coco-video-bg='on'] #root,
 :root[data-coco-video-bg='on'] .app-layout,
 :root[data-coco-video-bg='on'] .bg-background {
   background-color: transparent;
 }
 
 :root[data-coco-video-bg='on'][data-coco-mode='dark'] [data-sidebar='sidebar'],
-:root[data-coco-video-bg='on'][data-coco-mode='dark'] .worktree-sidebar-surface {
+:root[data-coco-video-bg='on'][data-coco-mode='dark'] .worktree-sidebar-surface,
+:root[data-coco-video-bg='on'][data-coco-mode='dark'] .bg-sidebar {
   background-image: none;
-  background-color: color-mix(in srgb, var(--sidebar) 36%, transparent);
+  background-color: color-mix(in srgb, var(--sidebar) 56%, transparent);
+  -webkit-backdrop-filter: blur(var(--coco-glass-blur, 12px)) saturate(1.18);
   backdrop-filter: blur(var(--coco-glass-blur, 12px)) saturate(1.18);
   border-color: color-mix(in srgb, var(--coco-theme-accent) 22%, var(--border));
 }
 
 :root[data-coco-video-bg='on'][data-coco-mode='light'] [data-sidebar='sidebar'],
-:root[data-coco-video-bg='on'][data-coco-mode='light'] .worktree-sidebar-surface {
+:root[data-coco-video-bg='on'][data-coco-mode='light'] .worktree-sidebar-surface,
+:root[data-coco-video-bg='on'][data-coco-mode='light'] .bg-sidebar {
   background-image: none;
-  background-color: color-mix(in srgb, var(--sidebar) 58%, transparent);
+  background-color: color-mix(in srgb, var(--sidebar) 66%, transparent);
+  -webkit-backdrop-filter: blur(var(--coco-glass-blur, 12px)) saturate(1.15);
   backdrop-filter: blur(var(--coco-glass-blur, 12px)) saturate(1.15);
   border-color: color-mix(in srgb, var(--coco-theme-accent) 22%, var(--border));
 }
@@ -785,14 +795,16 @@
 :root[data-coco-video-bg='on'][data-coco-mode='dark'] .bg-card:not([data-security-surface]),
 :root[data-coco-video-bg='on'][data-coco-mode='dark']
   [class*='bg-card/']:not([data-security-surface]) {
-  background-color: color-mix(in srgb, var(--card) 46%, transparent);
+  background-color: color-mix(in srgb, var(--card) 66%, transparent);
+  -webkit-backdrop-filter: blur(var(--coco-glass-blur, 12px)) saturate(1.15);
   backdrop-filter: blur(var(--coco-glass-blur, 12px)) saturate(1.15);
 }
 
 :root[data-coco-video-bg='on'][data-coco-mode='light'] .bg-card:not([data-security-surface]),
 :root[data-coco-video-bg='on'][data-coco-mode='light']
   [class*='bg-card/']:not([data-security-surface]) {
-  background-color: color-mix(in srgb, var(--card) 68%, transparent);
+  background-color: color-mix(in srgb, var(--card) 74%, transparent);
+  -webkit-backdrop-filter: blur(var(--coco-glass-blur, 12px)) saturate(1.12);
   backdrop-filter: blur(var(--coco-glass-blur, 12px)) saturate(1.12);
 }
 

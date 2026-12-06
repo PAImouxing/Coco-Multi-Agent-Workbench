@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   COCO_THEME_CHANGED_EVENT,
   getActiveCocoThemePreset,
@@ -181,43 +182,48 @@ export function CocoThemeArtworkBackdrop(): React.JSX.Element | null {
 
   const customArtwork = assets.artworkDataUrl
 
+  const backdropNode =
+    fx.showArtwork && media ? (
+      <div
+        className="coco-theme-artwork-backdrop"
+        data-coco-backdrop-theme={preset.id}
+        aria-hidden="true"
+      >
+        {media.isVideo ? (
+          <video
+            ref={videoRef}
+            src={media.url}
+            autoPlay
+            loop
+            muted
+            playsInline
+            className="coco-theme-video-backdrop"
+          />
+        ) : (
+          <div className="coco-theme-artwork-plane">
+            <img src={media.url} alt="" className="coco-theme-artwork-custom-img" />
+          </div>
+        )}
+        {fx.auroraRainEnabled ? (
+          <canvas ref={auroraCanvasRef} className="coco-theme-aurora-canvas" />
+        ) : null}
+      </div>
+    ) : fx.showArtwork && customArtwork ? (
+      <div className="coco-theme-artwork-backdrop" aria-hidden="true">
+        <div className="coco-theme-artwork-plane">
+          <img src={customArtwork} alt="" className="coco-theme-artwork-custom-img" />
+        </div>
+        {fx.auroraRainEnabled ? (
+          <canvas ref={auroraCanvasRef} className="coco-theme-aurora-canvas" />
+        ) : null}
+      </div>
+    ) : null
+
   return (
     <>
-      {fx.showArtwork && media ? (
-        <div
-          className="coco-theme-artwork-backdrop"
-          data-coco-backdrop-theme={preset.id}
-          aria-hidden="true"
-        >
-          {media.isVideo ? (
-            <video
-              ref={videoRef}
-              src={media.url}
-              autoPlay
-              loop
-              muted
-              playsInline
-              className="coco-theme-video-backdrop"
-            />
-          ) : (
-            <div className="coco-theme-artwork-plane">
-              <img src={media.url} alt="" className="coco-theme-artwork-custom-img" />
-            </div>
-          )}
-          {fx.auroraRainEnabled ? (
-            <canvas ref={auroraCanvasRef} className="coco-theme-aurora-canvas" />
-          ) : null}
-        </div>
-      ) : fx.showArtwork && customArtwork ? (
-        <div className="coco-theme-artwork-backdrop" aria-hidden="true">
-          <div className="coco-theme-artwork-plane">
-            <img src={customArtwork} alt="" className="coco-theme-artwork-custom-img" />
-          </div>
-          {fx.auroraRainEnabled ? (
-            <canvas ref={auroraCanvasRef} className="coco-theme-aurora-canvas" />
-          ) : null}
-        </div>
-      ) : null}
+      {backdropNode && typeof document !== 'undefined'
+        ? createPortal(backdropNode, document.body)
+        : null}
     </>
   )
 }
