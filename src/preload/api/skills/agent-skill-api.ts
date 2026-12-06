@@ -127,6 +127,15 @@ export type SkillsApi = {
       }
     | { ok: false; error: string }
   >
+  marketplacePreviewDesignMd: (
+    slug: string
+  ) => Promise<
+    { ok: true; slug: string; content: string; sourceUrl: string } | { ok: false; error: string }
+  >
+  marketplaceApplyDesignMd: (args: {
+    slug: string
+    projectDir: string
+  }) => Promise<{ ok: true; slug: string; targetPath: string } | { ok: false; error: string }>
   marketplaceWriteLocal: (args: {
     skillId: string
     content: string

@@ -206,6 +206,10 @@ export function createSkillsApi(): NonNullable<Partial<PreloadApi>['skills']> {
       Promise.resolve({ ok: false, error: 'Skill 市场预览仅支持桌面客户端。' }),
     marketplaceScanGithubRepo: () =>
       Promise.resolve({ ok: false, error: 'GitHub 仓库导入仅支持桌面客户端。' }),
+    marketplacePreviewDesignMd: () =>
+      Promise.resolve({ ok: false, error: 'DESIGN.md 规范库仅支持桌面客户端。' }),
+    marketplaceApplyDesignMd: () =>
+      Promise.resolve({ ok: false, error: 'DESIGN.md 写入仅支持桌面客户端。' }),
     marketplaceWriteLocal: () =>
       Promise.resolve({ ok: false, error: '协同技能同步仅支持桌面客户端。' }),
     teamGroupInitMemory: () =>

@@ -113,6 +113,20 @@ export function registerSkillsHandlers(store: Store, runtime?: OrcaRuntimeServic
       return scanGithubSkillRepo(typeof repoInput === 'string' ? repoInput : '')
     }
   )
+  handleMainWindowSkillIpc('skills:marketplace:previewDesignMd', async (_event, slug: string) => {
+    const { previewAwesomeDesignMd } = await import('../../skills/marketplace/design-md-catalog')
+    return previewAwesomeDesignMd(typeof slug === 'string' ? slug : '')
+  })
+  handleMainWindowSkillIpc(
+    'skills:marketplace:applyDesignMd',
+    async (_event, args: { slug: string; projectDir: string }) => {
+      const { applyAwesomeDesignMd } = await import('../../skills/marketplace/design-md-catalog')
+      return applyAwesomeDesignMd({
+        slug: typeof args?.slug === 'string' ? args.slug : '',
+        projectDir: typeof args?.projectDir === 'string' ? args.projectDir : ''
+      })
+    }
+  )
   handleMainWindowSkillIpc(
     'skills:marketplace:writeLocal',
     async (

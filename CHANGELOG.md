@@ -2,6 +2,14 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.1.15 (2026-12-06)
+
+- **内置 134 套大厂 `DESIGN.md` 设计规范库（VoltAgent MIT 开源）**：
+  - 技能中心顶栏新增「DESIGN.md 规范库」入口，提供双栏浏览与 4 分类检索（开发工作台 / AI 原生 / 消费级大厂 / 全部 134 项），覆盖 `Linear`、`Raycast`、`Cursor`、`Arc`、`Apple`、`Claude`、`Vercel`、`Stripe` 等顶级品牌。
+  - 支持在线实时预览 `DESIGN.md` 原文、一键复制或选择任意目录直接写入 `<项目根目录>/DESIGN.md`（带路径安全校验）。
+- **参照 `Linear` + `Raycast` + `Cursor` 精修 Coco 页面质感**：
+  - 调优深/浅色玻璃卡片在 `0px` 高清动态壁纸下的黄金可读底色对比度（`58%` / `72%`），补齐 `1px` 顶边微高光 hairline、柔和阴影阶梯、悬停微抬 `-1px`、标题 `-0.02em` 精密负字距与克制焦点环，100% 保留原版三栏骨架与 7 套动态视频皮肤。
+
 ## v1.1.14 (2026-12-06)
 
 - **升级 Agent Skills 整包安装引擎（完整支持 `scripts/` 与 `references/`）**：

@@ -815,17 +815,39 @@
 :root[data-coco-video-bg='on'][data-coco-mode='dark'] .bg-card:not([data-security-surface]),
 :root[data-coco-video-bg='on'][data-coco-mode='dark']
   [class*='bg-card/']:not([data-security-surface]) {
-  background-color: color-mix(in srgb, var(--card) 46%, transparent);
-  -webkit-backdrop-filter: blur(var(--coco-glass-blur, 2px)) saturate(1.1);
-  backdrop-filter: blur(var(--coco-glass-blur, 2px)) saturate(1.1);
+  background-color: color-mix(in srgb, var(--card) 58%, transparent);
+  -webkit-backdrop-filter: blur(var(--coco-glass-blur, 0px)) saturate(1.1);
+  backdrop-filter: blur(var(--coco-glass-blur, 0px)) saturate(1.1);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--foreground) 8%, transparent),
+    0 4px 18px color-mix(in srgb, var(--background) 38%, transparent);
 }
 
 :root[data-coco-video-bg='on'][data-coco-mode='light'] .bg-card:not([data-security-surface]),
 :root[data-coco-video-bg='on'][data-coco-mode='light']
   [class*='bg-card/']:not([data-security-surface]) {
-  background-color: color-mix(in srgb, var(--card) 56%, transparent);
-  -webkit-backdrop-filter: blur(var(--coco-glass-blur, 2px)) saturate(1.08);
-  backdrop-filter: blur(var(--coco-glass-blur, 2px)) saturate(1.08);
+  background-color: color-mix(in srgb, var(--card) 72%, transparent);
+  -webkit-backdrop-filter: blur(var(--coco-glass-blur, 0px)) saturate(1.08);
+  backdrop-filter: blur(var(--coco-glass-blur, 0px)) saturate(1.08);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--background) 86%, transparent),
+    0 2px 12px color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
+/* Linear / Raycast / Cursor craft polish: crisp negative tracking, tabular numerals & gentle elevation */
+:root[data-coco-theme] h1,
+:root[data-coco-theme] h2 {
+  letter-spacing: -0.02em;
+}
+
+:root[data-coco-theme] .bg-card:hover:not([data-security-surface]) {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--coco-theme-accent) 42%, var(--border));
+}
+
+:root[data-coco-theme] input:focus-visible,
+:root[data-coco-theme] textarea:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--coco-theme-accent) 26%, transparent);
 }
 
 :root[data-coco-video-bg='on'] .native-chat-composer-card {

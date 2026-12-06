@@ -4,7 +4,6 @@ import {
   BookmarkCheck,
   Bot,
   Check,
-  FolderGit2,
   Plus,
   Search,
   Settings2,
@@ -32,7 +31,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { MarketplacePluginGrid, MarketplaceSkillGrid } from './MarketplaceCatalogGrids'
 import { ExpertPreviewModal, MarketplaceExpertGrid } from './MarketplaceExpertGrid'
 import { MarketplaceFeaturedRow } from './MarketplaceFeaturedRow'
-import { CocoGithubSkillImportDialog } from './CocoGithubSkillImportDialog'
+import { MarketplaceSkillToolbarActions } from './MarketplaceSkillToolbarActions'
 import { PluginConnectDialog } from './PluginConnectDialog'
 import { SkillPreviewDialog } from './SkillPreviewDialog'
 import { useMarketplaceState } from './use-marketplace-state'
@@ -53,7 +52,6 @@ export default function MarketplacePage(): React.JSX.Element {
   const [savedExpertIds, setSavedExpertIds] = useState<string[]>(() => loadSavedExpertIds())
   const [previewExpert, setPreviewExpert] = useState<CocoExpertMarketItem | null>(null)
   const [busyExpertId, setBusyExpertId] = useState<string | null>(null)
-  const [githubImportOpen, setGithubImportOpen] = useState(false)
 
   const bots = useBots()
   const localBotsByName = useMemo(() => {
@@ -279,15 +277,10 @@ export default function MarketplacePage(): React.JSX.Element {
           </Button>
 
           {isSkills ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => setGithubImportOpen(true)}
-            >
-              <FolderGit2 className="size-3" />
-              从 GitHub 导入
-            </Button>
+            <MarketplaceSkillToolbarActions
+              installedSkillSet={state.installedSkillSet}
+              onInstalled={state.refresh}
+            />
           ) : null}
 
           {isPlugins ? (
@@ -418,13 +411,6 @@ export default function MarketplacePage(): React.JSX.Element {
         content={state.previewState.content}
         error={state.previewState.error}
         onClose={state.closePreview}
-      />
-
-      <CocoGithubSkillImportDialog
-        open={githubImportOpen}
-        installedSkillSet={state.installedSkillSet}
-        onClose={() => setGithubImportOpen(false)}
-        onInstalled={state.refresh}
       />
     </div>
   )

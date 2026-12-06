@@ -119,6 +119,10 @@ export const skillsApi = {
     ipcRenderer.invoke('skills:marketplace:preview', args),
   marketplaceScanGithubRepo: (repoInput: string) =>
     ipcRenderer.invoke('skills:marketplace:scanGithubRepo', repoInput),
+  marketplacePreviewDesignMd: (slug: string) =>
+    ipcRenderer.invoke('skills:marketplace:previewDesignMd', slug),
+  marketplaceApplyDesignMd: (args: { slug: string; projectDir: string }) =>
+    ipcRenderer.invoke('skills:marketplace:applyDesignMd', args),
   marketplaceWriteLocal: (args: {
     skillId: string
     content: string
