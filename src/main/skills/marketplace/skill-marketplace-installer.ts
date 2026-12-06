@@ -1,6 +1,8 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { declaredSkillMetadata } from '../../../shared/skills/discovery/skill-metadata'
+import { fetchGithubSkillBundle, type GithubJsonFetcher } from './github-skill-repo'
+import { writeSkillBundleAcrossRoots } from './skill-bundle-writer'
 import {
   allKnownProviderSkillRoots,
   allKnownWorkspaceSkillRoots,
@@ -27,7 +29,14 @@ const SAFE_SKILL_ID_PATTERN = /^[a-z0-9][a-z0-9-_]{0,63}$/i
 const ALLOWED_RAW_GITHUB_PREFIX = 'https://raw.githubusercontent.com/'
 
 export type MarketplaceSkillActionResult =
-  | { ok: true; skillId: string; installedPath: string; installedPaths?: string[] }
+  | {
+      ok: true
+      skillId: string
+      installedPath: string
+      installedPaths?: string[]
+      installedFileCount?: number
+      companionNote?: string
+    }
   | { ok: false; error: string }
 
 export type MarketplaceSkillPreviewResult =
@@ -71,34 +80,7 @@ function writeSkillAcrossRoots(
   skillId: string,
   content: string
 ): { ok: true; writtenPaths: string[] } | { ok: false; error: string } {
-  const writtenPaths: string[] = []
-  const snapshots: { skillDir: string; targetFile: string; previousContent: string | null }[] = []
-  try {
-    for (const root of roots) {
-      const skillDir = join(root, skillId)
-      const targetFile = join(skillDir, 'SKILL.md')
-      const previousContent = existsSync(targetFile) ? readFileSync(targetFile, 'utf-8') : null
-      snapshots.push({ skillDir, targetFile, previousContent })
-      mkdirSync(skillDir, { recursive: true })
-      writeFileSync(targetFile, content, 'utf-8')
-      writtenPaths.push(targetFile)
-    }
-    return { ok: true, writtenPaths }
-  } catch (error) {
-    for (const snap of snapshots) {
-      try {
-        if (snap.previousContent !== null) {
-          mkdirSync(snap.skillDir, { recursive: true })
-          writeFileSync(snap.targetFile, snap.previousContent, 'utf-8')
-        } else {
-          rmSync(snap.skillDir, { recursive: true, force: true })
-        }
-      } catch {
-        // Ignore rollback failure.
-      }
-    }
-    return { ok: false, error: `写入本地技能目录失败：${String(error)}` }
-  }
+  return writeSkillBundleAcrossRoots(roots, skillId, [{ relativePath: 'SKILL.md', content }])
 }
 
 export async function previewMarketplaceSkill(params: {
@@ -140,6 +122,8 @@ export async function installMarketplaceSkill(params: {
   skillsRoot?: string
   homeDir?: string
   fetchText?: (url: string) => Promise<MarketplaceSkillFetchResult>
+  fetchJson?: GithubJsonFetcher
+  includeCompanions?: boolean
 }): Promise<MarketplaceSkillActionResult> {
   if (!isValidMarketplaceSkillId(params.skillId)) {
     return { ok: false, error: '非法的 Skill ID。' }
@@ -168,7 +152,19 @@ export async function installMarketplaceSkill(params: {
     return { ok: false, error: frontmatterError }
   }
 
-  const writeOutcome = writeSkillAcrossRoots(roots, params.skillId, fetched.text)
+  // Only fetch companion scripts/references when running against real network or explicit fetchJson.
+  const shouldFetchBundle =
+    params.includeCompanions !== false && (!params.fetchText || Boolean(params.fetchJson))
+  const bundle = shouldFetchBundle
+    ? await fetchGithubSkillBundle({
+        rawSkillUrl: params.rawSkillUrl,
+        primarySkillMarkdown: fetched.text,
+        fetchJson: params.fetchJson,
+        fetchText: params.fetchText
+      })
+    : { files: [{ relativePath: 'SKILL.md', content: fetched.text }], companionCount: 0 }
+
+  const writeOutcome = writeSkillBundleAcrossRoots(roots, params.skillId, bundle.files)
   if (!writeOutcome.ok) {
     return writeOutcome
   }
@@ -178,7 +174,9 @@ export async function installMarketplaceSkill(params: {
     installedPath:
       writeOutcome.writtenPaths[0] ??
       join(defaultMarketplaceSkillsRoot(params.homeDir), params.skillId, 'SKILL.md'),
-    installedPaths: writeOutcome.writtenPaths
+    installedPaths: writeOutcome.writtenPaths,
+    installedFileCount: bundle.files.length,
+    companionNote: bundle.degradedNote
   }
 }
 

@@ -2,6 +2,15 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.1.14 (2026-12-06)
+
+- **升级 Agent Skills 整包安装引擎（完整支持 `scripts/` 与 `references/`）**：
+  - 安装任意 GitHub 技能时，除 `SKILL.md` 外自动拉取同目录下的配套脚本、参考规范与模板文件（最多 35 个文本文件、单文件 ≤ 512 KB），原子写入所有已装代理技能目录；严格拦截路径穿越与非法路径，失败自动回滚；遇到 GitHub API 匿名限流时优雅降级安装 `SKILL.md` 并给出清晰中文提示，绝不自动执行脚本。
+- **全量补齐 `anthropics/skills` 全部 19 个官方技能**：
+  - 新增 `claude-api`、`canvas-design`、`theme-factory`、`algorithmic-art`、`internal-comms`、`discernment-nudge`、`slack-gif-creator`、`brand-guidelines`、`academy-guide` 9 项官方技能（技能中心总数升级至 76 项，19/19 完整对齐 Anthropic 官方库）。
+- **技能页新增「从 GitHub 仓库导入 / 更新」一键弹窗**：
+  - 支持粘贴任意符合 Agent Skills 规范的公开 GitHub 仓库地址（内置 `anthropics/skills` 快捷填入），自动扫描列出全部技能、文件数与 `含 scripts/` 徽章，支持勾选批量整包安装或覆盖更新。
+
 ## v1.1.13 (2026-12-06)
 
 - **100% 满画幅桌面图标与缓存自动刷新**：

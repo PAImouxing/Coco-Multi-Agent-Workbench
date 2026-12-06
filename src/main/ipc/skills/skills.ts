@@ -107,6 +107,13 @@ export function registerSkillsHandlers(store: Store, runtime?: OrcaRuntimeServic
     }
   )
   handleMainWindowSkillIpc(
+    'skills:marketplace:scanGithubRepo',
+    async (_event, repoInput: string) => {
+      const { scanGithubSkillRepo } = await import('../../skills/marketplace/github-skill-repo')
+      return scanGithubSkillRepo(typeof repoInput === 'string' ? repoInput : '')
+    }
+  )
+  handleMainWindowSkillIpc(
     'skills:marketplace:writeLocal',
     async (
       _event,

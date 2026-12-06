@@ -91,11 +91,15 @@ export type SkillsApi = {
   deletePackage: (packageId: string) => Promise<SkillCloudOperation<void>>
   listWslDistros: (environmentId?: string) => Promise<string[]>
   marketplaceListInstalled: () => Promise<string[]>
-  marketplaceInstall: (args: {
-    skillId: string
-    rawSkillUrl: string
-  }) => Promise<
-    | { ok: true; skillId: string; installedPath: string; installedPaths?: string[] }
+  marketplaceInstall: (args: { skillId: string; rawSkillUrl: string }) => Promise<
+    | {
+        ok: true
+        skillId: string
+        installedPath: string
+        installedPaths?: string[]
+        installedFileCount?: number
+        companionNote?: string
+      }
     | { ok: false; error: string }
   >
   marketplaceUninstall: (
@@ -106,6 +110,23 @@ export type SkillsApi = {
     skillId: string
     rawSkillUrl: string
   }) => Promise<{ ok: true; content: string } | { ok: false; error: string }>
+  marketplaceScanGithubRepo: (repoInput: string) => Promise<
+    | {
+        ok: true
+        owner: string
+        repo: string
+        ref: string
+        repoUrl: string
+        skills: {
+          skillId: string
+          repoPath: string
+          rawSkillUrl: string
+          fileCount: number
+          hasScripts: boolean
+        }[]
+      }
+    | { ok: false; error: string }
+  >
   marketplaceWriteLocal: (args: {
     skillId: string
     content: string

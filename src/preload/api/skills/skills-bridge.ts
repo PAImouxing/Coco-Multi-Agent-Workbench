@@ -117,6 +117,8 @@ export const skillsApi = {
     ipcRenderer.invoke('skills:marketplace:uninstall', skillId, options),
   marketplacePreview: (args: { skillId: string; rawSkillUrl: string }) =>
     ipcRenderer.invoke('skills:marketplace:preview', args),
+  marketplaceScanGithubRepo: (repoInput: string) =>
+    ipcRenderer.invoke('skills:marketplace:scanGithubRepo', repoInput),
   marketplaceWriteLocal: (args: {
     skillId: string
     content: string

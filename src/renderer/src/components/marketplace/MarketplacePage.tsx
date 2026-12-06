@@ -4,6 +4,7 @@ import {
   BookmarkCheck,
   Bot,
   Check,
+  FolderGit2,
   Plus,
   Search,
   Settings2,
@@ -31,32 +32,11 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { MarketplacePluginGrid, MarketplaceSkillGrid } from './MarketplaceCatalogGrids'
 import { ExpertPreviewModal, MarketplaceExpertGrid } from './MarketplaceExpertGrid'
 import { MarketplaceFeaturedRow } from './MarketplaceFeaturedRow'
+import { CocoGithubSkillImportDialog } from './CocoGithubSkillImportDialog'
 import { PluginConnectDialog } from './PluginConnectDialog'
 import { SkillPreviewDialog } from './SkillPreviewDialog'
 import { useMarketplaceState } from './use-marketplace-state'
-
-const SAVED_EXPERTS_STORAGE_KEY = 'coco.marketplace.savedExperts.v1'
-
-function loadSavedExpertIds(): string[] {
-  try {
-    const raw = window.localStorage.getItem(SAVED_EXPERTS_STORAGE_KEY)
-    if (!raw) {
-      return []
-    }
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []
-  } catch {
-    return []
-  }
-}
-
-function persistSavedExpertIds(ids: string[]): void {
-  try {
-    window.localStorage.setItem(SAVED_EXPERTS_STORAGE_KEY, JSON.stringify(ids))
-  } catch {
-    // Ignore storage quota issues in restricted environments.
-  }
-}
+import { loadSavedExpertIds, persistSavedExpertIds } from './marketplace-saved-experts'
 
 export default function MarketplacePage(): React.JSX.Element {
   const marketplaceTab = useAppStore((state) => state.marketplaceTab)
@@ -73,6 +53,7 @@ export default function MarketplacePage(): React.JSX.Element {
   const [savedExpertIds, setSavedExpertIds] = useState<string[]>(() => loadSavedExpertIds())
   const [previewExpert, setPreviewExpert] = useState<CocoExpertMarketItem | null>(null)
   const [busyExpertId, setBusyExpertId] = useState<string | null>(null)
+  const [githubImportOpen, setGithubImportOpen] = useState(false)
 
   const bots = useBots()
   const localBotsByName = useMemo(() => {
@@ -297,6 +278,18 @@ export default function MarketplacePage(): React.JSX.Element {
             {isExperts ? '我的专家' : isSkills ? '已安装' : '已连接'}
           </Button>
 
+          {isSkills ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => setGithubImportOpen(true)}
+            >
+              <FolderGit2 className="size-3" />
+              从 GitHub 导入
+            </Button>
+          ) : null}
+
           {isPlugins ? (
             <>
               <Button type="button" variant="outline" size="xs" onClick={handleOpenMcpSettings}>
@@ -425,6 +418,13 @@ export default function MarketplacePage(): React.JSX.Element {
         content={state.previewState.content}
         error={state.previewState.error}
         onClose={state.closePreview}
+      />
+
+      <CocoGithubSkillImportDialog
+        open={githubImportOpen}
+        installedSkillSet={state.installedSkillSet}
+        onClose={() => setGithubImportOpen(false)}
+        onInstalled={state.refresh}
       />
     </div>
   )

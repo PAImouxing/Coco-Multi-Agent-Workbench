@@ -155,10 +155,17 @@ export function useMarketplaceState() {
           if (result.ok) {
             await refresh()
             const syncCount = result.installedPaths?.length ?? 1
+            const fileCount =
+              'installedFileCount' in result && typeof result.installedFileCount === 'number'
+                ? result.installedFileCount
+                : 1
+            const companionSuffix = fileCount > 1 ? `，整包 ${fileCount} 个文件` : ''
+            const noteSuffix =
+              'companionNote' in result && result.companionNote ? `；${result.companionNote}` : ''
             toast.success(
               syncCount > 1
-                ? `已安装 Skill：${item.name}（已同步至 ${syncCount} 个代理技能目录）`
-                : `已安装 Skill：${item.name}（~/.agents/skills/${item.id}）`
+                ? `已安装 Skill：${item.name}（已同步至 ${syncCount} 个代理目录${companionSuffix}${noteSuffix}）`
+                : `已安装 Skill：${item.name}（~/.agents/skills/${item.id}${companionSuffix}${noteSuffix}）`
             )
           } else {
             toast.error(result.error)
@@ -200,6 +207,7 @@ export function useMarketplaceState() {
     installPlugin,
     handlePluginAction,
     handleSkillAction,
-    openSkillPreview
+    openSkillPreview,
+    refresh
   }
 }

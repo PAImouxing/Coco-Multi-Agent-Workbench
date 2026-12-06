@@ -31,6 +31,7 @@ const SKILLS_IPC_CHANNELS = [
   'skills:marketplace:install',
   'skills:marketplace:uninstall',
   'skills:marketplace:preview',
+  'skills:marketplace:scanGithubRepo',
   'skills:marketplace:writeLocal',
   'skills:teamGroup:initMemory',
   'skills:teamGroup:readMemory',

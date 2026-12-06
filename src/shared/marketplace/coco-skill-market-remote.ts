@@ -1,4 +1,5 @@
 import type { CocoSkillMarketItem } from './coco-marketplace-types'
+import { COCO_ANTHROPIC_EXTRA_SKILL_ITEMS } from './coco-skill-market-anthropic'
 
 export const COCO_SKILL_MARKET_REMOTE_ITEMS: readonly CocoSkillMarketItem[] = [
   {
@@ -280,5 +281,6 @@ export const COCO_SKILL_MARKET_REMOTE_ITEMS: readonly CocoSkillMarketItem[] = [
       'https://raw.githubusercontent.com/anthropics/skills/main/skills/web-artifacts-builder/SKILL.md',
     tags: ['react', 'tailwind', '原型', '前端'],
     iconKey: 'design'
-  }
+  },
+  ...COCO_ANTHROPIC_EXTRA_SKILL_ITEMS
 ]
