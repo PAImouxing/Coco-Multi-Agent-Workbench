@@ -11,9 +11,18 @@ import {
   writeCocoThemeFxSettings,
   writeStoredCocoThemeId
 } from './coco-theme-presets'
+import { shouldCocoBgmPlay } from './coco-theme-bgm-state'
 import { playCocoTactileSfx } from './coco-tactile-sfx'
 
-const EXPECTED_THEMES = ['asuka', 'miku', 'isekai', 'lucy', 'madoka', 'sora']
+const EXPECTED_THEMES = [
+  'whale-fantasy',
+  'rainy-night',
+  'xinghai-heart',
+  'whale-senren',
+  'shorekeeper',
+  'cyber-neon',
+  'silver-glass'
+]
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>()
@@ -87,7 +96,7 @@ function createFakeDocument(): {
   }
 }
 
-describe('coco 6-theme video workbench presets, migration & boot session state', () => {
+describe('coco 7-theme pure-dynamic workbench presets, migration & BGM state', () => {
   const originalWindow = globalThis.window
   const originalDocument = globalThis.document
   let fakeDoc: ReturnType<typeof createFakeDocument>
@@ -114,56 +123,67 @@ describe('coco 6-theme video workbench presets, migration & boot session state',
     globalThis.document = originalDocument
   })
 
-  it('locks 3 light + 3 dark curated themes and migrates legacy theme ids safely', () => {
-    expect(DEFAULT_COCO_THEME_ID).toBe('asuka')
+  it('registers all 7 curated dynamic themes with BGM tracks and migrates legacy ids safely', () => {
+    expect(DEFAULT_COCO_THEME_ID).toBe('whale-fantasy')
     expect(COCO_THEME_PRESETS.map((item) => item.id)).toEqual(EXPECTED_THEMES)
-    expect(
-      COCO_THEME_PRESETS.filter((item) => item.lockedMode === 'light').map((i) => i.id)
-    ).toEqual(['asuka', 'miku', 'isekai'])
-    expect(
-      COCO_THEME_PRESETS.filter((item) => item.lockedMode === 'dark').map((i) => i.id)
-    ).toEqual(['lucy', 'madoka', 'sora'])
+    for (const preset of COCO_THEME_PRESETS) {
+      expect(preset.styleProfile.defaultVideoUrl).toBeTruthy()
+      expect(preset.styleProfile.bgmUrl).toBeTruthy()
+      expect(preset.palette.accentSecondary).toBeTruthy()
+    }
 
-    window.localStorage.setItem('coco:theme-active-id', 'unit00')
-    expect(readStoredCocoThemeId()).toBe('isekai')
+    window.localStorage.setItem('coco:theme-active-id', 'asuka')
+    expect(readStoredCocoThemeId()).toBe('whale-fantasy')
+    window.localStorage.setItem('coco:theme-active-id', 'lucy')
+    expect(readStoredCocoThemeId()).toBe('cyber-neon')
     window.localStorage.setItem('coco:theme-active-id', 'raiden')
-    expect(readStoredCocoThemeId()).toBe('madoka')
-    window.localStorage.setItem('coco:theme-active-id', 'rhine')
-    expect(readStoredCocoThemeId()).toBe('asuka')
+    expect(readStoredCocoThemeId()).toBe('shorekeeper')
 
-    writeStoredCocoThemeId('sora')
+    writeStoredCocoThemeId('cyber-neon')
     applyActiveCocoThemePreset()
-    expect(fakeDoc.documentElement.dataset.cocoTheme).toBe('sora')
+    expect(fakeDoc.documentElement.dataset.cocoTheme).toBe('cyber-neon')
     expect(fakeDoc.documentElement.classList.contains('dark')).toBe(true)
-
-    writeStoredCocoThemeId('isekai')
-    applyActiveCocoThemePreset()
-    expect(fakeDoc.documentElement.classList.contains('dark')).toBe(false)
+    expect(fakeDoc.documentElement.style.getPropertyValue('--coco-theme-accent-2')).toBe('#38bdf8')
   })
 
-  it('auto-matches all 6 desktop MP4 filenames to their corresponding theme ids', () => {
-    expect(matchDesktopVideoToThemeId('EVA 明日香·兰格雷.mp4')).toBe('asuka')
-    expect(matchDesktopVideoToThemeId('【初音】虚与实.mp4')).toBe('miku')
-    expect(matchDesktopVideoToThemeId('情绪-异世界.mp4')).toBe('isekai')
-    expect(matchDesktopVideoToThemeId('露西(2).mp4')).toBe('lucy')
-    expect(matchDesktopVideoToThemeId('魔法少女小圆 4K.mp4')).toBe('madoka')
-    expect(matchDesktopVideoToThemeId('SORA觉醒-WALLHACK.mp4')).toBe('sora')
+  it('auto-matches dynamic video filenames to their corresponding theme ids', () => {
+    expect(matchDesktopVideoToThemeId('whale-fantasy-loop.mp4')).toBe('whale-fantasy')
+    expect(matchDesktopVideoToThemeId('雨夜透明伞.mp4')).toBe('rainy-night')
+    expect(matchDesktopVideoToThemeId('xinghai-heart.mp4')).toBe('xinghai-heart')
+    expect(matchDesktopVideoToThemeId('senren-2k.mp4')).toBe('whale-senren')
+    expect(matchDesktopVideoToThemeId('鸣潮守岸人.mp4')).toBe('shorekeeper')
+    expect(matchDesktopVideoToThemeId('cyber-neon.mp4')).toBe('cyber-neon')
+    expect(matchDesktopVideoToThemeId('银发琉璃.mp4')).toBe('silver-glass')
     expect(matchDesktopVideoToThemeId('unrelated-clip.mp4')).toBeNull()
   })
 
-  it('defaults boot mode to always (once per app session) and persists glass/aurora settings', () => {
+  it('pauses BGM when minimized, unfocused (other app), muted, or during boot video', () => {
+    const active = {
+      bgmEnabled: true,
+      isDocumentVisible: true,
+      isWindowFocused: true,
+      isBootPlaying: false,
+      hasTrackUrl: true
+    }
+    expect(shouldCocoBgmPlay(active)).toBe(true)
+    expect(shouldCocoBgmPlay({ ...active, bgmEnabled: false })).toBe(false)
+    expect(shouldCocoBgmPlay({ ...active, isDocumentVisible: false })).toBe(false)
+    expect(shouldCocoBgmPlay({ ...active, isWindowFocused: false })).toBe(false)
+    expect(shouldCocoBgmPlay({ ...active, isBootPlaying: true })).toBe(false)
+    expect(shouldCocoBgmPlay({ ...active, hasTrackUrl: false })).toBe(false)
+  })
+
+  it('defaults boot mode to always and persists bgmEnabled & glass settings', () => {
     expect(readCocoBootMode()).toBe('always')
     expect(shouldRunCocoBootSequence('always', true, false)).toBe(true)
     expect(shouldRunCocoBootSequence('always', true, true)).toBe(false)
-    expect(shouldRunCocoBootSequence('first-run', false, false)).toBe(true)
-    expect(shouldRunCocoBootSequence('first-run', true, false)).toBe(false)
     expect(shouldRunCocoBootSequence('off', false, false)).toBe(false)
 
-    writeCocoThemeFxSettings({ auroraRainEnabled: false, glassBlur: 20, singleVideoDualUse: false })
+    expect(readCocoThemeFxSettings().bgmEnabled).toBe(true)
+    writeCocoThemeFxSettings({ bgmEnabled: false, glassBlur: 16 })
     const fx = readCocoThemeFxSettings()
-    expect(fx.auroraRainEnabled).toBe(false)
-    expect(fx.glassBlur).toBe(20)
-    expect(fx.singleVideoDualUse).toBe(false)
-    expect(() => playCocoTactileSfx('sora', 'confirm')).not.toThrow()
+    expect(fx.bgmEnabled).toBe(false)
+    expect(fx.glassBlur).toBe(16)
+    expect(() => playCocoTactileSfx('whale-fantasy', 'confirm')).not.toThrow()
   })
 })

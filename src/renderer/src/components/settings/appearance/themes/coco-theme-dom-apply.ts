@@ -75,6 +75,7 @@ export function applyCocoThemeTokensToDocument(
     '--chat-code-block': colors.surface,
     '--chat-inline-code': colors.accentSurface,
     '--coco-theme-accent': colors.accent,
+    '--coco-theme-accent-2': colors.accentSecondary,
     '--coco-theme-action': colors.messageAction,
     '--coco-sidebar-gradient': colors.sidebarGradient,
     '--coco-stripe-color': colors.stripeColor,

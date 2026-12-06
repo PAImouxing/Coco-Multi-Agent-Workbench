@@ -10,19 +10,19 @@ import type {
 } from './quota-dashboard-model'
 
 export const QUOTA_BAR_TONE_CLASS: Record<QuotaTone, string> = {
-  healthy: 'bg-emerald-500/85',
+  healthy: 'coco-quota-bar-healthy bg-primary',
   warning: 'bg-amber-500/90',
   critical: 'bg-rose-500/90'
 }
 
 export const QUOTA_TEXT_TONE_CLASS: Record<QuotaTone, string> = {
-  healthy: 'text-emerald-600 dark:text-emerald-400',
+  healthy: 'coco-quota-text-healthy text-primary',
   warning: 'text-amber-600 dark:text-amber-400',
   critical: 'text-rose-600 dark:text-rose-400'
 }
 
 const STATUS_BADGE_CLASS: Record<QuotaCardStatus, string> = {
-  ok: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border-emerald-500/25',
+  ok: 'coco-quota-badge-ok bg-primary/12 text-primary border-primary/25',
   fetching: 'bg-sky-500/12 text-sky-600 dark:text-sky-400 border-sky-500/25',
   passive: 'bg-muted text-muted-foreground border-border/80',
   unavailable: 'bg-muted text-muted-foreground border-border/80',

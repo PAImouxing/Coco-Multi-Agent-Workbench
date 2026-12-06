@@ -5,6 +5,7 @@ import {
   Film,
   FolderInput,
   ImagePlus,
+  Music,
   Play,
   Sparkles,
   Trash2,
@@ -111,6 +112,34 @@ export function CocoThemeQuickDock(): React.JSX.Element {
     } else {
       toast.error('未识别到匹配的主题文件名，请单独为当前主题导入')
     }
+    sync()
+  }
+
+  const handleSlotUpload = (slot: 'wallpaper' | 'bootVideo', file?: File): void => {
+    if (!file) {
+      return
+    }
+    const label = slot === 'wallpaper' ? '动态壁纸' : '开机视频'
+    void saveCocoThemeMedia(preset.id, slot, file, file.name).then((ok) => {
+      if (ok) {
+        window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
+        toast.success(`已导入「${preset.label}」${label}`)
+        sync()
+      }
+    })
+  }
+
+  const handleSlotClear = (slot: 'wallpaper' | 'bootVideo'): void => {
+    void clearCocoThemeMedia(preset.id, slot).then(() => {
+      window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
+      sync()
+    })
+  }
+
+  const toggleFx = (
+    key: 'showArtwork' | 'auroraRainEnabled' | 'bgmEnabled' | 'uiSfxEnabled'
+  ): void => {
+    writeCocoThemeFxSettings({ [key]: !fx[key] })
     sync()
   }
 
@@ -230,17 +259,7 @@ export function CocoThemeQuickDock(): React.JSX.Element {
                 accept="video/mp4,video/webm,image/png,image/jpeg,image/webp"
                 className="hidden"
                 onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  if (!file) {
-                    return
-                  }
-                  void saveCocoThemeMedia(preset.id, 'wallpaper', file, file.name).then((ok) => {
-                    if (ok) {
-                      window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
-                      toast.success(`已导入「${preset.label}」动态壁纸`)
-                      sync()
-                    }
-                  })
+                  handleSlotUpload('wallpaper', e.target.files?.[0])
                   e.target.value = ''
                 }}
               />
@@ -249,12 +268,7 @@ export function CocoThemeQuickDock(): React.JSX.Element {
                   type="button"
                   size="xs"
                   variant="outline"
-                  onClick={() => {
-                    void clearCocoThemeMedia(preset.id, 'wallpaper').then(() => {
-                      window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
-                      sync()
-                    })
-                  }}
+                  onClick={() => handleSlotClear('wallpaper')}
                 >
                   <Trash2 className="size-3" />
                   清除壁纸
@@ -277,17 +291,7 @@ export function CocoThemeQuickDock(): React.JSX.Element {
                 accept="video/mp4,video/webm"
                 className="hidden"
                 onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  if (!file) {
-                    return
-                  }
-                  void saveCocoThemeMedia(preset.id, 'bootVideo', file, file.name).then((ok) => {
-                    if (ok) {
-                      window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
-                      toast.success(`已导入「${preset.label}」开机视频`)
-                      sync()
-                    }
-                  })
+                  handleSlotUpload('bootVideo', e.target.files?.[0])
                   e.target.value = ''
                 }}
               />
@@ -296,12 +300,7 @@ export function CocoThemeQuickDock(): React.JSX.Element {
                   type="button"
                   size="xs"
                   variant="outline"
-                  onClick={() => {
-                    void clearCocoThemeMedia(preset.id, 'bootVideo').then(() => {
-                      window.dispatchEvent(new CustomEvent(COCO_THEME_CHANGED_EVENT))
-                      sync()
-                    })
-                  }}
+                  onClick={() => handleSlotClear('bootVideo')}
                 >
                   <Trash2 className="size-3" />
                   清除开机视频
@@ -325,10 +324,7 @@ export function CocoThemeQuickDock(): React.JSX.Element {
               type="button"
               size="xs"
               variant={fx.showArtwork ? 'outline' : 'default'}
-              onClick={() => {
-                writeCocoThemeFxSettings({ showArtwork: !fx.showArtwork })
-                sync()
-              }}
+              onClick={() => toggleFx('showArtwork')}
             >
               {fx.showArtwork ? <Eye className="size-3" /> : <EyeOff className="size-3" />}
               {fx.showArtwork ? '隐背景' : '已专注'}
@@ -337,10 +333,7 @@ export function CocoThemeQuickDock(): React.JSX.Element {
               type="button"
               size="xs"
               variant={fx.auroraRainEnabled ? 'default' : 'outline'}
-              onClick={() => {
-                writeCocoThemeFxSettings({ auroraRainEnabled: !fx.auroraRainEnabled })
-                sync()
-              }}
+              onClick={() => toggleFx('auroraRainEnabled')}
             >
               <Sparkles className="size-3" />
               光雨
@@ -348,11 +341,18 @@ export function CocoThemeQuickDock(): React.JSX.Element {
             <Button
               type="button"
               size="xs"
+              variant={fx.bgmEnabled ? 'default' : 'outline'}
+              onClick={() => toggleFx('bgmEnabled')}
+              title={preset.styleProfile.bgmTitle}
+            >
+              {fx.bgmEnabled ? <Music className="size-3" /> : <VolumeX className="size-3" />}
+              音乐
+            </Button>
+            <Button
+              type="button"
+              size="xs"
               variant={fx.uiSfxEnabled ? 'default' : 'outline'}
-              onClick={() => {
-                writeCocoThemeFxSettings({ uiSfxEnabled: !fx.uiSfxEnabled })
-                sync()
-              }}
+              onClick={() => toggleFx('uiSfxEnabled')}
             >
               {fx.uiSfxEnabled ? <Volume2 className="size-3" /> : <VolumeX className="size-3" />}
               音效
@@ -372,20 +372,41 @@ export function CocoThemeQuickDock(): React.JSX.Element {
         </div>
       ) : null}
 
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        title="Coco 主题实时控制台 (Alt+Shift+R)"
-        aria-label="打开 Coco 主题实时控制台"
-        className="coco-quickdock-trigger flex size-9 cursor-pointer items-center justify-center rounded-xl border shadow-floating transition-transform hover:scale-105"
-      >
-        <CocoThemeEmblem
-          themeId={preset.id}
-          color={palette.accent}
-          accentColor={palette.messageAction}
-          className="size-5"
-        />
-      </button>
+      <div className="flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => toggleFx('bgmEnabled')}
+          title={
+            fx.bgmEnabled
+              ? `关闭背景音乐（当前：${preset.styleProfile.bgmTitle}）`
+              : `开启背景音乐（${preset.styleProfile.bgmTitle}）`
+          }
+          aria-label={fx.bgmEnabled ? '关闭背景音乐' : '开启背景音乐'}
+          data-coco-bgm-toggle={fx.bgmEnabled ? 'on' : 'off'}
+          className="coco-quickdock-trigger flex size-9 cursor-pointer items-center justify-center rounded-xl border shadow-floating transition-transform hover:scale-105"
+        >
+          {fx.bgmEnabled ? (
+            <Music className="size-4 text-primary" />
+          ) : (
+            <VolumeX className="size-4 text-muted-foreground" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setOpen((prev) => !prev)}
+          title="Coco 主题实时控制台 (Alt+Shift+R)"
+          aria-label="打开 Coco 主题实时控制台"
+          className="coco-quickdock-trigger flex size-9 cursor-pointer items-center justify-center rounded-xl border shadow-floating transition-transform hover:scale-105"
+        >
+          <CocoThemeEmblem
+            themeId={preset.id}
+            color={palette.accent}
+            accentColor={palette.messageAction}
+            className="size-5"
+          />
+        </button>
+      </div>
     </div>
   )
 }

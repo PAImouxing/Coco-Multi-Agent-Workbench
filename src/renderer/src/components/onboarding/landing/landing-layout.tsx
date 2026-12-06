@@ -10,26 +10,16 @@ export type LandingShortcutItem = {
 }
 
 export const LANDING_ACTION_BUTTON_CLASS =
-  'inline-flex items-center gap-1.5 bg-secondary/70 border border-border/80 text-foreground font-medium text-sm px-4 py-2 rounded-md cursor-pointer hover:bg-accent transition-colors'
+  'inline-flex items-center gap-1.5 bg-card/65 backdrop-blur-md border border-border/80 text-foreground font-medium text-sm px-4 py-2 rounded-md cursor-pointer hover:bg-accent transition-colors'
 
 export function LandingBrand(): React.JSX.Element {
   const t = useTranslate()
   return (
-    <>
-      <div
-        className="flex items-center justify-center size-20 rounded-2xl border border-border/80 shadow-lg shadow-black/40"
-        style={{ backgroundColor: '#12181e' }}
-      >
-        <img
-          src={logo}
-          alt={t('auto.components.Landing.520304a067', 'Coco logo')}
-          className="size-12"
-        />
-      </div>
-      <h1 className="text-4xl font-bold text-foreground tracking-tight">
-        {t('auto.components.Landing.6ca6ff404e', 'COCO')}
-      </h1>
-    </>
+    <img
+      src={logo}
+      alt={t('auto.components.Landing.520304a067', 'Coco logo')}
+      className="size-11 opacity-95 drop-shadow-sm select-none"
+    />
   )
 }
 
@@ -39,10 +29,10 @@ export function LandingShortcutList({
   shortcuts: readonly LandingShortcutItem[]
 }): React.JSX.Element {
   return (
-    <div className="mt-6 w-full max-w-xs space-y-2">
+    <div className="mt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
       {shortcuts.map((shortcut) => (
-        <div key={shortcut.id} className="grid grid-cols-[1fr_auto] items-center gap-3">
-          <span className="text-sm text-muted-foreground">{shortcut.action}</span>
+        <div key={shortcut.id} className="inline-flex items-center gap-1.5">
+          <span className="text-xs text-muted-foreground">{shortcut.action}</span>
           <ShortcutKeyCombo
             keys={shortcut.shortcut.keys}
             doubleTap={shortcut.shortcut.doubleTap}

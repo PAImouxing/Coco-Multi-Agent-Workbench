@@ -1,142 +1,174 @@
-import asukaBackdrop from '../../../../assets/coco-themes/asuka.webp'
-import asukaVideo from '../../../../assets/coco-themes/videos/asuka.mp4'
-import asukaLineart from '../../../../assets/coco-themes/asuka-lineart.webp'
-import asukaAvatar from '../../../../assets/coco-themes/asuka-avatar.webp'
-import mikuBackdrop from '../../../../assets/coco-themes/miku.webp'
-import mikuVideo from '../../../../assets/coco-themes/videos/miku.mp4'
-import mikuLineart from '../../../../assets/coco-themes/miku-lineart.webp'
-import mikuAvatar from '../../../../assets/coco-themes/miku-avatar.webp'
-import isekaiBackdrop from '../../../../assets/coco-themes/unit00.webp'
-import isekaiVideo from '../../../../assets/coco-themes/videos/isekai.mp4'
-import isekaiLineart from '../../../../assets/coco-themes/rei-lineart.webp'
-import isekaiAvatar from '../../../../assets/coco-themes/rei-avatar.webp'
-import lucyBackdrop from '../../../../assets/coco-themes/lucy.webp'
-import lucyVideo from '../../../../assets/coco-themes/videos/lucy.mp4'
-import lucyLineart from '../../../../assets/coco-themes/lucy-lineart.webp'
-import lucyAvatar from '../../../../assets/coco-themes/lucy-avatar.webp'
-import madokaBackdrop from '../../../../assets/coco-themes/raiden.webp'
-import madokaVideo from '../../../../assets/coco-themes/videos/madoka.mp4'
-import madokaLineart from '../../../../assets/coco-themes/raiden-lineart.webp'
-import madokaAvatar from '../../../../assets/coco-themes/raiden-avatar.webp'
-import soraBackdrop from '../../../../assets/coco-themes/rhine.webp'
-import soraVideo from '../../../../assets/coco-themes/videos/sora.mp4'
-import soraLineart from '../../../../assets/coco-themes/rhine-lineart.webp'
-import soraAvatar from '../../../../assets/coco-themes/rhine-avatar.webp'
+import whaleBgVideo from '../../../../assets/coco-themes/videos/whale-bg.mp4'
+import whaleBootVideo from '../../../../assets/coco-themes/videos/whale-boot.mp4'
+import rainyNightVideo from '../../../../assets/coco-themes/videos/rainy-night.mp4'
+import xinghaiBgVideo from '../../../../assets/coco-themes/videos/xinghai-bg.mp4'
+import xinghaiBootVideo from '../../../../assets/coco-themes/videos/xinghai-boot.mp4'
+import senrenVideo from '../../../../assets/coco-themes/videos/senren.mp4'
+import shorekeeperVideo from '../../../../assets/coco-themes/videos/shorekeeper.mp4'
+import cyberBgVideo from '../../../../assets/coco-themes/videos/cyber-bg.mp4'
+import cyberBootVideo from '../../../../assets/coco-themes/videos/cyber-boot.mp4'
+import silverGlassVideo from '../../../../assets/coco-themes/videos/silver-glass.mp4'
+
+import whaleBgm from '../../../../assets/coco-themes/bgm/whale-fantasy.mp3'
+import rainyBgm from '../../../../assets/coco-themes/bgm/rainy-night.mp3'
+import xinghaiBgm from '../../../../assets/coco-themes/bgm/xinghai-heart.mp3'
+import senrenBgm from '../../../../assets/coco-themes/bgm/whale-senren.mp3'
+import shoreBgm from '../../../../assets/coco-themes/bgm/shorekeeper.mp3'
+import cyberBgm from '../../../../assets/coco-themes/bgm/cyber-neon.mp3'
+import silverBgm from '../../../../assets/coco-themes/bgm/silver-glass.mp3'
+
 import type { CocoThemeId, CocoThemeStyleProfile } from './coco-theme-types'
 
 export const COCO_THEME_STYLE_PROFILES: Readonly<Record<CocoThemeId, CocoThemeStyleProfile>> = {
-  asuka: {
+  'whale-fantasy': {
     radius: '0.625rem',
-    surfaceStyle: 'asuka-paper',
-    chromeStyle: 'asuka-editorial',
-    fontTone: 'editorial-clean',
-    displayFont: "'Geist', 'Segoe UI Variable', 'PingFang SC', sans-serif",
-    interactiveBootKind: 'asuka-beast',
-    statusBadge: 'ASUKA · 02',
-    defaultBootStyle: 'sync',
-    defaultExitFx: 'doors',
-    defaultResumeFx: 'scan',
-    backdropUrl: asukaBackdrop,
-    defaultVideoUrl: asukaVideo,
-    lineartUrl: asukaLineart,
-    avatarUrl: asukaAvatar,
-    sparkColor: '#d97706',
-    sparkSecondary: '#e11d48',
-    tactileBaseHz: 510
-  },
-  miku: {
-    radius: '0.875rem',
-    surfaceStyle: 'miku-sky',
-    chromeStyle: 'miku-stage',
+    surfaceStyle: 'whale-glass',
+    chromeStyle: 'whale-deep',
     fontTone: 'modern-round',
     displayFont: "'Geist', 'Segoe UI Variable', 'PingFang SC', sans-serif",
-    interactiveBootKind: 'miku-synth',
-    statusBadge: 'MIKU · 虚与实',
+    interactiveBootKind: 'whale-awake',
+    statusBadge: '鲸鱼娘 · 深海蓝瞳',
     defaultBootStyle: 'sync',
     defaultExitFx: 'iris',
-    defaultResumeFx: 'iris',
-    backdropUrl: mikuBackdrop,
-    defaultVideoUrl: mikuVideo,
-    lineartUrl: mikuLineart,
-    avatarUrl: mikuAvatar,
-    sparkColor: '#0d9488',
-    sparkSecondary: '#0284c7',
-    tactileBaseHz: 720
+    defaultResumeFx: 'off',
+    backdropUrl: '',
+    defaultVideoUrl: whaleBgVideo,
+    defaultBootVideoUrl: whaleBootVideo,
+    bgmUrl: whaleBgm,
+    bgmTitle: 'Crescent Moon · 深海新月',
+    bootHasIndependentVideo: true,
+    sparkColor: '#60a5fa',
+    sparkSecondary: '#38bdf8',
+    tactileBaseHz: 520
   },
-  isekai: {
-    radius: '0.75rem',
-    surfaceStyle: 'isekai-crystal',
-    chromeStyle: 'isekai-minimal',
+  'rainy-night': {
+    radius: '0.625rem',
+    surfaceStyle: 'rainy-glass',
+    chromeStyle: 'rainy-neon',
+    fontTone: 'cyber-clean',
+    displayFont: "'Geist', 'Segoe UI Variable', 'PingFang SC', sans-serif",
+    interactiveBootKind: 'rainy-open',
+    statusBadge: '雨夜透明伞 · 霓虹',
+    defaultBootStyle: 'sync',
+    defaultExitFx: 'iris',
+    defaultResumeFx: 'off',
+    backdropUrl: '',
+    defaultVideoUrl: rainyNightVideo,
+    defaultBootVideoUrl: rainyNightVideo,
+    bgmUrl: rainyBgm,
+    bgmTitle: 'Night in Kyoto · 霓虹雨夜',
+    bootHasIndependentVideo: true,
+    sparkColor: '#a78bfa',
+    sparkSecondary: '#38bdf8',
+    tactileBaseHz: 480
+  },
+  'xinghai-heart': {
+    radius: '0.625rem',
+    surfaceStyle: 'xinghai-glass',
+    chromeStyle: 'xinghai-pulse',
     fontTone: 'precision',
     displayFont: "'Geist', 'Segoe UI Variable', 'PingFang SC', sans-serif",
-    interactiveBootKind: 'isekai-crystal',
-    statusBadge: 'ISEKAI · 冰晶',
+    interactiveBootKind: 'xinghai-flow',
+    statusBadge: '星海之心 · 蓝光',
     defaultBootStyle: 'sync',
     defaultExitFx: 'iris',
-    defaultResumeFx: 'scan',
-    backdropUrl: isekaiBackdrop,
-    defaultVideoUrl: isekaiVideo,
-    lineartUrl: isekaiLineart,
-    avatarUrl: isekaiAvatar,
-    sparkColor: '#0ea5e9',
-    sparkSecondary: '#f97316',
-    tactileBaseHz: 620
-  },
-  lucy: {
-    radius: '0.5rem',
-    surfaceStyle: 'lucy-neon',
-    chromeStyle: 'lucy-midnight',
-    fontTone: 'cyber-clean',
-    displayFont: "'Geist', 'Cascadia Code', 'Segoe UI Variable', sans-serif",
-    interactiveBootKind: 'cyber-breach',
-    statusBadge: 'LUCY · NIGHT CITY',
-    defaultBootStyle: 'terminal',
-    defaultExitFx: 'glitch',
-    defaultResumeFx: 'glitch',
-    backdropUrl: lucyBackdrop,
-    defaultVideoUrl: lucyVideo,
-    lineartUrl: lucyLineart,
-    avatarUrl: lucyAvatar,
+    defaultResumeFx: 'off',
+    backdropUrl: '',
+    defaultVideoUrl: xinghaiBgVideo,
+    defaultBootVideoUrl: xinghaiBootVideo,
+    bgmUrl: xinghaiBgm,
+    bgmTitle: 'Moonshine · 星海月光',
+    bootHasIndependentVideo: true,
     sparkColor: '#38bdf8',
-    sparkSecondary: '#f43f5e',
-    tactileBaseHz: 430
-  },
-  madoka: {
-    radius: '0.875rem',
-    surfaceStyle: 'madoka-astral',
-    chromeStyle: 'madoka-starlight',
-    fontTone: 'serif-regal',
-    displayFont: "'Geist', 'PingFang SC', 'Segoe UI Variable', sans-serif",
-    interactiveBootKind: 'madoka-ribbon',
-    statusBadge: 'MADOKA · 星穹',
-    defaultBootStyle: 'sync',
-    defaultExitFx: 'decode',
-    defaultResumeFx: 'iris',
-    backdropUrl: madokaBackdrop,
-    defaultVideoUrl: madokaVideo,
-    lineartUrl: madokaLineart,
-    avatarUrl: madokaAvatar,
-    sparkColor: '#f472b6',
-    sparkSecondary: '#fbbf24',
+    sparkSecondary: '#818cf8',
     tactileBaseHz: 560
   },
-  sora: {
-    radius: '0.375rem',
-    surfaceStyle: 'sora-ink',
-    chromeStyle: 'sora-sharp',
+  'whale-senren': {
+    radius: '0.75rem',
+    surfaceStyle: 'senren-glass',
+    chromeStyle: 'senren-bloom',
+    fontTone: 'editorial-clean',
+    displayFont: "'Geist', 'Segoe UI Variable', 'PingFang SC', sans-serif",
+    interactiveBootKind: 'senren-bloom',
+    statusBadge: '星花觉醒 · 2K线稿',
+    defaultBootStyle: 'sync',
+    defaultExitFx: 'iris',
+    defaultResumeFx: 'off',
+    backdropUrl: '',
+    defaultVideoUrl: senrenVideo,
+    defaultBootVideoUrl: senrenVideo,
+    bgmUrl: senrenBgm,
+    bgmTitle: 'Otjan Bird · 星花清林',
+    bgLoopStart: 5.5,
+    bgLoopEnd: 11.6,
+    bootHasIndependentVideo: true,
+    sparkColor: '#38bdf8',
+    sparkSecondary: '#34d399',
+    tactileBaseHz: 600
+  },
+  shorekeeper: {
+    radius: '0.625rem',
+    surfaceStyle: 'shore-glass',
+    chromeStyle: 'shore-astral',
+    fontTone: 'serif-regal',
+    displayFont: "'Geist', 'Segoe UI Variable', 'PingFang SC', sans-serif",
+    interactiveBootKind: 'shore-tide',
+    statusBadge: '鸣潮 · 守岸人星海',
+    defaultBootStyle: 'sync',
+    defaultExitFx: 'iris',
+    defaultResumeFx: 'off',
+    backdropUrl: '',
+    defaultVideoUrl: shorekeeperVideo,
+    defaultBootVideoUrl: shorekeeperVideo,
+    bgmUrl: shoreBgm,
+    bgmTitle: 'Celestia · 守岸星海',
+    bgLoopStart: 7.5,
+    bgLoopEnd: 14.8,
+    bootHasIndependentVideo: true,
+    sparkColor: '#60a5fa',
+    sparkSecondary: '#a78bfa',
+    tactileBaseHz: 540
+  },
+  'cyber-neon': {
+    radius: '0.5rem',
+    surfaceStyle: 'cyber-glass',
+    chromeStyle: 'cyber-horizon',
     fontTone: 'tactical-clean',
     displayFont: "'Geist', 'Cascadia Code', 'Segoe UI Variable', sans-serif",
-    interactiveBootKind: 'sora-awake',
-    statusBadge: 'SORA · 觉醒',
+    interactiveBootKind: 'cyber-pulse',
+    statusBadge: '赛博紫金 · 地平线',
     defaultBootStyle: 'terminal',
     defaultExitFx: 'glitch',
-    defaultResumeFx: 'scan',
-    backdropUrl: soraBackdrop,
-    defaultVideoUrl: soraVideo,
-    lineartUrl: soraLineart,
-    avatarUrl: soraAvatar,
-    sparkColor: '#f4f4f5',
-    sparkSecondary: '#a1a1aa',
-    tactileBaseHz: 390
+    defaultResumeFx: 'off',
+    backdropUrl: '',
+    defaultVideoUrl: cyberBgVideo,
+    defaultBootVideoUrl: cyberBootVideo,
+    bgmUrl: cyberBgm,
+    bgmTitle: 'Cold Brew · 赛博夜航',
+    bootHasIndependentVideo: true,
+    sparkColor: '#c084fc',
+    sparkSecondary: '#38bdf8',
+    tactileBaseHz: 440
+  },
+  'silver-glass': {
+    radius: '0.75rem',
+    surfaceStyle: 'silver-glass',
+    chromeStyle: 'silver-dream',
+    fontTone: 'precision',
+    displayFont: "'Geist', 'Segoe UI Variable', 'PingFang SC', sans-serif",
+    interactiveBootKind: 'silver-dissolve',
+    statusBadge: '银发琉璃 · 4K梦境',
+    defaultBootStyle: 'sync',
+    defaultExitFx: 'iris',
+    defaultResumeFx: 'off',
+    backdropUrl: '',
+    defaultVideoUrl: silverGlassVideo,
+    defaultBootVideoUrl: undefined,
+    bgmUrl: silverBgm,
+    bgmTitle: 'Silent Wood · 静谧琉璃',
+    bootHasIndependentVideo: false,
+    sparkColor: '#93c5fd',
+    sparkSecondary: '#e2e8f0',
+    tactileBaseHz: 580
   }
 }

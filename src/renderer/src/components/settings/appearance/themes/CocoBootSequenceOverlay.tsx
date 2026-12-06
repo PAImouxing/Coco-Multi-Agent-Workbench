@@ -5,6 +5,7 @@ import {
   hasCocoBootPlayedInCurrentSession,
   hasCocoBootSequencePlayed,
   markCocoBootSequencePlayed,
+  notifyCocoBootActive,
   readCocoBootMode,
   readCocoThemeCustomAssets,
   readCocoThemeFxSettings,
@@ -13,7 +14,6 @@ import {
   type CocoThemeCustomAssets,
   type CocoThemePreset
 } from './coco-theme-presets'
-import { CocoBootAudioController } from './coco-boot-audio'
 import { CocoAnimeOpBootView } from './CocoAnimeOpBootView'
 
 type ActiveBootState = {
@@ -44,7 +44,6 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
   })
   const [exiting, setExiting] = useState(false)
   const [voiceOn, setVoiceOn] = useState(() => readCocoThemeFxSettings().voiceEnabled)
-  const audioRef = useRef<CocoBootAudioController | null>(null)
   const closeTimerRef = useRef<number | null>(null)
 
   const closeBoot = useCallback((): void => {
@@ -53,11 +52,18 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
     }
     setExiting(true)
     markCocoBootSequencePlayed(bootState.preset.id)
-    audioRef.current?.stopAll()
+    notifyCocoBootActive(false)
     closeTimerRef.current = window.setTimeout(() => {
       setBootState(null)
       setExiting(false)
     }, 320)
+  }, [bootState, exiting])
+
+  useEffect(() => {
+    notifyCocoBootActive(Boolean(bootState && !exiting))
+    return () => {
+      notifyCocoBootActive(false)
+    }
   }, [bootState, exiting])
 
   useEffect(() => {
@@ -98,19 +104,6 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
     }
   }, [bootState, closeBoot])
 
-  useEffect(() => {
-    if (!bootState || !voiceOn) {
-      return
-    }
-    const controller = new CocoBootAudioController()
-    audioRef.current = controller
-    controller.playSynthCue(bootState.preset.boot.voice.synthPreset, 0)
-    return () => {
-      controller.stopAll()
-      audioRef.current = null
-    }
-  }, [bootState, voiceOn])
-
   if (!bootState) {
     return null
   }
@@ -119,9 +112,6 @@ export function CocoBootSequenceOverlay(): React.JSX.Element | null {
     const next = !voiceOn
     setVoiceOn(next)
     writeCocoThemeFxSettings({ voiceEnabled: next })
-    if (!next) {
-      audioRef.current?.stopAll()
-    }
   }
 
   return (

@@ -34,22 +34,24 @@ export const COCO_THEME_STORAGE_KEYS = {
 
 export const COCO_THEME_CHANGED_EVENT = 'coco:theme-preset-changed'
 export const COCO_BOOT_REPLAY_EVENT = 'coco:theme-boot-replay'
+export const COCO_BOOT_ACTIVE_EVENT = 'coco:theme-boot-active'
 
 const DEFAULT_FX_SETTINGS: CocoThemeFxSettings = {
   showArtwork: true,
   showMechaChrome: true,
+  bgmEnabled: true,
   voiceEnabled: true,
   uiSfxEnabled: true,
   clickSparkEnabled: true,
-  auroraRainEnabled: true,
+  auroraRainEnabled: false,
   singleVideoDualUse: true,
   bootStyle: 'sync',
-  bootExitFx: 'doors',
-  backdropPattern: 'grid',
-  resumeFx: 'scan',
-  artworkOpacity: 64,
+  bootExitFx: 'iris',
+  backdropPattern: 'plain',
+  resumeFx: 'off',
+  artworkOpacity: 100,
   artworkBlur: 0,
-  glassBlur: 14
+  glassBlur: 12
 }
 
 function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
@@ -72,26 +74,27 @@ function readJsonRecord(raw: string): Record<string, unknown> | null {
 function normalizeFxSettings(rec: Record<string, unknown>): CocoThemeFxSettings {
   const bootStyle: CocoBootStyle = rec.bootStyle === 'terminal' ? 'terminal' : 'sync'
   const bootExitFx: CocoBootExitFx =
-    rec.bootExitFx === 'decode' || rec.bootExitFx === 'glitch' || rec.bootExitFx === 'iris'
+    rec.bootExitFx === 'decode' || rec.bootExitFx === 'glitch' || rec.bootExitFx === 'doors'
       ? rec.bootExitFx
-      : 'doors'
+      : 'iris'
   const backdropPattern: CocoBackdropPattern =
     rec.backdropPattern === 'diagonal' ||
     rec.backdropPattern === 'horizon' ||
-    rec.backdropPattern === 'plain'
+    rec.backdropPattern === 'grid'
       ? rec.backdropPattern
-      : 'grid'
+      : 'plain'
   const resumeFx: CocoResumeFx =
-    rec.resumeFx === 'iris' || rec.resumeFx === 'glitch' || rec.resumeFx === 'off'
+    rec.resumeFx === 'iris' || rec.resumeFx === 'glitch' || rec.resumeFx === 'scan'
       ? rec.resumeFx
-      : 'scan'
+      : 'off'
   return {
     showArtwork: typeof rec.showArtwork === 'boolean' ? rec.showArtwork : true,
     showMechaChrome: typeof rec.showMechaChrome === 'boolean' ? rec.showMechaChrome : true,
+    bgmEnabled: typeof rec.bgmEnabled === 'boolean' ? rec.bgmEnabled : true,
     voiceEnabled: typeof rec.voiceEnabled === 'boolean' ? rec.voiceEnabled : true,
     uiSfxEnabled: typeof rec.uiSfxEnabled === 'boolean' ? rec.uiSfxEnabled : true,
     clickSparkEnabled: typeof rec.clickSparkEnabled === 'boolean' ? rec.clickSparkEnabled : true,
-    auroraRainEnabled: typeof rec.auroraRainEnabled === 'boolean' ? rec.auroraRainEnabled : true,
+    auroraRainEnabled: typeof rec.auroraRainEnabled === 'boolean' ? rec.auroraRainEnabled : false,
     singleVideoDualUse: typeof rec.singleVideoDualUse === 'boolean' ? rec.singleVideoDualUse : true,
     bootStyle,
     bootExitFx,
@@ -108,20 +111,28 @@ export function findCocoThemePreset(id: string | null | undefined): CocoThemePre
   return matched ?? COCO_THEME_PRESETS[0]
 }
 
+const LEGACY_THEME_MAP: Readonly<Record<string, CocoThemeId>> = {
+  asuka: 'whale-fantasy',
+  unit01: 'whale-fantasy',
+  unit02: 'whale-fantasy',
+  rhine: 'whale-fantasy',
+  miku: 'whale-senren',
+  isekai: 'silver-glass',
+  unit00: 'silver-glass',
+  lucy: 'cyber-neon',
+  madoka: 'rainy-night',
+  raiden: 'shorekeeper',
+  sora: 'xinghai-heart'
+}
+
 export function readStoredCocoThemeId(): CocoThemeId {
   try {
     const stored =
       window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.active) ??
       window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.legacyDark) ??
       window.localStorage.getItem(COCO_THEME_STORAGE_KEYS.legacyLight)
-    if (stored === 'unit01' || stored === 'unit02' || stored === 'rhine') {
-      return 'asuka'
-    }
-    if (stored === 'unit00') {
-      return 'isekai'
-    }
-    if (stored === 'raiden') {
-      return 'madoka'
+    if (stored && stored in LEGACY_THEME_MAP) {
+      return LEGACY_THEME_MAP[stored]
     }
     const matched = COCO_THEME_PRESETS.find((preset) => preset.id === stored)
     if (matched) {
@@ -291,6 +302,12 @@ export function clearCocoThemeCustomAssets(themeId: CocoThemeId): void {
 export function requestCocoBootReplay(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(COCO_BOOT_REPLAY_EVENT))
+  }
+}
+
+export function notifyCocoBootActive(active: boolean): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(COCO_BOOT_ACTIVE_EVENT, { detail: { active } }))
   }
 }
 

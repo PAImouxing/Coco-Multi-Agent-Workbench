@@ -34,6 +34,7 @@ import { useAppStartupHydration } from './app-shell/startup/use-app-startup-hydr
 import { startNativeChatDraftLoad } from './components/native-chat/drafts/native-chat-draft-startup'
 import { ensureCocoThemePresetSync } from './components/settings/appearance/themes/coco-theme-presets'
 import { CocoThemeArtworkBackdrop } from './components/settings/appearance/themes/CocoThemeArtworkBackdrop'
+import { CocoThemeBgmPlayer } from './components/settings/appearance/themes/CocoThemeBgmPlayer'
 import { CocoBootSequenceOverlay } from './components/settings/appearance/themes/CocoBootSequenceOverlay'
 import { CocoResumeFxOverlay } from './components/settings/appearance/themes/CocoResumeFxOverlay'
 import { CocoThemeQuickDock } from './components/settings/appearance/themes/CocoThemeQuickDock'
@@ -171,6 +172,7 @@ function App(): React.JSX.Element {
         </>
       )}
       <CocoThemeArtworkBackdrop />
+      <CocoThemeBgmPlayer />
       <CocoMicroInteractionLayer />
       <CocoResumeFxOverlay />
       <CocoThemeQuickDock />

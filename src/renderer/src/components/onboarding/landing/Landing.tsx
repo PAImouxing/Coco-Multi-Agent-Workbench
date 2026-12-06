@@ -248,14 +248,14 @@ export default function Landing(): React.JSX.Element {
   ])
 
   return (
-    <div className="absolute inset-0 flex items-center justify-center bg-background">
+    <div className="absolute inset-0 flex items-end justify-center bg-background pb-14">
       <div className="w-full max-w-lg px-6">
-        <div className="flex flex-col items-center gap-4 py-8">
+        <div className="flex flex-col items-center gap-3 py-2">
           <LandingBrand />
 
           {preflightIssues.length > 0 && <PreflightBanner issues={preflightIssues} repos={repos} />}
 
-          <p className="text-sm text-muted-foreground text-center">
+          <p className="text-sm text-foreground/85 text-center">
             {hasProjects
               ? t(
                   'auto.components.Landing.9c00bd4adf',
@@ -284,7 +284,7 @@ export default function Landing(): React.JSX.Element {
       </div>
 
       {showGitHubSupportFooter && (
-        <div className="absolute bottom-6 left-0 right-0 flex justify-center">
+        <div className="absolute top-4 right-5 flex justify-end">
           <GitHubStarButton hasRepos={repos.length > 0} state={starState} setState={setStarState} />
         </div>
       )}

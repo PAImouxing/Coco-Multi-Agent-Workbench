@@ -1,6 +1,13 @@
 export type CocoThemeAppearance = 'light' | 'dark'
 
-export type CocoThemeId = 'asuka' | 'miku' | 'isekai' | 'lucy' | 'madoka' | 'sora'
+export type CocoThemeId =
+  | 'whale-fantasy'
+  | 'rainy-night'
+  | 'xinghai-heart'
+  | 'whale-senren'
+  | 'shorekeeper'
+  | 'cyber-neon'
+  | 'silver-glass'
 
 export type CocoBootMode = 'always' | 'first-run' | 'off'
 export type CocoBootStyle = 'sync' | 'terminal'
@@ -9,20 +16,22 @@ export type CocoBackdropPattern = 'grid' | 'diagonal' | 'horizon' | 'plain'
 export type CocoResumeFx = 'scan' | 'iris' | 'glitch' | 'off'
 
 export type CocoSurfaceStyle =
-  | 'asuka-paper'
-  | 'miku-sky'
-  | 'isekai-crystal'
-  | 'lucy-neon'
-  | 'madoka-astral'
-  | 'sora-ink'
+  | 'whale-glass'
+  | 'rainy-glass'
+  | 'xinghai-glass'
+  | 'senren-glass'
+  | 'shore-glass'
+  | 'cyber-glass'
+  | 'silver-glass'
 
 export type CocoChromeStyle =
-  | 'asuka-editorial'
-  | 'miku-stage'
-  | 'isekai-minimal'
-  | 'lucy-midnight'
-  | 'madoka-starlight'
-  | 'sora-sharp'
+  | 'whale-deep'
+  | 'rainy-neon'
+  | 'xinghai-pulse'
+  | 'senren-bloom'
+  | 'shore-astral'
+  | 'cyber-horizon'
+  | 'silver-dream'
 
 export type CocoFontTone =
   | 'editorial-clean'
@@ -33,12 +42,13 @@ export type CocoFontTone =
   | 'tactical-clean'
 
 export type CocoInteractiveBootKind =
-  | 'asuka-beast'
-  | 'miku-synth'
-  | 'isekai-crystal'
-  | 'cyber-breach'
-  | 'madoka-ribbon'
-  | 'sora-awake'
+  | 'whale-awake'
+  | 'rainy-open'
+  | 'xinghai-flow'
+  | 'senren-bloom'
+  | 'shore-tide'
+  | 'cyber-pulse'
+  | 'silver-dissolve'
 
 export type CocoTactileSfxKind = 'click' | 'switch' | 'confirm'
 
@@ -63,6 +73,12 @@ export type CocoThemeStyleProfile = Readonly<{
   defaultResumeFx: CocoResumeFx
   backdropUrl: string
   defaultVideoUrl: string
+  defaultBootVideoUrl?: string
+  bgmUrl: string
+  bgmTitle: string
+  bgLoopStart?: number
+  bgLoopEnd?: number
+  bootHasIndependentVideo: boolean
   lineartUrl?: string
   avatarUrl?: string
   sparkColor: string
@@ -83,6 +99,7 @@ export type CocoThemePaletteColors = Readonly<{
   input: string
   focus: string
   accent: string
+  accentSecondary: string
   accentSurface: string
   messageAction: string
 }>
@@ -126,6 +143,7 @@ export type CocoThemePreset = Readonly<{
 export type CocoThemeFxSettings = Readonly<{
   showArtwork: boolean
   showMechaChrome: boolean
+  bgmEnabled: boolean
   voiceEnabled: boolean
   uiSfxEnabled: boolean
   clickSparkEnabled: boolean
