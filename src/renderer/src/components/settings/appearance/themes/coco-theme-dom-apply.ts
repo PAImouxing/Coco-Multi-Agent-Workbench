@@ -91,11 +91,14 @@ export function applyCocoThemeTokensToDocument(
 }
 
 export function migrateLegacyGlassBlur(fx: CocoThemeFxSettings): CocoThemeFxSettings {
-  if (fx.glassBlur !== 12 || window.localStorage.getItem('coco.theme.glassBlurV2') === '1') {
+  if (
+    (fx.glassBlur !== 12 && fx.glassBlur !== 2) ||
+    window.localStorage.getItem('coco.theme.glassBlurV3') === '1'
+  ) {
     return fx
   }
-  const next: CocoThemeFxSettings = { ...fx, glassBlur: 2 }
+  const next: CocoThemeFxSettings = { ...fx, glassBlur: 0 }
   window.localStorage.setItem('coco:theme-fx-settings', JSON.stringify(next))
-  window.localStorage.setItem('coco.theme.glassBlurV2', '1')
+  window.localStorage.setItem('coco.theme.glassBlurV3', '1')
   return next
 }

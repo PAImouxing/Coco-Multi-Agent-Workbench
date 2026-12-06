@@ -84,5 +84,7 @@ export type UiWindowApi = {
   confirmWindowClose: () => void
   /** The user kept the window after a close request, which also cancels a pending quit. */
   cancelWindowClose: () => void
+  /** Windows-only: hide the main window into the system tray after a close-dialog choice. */
+  hideWindowToTray: () => void
   notifyWindowRevealed: () => void
 }

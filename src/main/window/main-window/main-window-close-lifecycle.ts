@@ -100,21 +100,13 @@ export function installMainWindowCloseLifecycle(args: {
     })
   }
 
-  // Windows tray minimization owns close when enabled; callers must skip their normal close path.
-  const hideToTrayIfEnabled = (): boolean => {
-    const isRendererCrashed = mainWindow.webContents.isCrashed?.() ?? false
-    if (
-      process.platform !== 'win32' ||
-      focus.isRendererProcessGone() ||
-      isRendererCrashed ||
-      opts?.getIsQuitting?.() === true ||
-      nativeSettings?.getSettings().minimizeToTrayOnClose !== true
-    ) {
-      return false
+  const hideWindowToTrayWithNotice = (): void => {
+    if (mainWindow.isDestroyed()) {
+      return
     }
     mainWindow.hide()
     // Persist the one-time tray notice so later minimize actions stay quiet.
-    if (nativeSettings.getUI().trayMinimizeNoticeShown !== true) {
+    if (nativeSettings && nativeSettings.getUI().trayMinimizeNoticeShown !== true) {
       try {
         new Notification({
           title: 'Coco',
@@ -131,6 +123,25 @@ export function installMainWindowCloseLifecycle(args: {
         updates: { trayMinimizeNoticeShown: true }
       })
     }
+  }
+
+  // Windows tray minimization owns close when enabled; callers must skip their normal close path.
+  const hideToTrayIfEnabled = (): boolean => {
+    const isRendererCrashed = mainWindow.webContents.isCrashed?.() ?? false
+    const settings = nativeSettings?.getSettings()
+    const shouldHideToTray =
+      settings?.windowCloseBehavior === 'tray' ||
+      (settings?.windowCloseBehavior === undefined && settings?.minimizeToTrayOnClose === true)
+    if (
+      process.platform !== 'win32' ||
+      focus.isRendererProcessGone() ||
+      isRendererCrashed ||
+      opts?.getIsQuitting?.() === true ||
+      !shouldHideToTray
+    ) {
+      return false
+    }
+    hideWindowToTrayWithNotice()
     return true
   }
 
@@ -276,9 +287,23 @@ export function installMainWindowCloseLifecycle(args: {
   ipcMain.on(popupMenuChannel, onPopupMenu)
   ipcMain.handle(isMaximizedChannel, onIsMaximized)
 
+  const hideToTrayChannel = 'window:hide-to-tray'
+  const onHideToTray = (event: Electron.IpcMainEvent): void => {
+    if (event.sender.id !== rendererWebContentsId) {
+      return
+    }
+    setWindowCloseInFlight(rendererWebContents, null)
+    clearQuitRendererAckTimer()
+    if (opts?.getIsQuitting?.() === true) {
+      abortQuit()
+    }
+    hideWindowToTrayWithNotice()
+  }
+
   ipcMain.on(confirmCloseChannel, onConfirmClose)
   ipcMain.on(closeRequestReceivedChannel, onCloseRequestReceived)
   ipcMain.on(closeCancelledChannel, onCloseCancelled)
+  ipcMain.on(hideToTrayChannel, onHideToTray)
 
   const dispose = (): void => {
     clearQuitRendererAckTimer()
@@ -291,6 +316,7 @@ export function installMainWindowCloseLifecycle(args: {
     ipcMain.removeListener(confirmCloseChannel, onConfirmClose)
     ipcMain.removeListener(closeRequestReceivedChannel, onCloseRequestReceived)
     ipcMain.removeListener(closeCancelledChannel, onCloseCancelled)
+    ipcMain.removeListener(hideToTrayChannel, onHideToTray)
   }
   return { dispose }
 }

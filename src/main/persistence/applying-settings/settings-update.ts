@@ -2,6 +2,7 @@ import { publishSettingsUpdate } from './settings-update-effects'
 import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
 import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
 import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { applyWindowCloseBehaviorUpdate } from './window-close-behavior-update'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
@@ -74,9 +75,7 @@ export function updateSettings(
     sanitizedUpdates.windowBackgroundBlur = windowMaterial !== 'off'
   }
   // Normalize at the store boundary so every writer rejects truthy non-booleans.
-  if ('minimizeToTrayOnClose' in updates) {
-    sanitizedUpdates.minimizeToTrayOnClose = updates.minimizeToTrayOnClose === true
-  }
+  applyWindowCloseBehaviorUpdate(updates, sanitizedUpdates)
   if ('showMenuBarIcon' in updates) {
     sanitizedUpdates.showMenuBarIcon = updates.showMenuBarIcon === true
   }

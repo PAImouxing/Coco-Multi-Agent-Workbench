@@ -11,7 +11,14 @@ export type WindowCloseRequestHandler = (data: { isQuitting: boolean }) => void
 
 export type WindowCloseGuard = () => boolean | Promise<boolean>
 
+export type WindowCloseChoiceOutcome = 'continue' | 'handled' | 'cancel'
+
+export type WindowCloseChoiceHandler = (data: {
+  isQuitting: boolean
+}) => WindowCloseChoiceOutcome | Promise<WindowCloseChoiceOutcome>
+
 let activeHandler: WindowCloseRequestHandler | null = null
+let activeChoiceHandler: WindowCloseChoiceHandler | null = null
 // Explicit app quits may degrade durable-session checkpoints to avoid trapping the user (#15352); arbitrary unload remains strict.
 let windowCloseCheckpointInProgress = false
 
@@ -80,6 +87,10 @@ export function getWindowCloseRequestHandler(): WindowCloseRequestHandler | null
   return activeHandler
 }
 
+export function setWindowCloseChoiceHandler(handler: WindowCloseChoiceHandler | null): void {
+  activeChoiceHandler = handler
+}
+
 export function registerWindowCloseGuard(guard: WindowCloseGuard): () => void {
   closeGuards.add(guard)
   return () => {
@@ -103,6 +114,16 @@ export async function dispatchWindowCloseRequest(data: { isQuitting: boolean }):
   }
   closeInFlight = true
   try {
+    if (activeChoiceHandler) {
+      const choice = await activeChoiceHandler(data)
+      if (choice === 'handled') {
+        return
+      }
+      if (choice === 'cancel') {
+        window.api.ui.cancelWindowClose()
+        return
+      }
+    }
     if (!(await runWindowCloseGuards())) {
       window.api.ui.cancelWindowClose()
       return

@@ -23,6 +23,7 @@ export function createWebUiNativeWindowApi() {
     onWindowCloseRequested: () => noopUnsubscribe,
     confirmWindowClose: () => {},
     cancelWindowClose: () => {},
+    hideWindowToTray: () => {},
     notifyWindowRevealed: () => {}
   } satisfies Partial<PreloadApi['ui']>
 }

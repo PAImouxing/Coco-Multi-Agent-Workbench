@@ -249,6 +249,9 @@ export const uiClipboardAndWindowControlsApi = {
   cancelWindowClose: (): void => {
     ipcRenderer.send('window:close-cancelled')
   },
+  hideWindowToTray: (): void => {
+    ipcRenderer.send('window:hide-to-tray')
+  },
   notifyWindowRevealed: (): void => {
     ipcRenderer.send('ui:window-revealed')
   }

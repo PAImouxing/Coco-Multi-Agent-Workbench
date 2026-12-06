@@ -747,11 +747,8 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
-  opacity: var(--coco-artwork-opacity, 0.94);
-  filter: contrast(1.05) saturate(1.05);
-  transform: translateZ(0);
-  backface-visibility: hidden;
-  will-change: transform;
+  opacity: var(--coco-artwork-opacity, 1);
+  image-rendering: auto;
 }
 
 .coco-theme-aurora-canvas {
@@ -780,9 +777,9 @@
 :root[data-coco-video-bg='on'][data-coco-mode='dark'] .bg-worktree-sidebar,
 :root[data-coco-video-bg='on'][data-coco-mode='dark'] .bg-sidebar {
   background-image: none;
-  background-color: color-mix(in srgb, var(--sidebar) 48%, transparent);
-  -webkit-backdrop-filter: blur(var(--coco-glass-blur, 2px)) saturate(1.12);
-  backdrop-filter: blur(var(--coco-glass-blur, 2px)) saturate(1.12);
+  background-color: color-mix(in srgb, var(--sidebar) 44%, transparent);
+  -webkit-backdrop-filter: blur(var(--coco-glass-blur, 0px)) saturate(1.08);
+  backdrop-filter: blur(var(--coco-glass-blur, 0px)) saturate(1.08);
   border-color: color-mix(in srgb, var(--coco-theme-accent) 24%, var(--border));
 }
 
@@ -791,9 +788,9 @@
 :root[data-coco-video-bg='on'][data-coco-mode='light'] .bg-worktree-sidebar,
 :root[data-coco-video-bg='on'][data-coco-mode='light'] .bg-sidebar {
   background-image: none;
-  background-color: color-mix(in srgb, var(--sidebar) 58%, transparent);
-  -webkit-backdrop-filter: blur(var(--coco-glass-blur, 2px)) saturate(1.1);
-  backdrop-filter: blur(var(--coco-glass-blur, 2px)) saturate(1.1);
+  background-color: color-mix(in srgb, var(--sidebar) 54%, transparent);
+  -webkit-backdrop-filter: blur(var(--coco-glass-blur, 0px)) saturate(1.08);
+  backdrop-filter: blur(var(--coco-glass-blur, 0px)) saturate(1.08);
   border-color: color-mix(in srgb, var(--coco-theme-accent) 22%, var(--border));
 }
 

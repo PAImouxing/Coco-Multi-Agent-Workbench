@@ -2,6 +2,18 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.1.13 (2026-12-06)
+
+- **100% 满画幅桌面图标与缓存自动刷新**：
+  - 裁除四周 `24px` 透明边距，将 `resources/build/icon.png`（`1024×1024`）、`resources/icon.png`（`256×256`）与 7 档 `16–256px` Windows `icon.ico` 全部统一重制为 `100%×100%` 顶格满画幅，对齐主流桌面图标视觉尺寸。
+  - 在 NSIS 安装钩子中补齐 `SHChangeNotify(SHCNE_UPDATEITEM)`，覆装完成后自动通知资源管理器刷新桌面与开始菜单快捷方式图标缓存。
+- **点右上角 `×` 弹出「最小化到托盘 / 关闭软件」选择弹窗**：
+  - 点击主窗口关闭按钮（`×`）时弹出原生设计系统选择弹窗，支持选择「最小化到托盘」「关闭软件」或「取消」，并可勾选「记住我的选择，下次不再询问」。
+  - 在「设置 → 外观」中将 Windows 关闭行为升级为三选一（`每次询问` / `最小化到托盘` / `直接关闭软件`），平滑兼容既有托盘配置；托盘右键「退出」、`Ctrl+Q` 与自动更新重启不弹窗阻断。
+- **还原 6 套 GitHub 原始无损高清源视频 + `0px` 零模糊直显**：
+  - 将 `shorekeeper.mp4`（`1080p 8Mbps`）、`senren.mp4`（**真 2K `2560×1440`**）、`silver-glass.mp4`（**真 4K `3840×2160`**）、`cyber-boot.mp4`、`xinghai-bg.mp4`、`rainy-night.mp4` 全部还原为 GitHub 源仓未二次压制的原始高清视频。
+  - 移除 `<video>` 背景层触发 Chromium 离屏缩放发虚的 `filter`/`will-change`，默认 `glassBlur` 升级为 `0px` 真高清直显（含老配置平滑迁移）。
+
 ## v1.1.12 (2026-12-06)
 
 - **安全、凭据隔离与 Orca 共存保护**：

@@ -102,8 +102,10 @@
   !insertmacro ORCA_REPAIR_MOVED_SHORTCUT "$newStartMenuLink"
   !insertmacro ORCA_REPAIR_MOVED_SHORTCUT "$newDesktopLink"
   !insertmacro ORCA_REPAIR_MOVED_SHORTCUT "$QUICKLAUNCH\User Pinned\TaskBar\${SHORTCUT_NAME}.lnk"
-  ; Why: Explorer caches the association list until told otherwise.
+  ; Why: Explorer caches associations and shortcut icons until explicitly notified.
   System::Call "shell32::SHChangeNotify(i,i,i,i) (0x08000000, 0x1000, 0, 0)"
+  System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$newDesktopLink", p 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$newStartMenuLink", p 0)'
 !macroend
 
 ; Relocated hosts escape $INSTDIR’s process/file sweep, surviving updates but requiring real-uninstall cleanup.

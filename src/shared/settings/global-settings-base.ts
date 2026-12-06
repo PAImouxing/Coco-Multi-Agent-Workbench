@@ -44,9 +44,13 @@ import type { UiLanguageSettings } from '../i18n/ui-language-settings'
 import type { ChatDeleteSettings } from '../agent-session/chat-deletion/orca-chat-delete'
 import type { UpdateGlobalSettings } from '../updater/automatic-update-mode'
 
+export type WindowCloseBehavior = 'ask' | 'tray' | 'quit'
+
 type DesktopWindowSettings = {
   /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
   minimizeToTrayOnClose?: boolean
+  /** Windows-only: action taken when clicking the window close button (X). */
+  windowCloseBehavior?: WindowCloseBehavior
   /** macOS: toggles the additive menu-bar entry (Orca survives last-window close); doesn't change Dock behavior. */
   showMenuBarIcon?: boolean
   /** Linux: disables titlebar dragging and keeps only the close button. */

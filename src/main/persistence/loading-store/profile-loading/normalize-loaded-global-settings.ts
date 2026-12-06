@@ -170,7 +170,18 @@ export function normalizeLoadedGlobalSettings(
     mobilePairingCustomAddress,
     mobilePairingCustomAddresses,
     machineName: normalizeMachineName(parsed.settings?.machineName),
-    minimizeToTrayOnClose: parsed.settings?.minimizeToTrayOnClose === true,
+    minimizeToTrayOnClose:
+      parsed.settings?.windowCloseBehavior === 'tray' ||
+      (parsed.settings?.windowCloseBehavior === undefined &&
+        parsed.settings?.minimizeToTrayOnClose === true),
+    windowCloseBehavior:
+      parsed.settings?.windowCloseBehavior === 'ask' ||
+      parsed.settings?.windowCloseBehavior === 'tray' ||
+      parsed.settings?.windowCloseBehavior === 'quit'
+        ? parsed.settings.windowCloseBehavior
+        : parsed.settings?.minimizeToTrayOnClose === true
+          ? 'tray'
+          : 'ask',
     // Default-on values round-trip off-platform; macOS consumers gate the actual effect.
     showMenuBarIcon: parsed.settings?.showMenuBarIcon !== false,
     linuxTilingWindowMode: parsed.settings?.linuxTilingWindowMode === true,

@@ -51,7 +51,7 @@ const DEFAULT_FX_SETTINGS: CocoThemeFxSettings = {
   resumeFx: 'off',
   artworkOpacity: 100,
   artworkBlur: 0,
-  glassBlur: 2
+  glassBlur: 0
 }
 
 function clampNumber(value: unknown, fallback: number, min: number, max: number): number {

@@ -1,6 +1,10 @@
 import type React from 'react'
 
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type {
+  GlobalSettings,
+  WindowCloseBehavior
+} from '../../../../../shared/settings/global-settings-types'
+import { resolveWindowCloseBehavior } from '@/app-shell/shutdown/window-close-behavior'
 import { UIZoomControl } from './UIZoomControl'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { ReduceVisualEffectsSetting } from './ReduceVisualEffectsSetting'
@@ -319,26 +323,39 @@ export function AppearanceInterfaceSection({
 
           {isDesktopWindows ? (
             <SearchableSetting
-              title={t(
-                'auto.components.settings.AppearancePane.95a5581f66',
-                'Minimize to tray on close'
-              )}
+              title={t('auto.components.settings.AppearancePane.95a5581f66', '关闭按钮行为')}
               description={systemTrayEntry?.description}
-              keywords={systemTrayEntry?.keywords ?? ['tray', 'minimize', 'close']}
+              keywords={systemTrayEntry?.keywords ?? ['tray', 'minimize', 'close', '关闭', '托盘']}
             >
-              <SettingsSwitchRow
+              <SettingsRow
                 label={t(
                   'auto.components.settings.AppearancePane.95a5581f66',
-                  'Minimize to tray on close'
+                  '点击关闭按钮 (×) 时'
                 )}
-                // Explain the non-obvious platform restriction and keep-running consequence.
-                description={t(
-                  'auto.components.settings.AppearancePane.b707773a0d',
-                  'When enabled, closing the window keeps Orca running in the system tray instead of quitting.'
-                )}
-                checked={settings.minimizeToTrayOnClose === true}
-                onChange={() =>
-                  updateSettings({ minimizeToTrayOnClose: !settings.minimizeToTrayOnClose })
+                description="选择每次弹窗询问、最小化到右下角系统托盘，或直接关闭 Coco。"
+                control={
+                  <SettingsSearchableSelect
+                    ariaLabel="点击关闭按钮行为"
+                    searchPlaceholder="搜索关闭行为…"
+                    value={resolveWindowCloseBehavior(settings)}
+                    onValueChange={(value) => {
+                      const next = value as WindowCloseBehavior
+                      updateSettings({
+                        windowCloseBehavior: next,
+                        minimizeToTrayOnClose: next === 'tray'
+                      })
+                    }}
+                    groups={[
+                      {
+                        key: 'window-close-behavior',
+                        options: [
+                          { value: 'ask', label: '每次询问' },
+                          { value: 'tray', label: '最小化到托盘' },
+                          { value: 'quit', label: '直接关闭软件' }
+                        ]
+                      }
+                    ]}
+                  />
                 }
               />
             </SearchableSetting>
