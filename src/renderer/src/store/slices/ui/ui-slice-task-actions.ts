@@ -28,7 +28,7 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     previousViewBeforeMarketplace: 'terminal',
     previousViewBeforeTeam: 'terminal',
     previousViewBeforeHealth: 'terminal',
-    marketplaceTab: 'plugins',
+    marketplaceTab: 'experts',
     previousViewBeforeArtifacts: 'terminal',
     setActiveView: (view) => set({ activeView: view }),
     taskPageData: {},

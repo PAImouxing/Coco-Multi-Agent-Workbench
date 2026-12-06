@@ -12,7 +12,8 @@ describe('withConfiguredProxyEnv', () => {
   function configureSettingsProxy(): void {
     setNetworkProxySettingsSource(() => ({
       httpProxyUrl: SETTINGS_PROXY,
-      httpProxyBypassRules: 'localhost;10.0.0.0/8'
+      httpProxyBypassRules: 'localhost;10.0.0.0/8',
+      httpProxyInjectChildEnv: true
     }))
   }
 
@@ -57,7 +58,11 @@ describe('withConfiguredProxyEnv', () => {
   it('skips socks:// and socks4:// proxies that glab cannot use', () => {
     const callerEnv = { PATH: '/usr/bin' }
     for (const httpProxyUrl of ['socks://proxy.example:1080', 'socks4://proxy.example:1080']) {
-      setNetworkProxySettingsSource(() => ({ httpProxyUrl, httpProxyBypassRules: '' }))
+      setNetworkProxySettingsSource(() => ({
+        httpProxyUrl,
+        httpProxyBypassRules: '',
+        httpProxyInjectChildEnv: true
+      }))
       expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
     }
   })
@@ -65,7 +70,8 @@ describe('withConfiguredProxyEnv', () => {
   it('applies a socks5:// Settings proxy', () => {
     setNetworkProxySettingsSource(() => ({
       httpProxyUrl: 'socks5://proxy.example:1080',
-      httpProxyBypassRules: ''
+      httpProxyBypassRules: '',
+      httpProxyInjectChildEnv: true
     }))
 
     expect(withConfiguredProxyEnv({ PATH: '/usr/bin' })).toMatchObject({
@@ -83,14 +89,19 @@ describe('withConfiguredProxyEnv', () => {
     expect(withConfiguredProxyEnv(undefined)).toBeUndefined()
   })
 
-  it('keeps caller env untouched when httpProxyInjectChildEnv is false', () => {
+  it('keeps caller env untouched when httpProxyInjectChildEnv is false or omitted', () => {
     const callerEnv = { PATH: '/usr/bin' }
     setNetworkProxySettingsSource(() => ({
       httpProxyUrl: SETTINGS_PROXY,
       httpProxyBypassRules: 'localhost',
       httpProxyInjectChildEnv: false
     }))
+    expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
 
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: 'localhost'
+    }))
     expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
   })
 })

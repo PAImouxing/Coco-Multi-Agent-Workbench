@@ -1,19 +1,60 @@
 import { useMemo, useState } from 'react'
-import { Check, ExternalLink, Eye, Loader2, Search, Settings2, X } from 'lucide-react'
 import {
+  Blocks,
+  BookmarkCheck,
+  Bot,
+  Check,
+  Plus,
+  Search,
+  Settings2,
+  Sparkles,
+  X
+} from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  COCO_EXPERT_MARKET_CATEGORIES,
+  COCO_EXPERT_MARKET_ITEMS,
+  COCO_MARKETPLACE_FEATURED_COLLECTIONS,
   COCO_PLUGIN_MARKET_CATEGORIES,
   COCO_PLUGIN_MARKET_ITEMS,
   COCO_SKILL_MARKET_CATEGORIES,
   COCO_SKILL_MARKET_ITEMS,
-  filterMarketplaceItems
+  filterMarketplaceItems,
+  type CocoExpertMarketItem,
+  type MarketplaceTab
 } from '../../../../shared/marketplace/coco-marketplace-catalog'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
-import { MarketplaceItemIcon } from './MarketplaceIcons'
+import { MarketplacePluginGrid, MarketplaceSkillGrid } from './MarketplaceCatalogGrids'
+import { ExpertPreviewModal, MarketplaceExpertGrid } from './MarketplaceExpertGrid'
+import { MarketplaceFeaturedRow } from './MarketplaceFeaturedRow'
 import { PluginConnectDialog } from './PluginConnectDialog'
 import { SkillPreviewDialog } from './SkillPreviewDialog'
 import { useMarketplaceState } from './use-marketplace-state'
+
+const SAVED_EXPERTS_STORAGE_KEY = 'coco.marketplace.savedExperts.v1'
+
+function loadSavedExpertIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(SAVED_EXPERTS_STORAGE_KEY)
+    if (!raw) {
+      return []
+    }
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function persistSavedExpertIds(ids: string[]): void {
+  try {
+    window.localStorage.setItem(SAVED_EXPERTS_STORAGE_KEY, JSON.stringify(ids))
+  } catch {
+    // Ignore storage quota issues in restricted environments.
+  }
+}
 
 export default function MarketplacePage(): React.JSX.Element {
   const marketplaceTab = useAppStore((state) => state.marketplaceTab)
@@ -22,25 +63,42 @@ export default function MarketplacePage(): React.JSX.Element {
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)
 
+  const [expertCategory, setExpertCategory] = useState('all')
   const [pluginCategory, setPluginCategory] = useState('all')
   const [skillCategory, setSkillCategory] = useState('all')
   const [query, setQuery] = useState('')
   const [installedOnly, setInstalledOnly] = useState(false)
+  const [savedExpertIds, setSavedExpertIds] = useState<string[]>(() => loadSavedExpertIds())
+  const [previewExpert, setPreviewExpert] = useState<CocoExpertMarketItem | null>(null)
 
   const state = useMarketplaceState()
-  const isPlugins = marketplaceTab === 'plugins'
-  const categories = isPlugins ? COCO_PLUGIN_MARKET_CATEGORIES : COCO_SKILL_MARKET_CATEGORIES
-  const activeCategory = isPlugins ? pluginCategory : skillCategory
+  const savedExpertSet = useMemo(() => new Set(savedExpertIds), [savedExpertIds])
 
-  const visiblePlugins = useMemo(
+  const isExperts = marketplaceTab === 'experts'
+  const isSkills = marketplaceTab === 'skills'
+  const isPlugins = marketplaceTab === 'plugins'
+
+  const categories = isExperts
+    ? COCO_EXPERT_MARKET_CATEGORIES
+    : isSkills
+      ? COCO_SKILL_MARKET_CATEGORIES
+      : COCO_PLUGIN_MARKET_CATEGORIES
+  const activeCategory = isExperts ? expertCategory : isSkills ? skillCategory : pluginCategory
+
+  const featuredCollections = useMemo(
+    () => COCO_MARKETPLACE_FEATURED_COLLECTIONS.filter((item) => item.tab === marketplaceTab),
+    [marketplaceTab]
+  )
+
+  const visibleExperts = useMemo(
     () =>
-      filterMarketplaceItems(COCO_PLUGIN_MARKET_ITEMS, {
-        category: pluginCategory,
+      filterMarketplaceItems(COCO_EXPERT_MARKET_ITEMS, {
+        category: expertCategory,
         query,
         installedOnly,
-        installedIds: state.installedPluginIds
+        installedIds: savedExpertSet
       }),
-    [installedOnly, pluginCategory, query, state.installedPluginIds]
+    [expertCategory, installedOnly, query, savedExpertSet]
   )
 
   const visibleSkills = useMemo(
@@ -54,74 +112,154 @@ export default function MarketplacePage(): React.JSX.Element {
     [installedOnly, query, skillCategory, state.installedSkillSet]
   )
 
+  const visiblePlugins = useMemo(
+    () =>
+      filterMarketplaceItems(COCO_PLUGIN_MARKET_ITEMS, {
+        category: pluginCategory,
+        query,
+        installedOnly,
+        installedIds: state.installedPluginIds
+      }),
+    [installedOnly, pluginCategory, query, state.installedPluginIds]
+  )
+
+  const visibleCount = isExperts
+    ? visibleExperts.length
+    : isSkills
+      ? visibleSkills.length
+      : visiblePlugins.length
+
+  const setActiveCategory = (categoryId: string): void => {
+    if (isExperts) {
+      setExpertCategory(categoryId)
+    } else if (isSkills) {
+      setSkillCategory(categoryId)
+    } else {
+      setPluginCategory(categoryId)
+    }
+  }
+
   const handleOpenMcpSettings = (): void => {
     openSettingsTarget({ pane: 'mcp-servers', repoId: null })
     openSettingsPage()
   }
 
+  const handleToggleExpertSave = (expert: CocoExpertMarketItem): void => {
+    const exists = savedExpertSet.has(expert.id)
+    const next = exists
+      ? savedExpertIds.filter((id) => id !== expert.id)
+      : [...savedExpertIds, expert.id]
+    setSavedExpertIds(next)
+    persistSavedExpertIds(next)
+    toast.success(exists ? `已移出我的专家：${expert.name}` : `已收藏专家：${expert.name}`)
+  }
+
+  const handleUseExpert = async (expert: CocoExpertMarketItem): Promise<void> => {
+    if (!savedExpertSet.has(expert.id)) {
+      const next = [...savedExpertIds, expert.id]
+      setSavedExpertIds(next)
+      persistSavedExpertIds(next)
+    }
+    try {
+      await navigator.clipboard.writeText(expert.systemPrompt)
+      toast.success(`已复制「${expert.name}」指令，直接粘贴到对话即可启用`)
+    } catch {
+      setPreviewExpert(expert)
+    }
+  }
+
+  const tabs: readonly { id: MarketplaceTab; label: string; icon: typeof Bot }[] = [
+    { id: 'experts', label: '专家', icon: Bot },
+    { id: 'skills', label: '技能', icon: Sparkles },
+    { id: 'plugins', label: '连接器', icon: Blocks }
+  ]
+
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-background text-foreground">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 px-6 py-3.5">
-        <div className="flex items-center gap-5">
-          <button
-            type="button"
-            onClick={() => setMarketplaceTab('plugins')}
-            className={cn(
-              'relative pb-1 text-sm font-semibold transition-colors',
-              isPlugins ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            插件市场
-            {isPlugins ? (
-              <span className="absolute inset-x-0 -bottom-3.5 h-0.5 rounded-full bg-foreground" />
-            ) : null}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMarketplaceTab('skills')}
-            className={cn(
-              'relative pb-1 text-sm font-semibold transition-colors',
-              !isPlugins ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            Skill 市场
-            {!isPlugins ? (
-              <span className="absolute inset-x-0 -bottom-3.5 h-0.5 rounded-full bg-foreground" />
-            ) : null}
-          </button>
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-card/80 px-6 py-3 backdrop-blur-md">
+        <div className="flex items-center gap-6">
+          {tabs.map((tab) => {
+            const Icon = tab.icon
+            const active = marketplaceTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setMarketplaceTab(tab.id)
+                  setQuery('')
+                }}
+                className={cn(
+                  'relative flex items-center gap-1.5 pb-1 text-sm font-semibold transition-colors',
+                  active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <Icon className="size-4 shrink-0" />
+                <span>{tab.label}</span>
+                {active ? (
+                  <span className="absolute inset-x-0 -bottom-3 h-0.5 rounded-full bg-primary" />
+                ) : null}
+              </button>
+            )
+          })}
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex h-8 w-56 items-center gap-1.5 rounded-md border border-input bg-background px-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex h-8 w-56 items-center gap-1.5 rounded-md border border-input bg-card/60 px-2.5">
             <Search className="size-3.5 shrink-0 text-muted-foreground" />
             <input
               type="text"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={isPlugins ? '搜索插件、MCP 或场景…' : '搜索 GitHub Skills…'}
+              placeholder={
+                isExperts
+                  ? '搜索专家角色或场景…'
+                  : isSkills
+                    ? '搜索开源技能 Skills…'
+                    : '搜索 MCP 连接器或工具…'
+              }
               className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
             />
+            {query ? (
+              <button
+                type="button"
+                aria-label="清空搜索"
+                onClick={() => setQuery('')}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3" />
+              </button>
+            ) : null}
           </div>
+
           <Button
             type="button"
             variant={installedOnly ? 'secondary' : 'outline'}
             size="xs"
             onClick={() => setInstalledOnly((prev) => !prev)}
           >
-            <Check className="size-3" />
-            {isPlugins ? '已连接' : '已安装'}
+            {isExperts ? <BookmarkCheck className="size-3" /> : <Check className="size-3" />}
+            {isExperts ? '我的专家' : isSkills ? '已安装' : '已连接'}
           </Button>
+
           {isPlugins ? (
-            <Button type="button" variant="outline" size="xs" onClick={handleOpenMcpSettings}>
-              <Settings2 className="size-3" />
-              管理
-            </Button>
+            <>
+              <Button type="button" variant="outline" size="xs" onClick={handleOpenMcpSettings}>
+                <Settings2 className="size-3" />
+                管理
+              </Button>
+              <Button type="button" variant="outline" size="xs" onClick={handleOpenMcpSettings}>
+                <Plus className="size-3" />
+                添加
+              </Button>
+            </>
           ) : null}
+
           <Button
             type="button"
             variant="ghost-muted"
             size="icon-xs"
-            aria-label="关闭市场"
+            aria-label="关闭能力中心"
             onClick={closeMarketplacePage}
           >
             <X className="size-4" />
@@ -130,156 +268,90 @@ export default function MarketplacePage(): React.JSX.Element {
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-6 py-5">
-        <div className="mx-auto max-w-6xl space-y-5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {categories.map((category) => {
-              const selected = activeCategory === category.id
-              return (
-                <button
-                  key={category.id}
-                  type="button"
-                  onClick={() =>
-                    isPlugins ? setPluginCategory(category.id) : setSkillCategory(category.id)
-                  }
-                  className={cn(
-                    'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
-                    selected
-                      ? 'bg-secondary text-secondary-foreground'
-                      : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-                  )}
-                >
-                  {category.label}
-                </button>
-              )
-            })}
-          </div>
+        <div className="mx-auto max-w-6xl space-y-6">
+          {!query.trim() && !installedOnly ? (
+            <MarketplaceFeaturedRow
+              collections={featuredCollections}
+              onSelectCategory={setActiveCategory}
+              onSelectQuickQuery={(quickQuery) => {
+                setActiveCategory('all')
+                setQuery(quickQuery)
+              }}
+            />
+          ) : null}
 
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-foreground">
-              {isPlugins
-                ? '精选 MCP 插件（直接接入 Coco 代理）'
-                : 'GitHub 高星开源 Skills（一键装至 ~/.agents/skills）'}
-            </h2>
-            <span className="text-xs text-muted-foreground">
-              共 {isPlugins ? visiblePlugins.length : visibleSkills.length} 项
-            </span>
-          </div>
+          <section className="space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/50 bg-card/65 px-3 py-2 backdrop-blur-md">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {categories.map((category) => {
+                  const selected = activeCategory === category.id
+                  return (
+                    <button
+                      key={category.id}
+                      type="button"
+                      onClick={() => setActiveCategory(category.id)}
+                      className={cn(
+                        'rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                        selected
+                          ? 'bg-secondary text-secondary-foreground'
+                          : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                      )}
+                    >
+                      {category.label}
+                    </button>
+                  )
+                })}
+              </div>
+              <span className="text-xs text-muted-foreground">共 {visibleCount} 项</span>
+            </div>
 
-          {isPlugins ? (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {visiblePlugins.map((item) => {
-                const connected = state.installedPluginIds.has(item.id.toLowerCase())
-                const isBusy = state.busyId === item.id
-                return (
-                  <div
-                    key={item.id}
-                    className="flex items-start gap-3 rounded-lg border border-border/60 bg-card/70 p-3.5 transition-colors hover:border-border hover:bg-accent/20"
-                  >
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/40">
-                      <MarketplaceItemIcon iconKey={item.iconKey} />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-sm font-medium text-foreground">
-                          {item.name}
-                        </span>
-                        {item.badge ? (
-                          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                            {item.badge}
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                        {item.description}
-                      </p>
-                      <div className="flex items-center gap-2 pt-0.5 text-[11px] text-muted-foreground">
-                        <span>{item.sourceLabel}</span>
-                        <button
-                          type="button"
-                          onClick={() => window.open(item.repoUrl, '_blank', 'noopener,noreferrer')}
-                          className="inline-flex items-center gap-0.5 hover:text-foreground"
-                        >
-                          <ExternalLink className="size-3" />
-                          源码
-                        </button>
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      variant={connected ? 'secondary' : 'outline'}
-                      size="xs"
-                      className="shrink-0"
-                      disabled={isBusy}
-                      onClick={() => void state.handlePluginAction(item)}
-                    >
-                      {isBusy ? <Loader2 className="size-3 animate-spin" /> : null}
-                      {connected ? '已连接' : '连接'}
-                    </Button>
-                  </div>
-                )
-              })}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {visibleSkills.map((item) => {
-                const installed = state.installedSkillSet.has(item.id)
-                const isBusy = state.busyId === item.id
-                return (
-                  <div
-                    key={item.id}
-                    className="flex items-start gap-3 rounded-lg border border-border/60 bg-card/70 p-3.5 transition-colors hover:border-border hover:bg-accent/20"
-                  >
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/40">
-                      <MarketplaceItemIcon iconKey={item.iconKey} />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-sm font-medium text-foreground">
-                          {item.name}
-                        </span>
-                        {item.badge ? (
-                          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                            {item.badge}
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                        {item.description}
-                      </p>
-                      <div className="flex items-center gap-2.5 pt-0.5 text-[11px] text-muted-foreground">
-                        <span className="truncate">{item.sourceRepo}</span>
-                        <button
-                          type="button"
-                          onClick={() => void state.openSkillPreview(item)}
-                          className="inline-flex shrink-0 items-center gap-0.5 hover:text-foreground"
-                        >
-                          <Eye className="size-3" />
-                          预览
-                        </button>
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      variant={installed ? 'secondary' : 'outline'}
-                      size="xs"
-                      className="shrink-0"
-                      disabled={isBusy}
-                      onClick={() => void state.handleSkillAction(item)}
-                    >
-                      {isBusy ? <Loader2 className="size-3 animate-spin" /> : null}
-                      {installed ? '已安装' : '安装'}
-                    </Button>
-                  </div>
-                )
-              })}
-            </div>
-          )}
+            {isExperts ? (
+              <MarketplaceExpertGrid
+                items={visibleExperts}
+                savedSet={savedExpertSet}
+                onPreview={setPreviewExpert}
+                onUse={(item) => void handleUseExpert(item)}
+              />
+            ) : isPlugins ? (
+              <MarketplacePluginGrid
+                items={visiblePlugins}
+                installedPluginIds={state.installedPluginIds}
+                busyId={state.busyId}
+                onAction={(item) => void state.handlePluginAction(item)}
+              />
+            ) : (
+              <MarketplaceSkillGrid
+                items={visibleSkills}
+                installedSkillSet={state.installedSkillSet}
+                busyId={state.busyId}
+                onPreview={(item) => void state.openSkillPreview(item)}
+                onAction={(item) => void state.handleSkillAction(item)}
+              />
+            )}
+
+            {visibleCount === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 py-14 text-center">
+                <p className="text-sm font-medium text-foreground">没有找到匹配的能力项</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  试试切换分类、清空搜索词，或关闭「仅看已收藏/已装」筛选。
+                </p>
+              </div>
+            ) : null}
+          </section>
         </div>
       </div>
 
+      <ExpertPreviewModal
+        expert={previewExpert}
+        saved={previewExpert !== null && savedExpertSet.has(previewExpert.id)}
+        onClose={() => setPreviewExpert(null)}
+        onToggleSave={handleToggleExpertSave}
+        onUse={(item) => void handleUseExpert(item)}
+      />
+
       <PluginConnectDialog
         item={state.connectTarget}
-        busy={state.busyId !== null}
+        busy={state.connectTarget !== null && state.busyId === state.connectTarget.id}
         onClose={() => state.setConnectTarget(null)}
         onSubmit={state.installPlugin}
       />

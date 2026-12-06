@@ -1,10 +1,11 @@
 import React, { useState } from 'react'
-import { CheckCircle2, Globe, Loader2, ShieldCheck, XCircle } from 'lucide-react'
+import { CheckCircle2, Eye, EyeOff, Globe, Loader2, ShieldCheck, XCircle } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   normalizeProxyBypassRules,
   normalizeProxyUrl,
   PROXY_URL_FAILURE_COPY,
+  redactProxyUrl,
   type ProxyUrlFailureCode
 } from '../../../../../shared/network/network-proxy'
 import type { ProxyConnectivityTestResult } from '../../../../../shared/network/proxy-connectivity-types'
@@ -35,6 +36,19 @@ function proxyErrorCopy(code: ProxyUrlFailureCode): string {
   }
 }
 
+function hasProxyCredentials(value: string): boolean {
+  const normalized = normalizeProxyUrl(value)
+  if (!normalized.ok || !normalized.value) {
+    return false
+  }
+  try {
+    const parsed = new URL(normalized.value)
+    return Boolean(parsed.username || parsed.password)
+  } catch {
+    return false
+  }
+}
+
 export function CocoClientNetworkSection({
   settings,
   updateSettings
@@ -50,6 +64,8 @@ export function CocoClientNetworkSection({
   const [urlError, setUrlError] = useState<string | null>(null)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<ProxyConnectivityTestResult | null>(null)
+  const [showCredentials, setShowCredentials] = useState(false)
+  const [proxyFocused, setProxyFocused] = useState(false)
 
   if (proxyDraftSource !== savedProxyUrl) {
     setProxyDraftSource(savedProxyUrl)
@@ -62,8 +78,17 @@ export function CocoClientNetworkSection({
   }
 
   const isLockedProxy = Boolean(savedProxyUrl.trim())
-  const hasUnsavedChanges =
-    proxyDraft.trim() !== savedProxyUrl || bypassDraft.trim() !== savedBypass
+  const normalizedProxyDraft = normalizeProxyUrl(proxyDraft)
+  const proxyChanged = normalizedProxyDraft.ok
+    ? normalizedProxyDraft.value !== savedProxyUrl
+    : proxyDraft.trim() !== savedProxyUrl
+  const bypassChanged =
+    normalizeProxyBypassRules(bypassDraft) !== normalizeProxyBypassRules(savedBypass)
+  const hasUnsavedChanges = proxyChanged || bypassChanged
+  const proxyHasCredentials = hasProxyCredentials(proxyDraft)
+  const shouldMaskProxyInput = proxyHasCredentials && !showCredentials && !proxyFocused
+  const displayedProxyValue = shouldMaskProxyInput ? redactProxyUrl(proxyDraft) : proxyDraft
+  const hasAnyProxyTarget = isLockedProxy || Boolean(proxyDraft.trim())
 
   const saveNetworkConfig = (): { ok: boolean; proxyUrl: string; bypassRules: string } => {
     const normalized = normalizeProxyUrl(proxyDraft)
@@ -133,6 +158,7 @@ export function CocoClientNetworkSection({
           error: '当前运行环境不支持代理连通性检测。'
         }
       )
+      setTesting(false)
     } catch (error) {
       setTestResult({
         ok: false,
@@ -142,7 +168,6 @@ export function CocoClientNetworkSection({
         endpoint: null,
         error: error instanceof Error ? error.message : String(error)
       })
-    } finally {
       setTesting(false)
     }
   }
@@ -170,20 +195,25 @@ export function CocoClientNetworkSection({
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Globe className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="text-sm font-medium text-foreground">专属代理线路</span>
               <span
                 className={cn(
                   'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium',
                   isLockedProxy
-                    ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+                    ? 'border-status-success/30 bg-status-success/12 text-status-success'
                     : 'border-border bg-muted/50 text-muted-foreground'
                 )}
               >
                 <ShieldCheck className="h-3 w-3" />
                 {isLockedProxy ? '已锁定专属代理' : '跟随系统网络'}
               </span>
+              {hasUnsavedChanges ? (
+                <span className="inline-flex items-center rounded-full border border-annotation-highlight/35 bg-annotation-highlight/10 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                  有未保存更改
+                </span>
+              ) : null}
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               默认仅作用于 Coco 客户端、自动更新与内置浏览器，不改写系统代理或本机终端/CLI
@@ -193,18 +223,24 @@ export function CocoClientNetworkSection({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="coco-client-proxy-url" className="text-xs text-foreground">
-            代理服务器地址（支持 http://、https://、socks5:// 及账号密码，自动加密保存）
+          <Label htmlFor="coco-client-proxy-url" variant="settings">
+            代理服务器地址（支持 http://、https:// 含账密及 socks5://，自动加密保存）
           </Label>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
             <Input
               id="coco-client-proxy-url"
               type="text"
-              value={proxyDraft}
+              variant="code"
+              value={displayedProxyValue}
+              onFocus={() => setProxyFocused(true)}
+              onBlur={() => setProxyFocused(false)}
               onChange={(event) => {
                 setProxyDraft(event.target.value)
                 if (urlError) {
                   setUrlError(null)
+                }
+                if (testResult) {
+                  setTestResult(null)
                 }
               }}
               onKeyDown={(event) => {
@@ -212,22 +248,25 @@ export function CocoClientNetworkSection({
                   saveNetworkConfig()
                 }
               }}
-              placeholder="例如 http://127.0.0.1:7890 或 socks5://user:pass@ip:port（留空则跟随系统）"
-              className="min-w-[240px] flex-1 font-mono text-xs"
+              placeholder="例如 http://127.0.0.1:7890 或 http://user:pass@ip:port（留空则跟随系统）"
+              className="flex-1"
             />
-            {hasUnsavedChanges ? (
-              <>
-                <Button type="button" size="sm" onClick={() => saveNetworkConfig()}>
-                  保存并应用
-                </Button>
-                <Button type="button" size="sm" variant="ghost" onClick={handleDiscardDraft}>
-                  放弃
-                </Button>
-              </>
-            ) : null}
-            {isLockedProxy ? (
-              <Button type="button" size="sm" variant="outline" onClick={handleClearProxy}>
-                清除
+            {proxyHasCredentials ? (
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost-muted"
+                aria-label={showCredentials ? '隐藏代理账密' : '显示代理账密'}
+                title={showCredentials ? '隐藏代理账密' : '显示代理账密'}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => setShowCredentials((prev) => !prev)}
+                className="shrink-0"
+              >
+                {showCredentials ? (
+                  <EyeOff className="h-3.5 w-3.5" />
+                ) : (
+                  <Eye className="h-3.5 w-3.5" />
+                )}
               </Button>
             ) : null}
           </div>
@@ -235,31 +274,43 @@ export function CocoClientNetworkSection({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="coco-client-proxy-bypass" className="text-xs text-foreground">
+          <Label htmlFor="coco-client-proxy-bypass" variant="settings">
             绕过代理列表（可选，逗号或分号分隔，本地地址默认自动直连）
           </Label>
           <Input
             id="coco-client-proxy-bypass"
             type="text"
+            variant="code"
             value={bypassDraft}
-            onChange={(event) => setBypassDraft(event.target.value)}
+            onChange={(event) => {
+              setBypassDraft(event.target.value)
+              if (testResult) {
+                setTestResult(null)
+              }
+            }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 saveNetworkConfig()
               }
             }}
             placeholder="localhost, 127.0.0.1, *.local"
-            className="font-mono text-xs"
           />
         </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-md border border-border/70 bg-muted/25 px-3 py-2">
+        <div
+          className={cn(
+            'flex items-center justify-between gap-3 rounded-md border border-border/70 bg-muted/25 px-3 py-2',
+            !hasAnyProxyTarget ? 'opacity-75' : ''
+          )}
+        >
           <div className="min-w-0 space-y-0.5">
-            <Label htmlFor="coco-client-proxy-inject-child" className="text-xs font-medium">
+            <Label htmlFor="coco-client-proxy-inject-child" variant="settings">
               同步注入内置终端与 AI CLI 代理环境
             </Label>
             <p className="text-[11px] text-muted-foreground">
-              关闭时保持本机终端及 Antigravity / Claude / Codex 原有代理配置不被覆盖。
+              {hasAnyProxyTarget
+                ? '关闭时保持本机终端及 Antigravity / Claude / Codex 原有代理配置不被覆盖。'
+                : '当前跟随系统网络，配置专属代理后生效；关闭时保持本机终端与 AI CLI 原有代理配置不被覆盖。'}
             </p>
           </div>
           <Switch
@@ -276,7 +327,6 @@ export function CocoClientNetworkSection({
             variant="outline"
             disabled={testing}
             onClick={() => void handleTestConnectivity()}
-            className="gap-1.5"
           >
             {testing ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -286,32 +336,52 @@ export function CocoClientNetworkSection({
             <span>{testing ? '正在检测出口 IP…' : '检测连通性与出口 IP'}</span>
           </Button>
 
-          {testResult ? (
-            <div
-              className={cn(
-                'flex min-w-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs',
-                testResult.ok
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                  : 'border-destructive/35 bg-destructive/10 text-destructive'
-              )}
-            >
-              {testResult.ok ? (
-                <>
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate font-mono">
-                    {testResult.mode === 'configured' ? '专属代理连通' : '系统网络连通'} · 出口 IP{' '}
-                    {testResult.egressIp} · {testResult.latencyMs}ms
-                  </span>
-                </>
-              ) : (
-                <>
-                  <XCircle className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">检测失败：{testResult.error}</span>
-                </>
-              )}
-            </div>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {hasUnsavedChanges ? (
+              <>
+                <Button type="button" size="sm" variant="ghost" onClick={handleDiscardDraft}>
+                  放弃
+                </Button>
+                <Button type="button" size="sm" onClick={() => saveNetworkConfig()}>
+                  保存并应用
+                </Button>
+              </>
+            ) : null}
+            {isLockedProxy ? (
+              <Button type="button" size="sm" variant="outline" onClick={handleClearProxy}>
+                清除代理
+              </Button>
+            ) : null}
+          </div>
         </div>
+
+        {testResult ? (
+          <div
+            title={testResult.ok ? undefined : (testResult.error ?? undefined)}
+            className={cn(
+              'flex min-w-0 items-start gap-2 rounded-md border px-3 py-2 text-xs leading-relaxed',
+              testResult.ok
+                ? 'border-status-success/30 bg-status-success/10 text-status-success'
+                : 'border-destructive/35 bg-destructive/10 text-destructive'
+            )}
+          >
+            {testResult.ok ? (
+              <>
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span className="break-words font-mono">
+                  {testResult.mode === 'configured' ? '专属代理连通' : '系统网络连通'} · 出口 IP{' '}
+                  {testResult.egressIp} · {testResult.latencyMs}ms
+                  {hasUnsavedChanges ? '（尚未保存）' : ''}
+                </span>
+              </>
+            ) : (
+              <>
+                <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span className="break-words">检测失败：{testResult.error}</span>
+              </>
+            )}
+          </div>
+        ) : null}
       </SearchableSetting>
     </SettingsGroup>
   )

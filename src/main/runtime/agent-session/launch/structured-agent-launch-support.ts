@@ -40,6 +40,7 @@ export type LaunchEnvironmentSettings = Pick<
   | 'nativeChatShellEnvironmentVariables'
   | 'httpProxyUrl'
   | 'httpProxyBypassRules'
+  | 'httpProxyInjectChildEnv'
 > &
   Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'antigravityChatAuth'>> &
   AgentLaunchProfileSettings

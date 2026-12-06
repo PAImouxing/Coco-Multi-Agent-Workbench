@@ -197,7 +197,7 @@ export type UISliceCore = {
   previousViewBeforeMarketplace: Exclude<UiViewHistory, 'marketplace'>
   previousViewBeforeTeam: Exclude<UiViewHistory, 'team'>
   previousViewBeforeHealth: Exclude<UiViewHistory, 'health'>
-  marketplaceTab: 'plugins' | 'skills'
+  marketplaceTab: 'experts' | 'plugins' | 'skills'
   previousViewBeforeArtifacts: Exclude<UiViewHistory, 'artifacts'>
   setActiveView: (view: UISliceCore['activeView']) => void
   taskPageData: TaskPageData
@@ -258,8 +258,8 @@ export type UISliceCore = {
   closeMobilePage: () => void
   openPluginsPage: () => void
   closePluginsPage: () => void
-  openMarketplacePage: (tab?: 'plugins' | 'skills') => void
-  setMarketplaceTab: (tab: 'plugins' | 'skills') => void
+  openMarketplacePage: (tab?: 'experts' | 'plugins' | 'skills') => void
+  setMarketplaceTab: (tab: 'experts' | 'plugins' | 'skills') => void
   closeMarketplacePage: () => void
   openTeamPage: () => void
   closeTeamPage: () => void

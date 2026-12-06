@@ -52,7 +52,8 @@ it('parses grouped agy /usage envelopes and forwards Settings proxy env', async 
     resolveCommand: async () => '/usr/local/bin/agy',
     networkProxySettings: {
       httpProxyUrl: 'http://proxy.example:3128',
-      httpProxyBypassRules: 'localhost'
+      httpProxyBypassRules: 'localhost',
+      httpProxyInjectChildEnv: true
     }
   })
 

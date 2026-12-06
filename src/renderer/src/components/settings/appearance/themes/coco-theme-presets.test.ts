@@ -143,7 +143,14 @@ describe('coco 7-theme pure-dynamic workbench presets, migration & BGM state', (
     applyActiveCocoThemePreset()
     expect(fakeDoc.documentElement.dataset.cocoTheme).toBe('cyber-neon')
     expect(fakeDoc.documentElement.classList.contains('dark')).toBe(true)
-    expect(fakeDoc.documentElement.style.getPropertyValue('--coco-theme-accent-2')).toBe('#38bdf8')
+    expect(fakeDoc.documentElement.style.getPropertyValue('--coco-theme-accent-2')).toBe('#e879f9')
+
+    writeStoredCocoThemeId('silver-glass')
+    applyActiveCocoThemePreset()
+    expect(fakeDoc.documentElement.dataset.cocoTheme).toBe('silver-glass')
+    expect(fakeDoc.documentElement.dataset.cocoMode).toBe('light')
+    expect(fakeDoc.documentElement.classList.contains('dark')).toBe(false)
+    expect(fakeDoc.documentElement.style.getPropertyValue('--coco-theme-accent')).toBe('#e11d48')
   })
 
   it('auto-matches dynamic video filenames to their corresponding theme ids', () => {

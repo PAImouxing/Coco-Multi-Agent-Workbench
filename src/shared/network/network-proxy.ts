@@ -117,7 +117,7 @@ export function getProxyBypassRulesFromEnvironment(
 export function buildConfiguredProxyEnv(
   settings: NetworkProxySettings | null | undefined
 ): Record<string, string> {
-  if (settings?.httpProxyInjectChildEnv === false) {
+  if (settings?.httpProxyInjectChildEnv !== true) {
     return {}
   }
   const proxy = normalizeProxyUrl(settings?.httpProxyUrl)

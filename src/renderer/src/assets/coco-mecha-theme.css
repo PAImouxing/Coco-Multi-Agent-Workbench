@@ -774,22 +774,42 @@
 
 :root[data-coco-video-bg='on'][data-coco-mode='dark'] [data-sidebar='sidebar'],
 :root[data-coco-video-bg='on'][data-coco-mode='dark'] .worktree-sidebar-surface,
+:root[data-coco-video-bg='on'][data-coco-mode='dark'] .bg-worktree-sidebar,
 :root[data-coco-video-bg='on'][data-coco-mode='dark'] .bg-sidebar {
   background-image: none;
-  background-color: color-mix(in srgb, var(--sidebar) 56%, transparent);
+  background-color: color-mix(in srgb, var(--sidebar) 62%, transparent);
   -webkit-backdrop-filter: blur(var(--coco-glass-blur, 12px)) saturate(1.18);
   backdrop-filter: blur(var(--coco-glass-blur, 12px)) saturate(1.18);
-  border-color: color-mix(in srgb, var(--coco-theme-accent) 22%, var(--border));
+  border-color: color-mix(in srgb, var(--coco-theme-accent) 24%, var(--border));
 }
 
 :root[data-coco-video-bg='on'][data-coco-mode='light'] [data-sidebar='sidebar'],
 :root[data-coco-video-bg='on'][data-coco-mode='light'] .worktree-sidebar-surface,
+:root[data-coco-video-bg='on'][data-coco-mode='light'] .bg-worktree-sidebar,
 :root[data-coco-video-bg='on'][data-coco-mode='light'] .bg-sidebar {
   background-image: none;
-  background-color: color-mix(in srgb, var(--sidebar) 66%, transparent);
-  -webkit-backdrop-filter: blur(var(--coco-glass-blur, 12px)) saturate(1.15);
-  backdrop-filter: blur(var(--coco-glass-blur, 12px)) saturate(1.15);
+  background-color: color-mix(in srgb, var(--sidebar) 70%, transparent);
+  -webkit-backdrop-filter: blur(var(--coco-glass-blur, 12px)) saturate(1.16);
+  backdrop-filter: blur(var(--coco-glass-blur, 12px)) saturate(1.16);
   border-color: color-mix(in srgb, var(--coco-theme-accent) 22%, var(--border));
+}
+
+/* Prevent double-stacking translucent fill & blur on nested sidebar containers */
+:root[data-coco-video-bg='on'] [data-sidebar='sidebar'] .bg-worktree-sidebar,
+:root[data-coco-video-bg='on'] [data-sidebar='sidebar'] .bg-sidebar,
+:root[data-coco-video-bg='on'] .bg-worktree-sidebar .bg-worktree-sidebar,
+:root[data-coco-video-bg='on'] .bg-sidebar .bg-sidebar {
+  background-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Keep sticky sidebar headers & small status dots clean without frosted halos */
+:root[data-coco-video-bg='on'] .bg-worktree-sidebar.rounded-full,
+:root[data-coco-video-bg='on'] .bg-sidebar.rounded-full {
+  background-color: var(--sidebar);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 :root[data-coco-video-bg='on'][data-coco-mode='dark'] .bg-card:not([data-security-surface]),

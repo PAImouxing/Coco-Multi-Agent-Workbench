@@ -155,7 +155,7 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       set((state) => ({
         activeView: state.previousViewBeforePlugins
       })),
-    openMarketplacePage: (tab = 'plugins') =>
+    openMarketplacePage: (tab = 'experts') =>
       set((state) => ({
         activeView: 'marketplace',
         marketplaceTab: tab,

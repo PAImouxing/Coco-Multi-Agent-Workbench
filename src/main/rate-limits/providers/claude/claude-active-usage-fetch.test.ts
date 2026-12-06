@@ -72,7 +72,9 @@ async function routedProxies(
   return routed
 }
 
-const orcaProxy = { networkProxySettings: { httpProxyUrl: 'http://127.0.0.1:8080' } }
+const orcaProxy = {
+  networkProxySettings: { httpProxyUrl: 'http://127.0.0.1:8080', httpProxyInjectChildEnv: true }
+}
 
 it("routes the usage request through the proxy in the account's settings.json", async () => {
   expect(await routedProxies()).toEqual([

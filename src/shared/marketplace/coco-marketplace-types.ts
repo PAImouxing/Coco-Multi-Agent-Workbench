@@ -1,4 +1,38 @@
-export type MarketplaceTab = 'plugins' | 'skills'
+export type MarketplaceTab = 'experts' | 'skills' | 'plugins'
+
+export type ExpertMarketCategoryId =
+  | 'all'
+  | 'engineering'
+  | 'design'
+  | 'research'
+  | 'content'
+  | 'data'
+  | 'automation'
+
+export type CocoExpertMarketItem = {
+  id: string
+  name: string
+  description: string
+  category: Exclude<ExpertMarketCategoryId, 'all'>
+  roleLabel: string
+  badge?: string
+  featured?: boolean
+  tags: string[]
+  iconKey: string
+  systemPrompt: string
+  recommendedSkills?: string[]
+  recommendedPlugins?: string[]
+}
+
+export type MarketplaceFeaturedCollection = {
+  id: string
+  tab: MarketplaceTab
+  title: string
+  subtitle: string
+  categoryId: string
+  iconKey: string
+  quickItems: readonly { label: string; query: string }[]
+}
 
 export type MarketplaceCategoryDef<T extends string = string> = {
   id: T

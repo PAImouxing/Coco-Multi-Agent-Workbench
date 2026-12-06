@@ -23,6 +23,12 @@ const DEFAULT_PROXY_PORTS: Record<string, number> = {
 
 let proxyCredentialsBySession = new WeakMap<ProxySession, ElectronProxyCredentials>()
 
+type ActiveProbeCredentialsState = {
+  credentials: ElectronProxyCredentials
+  remainingAttempts: number
+}
+let activeProbeCredentials: ActiveProbeCredentialsState | null = null
+
 function decodeProxyCredential(value: string): string {
   try {
     return decodeURIComponent(value)
@@ -79,6 +85,19 @@ export function clearElectronProxyCredentialsForSession(proxySession: ProxySessi
   proxyCredentialsBySession.delete(proxySession)
 }
 
+export function setActiveProxyProbeCredentials(
+  credentials: ElectronProxyCredentials | null,
+  maxAttempts = 1
+): void {
+  activeProbeCredentials = credentials
+    ? { credentials, remainingAttempts: Math.max(1, maxAttempts) }
+    : null
+}
+
+export function clearActiveProxyProbeCredentials(): void {
+  activeProbeCredentials = null
+}
+
 export function hasElectronProxyCredentialsForSession(proxySession: ProxySession): boolean {
   return proxyCredentialsBySession.has(proxySession)
 }
@@ -105,6 +124,23 @@ export function handleElectronProxyLogin(
 ): void {
   if (!authInfo.isProxy) {
     return
+  }
+  if (!webContents && activeProbeCredentials) {
+    const probeCreds = activeProbeCredentials.credentials
+    if (
+      probeCreds.host === normalizeProxyHost(authInfo.host) &&
+      probeCreds.port === authInfo.port
+    ) {
+      event.preventDefault()
+      if (activeProbeCredentials.remainingAttempts > 0) {
+        activeProbeCredentials.remainingAttempts -= 1
+        callback(probeCreds.username, probeCreds.password)
+      } else {
+        // Cancel retry on repeated challenge so connectivity probe immediately receives HTTP 407.
+        callback()
+      }
+      return
+    }
   }
   const proxySession = webContents?.session ?? defaultProxySession
   if (!proxySession) {
