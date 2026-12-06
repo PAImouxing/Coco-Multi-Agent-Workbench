@@ -35,7 +35,9 @@ export async function handleSettingsSet(
   before: GlobalSettings
   result: GlobalSettings
 }> {
-  const sanitizedArgs = sanitizeRendererSettingsUpdate(args)
+  const safeArgs: Partial<GlobalSettings> =
+    args && typeof args === 'object' && !Array.isArray(args) ? args : {}
+  const sanitizedArgs = sanitizeRendererSettingsUpdate(safeArgs)
   // Generic settings writers cannot change the server preference owned by Advanced controls.
   delete sanitizedArgs.activeRuntimeEnvironmentId
   // Only the main-process directory picker may grant trusted floating-workspace paths.
@@ -72,45 +74,47 @@ export async function handleSettingsSet(
       computerAwakeSettingsForMode(sanitizedArgs.keepComputerAwakeWhileAgentsRun ? 'auto' : 'off')
     )
   }
-  if (typeof args.floatingTerminalCwd === 'string') {
+  if (typeof safeArgs.floatingTerminalCwd === 'string') {
     sanitizedArgs.floatingTerminalCwd = await sanitizeFloatingWorkspaceDirectorySetting(
       store,
-      args.floatingTerminalCwd
+      safeArgs.floatingTerminalCwd
     )
   }
-  sanitizeNetworkSettings(args, sanitizedArgs)
-  if ('appIcon' in args) {
-    sanitizedArgs.appIcon = normalizeAppIconId(args.appIcon)
+  sanitizeNetworkSettings(safeArgs, sanitizedArgs)
+  if ('appIcon' in safeArgs) {
+    sanitizedArgs.appIcon = normalizeAppIconId(safeArgs.appIcon)
   }
-  if ('aiVaultSearch' in args) {
-    sanitizedArgs.aiVaultSearch = resolveAiVaultSearchSettings(args)
+  if ('aiVaultSearch' in safeArgs) {
+    sanitizedArgs.aiVaultSearch = resolveAiVaultSearchSettings(safeArgs)
   }
-  if ('terminalCustomThemes' in args) {
-    sanitizedArgs.terminalCustomThemes = normalizeTerminalCustomThemes(args.terminalCustomThemes)
+  if ('terminalCustomThemes' in safeArgs) {
+    sanitizedArgs.terminalCustomThemes = normalizeTerminalCustomThemes(
+      safeArgs.terminalCustomThemes
+    )
   }
-  if ('terminalScrollbackRows' in args) {
+  if ('terminalScrollbackRows' in safeArgs) {
     sanitizedArgs.terminalScrollbackRows = normalizeDesktopTerminalScrollbackRows(
-      args.terminalScrollbackRows
+      safeArgs.terminalScrollbackRows
     )
   }
-  if ('terminalLineHeight' in args) {
-    sanitizedArgs.terminalLineHeight = normalizeTerminalLineHeight(args.terminalLineHeight)
+  if ('terminalLineHeight' in safeArgs) {
+    sanitizedArgs.terminalLineHeight = normalizeTerminalLineHeight(safeArgs.terminalLineHeight)
   }
-  if ('uiLanguage' in args) {
-    sanitizedArgs.uiLanguage = normalizeUiLanguage(args.uiLanguage)
+  if ('uiLanguage' in safeArgs) {
+    sanitizedArgs.uiLanguage = normalizeUiLanguage(safeArgs.uiLanguage)
   }
-  if ('mobilePairingCustomAddress' in args) {
+  if ('mobilePairingCustomAddress' in safeArgs) {
     sanitizedArgs.mobilePairingCustomAddress = normalizeMobilePairingCustomAddress(
-      args.mobilePairingCustomAddress
+      safeArgs.mobilePairingCustomAddress
     )
   }
-  if ('mobilePairingCustomAddresses' in args) {
+  if ('mobilePairingCustomAddresses' in safeArgs) {
     sanitizedArgs.mobilePairingCustomAddresses = normalizeMobilePairingCustomAddresses(
-      args.mobilePairingCustomAddresses
+      safeArgs.mobilePairingCustomAddresses
     )
   }
-  if (args.theme) {
-    nativeTheme.themeSource = args.theme
+  if (safeArgs.theme === 'system' || safeArgs.theme === 'light' || safeArgs.theme === 'dark') {
+    nativeTheme.themeSource = safeArgs.theme
   }
   if (sanitizedArgs.browserPasswordsFillRequiresReauth === false) {
     const { confirmBrowserPasswordOwner } =

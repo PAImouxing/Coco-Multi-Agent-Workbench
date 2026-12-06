@@ -44,7 +44,16 @@ async function defaultProbeNetwork(): Promise<NetworkProbeResult> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUT_MS)
   try {
-    const res = await fetch('https://api.github.com/zen', {
+    let fetchFn: typeof fetch = fetch
+    try {
+      const electron = await import('electron')
+      if (electron.net && typeof electron.net.fetch === 'function') {
+        fetchFn = electron.net.fetch.bind(electron.net) as typeof fetch
+      }
+    } catch {
+      // Fallback to global fetch in pure Node / Vitest environments.
+    }
+    const res = await fetchFn('https://api.github.com/zen', {
       method: 'GET',
       signal: controller.signal,
       headers: { 'User-Agent': 'Coco-Health-Center' }

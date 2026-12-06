@@ -20,14 +20,11 @@ export {
   resolveWorkspaceAgentSkillRoots
 } from './skill-marketplace-roots'
 
+import { fetchRemoteSkillText, type MarketplaceSkillFetchResult } from './skill-marketplace-fetch'
+export type { MarketplaceSkillFetchResult }
+
 const SAFE_SKILL_ID_PATTERN = /^[a-z0-9][a-z0-9-_]{0,63}$/i
 const ALLOWED_RAW_GITHUB_PREFIX = 'https://raw.githubusercontent.com/'
-
-export type MarketplaceSkillFetchResult = {
-  ok: boolean
-  status: number
-  text: string
-}
 
 export type MarketplaceSkillActionResult =
   | { ok: true; skillId: string; installedPath: string; installedPaths?: string[] }
@@ -69,24 +66,39 @@ export function listInstalledMarketplaceSkillIds(
   }
 }
 
-async function fetchRemoteSkillText(rawSkillUrl: string): Promise<MarketplaceSkillFetchResult> {
+function writeSkillAcrossRoots(
+  roots: readonly string[],
+  skillId: string,
+  content: string
+): { ok: true; writtenPaths: string[] } | { ok: false; error: string } {
+  const writtenPaths: string[] = []
+  const snapshots: { skillDir: string; targetFile: string; previousContent: string | null }[] = []
   try {
-    const electron = await import('electron')
-    if (electron.net && typeof electron.net.fetch === 'function') {
-      const response = await electron.net.fetch(rawSkillUrl, {
-        headers: { 'User-Agent': 'Coco-Marketplace/1.0' }
-      })
-      const text = response.ok ? await response.text() : ''
-      return { ok: response.ok, status: response.status, text }
+    for (const root of roots) {
+      const skillDir = join(root, skillId)
+      const targetFile = join(skillDir, 'SKILL.md')
+      const previousContent = existsSync(targetFile) ? readFileSync(targetFile, 'utf-8') : null
+      snapshots.push({ skillDir, targetFile, previousContent })
+      mkdirSync(skillDir, { recursive: true })
+      writeFileSync(targetFile, content, 'utf-8')
+      writtenPaths.push(targetFile)
     }
-  } catch {
-    // Fallback to global fetch in pure Node / Vitest environments.
+    return { ok: true, writtenPaths }
+  } catch (error) {
+    for (const snap of snapshots) {
+      try {
+        if (snap.previousContent !== null) {
+          mkdirSync(snap.skillDir, { recursive: true })
+          writeFileSync(snap.targetFile, snap.previousContent, 'utf-8')
+        } else {
+          rmSync(snap.skillDir, { recursive: true, force: true })
+        }
+      } catch {
+        // Ignore rollback failure.
+      }
+    }
+    return { ok: false, error: `写入本地技能目录失败：${String(error)}` }
   }
-  const response = await fetch(rawSkillUrl, {
-    headers: { 'User-Agent': 'Coco-Marketplace/1.0' }
-  })
-  const text = response.ok ? await response.text() : ''
-  return { ok: response.ok, status: response.status, text }
 }
 
 export async function previewMarketplaceSkill(params: {
@@ -156,32 +168,17 @@ export async function installMarketplaceSkill(params: {
     return { ok: false, error: frontmatterError }
   }
 
-  const writtenPaths: string[] = []
-  try {
-    for (const root of roots) {
-      const skillDir = join(root, params.skillId)
-      const targetFile = join(skillDir, 'SKILL.md')
-      mkdirSync(skillDir, { recursive: true })
-      writeFileSync(targetFile, fetched.text, 'utf-8')
-      writtenPaths.push(targetFile)
-    }
-    return {
-      ok: true,
-      skillId: params.skillId,
-      installedPath:
-        writtenPaths[0] ??
-        join(defaultMarketplaceSkillsRoot(params.homeDir), params.skillId, 'SKILL.md'),
-      installedPaths: writtenPaths
-    }
-  } catch (error) {
-    for (const root of roots) {
-      try {
-        rmSync(join(root, params.skillId), { recursive: true, force: true })
-      } catch {
-        // Ignore cleanup failure.
-      }
-    }
-    return { ok: false, error: `写入本地技能目录失败：${String(error)}` }
+  const writeOutcome = writeSkillAcrossRoots(roots, params.skillId, fetched.text)
+  if (!writeOutcome.ok) {
+    return writeOutcome
+  }
+  return {
+    ok: true,
+    skillId: params.skillId,
+    installedPath:
+      writeOutcome.writtenPaths[0] ??
+      join(defaultMarketplaceSkillsRoot(params.homeDir), params.skillId, 'SKILL.md'),
+    installedPaths: writeOutcome.writtenPaths
   }
 }
 
@@ -242,35 +239,20 @@ export function writeLocalMarketplaceSkill(params: {
     }
   }
 
-  const writtenPaths: string[] = []
-  try {
-    for (const root of roots) {
-      const skillDir = join(root, params.skillId)
-      const targetFile = join(skillDir, 'SKILL.md')
-      mkdirSync(skillDir, { recursive: true })
-      writeFileSync(targetFile, params.content, 'utf-8')
-      writtenPaths.push(targetFile)
-    }
-    if (!params.skillsRoot && hasProjectDir && isValidDirectory(params.projectDir)) {
-      appendProjectSkillGitExclude(params.projectDir, roots, params.skillId)
-    }
-    return {
-      ok: true,
-      skillId: params.skillId,
-      installedPath:
-        writtenPaths[0] ??
-        join(defaultMarketplaceSkillsRoot(params.homeDir), params.skillId, 'SKILL.md'),
-      installedPaths: writtenPaths
-    }
-  } catch (error) {
-    for (const root of roots) {
-      try {
-        rmSync(join(root, params.skillId), { recursive: true, force: true })
-      } catch {
-        // Ignore cleanup failure.
-      }
-    }
-    return { ok: false, error: `写入本地技能目录失败：${String(error)}` }
+  const writeOutcome = writeSkillAcrossRoots(roots, params.skillId, params.content)
+  if (!writeOutcome.ok) {
+    return writeOutcome
+  }
+  if (!params.skillsRoot && hasProjectDir && isValidDirectory(params.projectDir)) {
+    appendProjectSkillGitExclude(params.projectDir, roots, params.skillId)
+  }
+  return {
+    ok: true,
+    skillId: params.skillId,
+    installedPath:
+      writeOutcome.writtenPaths[0] ??
+      join(defaultMarketplaceSkillsRoot(params.homeDir), params.skillId, 'SKILL.md'),
+    installedPaths: writeOutcome.writtenPaths
   }
 }
 

@@ -228,8 +228,8 @@ export function configureDevUserDataPath(isDev: boolean): void {
     app.setPath('userData', overrideUserDataPath)
     return
   }
-  // Why: launches that bypass the dev runner still need a dev-only path, or they overwrite the packaged app's runtime pointer under userData and break the orca CLI.
-  app.setPath('userData', join(app.getPath('appData'), 'orca-dev'))
+  // Why: launches that bypass the dev runner still need a dev-only path isolated from installed Orca.
+  app.setPath('userData', join(app.getPath('appData'), 'coco-dev'))
 }
 
 function areSameE2EHomePath(left: string, right: string): boolean {

@@ -1,35 +1,16 @@
-# Coco Repo Rules (Windows-Only Fork of Orca)
+# Coco 项目专属规则（独立隔离，零重复全局）
 
-## Isolation & Scope
+- **项目身份锁**：`Coco` | **类目**：`app-web-ui, design-media`
+- **物理隔离边界**：所有编辑、构建与开发态运行严格限于 `D:\软件\coco` 与临时目录 `D:\软件\豆包\下载\Coco\`；严禁触碰正式版 Orca（`*\Programs\orca`、`%APPDATA%\Orca` 及进程）；目标平台**仅 Windows**。
+- **环境隔离**：开发态启动必带 `--user-data-dir="D:\软件\coco\.coco-dev-profile"` 与 `ORCA_BACKGROUND_LAUNCH=1`，绝不抢焦点（禁 `show()`/`bringToFront()`/`app.focus()`）。
 
-- All edits, builds, and dev runs stay strictly inside `D:\软件\coco`.
-- Never touch installed Orca (`*\Programs\orca`, `%APPDATA%\Orca`, or Orca processes).
-- Dev launch MUST pass `--user-data-dir="D:\软件\coco\.coco-dev-profile"`.
-- Target platform is **Windows only** (do not add macOS/Linux packaging work).
+## 本类目专属质量与验真红线
 
-## Checks & Concurrency
+<!-- PROFILE_RULES_START -->
 
-- **Gate**: Run `pnpm check:changed` once when done editing (covers format, lint, typecheck, affected tests, and ratchets). Never use `--no-verify`.
-- **While iterating**: Run targeted commands only — `pnpm test <file.test.ts> --maxWorkers=1`, `pnpm tc:node|tc:web|tc:cli`, `pnpm exec oxlint <files>`, `pnpm exec oxfmt --write <files>`. Do not stack concurrent heavy builds/typechecks.
-- Run checks in foreground; filter long failure logs instead of dumping full output.
+- **收口门禁**：修改后运行一次 `corepack pnpm check:changed`；迭代期仅跑精准目标单测（`--maxWorkers=1`）、`oxfmt`/`oxlint` 与单端 `typecheck`，禁并发堆叠重型任务；严禁 `--no-verify`。
+- **单测与视觉零盲交**：单测聚焦高价值不变量（解析、安全边界、持久化、状态机、Windows 路径）；UI/皮肤/动效改动必后台无弹窗 CDP 实拍并用 `read_file` 亲眼读图核验（含视频必抽帧去重）。
+- **设计系统与原生骨架**：严守 `docs/STYLEGUIDE.md` 与 `config/oxlint-design-system.json`（零裸色、零 restyle shadcn 原语），100% 尊重宿主三栏骨架；参考图/视频未经许可严禁直接裁剪入库。
+- **代码风格**：优先复用既有模块；注释只写 1 行解释 _why_；按领域概念命名，避免泛化 `utils`/`misc`。
 
-## Tests Policy
-
-- Prove UI/app changes by running them (background CDP screenshot + visual inspection).
-- Commit unit tests only for high-value invariants (parsers/codecs, security boundaries, persistence/migrations, concurrency/state machines, Windows paths). Avoid brittle UI/copy/mock-call tests.
-
-## Design System
-
-- Follow [`docs/STYLEGUIDE.md`](./docs/STYLEGUIDE.md) and `oxlint-design-system.json`.
-- Use tokens from `src/renderer/src/assets/main.css` and shadcn primitives in `src/renderer/src/components/ui/` (no raw hex/rgb colors, no restyling shadcn primitives).
-
-## Electron UI Validation
-
-- Always launch hidden/background with `ORCA_BACKGROUND_LAUNCH=1`.
-- Never steal focus (`show()`, `bringToFront()`, `app.focus()`). Use Playwright CDP screenshots and inspect with `read_file`.
-
-## Code Style
-
-- Extend/reuse existing modules before writing parallel implementations.
-- Keep comments concise (1 line explaining _why_, only when non-obvious).
-- Name files after concrete domain concepts; avoid vague `helpers`, `utils`, `common`, `misc`.
+<!-- PROFILE_RULES_END -->

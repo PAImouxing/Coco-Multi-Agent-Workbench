@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { TeamGroupMemoryPaths } from '../../shared/orchestration/multi-model-team-groups'
 import { isSkillInstalledAtTarget } from '../skills/marketplace/skill-marketplace-roots'
 
@@ -120,9 +120,47 @@ function buildStateLogTemplate(groupName: string): string {
   ].join('\n')
 }
 
+function writeFileAtomic(filePath: string, content: string): void {
+  const tmpPath = `${filePath}.tmp-${process.pid}-${Date.now()}`
+  writeFileSync(tmpPath, content, 'utf-8')
+  renameSync(tmpPath, filePath)
+}
+
+function resolveGitInfoExcludePath(projectDir: string): string | null {
+  const dotGit = join(projectDir, '.git')
+  if (!existsSync(dotGit)) {
+    return null
+  }
+  try {
+    const st = statSync(dotGit)
+    if (st.isDirectory()) {
+      return join(dotGit, 'info', 'exclude')
+    }
+    if (st.isFile()) {
+      const raw = readFileSync(dotGit, 'utf-8')
+      const match = raw.match(/^\s*gitdir:\s*(.+?)\s*$/m)
+      if (!match) {
+        return null
+      }
+      const gitDir = resolve(projectDir, match[1])
+      const commonDirFile = join(gitDir, 'commondir')
+      if (existsSync(commonDirFile)) {
+        const commonRel = readFileSync(commonDirFile, 'utf-8').trim()
+        if (commonRel) {
+          return join(resolve(gitDir, commonRel), 'info', 'exclude')
+        }
+      }
+      return join(gitDir, 'info', 'exclude')
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
 function appendGitInfoExclude(projectDir: string): boolean {
-  const excludePath = join(projectDir, '.git', 'info', 'exclude')
-  if (!existsSync(excludePath)) {
+  const excludePath = resolveGitInfoExcludePath(projectDir)
+  if (!excludePath || !existsSync(excludePath)) {
     return false
   }
   try {
@@ -132,7 +170,7 @@ function appendGitInfoExclude(projectDir: string): boolean {
       return false
     }
     const prefix = current.endsWith('\n') || current.length === 0 ? current : `${current}\n`
-    writeFileSync(excludePath, `${prefix}.project-memory/\n`, 'utf-8')
+    writeFileAtomic(excludePath, `${prefix}.project-memory/\n`)
     return true
   } catch {
     return false
@@ -229,10 +267,10 @@ export function saveTeamGroupMemory(params: {
   try {
     mkdirSync(paths.memoryDir, { recursive: true })
     if (typeof params.baseline === 'string') {
-      writeFileSync(paths.baselinePath, params.baseline, 'utf-8')
+      writeFileAtomic(paths.baselinePath, params.baseline)
     }
     if (typeof params.stateLog === 'string') {
-      writeFileSync(paths.stateLogPath, params.stateLog, 'utf-8')
+      writeFileAtomic(paths.stateLogPath, params.stateLog)
     }
     return { ok: true, paths }
   } catch (error) {
