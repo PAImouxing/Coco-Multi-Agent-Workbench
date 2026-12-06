@@ -24,8 +24,10 @@ import {
   type MarketplaceTab
 } from '../../../../shared/marketplace/coco-marketplace-catalog'
 import { Button } from '@/components/ui/button'
+import { createBot, openBotHomeTabById, useBots } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { MarketplacePluginGrid, MarketplaceSkillGrid } from './MarketplaceCatalogGrids'
 import { ExpertPreviewModal, MarketplaceExpertGrid } from './MarketplaceExpertGrid'
 import { MarketplaceFeaturedRow } from './MarketplaceFeaturedRow'
@@ -70,6 +72,19 @@ export default function MarketplacePage(): React.JSX.Element {
   const [installedOnly, setInstalledOnly] = useState(false)
   const [savedExpertIds, setSavedExpertIds] = useState<string[]>(() => loadSavedExpertIds())
   const [previewExpert, setPreviewExpert] = useState<CocoExpertMarketItem | null>(null)
+  const [busyExpertId, setBusyExpertId] = useState<string | null>(null)
+
+  const bots = useBots()
+  const localBotsByName = useMemo(() => {
+    const map = new Map<string, (typeof bots)[number]>()
+    for (const bot of bots) {
+      if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
+        map.set(bot.name.trim().toLowerCase(), bot)
+      }
+    }
+    return map
+  }, [bots])
+  const createdBotNames = useMemo(() => new Set(localBotsByName.keys()), [localBotsByName])
 
   const state = useMarketplaceState()
   const savedExpertSet = useMemo(() => new Set(savedExpertIds), [savedExpertIds])
@@ -154,7 +169,7 @@ export default function MarketplacePage(): React.JSX.Element {
     toast.success(exists ? `已移出我的专家：${expert.name}` : `已收藏专家：${expert.name}`)
   }
 
-  const handleUseExpert = async (expert: CocoExpertMarketItem): Promise<void> => {
+  const handleCopyExpertPrompt = async (expert: CocoExpertMarketItem): Promise<void> => {
     if (!savedExpertSet.has(expert.id)) {
       const next = [...savedExpertIds, expert.id]
       setSavedExpertIds(next)
@@ -162,9 +177,41 @@ export default function MarketplacePage(): React.JSX.Element {
     }
     try {
       await navigator.clipboard.writeText(expert.systemPrompt)
-      toast.success(`已复制「${expert.name}」指令，直接粘贴到对话即可启用`)
+      toast.success(`已复制「${expert.name}」指令，可直接粘贴使用`)
     } catch {
       setPreviewExpert(expert)
+    }
+  }
+
+  const handleCreateExpertBot = async (expert: CocoExpertMarketItem): Promise<void> => {
+    const existing = localBotsByName.get(expert.name.trim().toLowerCase())
+    if (existing) {
+      closeMarketplacePage()
+      await openBotHomeTabById({ id: existing.id, hostId: existing.hostId })
+      toast.success(`已打开专家 Bot「${existing.name}」`)
+      return
+    }
+    setBusyExpertId(expert.id)
+    try {
+      const created = await createBot(LOCAL_EXECUTION_HOST_ID, {
+        name: expert.name,
+        seed: {
+          purpose: expert.description,
+          does: expert.systemPrompt
+        }
+      })
+      if (!savedExpertSet.has(expert.id)) {
+        const next = [...savedExpertIds, expert.id]
+        setSavedExpertIds(next)
+        persistSavedExpertIds(next)
+      }
+      closeMarketplacePage()
+      await openBotHomeTabById({ id: created.id, hostId: created.hostId })
+      toast.success(`已创建专家 Bot「${created.name}」并加入左侧 Bots`)
+    } catch (error) {
+      toast.error(`创建专家 Bot 失败：${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      setBusyExpertId(null)
     }
   }
 
@@ -308,9 +355,11 @@ export default function MarketplacePage(): React.JSX.Element {
             {isExperts ? (
               <MarketplaceExpertGrid
                 items={visibleExperts}
-                savedSet={savedExpertSet}
+                createdBotNames={createdBotNames}
+                busyExpertId={busyExpertId}
                 onPreview={setPreviewExpert}
-                onUse={(item) => void handleUseExpert(item)}
+                onCopyPrompt={(item) => void handleCopyExpertPrompt(item)}
+                onCreateBot={(item) => void handleCreateExpertBot(item)}
               />
             ) : isPlugins ? (
               <MarketplacePluginGrid
@@ -344,9 +393,14 @@ export default function MarketplacePage(): React.JSX.Element {
       <ExpertPreviewModal
         expert={previewExpert}
         saved={previewExpert !== null && savedExpertSet.has(previewExpert.id)}
+        hasBot={
+          previewExpert !== null && createdBotNames.has(previewExpert.name.trim().toLowerCase())
+        }
+        busy={previewExpert !== null && busyExpertId === previewExpert.id}
         onClose={() => setPreviewExpert(null)}
         onToggleSave={handleToggleExpertSave}
-        onUse={(item) => void handleUseExpert(item)}
+        onCopyPrompt={(item) => void handleCopyExpertPrompt(item)}
+        onCreateBot={(item) => void handleCreateExpertBot(item)}
       />
 
       <PluginConnectDialog

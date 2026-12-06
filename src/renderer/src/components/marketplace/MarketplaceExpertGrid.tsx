@@ -1,25 +1,30 @@
-import { Copy, Eye, X } from 'lucide-react'
+import { Bot, Copy, Eye, MessageSquare, X } from 'lucide-react'
 import type { CocoExpertMarketItem } from '../../../../shared/marketplace/coco-marketplace-catalog'
 import { Button } from '@/components/ui/button'
 import { MarketplaceItemIcon } from './MarketplaceIcons'
 
 type MarketplaceExpertGridProps = {
   items: readonly CocoExpertMarketItem[]
-  savedSet: ReadonlySet<string>
+  createdBotNames: ReadonlySet<string>
+  busyExpertId: string | null
   onPreview: (item: CocoExpertMarketItem) => void
-  onUse: (item: CocoExpertMarketItem) => void
+  onCopyPrompt: (item: CocoExpertMarketItem) => void
+  onCreateBot: (item: CocoExpertMarketItem) => void
 }
 
 export function MarketplaceExpertGrid({
   items,
-  savedSet,
+  createdBotNames,
+  busyExpertId,
   onPreview,
-  onUse
+  onCopyPrompt,
+  onCreateBot
 }: MarketplaceExpertGridProps): React.JSX.Element {
   return (
     <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
       {items.map((item) => {
-        const saved = savedSet.has(item.id)
+        const hasBot = createdBotNames.has(item.name.trim().toLowerCase())
+        const busy = busyExpertId === item.id
         return (
           <div
             key={item.id}
@@ -58,8 +63,8 @@ export function MarketplaceExpertGrid({
             </div>
 
             <div className="flex items-center justify-between gap-2 border-t border-border/45 pt-2.5">
-              <span className="text-[11px] text-muted-foreground">{item.roleLabel}</span>
-              <div className="flex items-center gap-1.5">
+              <span className="truncate text-[11px] text-muted-foreground">{item.roleLabel}</span>
+              <div className="flex shrink-0 items-center gap-1">
                 <Button
                   type="button"
                   variant="ghost-muted"
@@ -71,12 +76,22 @@ export function MarketplaceExpertGrid({
                 </Button>
                 <Button
                   type="button"
-                  variant={saved ? 'secondary' : 'outline'}
+                  variant="ghost-muted"
                   size="xs"
-                  onClick={() => onUse(item)}
+                  aria-label={`复制 ${item.name} 指令`}
+                  onClick={() => onCopyPrompt(item)}
                 >
                   <Copy className="size-3" />
-                  {saved ? '复制指令' : '启用'}
+                </Button>
+                <Button
+                  type="button"
+                  variant={hasBot ? 'secondary' : 'outline'}
+                  size="xs"
+                  disabled={busy}
+                  onClick={() => onCreateBot(item)}
+                >
+                  {hasBot ? <MessageSquare className="size-3" /> : <Bot className="size-3" />}
+                  {busy ? '创建中…' : hasBot ? '打开对话' : '创建 Bot'}
                 </Button>
               </div>
             </div>
@@ -90,17 +105,23 @@ export function MarketplaceExpertGrid({
 type ExpertPreviewModalProps = {
   expert: CocoExpertMarketItem | null
   saved: boolean
+  hasBot: boolean
+  busy: boolean
   onClose: () => void
   onToggleSave: (expert: CocoExpertMarketItem) => void
-  onUse: (expert: CocoExpertMarketItem) => void
+  onCopyPrompt: (expert: CocoExpertMarketItem) => void
+  onCreateBot: (expert: CocoExpertMarketItem) => void
 }
 
 export function ExpertPreviewModal({
   expert,
   saved,
+  hasBot,
+  busy,
   onClose,
   onToggleSave,
-  onUse
+  onCopyPrompt,
+  onCreateBot
 }: ExpertPreviewModalProps): React.JSX.Element | null {
   if (!expert) {
     return null
@@ -132,20 +153,32 @@ export function ExpertPreviewModal({
         <div className="mt-3 rounded-lg border border-border/70 bg-muted/35 p-3 font-mono text-xs leading-relaxed text-foreground">
           {expert.systemPrompt}
         </div>
-        <div className="mt-4 flex items-center justify-end gap-2">
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => onToggleSave(expert)}>
-            {saved ? '取消收藏' : '收藏到我的专家'}
+            {saved ? '取消收藏' : '收藏'}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              onCopyPrompt(expert)
+            }}
+          >
+            <Copy className="size-3.5" />
+            复制指令
           </Button>
           <Button
             type="button"
             size="sm"
+            disabled={busy}
             onClick={() => {
-              onUse(expert)
+              onCreateBot(expert)
               onClose()
             }}
           >
-            <Copy className="size-3.5" />
-            复制指令并启用
+            {hasBot ? <MessageSquare className="size-3.5" /> : <Bot className="size-3.5" />}
+            {busy ? '创建中…' : hasBot ? '打开该 Bot 对话' : '一键创建为 Bot'}
           </Button>
         </div>
       </div>

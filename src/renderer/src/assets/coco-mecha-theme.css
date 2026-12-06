@@ -747,8 +747,11 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
-  opacity: var(--coco-artwork-opacity, 0.64);
-  filter: blur(var(--coco-artwork-blur, 0px));
+  opacity: var(--coco-artwork-opacity, 0.86);
+  filter: blur(var(--coco-artwork-blur, 0px)) contrast(1.06) saturate(1.06);
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  will-change: transform;
 }
 
 .coco-theme-aurora-canvas {
