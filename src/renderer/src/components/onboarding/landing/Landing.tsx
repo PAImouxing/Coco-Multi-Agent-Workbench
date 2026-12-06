@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ExternalLink, FolderPlus, GitBranchPlus, Star, X } from 'lucide-react'
+import { AlertTriangle, ExternalLink, Star, X } from 'lucide-react'
 import { cn } from '../../../lib/class-names'
 import { useAppStore } from '../../../store/index'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
@@ -16,12 +16,8 @@ import { hasGitHubBackedProject, type PreflightIssue } from './landing-preflight
 import { useLandingPreflightRuntime } from './landing-preflight-runtime'
 import { useLandingOrcaStarState, type LandingStarState } from './landing-github-star-state'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import {
-  LANDING_ACTION_BUTTON_CLASS,
-  LandingBrand,
-  LandingShortcutList,
-  type LandingShortcutItem
-} from './landing-layout'
+import type { LandingShortcutItem } from './landing-layout'
+import { CocoLandingCommandHub } from './CocoLandingCommandHub'
 
 // Do not deep-link to /stargazers: GitHub 404s that page for users without repo write access.
 const ORCA_GITHUB_URL = 'https://github.com/PAImouxing/Coco-Multi-Agent-Workbench'
@@ -213,7 +209,6 @@ function PreflightBanner({
 export default function Landing(): React.JSX.Element {
   const t = useTranslate()
   const repos = useAppStore((s) => s.repos)
-  const openModal = useAppStore((s) => s.openModal)
 
   const createActionLabel =
     repos.length > 0 && repos.every((repo) => isGitRepoKind(repo))
@@ -248,39 +243,18 @@ export default function Landing(): React.JSX.Element {
   ])
 
   return (
-    <div className="absolute inset-0 flex items-end justify-center bg-background pb-14">
-      <div className="w-full max-w-lg px-6">
-        <div className="flex flex-col items-center gap-3 py-2">
-          <LandingBrand />
-
-          {preflightIssues.length > 0 && <PreflightBanner issues={preflightIssues} repos={repos} />}
-
-          <p className="text-sm text-foreground/85 text-center">
-            {hasProjects
-              ? t(
-                  'auto.components.Landing.9c00bd4adf',
-                  'Select a workspace from the sidebar to begin.'
-                )
-              : t('auto.components.Landing.cd21242762', 'Add a project to get started.')}
-          </p>
-
-          <div className="flex items-center justify-center gap-2.5 flex-wrap">
-            <button className={LANDING_ACTION_BUTTON_CLASS} onClick={() => openModal('add-repo')}>
-              <FolderPlus className="size-3.5" />
-              {t('auto.components.Landing.f9eaa9e12d', 'Add project')}
-            </button>
-
-            <button
-              className={LANDING_ACTION_BUTTON_CLASS}
-              onClick={() => openModal('new-workspace-composer', { telemetrySource: 'unknown' })}
-            >
-              <GitBranchPlus className="size-3.5" />
-              {createActionLabel}
-            </button>
-          </div>
-
-          <LandingShortcutList shortcuts={shortcuts} />
-        </div>
+    <div className="absolute inset-0 flex items-end justify-center bg-background pb-10">
+      <div className="flex w-full justify-center px-6">
+        <CocoLandingCommandHub
+          hasProjects={hasProjects}
+          createActionLabel={createActionLabel}
+          shortcuts={shortcuts}
+          preflightSlot={
+            preflightIssues.length > 0 ? (
+              <PreflightBanner issues={preflightIssues} repos={repos} />
+            ) : null
+          }
+        />
       </div>
 
       {showGitHubSupportFooter && (

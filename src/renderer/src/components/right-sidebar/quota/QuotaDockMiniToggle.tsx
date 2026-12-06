@@ -19,7 +19,7 @@ export function QuotaDockMiniToggle<T extends string>({
           title={opt.title}
           onClick={() => onChange(opt.value)}
           className={cn(
-            'rounded px-1.5 py-0.5 font-medium transition-colors',
+            'rounded px-1.5 py-0.5 font-medium whitespace-nowrap transition-colors',
             value === opt.value
               ? 'bg-background text-foreground shadow-xs'
               : 'text-muted-foreground hover:text-foreground'

@@ -319,11 +319,11 @@ function RightSidebarInner(): React.JSX.Element {
         )}
       >
         <div
-          className="flex flex-col flex-1 min-w-0 bg-sidebar overflow-hidden"
+          className={cn(
+            'coco-right-sidebar-surface flex flex-col flex-1 min-w-0 bg-sidebar overflow-hidden',
+            rightSidebarOpen && 'border-l border-sidebar-border'
+          )}
           {...seamBand}
-          style={{
-            borderLeft: rightSidebarOpen ? '1px solid var(--sidebar-border)' : 'none'
-          }}
         >
           {activityBarPosition === 'top' ? (
             <RightSidebarTopActivityBar

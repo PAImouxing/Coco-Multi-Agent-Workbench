@@ -37,7 +37,7 @@ export function QuotaProviderCard({
   displayMode: QuotaDisplayMode
 }): React.JSX.Element {
   return (
-    <section className="min-w-0 rounded-lg border border-border/80 bg-card/60 p-2.5 transition-colors hover:border-border">
+    <section className="coco-quota-provider-card min-w-0 rounded-xl border border-border/80 bg-card/60 p-2.5">
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-1.5">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-1">
@@ -87,10 +87,10 @@ export function QuotaProviderCard({
                     : `剩余 ${meter.displayPercent}%`}
                 </span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted/80">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted/75">
                 <div
                   className={cn(
-                    'h-full rounded-full transition-[width] duration-300',
+                    'h-full rounded-full transition-[width] duration-500 ease-out',
                     QUOTA_BAR_TONE_CLASS[meter.tone]
                   )}
                   style={{ width: `${meter.displayPercent}%` }}

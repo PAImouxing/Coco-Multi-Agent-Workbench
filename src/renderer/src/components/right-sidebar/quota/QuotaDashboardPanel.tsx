@@ -261,8 +261,8 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
       className="flex w-full min-w-0 shrink-0 flex-col overflow-hidden border-b border-border bg-sidebar"
       style={collapsed ? undefined : { height: `${dockHeight}px` }}
     >
-      <div className="flex min-w-0 items-center justify-between gap-1.5 border-b border-border/60 px-2.5 py-1.5">
-        <div className="flex min-w-0 flex-1 items-center gap-1">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-1.5 gap-y-1.5 border-b border-border/60 px-2.5 py-1.5">
+        <div className="flex min-w-0 max-w-full items-center gap-1">
           <button
             type="button"
             onClick={toggleCollapsed}
@@ -276,7 +276,7 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
               <ChevronDown className="h-3.5 w-3.5" />
             )}
           </button>
-          <div className="inline-flex min-w-0 rounded-md border border-border/70 bg-muted/35 p-0.5 text-[11px]">
+          <div className="inline-flex min-w-0 max-w-full overflow-hidden rounded-md border border-border/70 bg-muted/35 p-0.5 text-[11px]">
             <button
               type="button"
               onClick={() => {
@@ -286,7 +286,7 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
                 }
               }}
               className={cn(
-                'inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors',
+                'inline-flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 font-medium whitespace-nowrap transition-colors',
                 activeSection === 'quota'
                   ? 'bg-background text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -304,7 +304,7 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
                 }
               }}
               className={cn(
-                'inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors',
+                'inline-flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 font-medium whitespace-nowrap transition-colors',
                 activeSection === 'context'
                   ? 'bg-background text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -324,7 +324,7 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
           />
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           {!collapsed && activeSection === 'quota' ? (
             <QuotaDockMiniToggle
               value={displayMode}
@@ -361,7 +361,7 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
 
       {!collapsed ? (
         <>
-          <div className="scrollbar-sleek min-h-0 flex-1 space-y-2.5 overflow-x-hidden overflow-y-auto px-2.5 py-2.5">
+          <div className="scrollbar-sleek coco-progressive-scroll min-h-0 flex-1 space-y-2.5 overflow-x-hidden overflow-y-auto px-2.5 py-2.5">
             {activeSection === 'context' ? (
               <ContextDiagnosticsView
                 scope={contextScope}
@@ -376,17 +376,21 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
             ) : (
               <>
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(104px,1fr))] gap-1.5">
-                  <div className="min-w-0 rounded-lg border border-border/70 bg-muted/30 px-2 py-1.5">
-                    <div className="truncate text-[10px] text-muted-foreground">在线代理</div>
-                    <div className="mt-0.5 truncate text-[13px] font-semibold tabular-nums text-foreground">
+                  <div className="coco-quota-stat-tile min-w-0 rounded-lg px-2.5 py-2">
+                    <div className="truncate text-[10px] font-medium tracking-wide text-muted-foreground">
+                      在线代理
+                    </div>
+                    <div className="mt-0.5 truncate text-[14px] font-semibold tabular-nums text-foreground">
                       {summary.activeCount} / {summary.totalCount}
                     </div>
                   </div>
-                  <div className="min-w-0 rounded-lg border border-border/70 bg-muted/30 px-2 py-1.5">
-                    <div className="truncate text-[10px] text-muted-foreground">最高占用</div>
+                  <div className="coco-quota-stat-tile min-w-0 rounded-lg px-2.5 py-2">
+                    <div className="truncate text-[10px] font-medium tracking-wide text-muted-foreground">
+                      最高占用
+                    </div>
                     <div
                       className={cn(
-                        'mt-0.5 truncate text-[13px] font-semibold tabular-nums',
+                        'mt-0.5 truncate text-[14px] font-semibold tabular-nums',
                         summary.peakUsedPercent === null
                           ? 'text-muted-foreground'
                           : QUOTA_TEXT_TONE_CLASS[summary.peakTone]
