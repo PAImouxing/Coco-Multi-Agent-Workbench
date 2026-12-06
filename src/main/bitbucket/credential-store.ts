@@ -1,6 +1,6 @@
 import { inCredentialFileOrder, credentialFileExists } from '../credentials/credential-file-io'
 import { mkdir, readFile, unlink } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { getCocoCredentialDir } from '../credentials/coco-credential-dir'
 import { join } from 'node:path'
 import {
   CredentialDecryptionError,
@@ -47,7 +47,7 @@ let cachedSecret: BitbucketStoredSecret | null = null
 let credentialError: string | null = null
 
 function getOrcaDir(): string {
-  return join(homedir(), '.orca')
+  return getCocoCredentialDir()
 }
 
 function getMetadataPath(): string {
