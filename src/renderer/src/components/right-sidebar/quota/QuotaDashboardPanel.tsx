@@ -276,9 +276,10 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
               <ChevronDown className="h-3.5 w-3.5" />
             )}
           </button>
-          <div className="inline-flex min-w-0 max-w-full overflow-hidden rounded-md border border-border/70 bg-muted/35 p-0.5 text-[11px]">
+          <div className="coco-ios-segmented inline-flex min-w-0 max-w-full overflow-hidden p-0.5 text-[11px]">
             <button
               type="button"
+              data-active={activeSection === 'quota' ? 'true' : 'false'}
               onClick={() => {
                 setActiveSection('quota')
                 if (collapsed) {
@@ -286,9 +287,9 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
                 }
               }}
               className={cn(
-                'inline-flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 font-medium whitespace-nowrap transition-colors',
+                'coco-ios-segmented-item inline-flex min-w-0 items-center gap-1 px-2 py-0.5 font-medium whitespace-nowrap',
                 activeSection === 'quota'
-                  ? 'bg-background text-foreground shadow-xs'
+                  ? 'text-foreground'
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >
@@ -297,6 +298,7 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
             </button>
             <button
               type="button"
+              data-active={activeSection === 'context' ? 'true' : 'false'}
               onClick={() => {
                 setActiveSection('context')
                 if (collapsed) {
@@ -304,9 +306,9 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
                 }
               }}
               className={cn(
-                'inline-flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 font-medium whitespace-nowrap transition-colors',
+                'coco-ios-segmented-item inline-flex min-w-0 items-center gap-1 px-2 py-0.5 font-medium whitespace-nowrap',
                 activeSection === 'context'
-                  ? 'bg-background text-foreground shadow-xs'
+                  ? 'text-foreground'
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >
@@ -352,7 +354,7 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
             disabled={refreshing}
             aria-label="刷新看板"
             title={`刷新额度与上下文诊断（${formatUpdatedAgo(summary.latestUpdatedAt, nowMs)}）`}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-border/80 bg-background/70 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+            className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-border/80 bg-background/70 text-muted-foreground transition-all hover:bg-accent hover:text-foreground active:scale-95 disabled:opacity-50"
           >
             <RefreshCw className={cn('h-3 w-3', refreshing && 'animate-spin')} />
           </button>
@@ -376,7 +378,7 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
             ) : (
               <>
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(104px,1fr))] gap-1.5">
-                  <div className="coco-quota-stat-tile min-w-0 rounded-lg px-2.5 py-2">
+                  <div className="coco-quota-stat-tile min-w-0 rounded-2xl px-3 py-2">
                     <div className="truncate text-[10px] font-medium tracking-wide text-muted-foreground">
                       在线代理
                     </div>
@@ -384,7 +386,7 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
                       {summary.activeCount} / {summary.totalCount}
                     </div>
                   </div>
-                  <div className="coco-quota-stat-tile min-w-0 rounded-lg px-2.5 py-2">
+                  <div className="coco-quota-stat-tile min-w-0 rounded-2xl px-3 py-2">
                     <div className="truncate text-[10px] font-medium tracking-wide text-muted-foreground">
                       最高占用
                     </div>

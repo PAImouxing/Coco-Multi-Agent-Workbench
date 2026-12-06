@@ -37,7 +37,7 @@ export function QuotaProviderCard({
   displayMode: QuotaDisplayMode
 }): React.JSX.Element {
   return (
-    <section className="coco-quota-provider-card min-w-0 rounded-xl border border-border/80 bg-card/60 p-2.5">
+    <section className="coco-quota-provider-card min-w-0 rounded-2xl border border-border/80 bg-card/60 p-3">
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-1.5">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-1">

@@ -66,7 +66,7 @@ export function CocoLandingCommandHub({
   }, [repos, worktreesByRepo])
 
   return (
-    <div className="coco-landing-hub w-full max-w-[540px] rounded-2xl px-5 py-4">
+    <div className="coco-landing-hub w-full max-w-[540px] rounded-[24px] px-5 py-4.5">
       <div className="flex flex-col items-center gap-3.5">
         <div className="flex items-center gap-3">
           <LandingBrand />
@@ -90,7 +90,7 @@ export function CocoLandingCommandHub({
         <div className="flex w-full flex-wrap items-center justify-center gap-2">
           <button
             type="button"
-            className="coco-landing-primary-btn inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-4 py-2 text-[13px] font-medium"
+            className="coco-landing-primary-btn inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4.5 py-2 text-[13px] font-medium"
             onClick={() => openModal('new-workspace-composer', { telemetrySource: 'unknown' })}
           >
             <GitBranchPlus className="size-3.5" />
@@ -99,7 +99,7 @@ export function CocoLandingCommandHub({
 
           <button
             type="button"
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border/80 bg-background/55 px-4 py-2 text-[13px] font-medium text-foreground transition-all hover:border-border hover:bg-accent/70 active:scale-[0.98]"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-background/55 px-4.5 py-2 text-[13px] font-medium text-foreground transition-all hover:border-border hover:bg-accent/70 active:scale-[0.97]"
             onClick={() => openModal('add-repo')}
           >
             <FolderPlus className="size-3.5" />
@@ -149,7 +149,7 @@ export function CocoLandingCommandHub({
                   key={item.id}
                   type="button"
                   onClick={() => setActiveWorktree(item.id, item.hostId)}
-                  className="group flex min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-border/70 bg-background/45 px-2.5 py-1.5 text-left transition-all hover:border-primary/40 hover:bg-accent/60 active:scale-[0.985]"
+                  className="group flex min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-xl border border-border/70 bg-background/45 px-2.5 py-1.5 text-left transition-all hover:border-primary/40 hover:bg-accent/60 active:scale-[0.975]"
                 >
                   <div className="flex min-w-0 items-center gap-1.5">
                     <FolderKanban className="size-3.5 shrink-0 text-primary/80" />

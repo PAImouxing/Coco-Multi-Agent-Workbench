@@ -39,6 +39,7 @@ import { CocoThemeBgmPlayer } from './components/settings/appearance/themes/Coco
 import { CocoBootSequenceOverlay } from './components/settings/appearance/themes/CocoBootSequenceOverlay'
 import { CocoResumeFxOverlay } from './components/settings/appearance/themes/CocoResumeFxOverlay'
 import { CocoThemeQuickDock } from './components/settings/appearance/themes/CocoThemeQuickDock'
+import { CocoDynamicIslandPill } from './components/settings/appearance/themes/CocoDynamicIslandPill'
 import { CocoMicroInteractionLayer } from './components/settings/appearance/themes/CocoMicroInteractionLayer'
 import { runWslMoveRendererStoreRewrites } from './lib/workspace/persistence/wsl-move-renderer-store-rewrites'
 
@@ -178,6 +179,7 @@ function App(): React.JSX.Element {
       <CocoMicroInteractionLayer />
       <CocoResumeFxOverlay />
       <CocoThemeQuickDock />
+      <CocoDynamicIslandPill />
       <CocoBootSequenceOverlay />
       {/* Electron drag hit-testing follows DOM order, ignoring z-index; render controls last to keep them clickable. */}
       {hasCustomTitleBar && <WindowControls closeOnly={tilingWindowMode} />}

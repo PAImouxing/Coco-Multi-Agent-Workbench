@@ -343,7 +343,7 @@ export function CocoThemeQuickDock(): React.JSX.Element {
           }
           aria-label={fx.bgmEnabled ? '关闭背景音乐' : '开启背景音乐'}
           data-coco-bgm-toggle={fx.bgmEnabled ? 'on' : 'off'}
-          className="coco-quickdock-trigger flex size-9 cursor-pointer items-center justify-center rounded-xl border shadow-floating transition-transform hover:scale-105"
+          className="coco-quickdock-trigger flex size-9 cursor-pointer items-center justify-center rounded-full border shadow-floating transition-transform hover:scale-105 active:scale-95"
         >
           {fx.bgmEnabled ? (
             <Music className="size-4 text-primary" />
@@ -357,7 +357,7 @@ export function CocoThemeQuickDock(): React.JSX.Element {
           onClick={() => setOpen((prev) => !prev)}
           title="Coco 主题实时控制台 (Alt+Shift+R)"
           aria-label="打开 Coco 主题实时控制台"
-          className="coco-quickdock-trigger flex size-9 cursor-pointer items-center justify-center rounded-xl border shadow-floating transition-transform hover:scale-105"
+          className="coco-quickdock-trigger flex size-9 cursor-pointer items-center justify-center rounded-full border shadow-floating transition-transform hover:scale-105 active:scale-95"
         >
           <CocoThemeEmblem
             themeId={preset.id}
