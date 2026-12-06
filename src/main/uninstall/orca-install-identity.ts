@@ -70,24 +70,66 @@ async function otherMacBuild(
   return null
 }
 
-function windowsInstallDirs(env: NodeJS.ProcessEnv): string[] {
-  return [
-    env.LOCALAPPDATA ? win32.join(env.LOCALAPPDATA, 'Programs', 'Coco') : null,
-    env.ProgramFiles ? win32.join(env.ProgramFiles, 'Coco') : null
-  ].filter((dir): dir is string => dir !== null)
+type WindowsInstallCandidate = {
+  dir: string
+  executable: string
+  label: string
 }
 
-// Mirrors config/nsis/orca-other-install-check.nsh: the other registration is the other install dir.
+function windowsInstallCandidates(env: NodeJS.ProcessEnv): WindowsInstallCandidate[] {
+  const candidates: (WindowsInstallCandidate | null)[] = [
+    env.LOCALAPPDATA
+      ? {
+          dir: win32.join(env.LOCALAPPDATA, 'Programs', 'Coco'),
+          executable: 'Coco.exe',
+          label: 'Coco'
+        }
+      : null,
+    env.ProgramFiles
+      ? {
+          dir: win32.join(env.ProgramFiles, 'Coco'),
+          executable: 'Coco.exe',
+          label: 'Coco'
+        }
+      : null,
+    // Upstream Orca shares ~/.orca/agent-hooks with Coco; treat it as a coexisting build.
+    env.LOCALAPPDATA
+      ? {
+          dir: win32.join(env.LOCALAPPDATA, 'Programs', 'Orca'),
+          executable: 'Orca.exe',
+          label: 'Orca'
+        }
+      : null,
+    env.ProgramFiles
+      ? {
+          dir: win32.join(env.ProgramFiles, 'Orca'),
+          executable: 'Orca.exe',
+          label: 'Orca'
+        }
+      : null,
+    env['ProgramFiles(x86)']
+      ? {
+          dir: win32.join(env['ProgramFiles(x86)'], 'Orca'),
+          executable: 'Orca.exe',
+          label: 'Orca'
+        }
+      : null
+  ]
+  return candidates.filter((entry): entry is WindowsInstallCandidate => entry !== null)
+}
+
+// Mirrors config/nsis/orca-other-install-check.nsh: another Coco registration or a coexisting
+// upstream Orca install still uses ~/.orca/agent-hooks.
 async function otherWindowsBuild(
   input: Required<OrcaInstallIdentityInput>,
   own: string | null
 ): Promise<string | null> {
-  for (const dir of windowsInstallDirs(input.env)) {
+  for (const candidate of windowsInstallCandidates(input.env)) {
     if (
-      dir.toLowerCase() !== own?.toLowerCase() &&
-      (await input.exists(win32.join(dir, 'Coco.exe')))
+      candidate.dir.toLowerCase() !== own?.toLowerCase() &&
+      (await input.exists(win32.join(candidate.dir, candidate.executable)))
     ) {
-      return `Orca in ${dir}`
+      return `${candidate.label} in ${candidate.dir}`
     }
   }
   return null

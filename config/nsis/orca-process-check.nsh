@@ -160,3 +160,71 @@
   Pop $1
   Pop $0
 !macroend
+
+; Terminate every process whose full image path lives under DIR\ (case-insensitive),
+; skipping the running installer/uninstaller itself. Used during real uninstall so Coco
+; cleans up its own install dir and relocated daemon-host copies without ever touching a
+; coexisting upstream Orca process of the same executable name.
+!macro ORCA_KILL_PROCESSES_UNDER_DIR DIR
+  Push $R0
+  Push $R1
+  Push $R2
+  Push $R3
+  Push $R4
+  Push $R5
+  Push $R6
+  Push $R7
+  Push $R9
+  StrCpy $R7 "${DIR}\"
+  System::Call "kernel32::GetCurrentProcessId() i .R9"
+  System::Call "kernel32::CreateToolhelp32Snapshot(i 2, i 0) p .R0"
+  System::Alloc 556
+  Pop $R1
+  ${If} $R1 = 0
+    ${If} $R0 <> -1
+      System::Call "kernel32::CloseHandle(p R0)"
+    ${EndIf}
+    StrCpy $R0 -1
+  ${EndIf}
+  ${If} $R0 <> -1
+    System::Call "*$R1(i 556)"
+    System::Call "kernel32::Process32FirstW(p R0, p R1) i .R2"
+    ${DoWhile} $R2 != 0
+      System::Call "*$R1(i, i, i .R3)"
+      ${If} $R3 != $R9
+        ; PROCESS_QUERY_LIMITED_INFORMATION
+        System::Call "kernel32::OpenProcess(i 0x1000, i 0, i R3) p .R4"
+        ${If} $R4 != 0
+          System::Call "kernel32::QueryFullProcessImageNameW(p R4, i 0, w .R5, *i ${NSIS_MAX_STRLEN}) i .R6"
+          System::Call "kernel32::CloseHandle(p R4)"
+          ${If} $R6 != 0
+            StrLen $R6 $R7
+            StrCpy $R5 $R5 $R6
+            ${If} $R5 == $R7
+              ; PROCESS_TERMINATE
+              System::Call "kernel32::OpenProcess(i 1, i 0, i R3) p .R4"
+              ${If} $R4 != 0
+                System::Call "kernel32::TerminateProcess(p R4, i 1)"
+                System::Call "kernel32::CloseHandle(p R4)"
+              ${EndIf}
+            ${EndIf}
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+      System::Call "kernel32::Process32NextW(p R0, p R1) i .R2"
+    ${Loop}
+    System::Call "kernel32::CloseHandle(p R0)"
+  ${EndIf}
+  ${If} $R1 <> 0
+    System::Free $R1
+  ${EndIf}
+  Pop $R9
+  Pop $R7
+  Pop $R6
+  Pop $R5
+  Pop $R4
+  Pop $R3
+  Pop $R2
+  Pop $R1
+  Pop $R0
+!macroend

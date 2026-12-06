@@ -42,3 +42,26 @@
   Pop $R6
   Pop $R5
 !macroend
+
+; Coexistence guard: upstream Orca shares ~/.orca/agent-hooks with Coco.
+; Keep shared agent hooks whenever another Coco install OR an upstream Orca install exists.
+!macro ORCA_SHARED_HOOKS_KEEP_STATE OUT
+  !insertmacro ORCA_OTHER_INSTALL_STATE ${OUT}
+  ${if} ${OUT} == "none"
+    ${if} $installMode == "all"
+      SetShellVarContext current
+    ${endIf}
+    ${if} ${FileExists} "$LOCALAPPDATA\Programs\Orca\Orca.exe"
+      StrCpy ${OUT} "other"
+    ${endIf}
+    ${if} $installMode == "all"
+      SetShellVarContext all
+    ${endIf}
+  ${endIf}
+  ${if} ${OUT} == "none"
+    ${if} ${FileExists} "$PROGRAMFILES64\Orca\Orca.exe"
+    ${orIf} ${FileExists} "$PROGRAMFILES\Orca\Orca.exe"
+      StrCpy ${OUT} "other"
+    ${endIf}
+  ${endIf}
+!macroend

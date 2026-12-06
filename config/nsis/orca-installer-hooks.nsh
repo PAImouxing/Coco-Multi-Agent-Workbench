@@ -115,19 +115,21 @@
     Push $0
     Push $1
     Push $2
-    ; The verbatim app exe and an older renamed host both need cleanup, scoped to the current user
-    ; like upstream KILL_PROCESS. NSIS expands USERNAME directly, avoiding two cmd.exe spawns.
-    ReadEnvStr $1 USERNAME
-    ${if} $1 == ""
-      ; taskkill rejects an empty user filter and kills nothing. Fall back unfiltered if the normally set USERNAME is absent.
-      StrCpy $2 ""
-    ${else}
-      StrCpy $2 '/FI "USERNAME eq $1"'
+    ; Only terminate processes running from Coco's own install dir (and, when no other Coco install
+    ; remains, Coco's relocated daemon-host trees). Never taskkill orca-terminal-daemon.exe by image
+    ; name, which would also kill a coexisting upstream Orca's terminal daemon.
+    !insertmacro ORCA_KILL_PROCESSES_UNDER_DIR "$INSTDIR"
+    !insertmacro ORCA_OTHER_INSTALL_STATE $1
+    ${if} $1 == "none"
+      ${if} $installMode == "all"
+        SetShellVarContext current
+      ${endIf}
+      !insertmacro ORCA_KILL_PROCESSES_UNDER_DIR "$LOCALAPPDATA\Coco\daemon-host"
+      !insertmacro ORCA_KILL_PROCESSES_UNDER_DIR "$LOCALAPPDATA\Coco\daemon-host-profiles"
+      ${if} $installMode == "all"
+        SetShellVarContext all
+      ${endIf}
     ${endIf}
-    nsExec::Exec 'taskkill /F /IM "${APP_EXECUTABLE_FILENAME}" $2'
-    Pop $0
-    nsExec::Exec 'taskkill /F /IM "orca-terminal-daemon.exe" $2'
-    Pop $0
     ; WSL hosts: the detached wsl.exe holders and each host's server keep their distros running. Orca
     ; ends only the holders its profile recorded, each checked by pid, start time and command line.
     ; The last install for this user also stops each recorded host's server in a running distro: the
@@ -178,20 +180,21 @@
       Pop $0
     ${endIf}
     ; Agent hook entries call the ~/.orca\agent-hooks scripts by bare path. Those scripts outlive the
-    ; app, but once that folder is removed every agent fails a hook per event, so the last Orca for
-    ; this user takes the entries out. Another install, or an unreadable registry, keeps them.
+    ; app, but once that folder is removed every agent fails a hook per event, so only remove them
+    ; when neither another Coco install nor an upstream Orca install remains for this user.
     ; Best effort: the exit code never blocks uninstall.
     ; Sync the flag with AGENT_HOOKS_UNINSTALL_FLAG in src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts.
-    !insertmacro ORCA_OTHER_INSTALL_STATE $1
-    ${if} $1 == "none"
+    !insertmacro ORCA_SHARED_HOOKS_KEEP_STATE $2
+    ${if} $2 == "none"
       nsExec::Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --orca-uninstall-remove-agent-hooks'
       Pop $0
     ${endIf}
     ; The `orca` command's PATH entry (Settings → Command line) would otherwise outlive the app.
     !insertmacro ORCA_REMOVE_USER_PATH_ENTRY "$INSTDIR\resources\bin"
-    ; Remove relocated daemon-host mirrors only when no other install remains for this user.
+    ; Remove Coco-only relocated daemon-host mirrors when no other Coco install remains for this user.
     ; Under per-machine ($installMode == "all"), switch to current so $LOCALAPPDATA resolves to
     ; AppData\Local instead of C:\ProgramData.
+    !insertmacro ORCA_OTHER_INSTALL_STATE $1
     ${if} $1 == "none"
       ; Give the OS a moment to release the image lock before removing the tree.
       Sleep 500
