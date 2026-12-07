@@ -2,6 +2,15 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.2.3 (2026-12-07)
+
+- **Coco v2「100% 真可用化」全三阶段正式收官（零假数据、全真后端）**：
+  - **主对话原生结构化引擎直连**：发送消息直连宿主原生对话与 `AgentLaunch` 启动链，彻底移除静态假回复；模型目录动态读取真宿主模型清单，透传模型参数、思考强度与附件真实路径，历史会话支持真实续聊，界面版本号动态读取客户端实际版本。
+  - **多模型协同页与侧栏统一真后端**：侧栏与主视图统一读写宿主 `multiModelTeamWorkspace`，彻底清除硬编码假群组、假共享黑板与假方案 A/B；直连真实落盘 `BASELINE.md` / `STATE_LOG.md`、真实仓库 Git Worktree，支持一键新建初始化协同群、启动总指挥会话与打开原生群聊。
+  - **定时任务真后端与 2026 防封硬闸门**：全面直连宿主 Runtime RPC（`automation.list` / `create` / `update` / `runNow` / `delete` + `onChanged` 实时同步）与标准 iCalendar RRULE；点击模板弹出确认配置弹窗，UI 与逻辑层双重强制要求官方 API Key 确认后方可启用，支持先安全存为暂停草稿。
+  - **自定义中心零假卡片**：彻底清零静态兜底插件、技能与工作伙伴，直连本机真实插件（支持启停）、托管技能与真实 Orca Bots（支持打开伙伴主页与新建工作伙伴），无数据时展示诚实空态。
+- **质量与合规加固**：全套 `oxfmt`、`oxlint`（172 规则 + 设计系统门禁）、TypeScript 5 工程类型检查与 Vitest 单测（16/16）全部通过；继续严格遵守 2026 三大厂防封 ToS（绝不提取/反代消费订阅 OAuth Token 或 Cookie）。
+
 ## v1.2.2 (2026-12-07)
 
 - **Coco v2 极简浅色外壳 P1 体验全量补齐**：
