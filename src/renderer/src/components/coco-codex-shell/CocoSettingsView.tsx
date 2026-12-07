@@ -27,12 +27,12 @@ export function CocoSettingsView(): React.JSX.Element {
   const currentTab = getCocoSettingsTabMeta(activeSettingsTab)
 
   return (
-    <div className="coco-v2-subpage" data-coco-settings-view={currentTab.id}>
-      <div className="coco-v2-subpage-inner coco-v2-settings-inner">
-        <div className="coco-v2-subpage-header">
+    <div className="coco-v2-page-scroll" data-coco-settings-view={currentTab.id}>
+      <div className="coco-v2-page-inner coco-v2-settings-inner">
+        <div className="coco-v2-page-header">
           <div>
-            <h1 className="coco-v2-subpage-title">{currentTab.name}</h1>
-            <p className="coco-v2-subpage-subtitle">{currentTab.description}</p>
+            <h1 className="coco-v2-page-title">{currentTab.name}</h1>
+            <p className="coco-v2-page-subtitle">{currentTab.description}</p>
           </div>
         </div>
 
@@ -48,8 +48,8 @@ export function CocoSettingsView(): React.JSX.Element {
 
             {currentTab.id === 'agents' ? (
               <>
-                <div className="coco-v2-notice-banner">
-                  <ShieldAlert size={15} />
+                <div className="coco-v2-compliance-banner coco-v2-settings-compliance">
+                  <ShieldAlert size={15} className="coco-v2-settings-compliance-icon" />
                   <span>
                     <strong>2026 防封合规原则：</strong>
                     消费级订阅仅本机原样拉起未修改官方 CLI，绝不提取/反代 OAuth Token 或 Cookie；
@@ -88,9 +88,9 @@ export function CocoSettingsView(): React.JSX.Element {
             {currentTab.id === 'about' ? (
               <div className="coco-v2-settings-stack">
                 <GeneralUpdateSettingsSection />
-                <div className="coco-v2-card coco-v2-settings-about-card">
-                  <div className="coco-v2-card-title">Coco 独立隔离与合规说明</div>
-                  <div className="coco-v2-card-desc">
+                <div className="coco-v2-settings-about-card">
+                  <div className="coco-v2-settings-about-title">Coco 独立隔离与合规说明</div>
+                  <div className="coco-v2-settings-about-desc">
                     Windows 独立安装目录（%LOCALAPPDATA%\Programs\coco）与独立数据目录，与官方 Orca
                     物理隔离；公开自动更新仓库：PAImouxing/Coco-Releases。
                   </div>
