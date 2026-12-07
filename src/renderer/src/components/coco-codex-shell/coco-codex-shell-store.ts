@@ -1,7 +1,6 @@
 import { create } from 'zustand'
 import {
   DEFAULT_MODEL_SENTINEL,
-  DEFAULT_TEAM_GROUPS,
   getAllCocoAgents,
   normalizeCustomBadge,
   persistShellSnapshot as persistSnapshot,
@@ -10,8 +9,7 @@ import {
   type CocoAgentEntry,
   type CocoChatMessage,
   type CocoCodexShellState,
-  type CocoRecentSession,
-  type CocoTeamGroup
+  type CocoRecentSession
 } from './coco-codex-shell-types'
 import {
   applyDeleteSession,
@@ -53,8 +51,6 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   messagesBySession: initialMessages,
   vaultSessions: [],
   attachedFiles: [],
-  teamGroups: DEFAULT_TEAM_GROUPS,
-  activeTeamGroupId: 'team-coco-shell',
 
   setVaultSessions: (sessions) => set({ vaultSessions: sessions }),
   removeAttachedFile: (filePath) =>
@@ -65,7 +61,6 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     set((s) => ({ activeDrawer: s.activeDrawer === drawer ? null : drawer })),
   setCustomAgentModalOpen: (open) => set({ customAgentModalOpen: open }),
   setActiveSection: (section) => set({ activeSection: section }),
-  setActiveTeamGroupId: (groupId) => set({ activeTeamGroupId: groupId }),
 
   addAttachedFile: (file) => {
     const cleanPath = file.path.trim()
@@ -144,31 +139,6 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     persistSnapshot(get())
     return get().recentSessions.find((item) => item.id === sessionId) ?? session
   },
-
-  addTeamGroup: (input) => {
-    const id = `team-${Date.now()}`
-    const group: CocoTeamGroup = {
-      id,
-      name: input.name.trim() || '新并行协同群',
-      projectName: input.projectName.trim() || 'Coco',
-      commander: 'Claude Code',
-      advisor: 'Antigravity',
-      executor: 'Codex',
-      status: '并行比稿中',
-      adoptedOption: null
-    }
-    set((s) => ({ teamGroups: [group, ...s.teamGroups], activeTeamGroupId: id }))
-  },
-  updateTeamRole: (groupId, role, agentName) =>
-    set((s) => ({
-      teamGroups: s.teamGroups.map((g) => (g.id === groupId ? { ...g, [role]: agentName } : g))
-    })),
-  adoptTeamOption: (groupId, option) =>
-    set((s) => ({
-      teamGroups: s.teamGroups.map((g) =>
-        g.id === groupId ? { ...g, adoptedOption: option, status: '已拍板' } : g
-      )
-    })),
 
   addCustomAgent: (input) => {
     const cleanName = input.name.trim() || '自定义代理'

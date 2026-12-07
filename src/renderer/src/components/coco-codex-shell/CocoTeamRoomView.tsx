@@ -1,42 +1,45 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  GitBranch,
-  ShieldCheck,
-  Terminal as TerminalIcon
-} from 'lucide-react'
+import { Check, FolderOpen, MessagesSquare, Plus, Rocket, SlidersHorizontal } from 'lucide-react'
+import type { TeamCoreRole } from '../../../../shared/orchestration/multi-model-team-groups'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { getAllCocoAgents, useCocoCodexShellStore } from './coco-codex-shell-store'
-import { CocoAgentIcon } from './CocoAgentIcons'
+import { useAppStore } from '@/store/index'
+import { useMultiModelTeamWorkspace } from '@/components/team-preset/useMultiModelTeamWorkspace'
+import { launchTeamGroupFromApp } from '@/components/team-preset/teamGroupLaunchActions'
+import { openOrSyncTeamGroupNativeRoom } from '@/components/team-preset/teamGroupNativeRoomActions'
+import { TeamGroupCreateDialog } from '@/components/team-preset/TeamGroupCreateDialog'
+import { useCocoCodexShellStore } from './coco-codex-shell-store'
+import { matchGroupRepoAndWorktrees } from './coco-team-room-helper'
+import { CocoTeamRolesCard } from './CocoTeamRolesCard'
+import { CocoTeamMemoryCard } from './CocoTeamMemoryCard'
+import { CocoTeamWorktreesCard } from './CocoTeamWorktreesCard'
 
 const MultiModelTeamPage = lazy(() => import('@/components/team-preset/MultiModelTeamPage'))
-
-type RoleKey = 'commander' | 'advisor' | 'executor'
 
 export function CocoTeamRoomView(props: {
   onOpenDiff: () => void
   onOpenTerminal: () => void
 }): React.JSX.Element {
   const { onOpenDiff, onOpenTerminal } = props
-  const teamGroups = useCocoCodexShellStore((s) => s.teamGroups)
-  const activeTeamGroupId = useCocoCodexShellStore((s) => s.activeTeamGroupId)
-  const adoptTeamOption = useCocoCodexShellStore((s) => s.adoptTeamOption)
-  const updateTeamRole = useCocoCodexShellStore((s) => s.updateTeamRole)
-  const customAgents = useCocoCodexShellStore((s) => s.customAgents)
+  const team = useMultiModelTeamWorkspace()
+  const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
+  const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
 
-  const [rolesExpanded, setRolesExpanded] = useState(true)
-  const [blackboardExpanded, setBlackboardExpanded] = useState(true)
+  const repos = useAppStore((s) => s.repos)
+  const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
+  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const setActiveWorktree = useAppStore((s) => s.setActiveWorktree)
+  const openModal = useAppStore((s) => s.openModal)
+
   const [showNativeManager, setShowNativeManager] = useState(false)
-  const [roleMenu, setRoleMenu] = useState<{ role: RoleKey; left: number; top: number } | null>(
-    null
-  )
+  const [createGroupOpen, setCreateGroupOpen] = useState(false)
+  const [roleMenu, setRoleMenu] = useState<{
+    role: TeamCoreRole
+    left: number
+    top: number
+  } | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
 
-  const allAgents = useMemo(() => getAllCocoAgents(customAgents), [customAgents])
-  const group = teamGroups.find((g) => g.id === activeTeamGroupId) ?? teamGroups[0]
+  const activeGroup = team.activeGroup
 
   useEffect(() => {
     if (!roleMenu) {
@@ -55,7 +58,24 @@ export function CocoTeamRoomView(props: {
     return () => window.removeEventListener('mousedown', onOutside)
   }, [roleMenu])
 
-  const openRolePicker = (role: RoleKey, target: HTMLElement): void => {
+  const matchedWorktrees = useMemo(() => {
+    if (!activeGroup) {
+      return { repo: null, worktrees: [], explicitlyBound: false }
+    }
+    return matchGroupRepoAndWorktrees({
+      group: activeGroup,
+      repos,
+      worktreesByRepo,
+      activeWorktreeId
+    })
+  }, [activeGroup, repos, worktreesByRepo, activeWorktreeId])
+
+  const agentLabelMap = useMemo(
+    () => new Map(team.agentOptions.map((opt) => [opt.id, opt.label])),
+    [team.agentOptions]
+  )
+
+  const openRolePicker = (role: TeamCoreRole, target: HTMLElement): void => {
     if (roleMenu?.role === role) {
       setRoleMenu(null)
       return
@@ -63,22 +83,44 @@ export function CocoTeamRoomView(props: {
     const rect = target.getBoundingClientRect()
     setRoleMenu({
       role,
-      left: Math.max(16, Math.min(rect.left, window.innerWidth - 224)),
+      left: Math.max(16, Math.min(rect.left, window.innerWidth - 236)),
       top: rect.bottom + 6
     })
+  }
+
+  const handlePickProjectDir = async (): Promise<void> => {
+    const picked = await window.api.skills.teamGroupPickProjectDir()
+    if (picked) {
+      await team.handleUpdateProjectDir(picked)
+    }
+  }
+
+  const handleWorktreeAction = (worktreeId: string, action: 'chat' | 'terminal' | 'diff'): void => {
+    setActiveWorktree(worktreeId)
+    if (action === 'chat') {
+      setActiveDrawer(null)
+      setActiveSection('chat')
+      return
+    }
+    if (action === 'terminal') {
+      setActiveSection('chat')
+      onOpenTerminal()
+      return
+    }
+    onOpenDiff()
   }
 
   if (showNativeManager) {
     return (
       <div className="coco-v2-embedded-surface">
         <div className="coco-v2-compliance-banner">
-          <span>正在使用 Orca 原生多模型编排配置视图</span>
+          <span>正在使用宿主完整多模型协同群管理视图</span>
           <button
             type="button"
             className="coco-v2-btn-secondary"
             onClick={() => setShowNativeManager(false)}
           >
-            返回极简协同指挥室
+            返回协同工作区
           </button>
         </div>
         <Suspense fallback={null}>
@@ -88,226 +130,229 @@ export function CocoTeamRoomView(props: {
     )
   }
 
-  const roleCards: {
-    key: RoleKey
-    title: string
-    desc: string
-    badge: string
-    current: string
-  }[] = [
-    {
-      key: 'commander',
-      title: '总指挥',
-      desc: '负责拆解任务、合并拍板与终审放行',
-      badge: '只读黑板 + 合并权限',
-      current: group.commander
-    },
-    {
-      key: 'advisor',
-      title: '军师',
-      desc: '独立架构评审与方案 B 对比推演',
-      badge: '独立 Worktree B',
-      current: group.advisor
-    },
-    {
-      key: 'executor',
-      title: '执行',
-      desc: '方案 A 主线实现与单测验证',
-      badge: '独立 Worktree A',
-      current: group.executor
+  if (!activeGroup) {
+    return (
+      <div className="coco-v2-page-scroll">
+        <div className="coco-v2-page-inner">
+          <div className="coco-v2-page-header">
+            <div>
+              <h1 className="coco-v2-page-title">多模型协同工作区</h1>
+              <p className="coco-v2-page-subtitle">
+                与宿主多模型协同群共享唯一数据源，按项目绑定角色、独立记忆库与真实 Git Worktree
+              </p>
+            </div>
+            <div className="coco-v2-canvas-actions">
+              <button
+                type="button"
+                className="coco-v2-btn-secondary"
+                onClick={() => setShowNativeManager(true)}
+              >
+                <SlidersHorizontal size={14} />
+                <span>完整群管理</span>
+              </button>
+              <button
+                type="button"
+                className="coco-v2-btn-primary"
+                onClick={() => setCreateGroupOpen(true)}
+              >
+                <Plus size={14} />
+                <span>新建协同群组</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="coco-v2-empty-card">
+            <h2 className="coco-v2-empty-title">当前暂无多模型协同群组</h2>
+            <p className="coco-v2-empty-desc">
+              新建群组后即可配置总指挥、军师与执行代理，初始化本群独立记忆库（BASELINE.md /
+              STATE_LOG.md），并在真实隔离 Git Worktree 中启动多模型协作。
+            </p>
+            <div className="coco-v2-empty-actions">
+              <button
+                type="button"
+                className="coco-v2-btn-primary"
+                onClick={() => setCreateGroupOpen(true)}
+              >
+                <Plus size={14} />
+                <span>新建协同群组</span>
+              </button>
+              <button
+                type="button"
+                className="coco-v2-btn-secondary"
+                onClick={() => setShowNativeManager(true)}
+              >
+                打开完整原生群管理
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <TeamGroupCreateDialog
+          open={createGroupOpen}
+          onOpenChange={setCreateGroupOpen}
+          agentOptions={team.agentOptions}
+          onCreate={team.handleCreateGroup}
+        />
+      </div>
+    )
+  }
+
+  const isSynced = activeGroup.projectDir
+    ? team.activeGroupSkillSynced
+    : team.syncedSkillIds.has(activeGroup.skillId) || team.activeGroupSkillSynced
+
+  const currentRoleAgentId = (role: TeamCoreRole): string => {
+    if (role === 'commander') {
+      return activeGroup.commanderAgent
     }
-  ]
+    if (role === 'advisor') {
+      return activeGroup.advisorAgent
+    }
+    return activeGroup.executorAgent
+  }
 
   return (
     <div className="coco-v2-page-scroll">
       <div className="coco-v2-page-inner">
         <div className="coco-v2-page-header">
           <div>
-            <h1 className="coco-v2-page-title">{group.name}</h1>
-            <p className="coco-v2-page-subtitle">
-              所属项目：{group.projectName} · 独立 Worktree 隔离执行，互不干扰普通主对话页
-            </p>
+            <div className="coco-v2-auto-title-row">
+              <h1 className="coco-v2-page-title">{activeGroup.name}</h1>
+              <span
+                className={`coco-v2-tag ${
+                  isSynced && !team.isActiveGroupDirty ? 'coco-v2-tag-success' : 'coco-v2-tag-warn'
+                }`}
+              >
+                {isSynced && !team.isActiveGroupDirty
+                  ? `已同步 /${activeGroup.skillId}`
+                  : '有未同步变更'}
+              </span>
+            </div>
+            <div className="coco-v2-auto-meta-row">
+              <button
+                type="button"
+                className="coco-v2-tag"
+                title={activeGroup.projectDir || '点击绑定项目目录'}
+                onClick={() => void handlePickProjectDir()}
+              >
+                <FolderOpen size={11} />
+                <span>{activeGroup.projectDir || '未绑定项目目录（点击选择）'}</span>
+              </button>
+              <span>成员数：{team.inGroupEmployees.length}</span>
+            </div>
           </div>
+
           <div className="coco-v2-canvas-actions">
             <button
               type="button"
               className="coco-v2-btn-secondary"
-              onClick={() => setRolesExpanded((v) => !v)}
+              disabled={team.busy}
+              onClick={() =>
+                void openOrSyncTeamGroupNativeRoom({
+                  workspace: team.workspace,
+                  groupId: activeGroup.id,
+                  isSynced,
+                  isDirty: team.isActiveGroupDirty,
+                  memoryDir: team.memoryPaths?.memoryDir,
+                  syncGroupSkill: team.handleApplyAndSync,
+                  persistWorkspace: team.persistWorkspace
+                })
+              }
             >
-              {rolesExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              <span>本群角色配置</span>
+              <MessagesSquare size={14} />
+              <span>原生群聊</span>
             </button>
             <button
               type="button"
               className="coco-v2-btn-secondary"
               onClick={() => setShowNativeManager(true)}
             >
-              底层编排管理
+              <SlidersHorizontal size={14} />
+              <span>完整群管理</span>
+            </button>
+            <button
+              type="button"
+              className="coco-v2-btn-primary"
+              disabled={team.busy}
+              onClick={() =>
+                void launchTeamGroupFromApp({
+                  group: activeGroup,
+                  isSynced,
+                  isDirty: team.isActiveGroupDirty,
+                  detectedAgentIds: team.detectedIds,
+                  memoryDir: team.memoryPaths?.memoryDir,
+                  syncGroup: team.handleApplyAndSync,
+                  onOpenHealthCenter: () => useAppStore.getState().openHealthPage()
+                })
+              }
+            >
+              <Rocket size={14} />
+              <span>启动总指挥协作</span>
             </button>
           </div>
         </div>
 
-        {rolesExpanded ? (
-          <div className="coco-v2-grid-3">
-            {roleCards.map((item) => {
-              const matched = allAgents.find((a) => a.name === item.current)
-              return (
-                <div key={item.key} className="coco-v2-flat-card">
-                  <div>
-                    <h3 className="coco-v2-card-title">{item.title}</h3>
-                    <p className="coco-v2-card-desc">{item.desc}</p>
-                  </div>
-                  <div className="coco-v2-card-foot">
-                    <button
-                      type="button"
-                      className="coco-v2-select-trigger"
-                      data-open={roleMenu?.role === item.key ? 'true' : 'false'}
-                      onClick={(e) => openRolePicker(item.key, e.currentTarget)}
-                    >
-                      {matched ? <CocoAgentIcon agent={matched} /> : null}
-                      <span>{item.current}</span>
-                      <ChevronDown size={12} />
-                    </button>
-                    <span>{item.badge}</span>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        ) : null}
+        <CocoTeamRolesCard
+          group={activeGroup}
+          isSynced={isSynced}
+          isDirty={team.isActiveGroupDirty}
+          busy={team.busy}
+          agentLabelMap={agentLabelMap}
+          onSync={() => void team.handleApplyAndSync()}
+          onOpenRolePicker={openRolePicker}
+        />
 
-        {/* 共享黑板折叠步骤 */}
-        <div className="coco-v2-steps-card">
-          <button
-            type="button"
-            className="coco-v2-steps-toggle"
-            onClick={() => setBlackboardExpanded((v) => !v)}
-          >
-            <span>共享黑板 · 已同步 3 条隔离执行进展</span>
-            <span>{blackboardExpanded ? '收起' : '展开'}</span>
-          </button>
-          {blackboardExpanded ? (
-            <ul className="coco-v2-steps-list">
-              <li>
-                1. 总指挥（{group.commander}）已冻结接口契约并分配双路独立
-                Worktree，消除并发写盘冲突。
-              </li>
-              <li>2. 执行（{group.executor}）已在 worktree-a 完成主实现并通过类型检查。</li>
-              <li>3. 军师（{group.advisor}）已在 worktree-b 产出替代方案与边界审计清单。</li>
-            </ul>
-          ) : null}
-        </div>
+        <CocoTeamMemoryCard
+          group={activeGroup}
+          isolateWithinProject={team.isolateWithinProject}
+          memoryPaths={team.memoryPaths}
+          onMemoryPathsChange={team.setMemoryPaths}
+          onSkillSyncedChange={team.setActiveGroupSkillSynced}
+        />
 
-        {/* 双 Worktree 并行比稿拍板卡 */}
-        <div className="coco-v2-grid-2">
-          <div className="coco-v2-flat-card">
-            <div>
-              <h3 className="coco-v2-card-title">方案 A · {group.executor}（worktree-a）</h3>
-              <p className="coco-v2-card-desc">
-                最小改动路径，直接复用现有状态切片与原生 IPC，类型检查 0 报错，适合快速落地。
-              </p>
-            </div>
-            <div className="coco-v2-card-foot">
-              <span className="coco-v2-branch-pill">
-                <GitBranch size={11} />
-                <span>feat/team-option-a</span>
-              </span>
-              <div className="coco-v2-canvas-actions">
-                <button type="button" className="coco-v2-btn-secondary" onClick={onOpenTerminal}>
-                  <TerminalIcon size={12} />
-                  <span>终端</span>
-                </button>
-                <button type="button" className="coco-v2-btn-secondary" onClick={onOpenDiff}>
-                  查看 Diff
-                </button>
-                <button
-                  type="button"
-                  className="coco-v2-btn-primary"
-                  onClick={() => adoptTeamOption(group.id, 'A')}
-                >
-                  {group.adoptedOption === 'A' ? '已采纳 A' : '采纳 A'}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="coco-v2-flat-card">
-            <div>
-              <h3 className="coco-v2-card-title">方案 B · {group.advisor}（worktree-b）</h3>
-              <p className="coco-v2-card-desc">
-                抽离独立适配器并补齐异常降级单测，改动面略宽但后续扩展维护成本更低。
-              </p>
-            </div>
-            <div className="coco-v2-card-foot">
-              <span className="coco-v2-branch-pill">
-                <GitBranch size={11} />
-                <span>feat/team-option-b</span>
-              </span>
-              <div className="coco-v2-canvas-actions">
-                <button type="button" className="coco-v2-btn-secondary" onClick={onOpenTerminal}>
-                  <TerminalIcon size={12} />
-                  <span>终端</span>
-                </button>
-                <button type="button" className="coco-v2-btn-secondary" onClick={onOpenDiff}>
-                  查看 Diff
-                </button>
-                <button
-                  type="button"
-                  className="coco-v2-btn-primary"
-                  onClick={() => adoptTeamOption(group.id, 'B')}
-                >
-                  {group.adoptedOption === 'B' ? '已采纳 B' : '采纳 B'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* 异构 2 轮终审门禁条 */}
-        <div className="coco-v2-gate-bar">
-          <span className="coco-v2-item-main">
-            {group.adoptedOption ? <CheckCircle2 size={15} /> : <ShieldCheck size={15} />}
-            <span>
-              异构 2 轮终审门禁（最多 2 轮熔断防死循环）：
-              {group.adoptedOption
-                ? `已拍板方案 ${group.adoptedOption}，可进入合并与质检`
-                : '等待用户拍板方案 A 或方案 B'}
-            </span>
-          </span>
-          <span className="coco-v2-item-meta">状态：{group.status}</span>
-        </div>
+        <CocoTeamWorktreesCard
+          matched={matchedWorktrees}
+          activeWorktreeId={activeWorktreeId}
+          onCreateWorktree={() => openModal('create-worktree')}
+          onImportRepo={() => openModal('add-repo')}
+          onWorktreeAction={handleWorktreeAction}
+        />
       </div>
 
       {roleMenu ? (
         <div
           ref={menuRef}
           className="coco-v2-popover"
-          style={{ left: roleMenu.left, top: roleMenu.top, minWidth: 204 }}
+          style={{ left: roleMenu.left, top: roleMenu.top, minWidth: 224 }}
           role="menu"
         >
-          <div className="coco-v2-popover-title">指派代理</div>
-          {allAgents.map((agent) => {
-            const selectedName = group[roleMenu.role]
+          <div className="coco-v2-popover-title">指派宿主真实代理</div>
+          {team.agentOptions.map((option) => {
+            const selected = currentRoleAgentId(roleMenu.role) === option.id
             return (
               <button
-                key={agent.id}
+                key={option.id}
                 type="button"
                 className="coco-v2-popover-btn"
                 onClick={() => {
-                  updateTeamRole(group.id, roleMenu.role, agent.name)
+                  team.handleSelectCoreRoleAgent(roleMenu.role, option.id)
                   setRoleMenu(null)
                 }}
               >
-                <span className="coco-v2-item-main">
-                  <CocoAgentIcon agent={agent} />
-                  <span className="coco-v2-item-title">{agent.name}</span>
-                </span>
-                {selectedName === agent.name ? <Check size={14} /> : null}
+                <span className="coco-v2-item-title">{option.label}</span>
+                {selected ? <Check size={14} /> : null}
               </button>
             )
           })}
         </div>
       ) : null}
+
+      <TeamGroupCreateDialog
+        open={createGroupOpen}
+        onOpenChange={setCreateGroupOpen}
+        agentOptions={team.agentOptions}
+        onCreate={team.handleCreateGroup}
+      />
     </div>
   )
 }

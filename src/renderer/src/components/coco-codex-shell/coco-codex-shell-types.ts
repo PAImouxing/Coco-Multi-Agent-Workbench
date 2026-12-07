@@ -28,17 +28,6 @@ export type CocoChatMessage = {
   createdAt: number
 }
 
-export type CocoTeamGroup = {
-  id: string
-  name: string
-  projectName: string
-  commander: string
-  advisor: string
-  executor: string
-  status: '并行比稿中' | '等待终审' | '已拍板'
-  adoptedOption: 'A' | 'B' | null
-}
-
 export type CocoAgentEntry = {
   id: string
   name: string
@@ -95,8 +84,6 @@ export type CocoCodexShellState = {
   thinkingLevel: CocoThinkingLevel
   permissionMode: CocoPermissionMode
   messagesBySession: Record<string, CocoChatMessage[]>
-  teamGroups: CocoTeamGroup[]
-  activeTeamGroupId: string
   vaultSessions: AiVaultSession[]
   attachedFiles: CocoAttachedFile[]
   setVaultSessions: (sessions: AiVaultSession[]) => void
@@ -114,14 +101,6 @@ export type CocoCodexShellState = {
     content: string,
     context?: { worktreeId?: string; branch?: string }
   ) => CocoRecentSession | null
-  addTeamGroup: (input: { name: string; projectName: string }) => void
-  setActiveTeamGroupId: (groupId: string) => void
-  updateTeamRole: (
-    groupId: string,
-    role: 'commander' | 'advisor' | 'executor',
-    agentName: string
-  ) => void
-  adoptTeamOption: (groupId: string, option: 'A' | 'B') => void
   addCustomAgent: (input: {
     name: string
     kind: CocoAgentKind
@@ -274,19 +253,6 @@ export function persistShellSnapshot(state: CocoCodexShellState): void {
     permissionMode: state.permissionMode
   })
 }
-
-export const DEFAULT_TEAM_GROUPS: CocoTeamGroup[] = [
-  {
-    id: 'team-coco-shell',
-    name: 'Coco v2 极简外壳并行群',
-    projectName: 'Coco',
-    commander: 'Claude Code',
-    advisor: 'Antigravity',
-    executor: 'Codex',
-    status: '并行比稿中',
-    adoptedOption: null
-  }
-]
 
 export function buildSafeCliCommand(agent: CocoAgentEntry, prompt: string): string {
   const escaped = prompt.replace(/"/g, '\\"').replace(/\r?\n/g, ' ')

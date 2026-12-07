@@ -1,122 +1,115 @@
-import React, { Suspense, useEffect, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { Plus, RefreshCw } from 'lucide-react'
+import { toast } from 'sonner'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { openBotHomeTab, useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { refreshBotHost } from '@/lib/bot-host-refresh'
+import { NewBotDialog } from '@/components/bots/NewBotDialog'
+import { useCocoCodexShellStore } from './coco-codex-shell-store'
+import {
+  filterByKeyword,
+  mapRealBots,
+  mapRealPlugins,
+  mapRealSkills,
+  type RealBotRow,
+  type RealPluginRow,
+  type RealSkillRow
+} from './coco-customize-helper'
+import { CocoCustomizeTabPanels } from './CocoCustomizeTabPanels'
 
 const PluginsPage = lazy(() => import('@/components/plugins/PluginsPage'))
 const SkillsPage = lazy(() => import('@/components/skills/SkillsPage'))
 
 type CustomizeTab = 'plugins' | 'skills' | 'bots'
 
-type RealPluginRow = {
-  pluginKey: string
-  name: string
-  description: string
-  enabled: boolean
-}
-
-type RealSkillRow = {
-  key: string
-  name: string
-  description: string
-  version: string
-}
-
-const FALLBACK_PLUGINS: RealPluginRow[] = [
-  {
-    pluginKey: 'builtin-worktree',
-    name: 'Git Worktree 编排器',
-    description: '一键分叉独立分支与并发隔离目录（内置能力）',
-    enabled: true
-  },
-  {
-    pluginKey: 'builtin-browser',
-    name: '内置浏览器调试桥',
-    description: '通过 Orca 原生 Webview 实时预览本地端口与网页端',
-    enabled: true
-  }
-]
-
-const FALLBACK_SKILLS: RealSkillRow[] = [
-  {
-    key: 'project-memory-loop',
-    name: 'project-memory-loop',
-    description: '防遗忘热交接卡与基线大纲闭环',
-    version: '内置'
-  },
-  {
-    key: 'impeccable',
-    name: 'impeccable',
-    description: '前端界面审计、视觉打磨与设计系统落地',
-    version: '内置'
-  }
-]
-
-const BOT_ITEMS = [
-  {
-    name: '代码审查伙伴（Orca Bot）',
-    desc: '自动核对 Diff、设计系统门禁与潜在空指针，点击打开底层插件/伙伴配置。',
-    tag: 'Orca Bot'
-  },
-  {
-    name: '测试守护伙伴（Orca Bot）',
-    desc: '针对变更文件运行定向 Vitest 与类型检查，点击管理自动化规则。',
-    tag: 'Orca Bot'
-  }
-]
-
 export function CocoCustomizeView(): React.JSX.Element {
+  const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
+  const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
+
+  const botsEnabled = useBotsEnabled()
+  const rawBots = useBots(botsEnabled)
+
   const [tab, setTab] = useState<CustomizeTab>('plugins')
   const [nativeView, setNativeView] = useState<'plugins' | 'skills' | null>(null)
+  const [newBotOpen, setNewBotOpen] = useState(false)
+  const [searchKeyword, setSearchKeyword] = useState('')
+
   const [plugins, setPlugins] = useState<RealPluginRow[]>([])
   const [skills, setSkills] = useState<RealSkillRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    void window.api.plugins
-      .list()
-      .then((list) => {
-        if (cancelled || !Array.isArray(list)) {
-          return
-        }
-        setPlugins(
-          list.map((entry) => ({
-            pluginKey: entry.pluginKey,
-            name: entry.name || entry.pluginKey,
-            description: entry.description || '已安装的本机插件',
-            enabled: entry.status !== 'disabled'
-          }))
-        )
-      })
-      .catch(() => {
-        // 无插件时降级展示内置能力
-      })
+  const loadAll = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
+    const errors: string[] = []
+    try {
+      const [pluginsRes, skillsRes] = await Promise.allSettled([
+        window.api.plugins.list(),
+        window.api.skills.listManagedInstalls()
+      ])
 
-    void window.api.skills
-      .listManagedInstalls()
-      .then((res) => {
-        if (cancelled || res?.status !== 'ok' || !Array.isArray(res.value)) {
-          return
-        }
-        setSkills(
-          res.value.map((item) => ({
-            key: `${item.packageId}-${item.scope}-${item.destinationIdentity}`,
-            name: item.name || item.packageId,
-            description: `作用域：${item.scope} · 状态：${item.state}`,
-            version: item.versionId || '已安装'
-          }))
-        )
-      })
-      .catch(() => {
-        // 静默降级
-      })
+      if (pluginsRes.status === 'fulfilled') {
+        setPlugins(mapRealPlugins(pluginsRes.value))
+      } else {
+        setPlugins([])
+        errors.push('读取本机插件列表失败')
+      }
 
-    return () => {
-      cancelled = true
+      if (skillsRes.status === 'fulfilled' && skillsRes.value?.status === 'ok') {
+        setSkills(mapRealSkills(skillsRes.value.value))
+      } else {
+        setSkills([])
+        if (skillsRes.status === 'rejected') {
+          errors.push('读取本机技能列表失败')
+        }
+      }
+
+      if (botsEnabled) {
+        await refreshBotHost(LOCAL_EXECUTION_HOST_ID).catch(() => {
+          // 刷新本机工作伙伴失败时保持当前真实快照
+        })
+      }
+
+      if (errors.length > 0) {
+        setLoadError(errors.join('；'))
+      }
+    } finally {
+      setLoading(false)
     }
-  }, [])
+  }, [botsEnabled])
+
+  useEffect(() => {
+    void loadAll()
+  }, [loadAll])
+
+  const botRows = useMemo(() => mapRealBots(rawBots), [rawBots])
+
+  const filteredPlugins = useMemo(
+    () => filterByKeyword(plugins, searchKeyword),
+    [plugins, searchKeyword]
+  )
+  const filteredSkills = useMemo(
+    () => filterByKeyword(skills, searchKeyword),
+    [skills, searchKeyword]
+  )
+  const filteredBots = useMemo(() => {
+    const kw = searchKeyword.trim().toLowerCase()
+    if (!kw) {
+      return botRows
+    }
+    return botRows.filter(
+      (row) =>
+        row.name.toLowerCase().includes(kw) ||
+        row.modelLabel.toLowerCase().includes(kw) ||
+        row.folder.toLowerCase().includes(kw)
+    )
+  }, [botRows, searchKeyword])
 
   const handleTogglePlugin = async (row: RealPluginRow): Promise<void> => {
-    if (busyKey || row.pluginKey.startsWith('builtin-')) {
+    if (busyKey) {
       return
     }
     setBusyKey(row.pluginKey)
@@ -125,16 +118,30 @@ export function CocoCustomizeView(): React.JSX.Element {
         pluginKey: row.pluginKey,
         enabled: !row.enabled
       })
-      if (Array.isArray(next)) {
-        setPlugins(
-          next.map((entry) => ({
-            pluginKey: entry.pluginKey,
-            name: entry.name || entry.pluginKey,
-            description: entry.description || '已安装的本机插件',
-            enabled: entry.status !== 'disabled'
-          }))
-        )
+      setPlugins(mapRealPlugins(next))
+      toast.success(row.enabled ? `已停用插件「${row.name}」` : `已启用插件「${row.name}」`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '切换插件状态失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleOpenBot = async (row: RealBotRow): Promise<void> => {
+    if (busyKey) {
+      return
+    }
+    setBusyKey(row.id)
+    try {
+      const opened = await openBotHomeTab(row.raw)
+      if (!opened) {
+        toast.error(`无法打开工作伙伴「${row.name}」的主页工作区`)
+        return
       }
+      setActiveSection('chat')
+      setActiveDrawer('native-chat')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : `打开工作伙伴「${row.name}」失败`)
     } finally {
       setBusyKey(null)
     }
@@ -144,13 +151,16 @@ export function CocoCustomizeView(): React.JSX.Element {
     return (
       <div className="coco-v2-embedded-surface">
         <div className="coco-v2-compliance-banner">
-          <span>正在使用 Orca 原生{nativeView === 'plugins' ? '插件' : '技能'}管理视图</span>
+          <span>正在使用宿主原生{nativeView === 'plugins' ? '插件' : '技能'}管理视图</span>
           <button
             type="button"
             className="coco-v2-btn-secondary"
-            onClick={() => setNativeView(null)}
+            onClick={() => {
+              setNativeView(null)
+              void loadAll()
+            }}
           >
-            返回极简自定义中心
+            返回自定义中心
           </button>
         </div>
         <Suspense fallback={null}>
@@ -160,9 +170,6 @@ export function CocoCustomizeView(): React.JSX.Element {
     )
   }
 
-  const displayPlugins = plugins.length > 0 ? plugins : FALLBACK_PLUGINS
-  const displaySkills = skills.length > 0 ? skills : FALLBACK_SKILLS
-
   return (
     <div className="coco-v2-page-scroll">
       <div className="coco-v2-page-inner">
@@ -170,128 +177,125 @@ export function CocoCustomizeView(): React.JSX.Element {
           <div>
             <h1 className="coco-v2-page-title">自定义</h1>
             <p className="coco-v2-page-subtitle">
-              直连本机插件（MCP / CLI）、已安装技能（Skills）与工作伙伴（Orca Bots）
+              管理本机真实已安装的插件（MCP / CLI）、托管技能（Skills）与工作伙伴（Orca Bots）
             </p>
           </div>
           <div className="coco-v2-canvas-actions">
             <button
               type="button"
               className="coco-v2-btn-secondary"
-              onClick={() => setNativeView('plugins')}
+              disabled={loading}
+              onClick={() => void loadAll()}
             >
-              安装 / 管理插件
+              <RefreshCw size={14} />
+              <span>刷新</span>
+            </button>
+            {tab === 'plugins' ? (
+              <button
+                type="button"
+                className="coco-v2-btn-primary"
+                onClick={() => setNativeView('plugins')}
+              >
+                打开原生插件市场
+              </button>
+            ) : null}
+            {tab === 'skills' ? (
+              <button
+                type="button"
+                className="coco-v2-btn-primary"
+                onClick={() => setNativeView('skills')}
+              >
+                打开原生技能管理
+              </button>
+            ) : null}
+            {tab === 'bots' ? (
+              <button
+                type="button"
+                className="coco-v2-btn-primary"
+                disabled={!botsEnabled}
+                onClick={() => setNewBotOpen(true)}
+              >
+                <Plus size={14} />
+                <span>新建工作伙伴</span>
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="coco-v2-card-foot">
+          <div className="coco-v2-tab-strip" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              className="coco-v2-tab-btn"
+              data-active={tab === 'plugins' ? 'true' : 'false'}
+              onClick={() => setTab('plugins')}
+            >
+              插件 ({plugins.length})
             </button>
             <button
               type="button"
-              className="coco-v2-btn-secondary"
-              onClick={() => setNativeView('skills')}
+              role="tab"
+              className="coco-v2-tab-btn"
+              data-active={tab === 'skills' ? 'true' : 'false'}
+              onClick={() => setTab('skills')}
             >
-              安装 / 管理技能
+              技能 ({skills.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="coco-v2-tab-btn"
+              data-active={tab === 'bots' ? 'true' : 'false'}
+              onClick={() => setTab('bots')}
+            >
+              工作伙伴 ({botRows.length})
             </button>
           </div>
+
+          <input
+            className="coco-v2-input"
+            value={searchKeyword}
+            onChange={(event) => setSearchKeyword(event.target.value)}
+            placeholder="筛选当前列表..."
+            aria-label="筛选自定义列表"
+          />
         </div>
 
-        <div className="coco-v2-tab-strip" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            className="coco-v2-tab-btn"
-            data-active={tab === 'plugins' ? 'true' : 'false'}
-            onClick={() => setTab('plugins')}
-          >
-            插件 ({displayPlugins.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="coco-v2-tab-btn"
-            data-active={tab === 'skills' ? 'true' : 'false'}
-            onClick={() => setTab('skills')}
-          >
-            技能 ({displaySkills.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="coco-v2-tab-btn"
-            data-active={tab === 'bots' ? 'true' : 'false'}
-            onClick={() => setTab('bots')}
-          >
-            工作伙伴 ({BOT_ITEMS.length})
-          </button>
-        </div>
+        {loadError ? <div className="coco-v2-error-bar">{loadError}</div> : null}
 
-        {tab === 'plugins' ? (
-          <div className="coco-v2-grid-2">
-            {displayPlugins.map((item) => (
-              <div key={item.pluginKey} className="coco-v2-flat-card">
-                <div>
-                  <h3 className="coco-v2-card-title">{item.name}</h3>
-                  <p className="coco-v2-card-desc">{item.description}</p>
-                </div>
-                <div className="coco-v2-card-foot">
-                  <span>{item.pluginKey}</span>
-                  <button
-                    type="button"
-                    className="coco-v2-switch-pill"
-                    data-enabled={item.enabled ? 'true' : 'false'}
-                    disabled={busyKey === item.pluginKey}
-                    onClick={() => void handleTogglePlugin(item)}
-                  >
-                    {item.enabled ? '已启用' : '已停用'}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : null}
-
-        {tab === 'skills' ? (
-          <div className="coco-v2-grid-2">
-            {displaySkills.map((item) => (
-              <div key={item.key} className="coco-v2-flat-card">
-                <div>
-                  <h3 className="coco-v2-card-title">{item.name}</h3>
-                  <p className="coco-v2-card-desc">{item.description}</p>
-                </div>
-                <div className="coco-v2-card-foot">
-                  <span>版本：{item.version}</span>
-                  <button
-                    type="button"
-                    className="coco-v2-btn-secondary"
-                    onClick={() => setNativeView('skills')}
-                  >
-                    管理
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : null}
-
-        {tab === 'bots' ? (
-          <div className="coco-v2-grid-2">
-            {BOT_ITEMS.map((item) => (
-              <div key={item.name} className="coco-v2-flat-card">
-                <div>
-                  <h3 className="coco-v2-card-title">{item.name}</h3>
-                  <p className="coco-v2-card-desc">{item.desc}</p>
-                </div>
-                <div className="coco-v2-card-foot">
-                  <span>{item.tag}</span>
-                  <button
-                    type="button"
-                    className="coco-v2-btn-secondary"
-                    onClick={() => setNativeView('plugins')}
-                  >
-                    去配置
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : null}
+        <CocoCustomizeTabPanels
+          tab={tab}
+          loading={loading}
+          botsEnabled={botsEnabled}
+          searchKeyword={searchKeyword}
+          busyKey={busyKey}
+          plugins={filteredPlugins}
+          skills={filteredSkills}
+          bots={filteredBots}
+          onTogglePlugin={(row) => void handleTogglePlugin(row)}
+          onOpenBot={(row) => void handleOpenBot(row)}
+          onOpenNativePlugins={() => setNativeView('plugins')}
+          onOpenNativeSkills={() => setNativeView('skills')}
+          onOpenNewBot={() => setNewBotOpen(true)}
+          onOpenSettings={() => setActiveSection('settings')}
+        />
       </div>
+
+      {newBotOpen ? (
+        <NewBotDialog
+          open={newBotOpen}
+          onOpenChange={(open) => {
+            setNewBotOpen(open)
+            if (!open && botsEnabled) {
+              void refreshBotHost(LOCAL_EXECUTION_HOST_ID).catch(() => {})
+            }
+          }}
+          onCreated={(bot) => {
+            toast.success(`已创建工作伙伴「${bot.name}」`)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

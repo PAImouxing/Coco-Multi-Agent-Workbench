@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, PanelLeftClose, Plus, SquarePen } from 'lucide-react'
+import { ChevronDown, PanelLeftClose, SquarePen } from 'lucide-react'
+import { normalizeMultiModelTeamWorkspace } from '../../../../shared/orchestration/multi-model-team-groups'
 import { useAppStore } from '@/store/index'
+import { createGroupAndInitMemory } from '@/components/team-preset/teamGroupWorkspaceMutations'
 import {
   getAllCocoAgents,
   useCocoCodexShellStore,
@@ -19,6 +21,7 @@ import { CocoSidebarPopovers } from './CocoSidebarPopovers'
 import { CocoSidebarArchivedSection } from './CocoSidebarArchivedSection'
 import { CocoSidebarAgentList } from './CocoSidebarAgentList'
 import { CocoSidebarWorktreeList } from './CocoSidebarWorktreeList'
+import { CocoSidebarTeamSection } from './CocoSidebarTeamSection'
 
 export function CocoCodexSidebar(): React.JSX.Element | null {
   const sidebarCollapsed = useCocoCodexShellStore((s) => s.sidebarCollapsed)
@@ -42,10 +45,6 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
   const deleteSession = useCocoCodexShellStore((s) => s.deleteSession)
   const removeVaultSessionById = useCocoCodexShellStore((s) => s.removeVaultSessionById)
   const setCustomAgentModalOpen = useCocoCodexShellStore((s) => s.setCustomAgentModalOpen)
-  const teamGroups = useCocoCodexShellStore((s) => s.teamGroups)
-  const activeTeamGroupId = useCocoCodexShellStore((s) => s.activeTeamGroupId)
-  const setActiveTeamGroupId = useCocoCodexShellStore((s) => s.setActiveTeamGroupId)
-  const addTeamGroup = useCocoCodexShellStore((s) => s.addTeamGroup)
 
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
@@ -53,6 +52,13 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
   const setActiveWorktree = useAppStore((s) => s.setActiveWorktree)
   const setActiveView = useAppStore((s) => s.setActiveView)
   const openModal = useAppStore((s) => s.openModal)
+  const rawTeamWorkspace = useAppStore((s) => s.settings?.multiModelTeamWorkspace)
+  const updateSettings = useAppStore((s) => s.updateSettings)
+
+  const teamWorkspace = useMemo(
+    () => normalizeMultiModelTeamWorkspace(rawTeamWorkspace),
+    [rawTeamWorkspace]
+  )
 
   const [repoMenuOpen, setRepoMenuOpen] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
@@ -339,32 +345,15 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
         ) : null}
 
         {activeSection === 'team' ? (
-          <>
-            <button
-              type="button"
-              className="coco-v2-add-agent-btn"
-              onClick={() => setNewTeamModalOpen(true)}
-            >
-              <Plus size={14} strokeWidth={1.8} />
-              <span>新建协同群组</span>
-            </button>
-            <div className="coco-v2-section-label">
-              <span>并行群组</span>
-              <span>{teamGroups.length}</span>
-            </div>
-            {teamGroups.map((group) => (
-              <button
-                key={group.id}
-                type="button"
-                className="coco-v2-list-item"
-                data-active={group.id === activeTeamGroupId ? 'true' : 'false'}
-                onClick={() => setActiveTeamGroupId(group.id)}
-              >
-                <span className="coco-v2-item-title">{group.name}</span>
-                <span className="coco-v2-item-meta">{group.projectName}</span>
-              </button>
-            ))}
-          </>
+          <CocoSidebarTeamSection
+            workspace={teamWorkspace}
+            onOpenNewTeamModal={() => setNewTeamModalOpen(true)}
+            onSelectGroup={(groupId) =>
+              void updateSettings({
+                multiModelTeamWorkspace: { ...teamWorkspace, activeGroupId: groupId }
+              })
+            }
+          />
         ) : null}
 
         {activeSection === 'automations' || activeSection === 'customize' ? (
@@ -410,9 +399,21 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
         onCancelRename={() => setRenameTarget(null)}
         onConfirmRename={renameSession}
         onCancelNewTeam={() => setNewTeamModalOpen(false)}
-        onConfirmNewTeam={(name) =>
-          addTeamGroup({ name, projectName: activeRepo?.displayName || 'Coco' })
-        }
+        onConfirmNewTeam={(name) => {
+          void createGroupAndInitMemory(
+            teamWorkspace,
+            {
+              name,
+              commanderAgent: 'claude',
+              advisorAgent: 'antigravity',
+              executorAgent: 'codex',
+              projectDir: activeRepo?.path ?? null
+            },
+            async (nextWs) => {
+              await updateSettings({ multiModelTeamWorkspace: nextWs })
+            }
+          )
+        }}
       />
     </aside>
   )

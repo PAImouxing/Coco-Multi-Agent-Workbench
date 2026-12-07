@@ -1297,3 +1297,388 @@
   border-color: var(--coco-border-strong);
   color: var(--coco-text-primary);
 }
+
+/* ==================== 阶段 2 & 3：真实协同工作区、定时任务与诚实空态 ==================== */
+.coco-v2-section-card {
+  border: 1px solid var(--coco-border-hairline);
+  border-radius: 14px;
+  background-color: var(--coco-bg-canvas);
+  overflow: hidden;
+}
+
+.coco-v2-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+  background-color: var(--coco-bg-subtle);
+  border-bottom: 1px solid var(--coco-border-hairline);
+}
+
+.coco-v2-section-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--coco-text-primary);
+}
+
+.coco-v2-section-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.coco-v2-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  background-color: var(--coco-bg-subtle);
+  border: 1px solid var(--coco-border-hairline);
+  color: var(--coco-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.coco-v2-tag-success {
+  background-color: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #15803d;
+}
+
+.coco-v2-tag-warn {
+  background-color: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.coco-v2-rrule-code {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background-color: var(--coco-bg-subtle);
+  border: 1px solid var(--coco-border-hairline);
+  color: var(--coco-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coco-v2-memory-editor {
+  width: 100%;
+  min-height: 124px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--coco-border-subtle);
+  background-color: var(--coco-bg-subtle);
+  color: var(--coco-text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+}
+
+.coco-v2-memory-editor:focus {
+  border-color: var(--coco-accent-blue);
+  background-color: var(--coco-bg-canvas);
+}
+
+.coco-v2-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 20px;
+  border-radius: 14px;
+  border: 1px dashed var(--coco-border-subtle);
+  background-color: var(--coco-bg-subtle);
+  text-align: center;
+}
+
+.coco-v2-empty-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--coco-text-primary);
+}
+
+.coco-v2-empty-desc {
+  margin: 0;
+  max-width: 480px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--coco-text-muted);
+}
+
+.coco-v2-empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.coco-v2-role-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--coco-border-hairline);
+  background-color: var(--coco-bg-canvas);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.coco-v2-role-slot:hover {
+  background-color: var(--coco-bg-subtle);
+  border-color: var(--coco-border-subtle);
+}
+
+.coco-v2-role-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--coco-text-primary);
+}
+
+.coco-v2-role-slot-agent {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--coco-text-primary);
+}
+
+.coco-v2-role-slot-meta {
+  font-size: 11px;
+  color: var(--coco-text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.coco-v2-wt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--coco-border-hairline);
+  background-color: var(--coco-bg-canvas);
+}
+
+.coco-v2-wt-card[data-active='true'] {
+  border-color: var(--coco-border-subtle);
+  background-color: var(--coco-bg-subtle);
+}
+
+.coco-v2-wt-path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: var(--coco-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coco-v2-auto-list {
+  border: 1px solid var(--coco-border-hairline);
+  border-radius: 14px;
+  background-color: var(--coco-bg-canvas);
+  overflow: hidden;
+}
+
+.coco-v2-auto-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 16px;
+}
+
+.coco-v2-auto-row + .coco-v2-auto-row {
+  border-top: 1px solid var(--coco-border-hairline);
+}
+
+.coco-v2-auto-row:hover {
+  background-color: var(--coco-bg-subtle);
+}
+
+.coco-v2-auto-main {
+  min-width: 0;
+  flex: 1 1 0%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.coco-v2-auto-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.coco-v2-auto-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--coco-text-muted);
+}
+
+.coco-v2-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: var(--coco-text-muted);
+  flex-shrink: 0;
+}
+
+.coco-v2-status-dot[data-state='active'] {
+  background-color: var(--coco-accent-green);
+}
+
+.coco-v2-status-dot[data-state='warn'] {
+  background-color: #d97706;
+}
+
+.coco-v2-modal-wide {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.coco-v2-form-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.coco-v2-textarea {
+  width: 100%;
+  min-height: 82px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--coco-border-subtle);
+  background-color: var(--coco-bg-canvas);
+  color: var(--coco-text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+}
+
+.coco-v2-textarea:focus {
+  border-color: var(--coco-accent-blue);
+}
+
+.coco-v2-input-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  background-color: var(--coco-bg-subtle);
+  color: var(--coco-text-secondary);
+}
+
+.coco-v2-tos-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #f0dfd1;
+  background-color: #fdf8f4;
+  color: #7c4218;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.coco-v2-tos-box input {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.coco-v2-btn-primary:disabled,
+.coco-v2-btn-secondary:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.coco-v2-btn-compact {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  border-radius: 7px;
+}
+
+.coco-v2-btn-ghost-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--coco-border-subtle);
+  background-color: var(--coco-bg-canvas);
+  color: #dc2626;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.coco-v2-btn-ghost-danger:hover {
+  background-color: #fef2f2;
+  border-color: #fecaca;
+}
+
+.coco-v2-error-bar {
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid #fecaca;
+  background-color: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.coco-v2-card-cta {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-weight: 500;
+  color: var(--coco-text-primary);
+}
+
+.coco-v2-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.coco-v2-title-text {
+  flex-shrink: 0;
+}

@@ -1,78 +1,196 @@
-import React, { Suspense, useState } from 'react'
-import { Check, Copy, ShieldAlert } from 'lucide-react'
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { Play, Plus, RefreshCw, ShieldAlert, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import type { Automation } from '../../../../shared/automations/automation-definition'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { useAppStore } from '@/store/index'
+import { getAutomationListTarget } from '@/components/automations/hosts/automation-host-client'
+import {
+  COCO_AUTOMATION_TEMPLATES,
+  createCocoAutomationFromDraft,
+  defaultCocoAutomationRpcDeps,
+  formatCocoAutomationScheduleSummary,
+  resolveCocoAutomationAgentLabel,
+  resolveCocoAutomationRepoName,
+  type CocoAutomationTemplate
+} from './coco-automations-helper'
+import {
+  CocoAutomationCreateDialog,
+  type CocoAutomationCreateModalState
+} from './CocoAutomationCreateDialog'
+import { CocoAutomationTemplatesGrid } from './CocoAutomationTemplatesGrid'
 
 const AutomationsPage = lazy(() => import('@/components/automations/AutomationsPage'))
 
-type AutomationTemplate = {
-  title: string
-  desc: string
-  schedule: string
-  cron: string
-  prompt: string
-}
-
-const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
-  {
-    title: '每日依赖与安全巡检',
-    desc: '定时检查仓库依赖更新与潜在漏洞，生成中文摘要报告。',
-    schedule: '每天 09:00',
-    cron: '0 9 * * *',
-    prompt: '请检查当前仓库过期的依赖包与安全公告，仅做只读扫描并输出中文摘要。'
-  },
-  {
-    title: 'PR 与分支变更汇总',
-    desc: '汇总近 24 小时提交与未合并 Worktree 状态，输出交接简报。',
-    schedule: '工作日 18:30',
-    cron: '30 18 * * 1-5',
-    prompt: '请汇总过去 24 小时的 git log、未合并分支与风险点，输出简短中文日报。'
-  },
-  {
-    title: '回归单测自动守门',
-    desc: '在指定分支静默跑核心单测，仅失败时推送提醒。',
-    schedule: '每晚 22:00',
-    cron: '0 22 * * *',
-    prompt: '请运行项目核心 Vitest 回归测试与类型检查，如存在失败请给出报错定位。'
-  },
-  {
-    title: '设计系统门禁巡查',
-    desc: '检查新增组件是否存在裸色或越界样式，保持界面纯净。',
-    schedule: '每周一 10:00',
-    cron: '0 10 * * 1',
-    prompt: '请运行 oxlint 设计系统门禁检查，汇总所有样式违规文件与修复建议。'
-  },
-  {
-    title: '构建产物与日志清理',
-    desc: '定期清理过期临时目录与超大日志，释放磁盘空间。',
-    schedule: '每周日 03:00',
-    cron: '0 3 * * 0',
-    prompt: '请统计项目临时目录与过期构建产物占用，列出可安全清理的文件清单。'
-  },
-  {
-    title: '竞品与技术周报整理',
-    desc: '按设定关键词汇总公开文档更新，归档至本地笔记。',
-    schedule: '每周五 17:00',
-    cron: '0 17 * * 5',
-    prompt: '请整理本周仓库变更与里程碑进展，生成一份可直接发给团队的中文周报。'
-  }
-]
-
 export function CocoAutomationsView(): React.JSX.Element {
+  const settings = useAppStore((s) => s.settings)
+  const repos = useAppStore((s) => s.repos)
+  const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
+  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const openModal = useAppStore((s) => s.openModal)
+
+  const hostTarget = useMemo(() => getAutomationListTarget(settings), [settings])
+
   const [showNative, setShowNative] = useState(false)
-  const [selectedTpl, setSelectedTpl] = useState<AutomationTemplate | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [automations, setAutomations] = useState<Automation[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [createDraft, setCreateDraft] = useState<CocoAutomationCreateModalState | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+
+  const loadAutomations = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
+    try {
+      const list = await defaultCocoAutomationRpcDeps.listAutomations(hostTarget)
+      setAutomations(list)
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : '读取宿主定时任务列表失败')
+    } finally {
+      setLoading(false)
+    }
+  }, [hostTarget])
+
+  useEffect(() => {
+    void loadAutomations()
+  }, [loadAutomations])
+
+  useEffect(() => {
+    const unsubscribe = window.api.automations?.onChanged?.(() => {
+      void loadAutomations()
+    })
+    return () => {
+      unsubscribe?.()
+    }
+  }, [loadAutomations])
+
+  const defaultRepoAndWorktree = useMemo(() => {
+    if (activeWorktreeId) {
+      for (const repo of repos) {
+        const hit = (worktreesByRepo[repo.id] ?? []).find((wt) => wt.id === activeWorktreeId)
+        if (hit) {
+          return { repoId: repo.id, workspaceId: hit.id }
+        }
+      }
+    }
+    const firstRepo = repos[0]
+    const firstWts = firstRepo ? (worktreesByRepo[firstRepo.id] ?? []) : []
+    const mainWt = firstWts.find((wt) => wt.isMainWorktree) ?? firstWts[0]
+    return { repoId: firstRepo?.id ?? '', workspaceId: mainWt?.id ?? '' }
+  }, [repos, worktreesByRepo, activeWorktreeId])
+
+  const openCreateModalFromTemplate = (tpl?: CocoAutomationTemplate): void => {
+    setCreateError(null)
+    setCreateDraft({
+      name: tpl?.title ?? '',
+      prompt: tpl?.prompt ?? '',
+      repoId: defaultRepoAndWorktree.repoId,
+      workspaceMode: 'new_per_run',
+      workspaceId: defaultRepoAndWorktree.workspaceId,
+      agentId: tpl?.defaultAgentId ?? 'codex',
+      preset: tpl?.preset ?? 'daily',
+      time: tpl?.time ?? '09:00',
+      dayOfWeek: tpl?.dayOfWeek ?? 1,
+      tosApiKeyConfirmed: false
+    })
+  }
+
+  const runRowAction = async (
+    id: string,
+    action: () => Promise<void>,
+    fallbackError: string
+  ): Promise<void> => {
+    if (busyId) {
+      return
+    }
+    setBusyId(id)
+    try {
+      await action()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : fallbackError)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleToggleEnabled = (item: Automation): Promise<void> =>
+    runRowAction(
+      item.id,
+      async () => {
+        const updated = await defaultCocoAutomationRpcDeps.updateAutomation(
+          item,
+          { enabled: !item.enabled },
+          hostTarget
+        )
+        setAutomations((prev) => prev.map((row) => (row.id === updated.id ? updated : row)))
+        toast.success(updated.enabled ? `已启用「${updated.name}」` : `已暂停「${updated.name}」`)
+      },
+      '更新定时任务状态失败'
+    )
+
+  const handleRunNow = (item: Automation): Promise<void> =>
+    runRowAction(
+      item.id,
+      async () => {
+        await defaultCocoAutomationRpcDeps.runAutomationNow(item, hostTarget)
+        toast.success(`已触发「${item.name}」立即运行`)
+        await loadAutomations()
+      },
+      '触发定时任务运行失败'
+    )
+
+  const handleDelete = (item: Automation): Promise<void> =>
+    runRowAction(
+      item.id,
+      async () => {
+        await defaultCocoAutomationRpcDeps.deleteAutomation(item, hostTarget)
+        setAutomations((prev) => prev.filter((row) => row.id !== item.id))
+        toast.success(`已删除定时任务「${item.name}」`)
+      },
+      '删除定时任务失败'
+    )
+
+  const handleSubmitCreate = async (enableImmediately: boolean): Promise<void> => {
+    if (!createDraft || creating) {
+      return
+    }
+    setCreating(true)
+    setCreateError(null)
+    try {
+      const created = await createCocoAutomationFromDraft(hostTarget, {
+        ...createDraft,
+        enableImmediately
+      })
+      setAutomations((prev) => [created, ...prev.filter((row) => row.id !== created.id)])
+      setCreateDraft(null)
+      toast.success(
+        created.enabled
+          ? `已创建并启用定时任务「${created.name}」`
+          : `已安全存为暂停草稿「${created.name}」`
+      )
+    } catch (error) {
+      setCreateError(error instanceof Error ? error.message : '创建定时任务失败')
+    } finally {
+      setCreating(false)
+    }
+  }
 
   if (showNative) {
     return (
       <div className="coco-v2-embedded-surface">
         <div className="coco-v2-compliance-banner">
-          <span>正在管理 Orca 原生定时任务调度器（请确保仅绑定官方 API Key）</span>
+          <span>正在管理宿主原生定时任务调度器（请确保仅绑定官方 API Key）</span>
           <button
             type="button"
             className="coco-v2-btn-secondary"
-            onClick={() => setShowNative(false)}
+            onClick={() => {
+              setShowNative(false)
+              void loadAutomations()
+            }}
           >
-            返回极简模板页
+            返回定时任务页
           </button>
         </div>
         <Suspense fallback={null}>
@@ -82,110 +200,190 @@ export function CocoAutomationsView(): React.JSX.Element {
     )
   }
 
+  const enabledCount = automations.filter((item) => item.enabled).length
+
   return (
     <div className="coco-v2-page-scroll">
       <div className="coco-v2-page-inner">
         <div className="coco-v2-page-header">
           <div>
-            <h1 className="coco-v2-page-title">定时任务</h1>
+            <div className="coco-v2-auto-title-row">
+              <h1 className="coco-v2-page-title">定时任务</h1>
+              <span className="coco-v2-tag">
+                {enabledCount} 运行中 · 共 {automations.length} 个
+              </span>
+            </div>
             <p className="coco-v2-page-subtitle">
-              从常用模板快速预填自动化任务，或在底层调度器中配置触发规则
+              实时同步本机调度器，支持随时启停、立即运行、删除或从场景模板一键创建
             </p>
           </div>
-          <button type="button" className="coco-v2-btn-primary" onClick={() => setShowNative(true)}>
-            打开原生调度管理
-          </button>
+          <div className="coco-v2-canvas-actions">
+            <button
+              type="button"
+              className="coco-v2-btn-secondary"
+              disabled={loading}
+              onClick={() => void loadAutomations()}
+            >
+              <RefreshCw size={14} />
+              <span>刷新</span>
+            </button>
+            <button
+              type="button"
+              className="coco-v2-btn-secondary"
+              onClick={() => setShowNative(true)}
+            >
+              完整原生调度器
+            </button>
+            <button
+              type="button"
+              className="coco-v2-btn-primary"
+              onClick={() => openCreateModalFromTemplate(COCO_AUTOMATION_TEMPLATES[0])}
+            >
+              <Plus size={14} />
+              <span>新建任务</span>
+            </button>
+          </div>
         </div>
 
-        {/* 2026 防封 ToS 强制合规横幅 */}
         <div className="coco-v2-compliance-banner">
           <span className="coco-v2-item-main">
             <ShieldAlert size={15} />
             <span>
-              防封红线：无人值守定时任务仅允许使用各平台官方 API Key（Console / OpenAI API / AI
-              Studio），严禁复用个人消费级订阅 OAuth。
+              防封合规红线（2026 ToS）：后台定时任务仅允许使用各平台官方 API Key（OPENAI_API_KEY /
+              ANTHROPIC_API_KEY 等），严禁绑定消费订阅 OAuth 会话自动轮询。
             </span>
           </span>
         </div>
 
-        <div className="coco-v2-grid-3">
-          {AUTOMATION_TEMPLATES.map((tpl) => (
-            <div key={tpl.title} className="coco-v2-flat-card">
-              <div>
-                <h3 className="coco-v2-card-title">{tpl.title}</h3>
-                <p className="coco-v2-card-desc">{tpl.desc}</p>
-              </div>
-              <div className="coco-v2-card-foot">
-                <span>{tpl.schedule}</span>
+        <div>
+          <div className="coco-v2-section-label">
+            <span>我的定时任务</span>
+            <span>{automations.length}</span>
+          </div>
+
+          {loadError ? <div className="coco-v2-error-bar">{loadError}</div> : null}
+
+          {loading ? (
+            <div className="coco-v2-empty-card">
+              <p className="coco-v2-empty-desc">正在读取本机定时任务调度列表...</p>
+            </div>
+          ) : automations.length === 0 ? (
+            <div className="coco-v2-empty-card">
+              <h2 className="coco-v2-empty-title">当前暂无后台定时任务</h2>
+              <p className="coco-v2-empty-desc">
+                从下方场景模板一键创建真实调度任务，或打开完整原生调度器配置复杂事件触发与前置检查脚本。
+              </p>
+              <div className="coco-v2-empty-actions">
+                <button
+                  type="button"
+                  className="coco-v2-btn-primary"
+                  onClick={() => openCreateModalFromTemplate(COCO_AUTOMATION_TEMPLATES[0])}
+                >
+                  <Plus size={14} />
+                  <span>从模板创建</span>
+                </button>
                 <button
                   type="button"
                   className="coco-v2-btn-secondary"
-                  onClick={() => {
-                    setCopied(false)
-                    setSelectedTpl(tpl)
-                  }}
+                  onClick={() => setShowNative(true)}
                 >
-                  使用模板
+                  打开完整原生调度器
                 </button>
               </div>
             </div>
-          ))}
+          ) : (
+            <div className="coco-v2-auto-list">
+              {automations.map((item) => {
+                const isBusy = busyId === item.id
+                const repoName = resolveCocoAutomationRepoName(item, repos)
+                const agentLabel = resolveCocoAutomationAgentLabel(item.agentId)
+                const scheduleText = formatCocoAutomationScheduleSummary(item.rrule)
+                return (
+                  <div key={item.id} className="coco-v2-auto-row">
+                    <div className="coco-v2-auto-main">
+                      <div className="coco-v2-auto-title-row">
+                        <span
+                          className="coco-v2-status-dot"
+                          data-state={item.enabled ? 'active' : 'idle'}
+                        />
+                        <span className="coco-v2-card-title">{item.name}</span>
+                        <span className="coco-v2-tag">{repoName}</span>
+                        <span className="coco-v2-tag">
+                          {item.workspaceMode === 'new_per_run'
+                            ? '每次隔离 Worktree'
+                            : '复用工作区'}
+                        </span>
+                        <span className="coco-v2-tag">{agentLabel}</span>
+                      </div>
+                      <div className="coco-v2-auto-meta-row">
+                        <span>{scheduleText}</span>
+                        {item.rrule ? (
+                          <span className="coco-v2-rrule-code" title={item.rrule}>
+                            {item.rrule}
+                          </span>
+                        ) : null}
+                        <span>
+                          {item.enabled && item.nextRunAt
+                            ? `下次运行：${new Date(item.nextRunAt).toLocaleString()}`
+                            : '已暂停'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="coco-v2-canvas-actions">
+                      <button
+                        type="button"
+                        className="coco-v2-switch-pill"
+                        data-enabled={item.enabled ? 'true' : 'false'}
+                        disabled={isBusy}
+                        onClick={() => void handleToggleEnabled(item)}
+                      >
+                        {item.enabled ? '运行中' : '已暂停'}
+                      </button>
+                      <button
+                        type="button"
+                        className="coco-v2-btn-secondary coco-v2-btn-compact"
+                        disabled={isBusy}
+                        onClick={() => void handleRunNow(item)}
+                      >
+                        <Play size={11} />
+                        <span>立即运行</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="coco-v2-btn-ghost-danger"
+                        disabled={isBusy}
+                        onClick={() => void handleDelete(item)}
+                        aria-label={`删除 ${item.name}`}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </div>
+
+        <CocoAutomationTemplatesGrid onSelectTemplate={openCreateModalFromTemplate} />
       </div>
 
-      {selectedTpl ? (
-        <div
-          className="coco-v2-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="使用定时任务模板"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) {
-              setSelectedTpl(null)
-            }
+      {createDraft ? (
+        <CocoAutomationCreateDialog
+          draft={createDraft}
+          repos={repos}
+          worktreesByRepo={worktreesByRepo}
+          creating={creating}
+          errorText={createError}
+          onChange={setCreateDraft}
+          onClose={() => setCreateDraft(null)}
+          onImportRepo={() => {
+            setCreateDraft(null)
+            openModal('add-repo')
           }}
-        >
-          <div className="coco-v2-modal">
-            <h2 className="coco-v2-modal-title">{selectedTpl.title}</h2>
-            <p className="coco-v2-modal-desc">
-              推荐周期：{selectedTpl.schedule}（Cron: {selectedTpl.cron}
-              ）。进入原生调度器创建时，请务必绑定官方 API Key。
-            </p>
-            <div className="coco-v2-field">
-              <span className="coco-v2-field-label">预填执行提示词</span>
-              <textarea
-                className="coco-v2-input"
-                style={{ height: 84, paddingTop: 8, paddingBottom: 8, resize: 'none' }}
-                readOnly
-                value={selectedTpl.prompt}
-              />
-            </div>
-            <div className="coco-v2-modal-footer">
-              <button
-                type="button"
-                className="coco-v2-btn-secondary"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(selectedTpl.prompt)
-                  setCopied(true)
-                }}
-              >
-                {copied ? <Check size={13} /> : <Copy size={13} />}
-                <span>{copied ? '已复制提示词' : '复制提示词'}</span>
-              </button>
-              <button
-                type="button"
-                className="coco-v2-btn-primary"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(selectedTpl.prompt)
-                  setSelectedTpl(null)
-                  setShowNative(true)
-                }}
-              >
-                复制并打开调度器
-              </button>
-            </div>
-          </div>
-        </div>
+          onSubmit={(enableImmediately) => void handleSubmitCreate(enableImmediately)}
+        />
       ) : null}
     </div>
   )
