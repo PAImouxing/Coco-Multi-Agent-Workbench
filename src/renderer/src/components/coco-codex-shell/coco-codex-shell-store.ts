@@ -14,7 +14,11 @@ import {
   type CocoTeamGroup
 } from './coco-codex-shell-types'
 
-import { applyOpenVaultSession, sanitizePersistedSessions } from './coco-codex-quota-helper'
+import {
+  applyDeleteSession,
+  applyOpenVaultSession,
+  sanitizePersistedSessions
+} from './coco-vault-session-actions'
 
 export * from './coco-codex-shell-types'
 
@@ -47,9 +51,14 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   teamGroups: DEFAULT_TEAM_GROUPS,
   activeTeamGroupId: 'team-coco-shell',
 
-  setVaultSessions: (sessions) => {
-    set({ vaultSessions: sessions })
-  },
+  setVaultSessions: (sessions) => set({ vaultSessions: sessions }),
+  removeAttachedFile: (fileName) =>
+    set((s) => ({ attachedFiles: s.attachedFiles.filter((f) => f !== fileName) })),
+  clearAttachedFiles: () => set({ attachedFiles: [] }),
+  setActiveDrawer: (drawer) => set({ activeDrawer: drawer }),
+  toggleDrawer: (drawer) =>
+    set((s) => ({ activeDrawer: s.activeDrawer === drawer ? null : drawer })),
+  setCustomAgentModalOpen: (open) => set({ customAgentModalOpen: open }),
 
   addAttachedFile: (fileName) => {
     const clean = fileName.trim()
@@ -61,48 +70,24 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     }))
   },
 
-  removeAttachedFile: (fileName) => {
-    set((s) => ({
-      attachedFiles: s.attachedFiles.filter((f) => f !== fileName)
-    }))
-  },
-
-  clearAttachedFiles: () => {
-    set({ attachedFiles: [] })
-  },
-
   setShellEnabled: (enabled) => {
     set({ shellEnabled: enabled })
     persistSnapshot(get())
   },
-
-  setActiveSection: (section) => {
-    set({ activeSection: section })
-  },
-
+  setActiveSection: (section) => set({ activeSection: section }),
   toggleSidebarCollapsed: () => {
     set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed }))
     persistSnapshot(get())
   },
-
   setActiveAgentId: (agentId) => {
     set({ activeAgentId: agentId })
     persistSnapshot(get())
   },
-
-  setAgentModel: (agentId, model) => {
-    set((s) => ({
-      selectedModelByAgent: { ...s.selectedModelByAgent, [agentId]: model }
-    }))
-  },
-
-  setThinkingLevel: (level) => {
-    set({ thinkingLevel: level })
-  },
-
-  togglePermissionMode: () => {
-    set((s) => ({ permissionMode: s.permissionMode === 'approve' ? 'auto' : 'approve' }))
-  },
+  setAgentModel: (agentId, model) =>
+    set((s) => ({ selectedModelByAgent: { ...s.selectedModelByAgent, [agentId]: model } })),
+  setThinkingLevel: (level) => set({ thinkingLevel: level }),
+  togglePermissionMode: () =>
+    set((s) => ({ permissionMode: s.permissionMode === 'approve' ? 'auto' : 'approve' })),
 
   sendMessage: (content, context) => {
     const clean = content.trim()
@@ -298,15 +283,37 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     persistSnapshot(get())
   },
 
-  setActiveDrawer: (drawer) => {
-    set({ activeDrawer: drawer })
+  restoreSession: (sessionId) => {
+    const found = get().recentSessions.find((item) => item.id === sessionId)
+    set((s) => ({
+      recentSessions: s.recentSessions.map((item) =>
+        item.id === sessionId ? { ...item, archived: false, updatedAt: Date.now() } : item
+      ),
+      activeSessionId: sessionId,
+      activeAgentId: found ? found.agentId : s.activeAgentId,
+      activeSection: 'chat'
+    }))
+    persistSnapshot(get())
   },
 
-  toggleDrawer: (drawer) => {
-    set((s) => ({ activeDrawer: s.activeDrawer === drawer ? null : drawer }))
+  deleteSession: (sessionId) => {
+    set((s) =>
+      applyDeleteSession(s.recentSessions, s.messagesBySession, s.activeSessionId, sessionId)
+    )
+    persistSnapshot(get())
   },
 
-  setCustomAgentModalOpen: (open) => {
-    set({ customAgentModalOpen: open })
+  removeVaultSessionById: (vaultId) =>
+    set((s) => ({
+      vaultSessions: s.vaultSessions.filter((vs) => (vs.id || vs.sessionId) !== vaultId)
+    })),
+
+  bindSessionPtyTab: (sessionId, ptyTabId) => {
+    set((s) => ({
+      recentSessions: s.recentSessions.map((item) =>
+        item.id === sessionId ? { ...item, ptyTabId } : item
+      )
+    }))
+    persistSnapshot(get())
   }
 }))

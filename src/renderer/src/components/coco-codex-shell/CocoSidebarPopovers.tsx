@@ -1,14 +1,18 @@
 import React from 'react'
-import { FolderOpen, FolderPlus, GitBranchPlus, Trash2 } from 'lucide-react'
+import { Archive, FolderOpen, FolderPlus, GitBranchPlus, Trash2 } from 'lucide-react'
 import { CocoTextPromptDialog } from './CocoTextPromptDialog'
+import { CocoDeleteSessionDialog } from './CocoDeleteSessionDialog'
 import type { CocoRecentSession } from './coco-codex-shell-store'
 
 export function CocoSidebarPopovers(props: {
   menuRef: React.RefObject<HTMLDivElement | null>
   repoMenuOpen: boolean
   allWorktrees: { id: string; repoName: string; branch: string; displayName: string }[]
-  contextMenu: { session: CocoRecentSession; x: number; y: number } | null
+  contextMenu: { session: CocoRecentSession; isRawVault?: boolean; x: number; y: number } | null
   renameTarget: CocoRecentSession | null
+  deleteTarget: { session: CocoRecentSession; agentName: string } | null
+  deleting: boolean
+  deleteError: string | null
   newTeamModalOpen: boolean
   activeRepoName: string
   onSelectWorktree: (worktreeId: string) => void
@@ -17,7 +21,11 @@ export function CocoSidebarPopovers(props: {
   onOpenAddRepo: () => void
   onOpenCreateWorktree: () => void
   onStartRename: (session: CocoRecentSession) => void
-  onArchiveSession: (sessionId: string) => void
+  onArchiveSession: (session: CocoRecentSession) => void
+  onRequestDelete: (session: CocoRecentSession) => void
+  onCancelDelete: () => void
+  onConfirmDelete: () => void
+  onSwitchDeleteToArchive: () => void
   onCancelRename: () => void
   onConfirmRename: (sessionId: string, nextTitle: string) => void
   onCancelNewTeam: () => void
@@ -29,6 +37,9 @@ export function CocoSidebarPopovers(props: {
     allWorktrees,
     contextMenu,
     renameTarget,
+    deleteTarget,
+    deleting,
+    deleteError,
     newTeamModalOpen,
     activeRepoName,
     onSelectWorktree,
@@ -38,6 +49,10 @@ export function CocoSidebarPopovers(props: {
     onOpenCreateWorktree,
     onStartRename,
     onArchiveSession,
+    onRequestDelete,
+    onCancelDelete,
+    onConfirmDelete,
+    onSwitchDeleteToArchive,
     onCancelRename,
     onConfirmRename,
     onCancelNewTeam,
@@ -106,19 +121,21 @@ export function CocoSidebarPopovers(props: {
         <div
           ref={menuRef}
           className="coco-v2-popover"
-          style={{ left: contextMenu.x, top: contextMenu.y, minWidth: 168 }}
+          style={{ left: contextMenu.x, top: contextMenu.y, minWidth: 184 }}
           role="menu"
         >
-          <button
-            type="button"
-            className="coco-v2-popover-btn"
-            onClick={() => {
-              onStartRename(contextMenu.session)
-              onCloseContextMenu()
-            }}
-          >
-            <span>重命名</span>
-          </button>
+          {!contextMenu.isRawVault ? (
+            <button
+              type="button"
+              className="coco-v2-popover-btn"
+              onClick={() => {
+                onStartRename(contextMenu.session)
+                onCloseContextMenu()
+              }}
+            >
+              <span>重命名</span>
+            </button>
+          ) : null}
           <button
             type="button"
             className="coco-v2-popover-btn"
@@ -133,15 +150,39 @@ export function CocoSidebarPopovers(props: {
             type="button"
             className="coco-v2-popover-btn"
             onClick={() => {
-              onArchiveSession(contextMenu.session.id)
+              onArchiveSession(contextMenu.session)
               onCloseContextMenu()
             }}
           >
             <span>归档会话</span>
+            <Archive size={13} />
+          </button>
+          <div className="coco-v2-popover-divider" />
+          <button
+            type="button"
+            className="coco-v2-popover-btn coco-v2-popover-btn-danger"
+            onClick={() => {
+              onRequestDelete(contextMenu.session)
+              onCloseContextMenu()
+            }}
+          >
+            <span>删除对话</span>
             <Trash2 size={13} />
           </button>
         </div>
       ) : null}
+
+      <CocoDeleteSessionDialog
+        open={Boolean(deleteTarget)}
+        title={deleteTarget?.session.title ?? ''}
+        agentName={deleteTarget?.agentName ?? '代理'}
+        hasVaultHistory={Boolean(deleteTarget?.session.vaultFilePath)}
+        deleting={deleting}
+        errorMessage={deleteError}
+        onCancel={onCancelDelete}
+        onSwitchToArchive={onSwitchDeleteToArchive}
+        onConfirmDelete={onConfirmDelete}
+      />
 
       <CocoTextPromptDialog
         open={Boolean(renameTarget)}

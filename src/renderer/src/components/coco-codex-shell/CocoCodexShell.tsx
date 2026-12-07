@@ -16,11 +16,11 @@ import { CocoCustomizeView } from './CocoCustomizeView'
 import { CocoAutomationsView } from './CocoAutomationsView'
 import { CocoChatMessagesList } from './CocoChatMessagesList'
 import {
-  buildSafeCliCommand,
   getAllCocoAgents,
   useCocoCodexShellStore,
   type CocoAgentEntry
 } from './coco-codex-shell-store'
+import { dispatchIsolatedCliCommand } from './coco-vault-session-actions'
 
 const Terminal = lazy(() => import('@/components/terminal/workbench/Terminal'))
 const Settings = lazy(() => import('@/components/settings/Settings'))
@@ -216,32 +216,30 @@ export function CocoCodexShell(props: {
         return
       }
       setActiveView('terminal')
-      const existingTabs = tabsByWorktree[wtId] ?? []
-      const tab = existingTabs[0] ?? createTab(wtId)
-      const cmd = buildSafeCliCommand(agent, prompt)
-      // 若终端已绑定 ptyId，直接将未修改官方 CLI 命令送入真 PTY 执行；否则延迟重试一次
-      const tryWrite = (attempt: number): void => {
-        const latestTabs = useAppStore.getState().tabsByWorktree[wtId] ?? []
-        const target = latestTabs.find((t) => t.id === tab.id) ?? latestTabs[0]
-        if (target?.ptyId) {
-          window.api.pty.write(target.ptyId, `${cmd}\r`, 'launch')
-          return
-        }
-        if (attempt < 10) {
-          window.setTimeout(() => tryWrite(attempt + 1), 250)
-        }
+      const shellState = useCocoCodexShellStore.getState()
+      const currentSession = shellState.recentSessions.find(
+        (item) => item.id === shellState.activeSessionId
+      )
+      const existingTabs = useAppStore.getState().tabsByWorktree[wtId] ?? []
+      const boundTab = currentSession?.ptyTabId
+        ? existingTabs.find((t) => t.id === currentSession.ptyTabId)
+        : undefined
+      // 每对话 1:1 绑定独立 PTY 终端标签，确保同项目下不同对话互不影响
+      const tab = boundTab ?? createTab(wtId)
+      if (!boundTab && currentSession) {
+        shellState.bindSessionPtyTab(currentSession.id, tab.id)
       }
-      tryWrite(0)
+      useAppStore.getState().setActiveTab(tab.id)
+      dispatchIsolatedCliCommand(
+        () => useAppStore.getState().tabsByWorktree[wtId] ?? [],
+        tab.id,
+        agent,
+        prompt,
+        !boundTab ? currentSession?.resumeCommand : undefined
+      )
       setActiveDrawer('terminal')
     },
-    [
-      handleOpenPreview,
-      resolveEffectiveWorktreeId,
-      setActiveView,
-      tabsByWorktree,
-      createTab,
-      setActiveDrawer
-    ]
+    [handleOpenPreview, resolveEffectiveWorktreeId, setActiveView, createTab, setActiveDrawer]
   )
 
   const showNativeWorkbench =
@@ -297,7 +295,17 @@ export function CocoCodexShell(props: {
                         : '设置'}
               </span>
               {activeSection === 'chat' ? (
-                <span className="coco-v2-branch-pill">{activeContext.branchName}</span>
+                <>
+                  <span className="coco-v2-branch-pill">{activeContext.branchName}</span>
+                  {activeSessionId ? (
+                    <span
+                      className="coco-v2-branch-pill"
+                      title="当前对话绑定专属 PTY 终端与独立客户端会话，与其他对话互不影响"
+                    >
+                      独立会话
+                    </span>
+                  ) : null}
+                </>
               ) : null}
             </div>
 

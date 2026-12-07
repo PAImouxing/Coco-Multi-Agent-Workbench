@@ -1,4 +1,8 @@
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type {
+  AiVaultAgent,
+  AiVaultSession
+} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 export type CocoShellSection = 'chat' | 'team' | 'automations' | 'customize' | 'settings'
 export type CocoAgentKind = 'cli' | 'api' | 'web'
@@ -46,6 +50,12 @@ export type CocoRecentSession = {
   agentId: string
   worktreeId?: string
   branch?: string
+  ptyTabId?: string
+  vaultSessionId?: string
+  vaultAgent?: AiVaultAgent
+  vaultFilePath?: string
+  vaultExecutionHostId?: ExecutionHostId
+  resumeCommand?: string
   updatedAt: number
   archived?: boolean
 }
@@ -121,6 +131,10 @@ export type CocoCodexShellState = {
   selectSession: (sessionId: string) => void
   renameSession: (sessionId: string, title: string) => void
   archiveSession: (sessionId: string) => void
+  restoreSession: (sessionId: string) => void
+  deleteSession: (sessionId: string) => void
+  removeVaultSessionById: (vaultId: string) => void
+  bindSessionPtyTab: (sessionId: string, ptyTabId: string) => void
   setActiveDrawer: (drawer: CocoDrawerKind) => void
   toggleDrawer: (drawer: Exclude<CocoDrawerKind, null>) => void
   setCustomAgentModalOpen: (open: boolean) => void
