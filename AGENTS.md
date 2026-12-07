@@ -1,16 +1,16 @@
 # Coco 项目专属规则（独立隔离，零重复全局）
 
-- **项目身份锁**：`Coco` | **类目**：`app-web-ui, design-media`
-- **物理隔离边界**：所有编辑、构建与开发态运行严格限于 `D:\软件\coco` 与临时目录 `D:\软件\豆包\下载\Coco\`；严禁触碰正式版 Orca（`*\Programs\orca`、`%APPDATA%\Orca` 及进程）；目标平台**仅 Windows**。
-- **环境隔离**：开发态启动必带 `--user-data-dir="D:\软件\coco\.coco-dev-profile"` 与 `ORCA_BACKGROUND_LAUNCH=1`，绝不抢焦点（禁 `show()`/`bringToFront()`/`app.focus()`）。
+- **身份与隔离**：`Coco`（`app-web-ui, design-media`），**仅 Windows**；编辑与构建限于 `D:\软件\coco` 及原型目录 `D:\软件\豆包\下载\Coco\`，严禁触碰正式版 Orca（`*\Programs\orca`、`%APPDATA%\Orca` 及进程）。
+- **开发态隔离**：启动必带 `--user-data-dir="D:\软件\coco\.coco-dev-profile"` 与 `ORCA_BACKGROUND_LAUNCH=1`，禁抢焦点（`show()`/`bringToFront()`/`app.focus()`）。
+- **2026 三厂防封 ToS**：禁提取/转发消费订阅 OAuth Token 或 Cookie 做反代；订阅模式仅本机原样拉起未修改官方 CLI（`claude`/`codex`/`agy -p` 或官方 `stdio`/ACP/真 PTY）；定时任务必走官方 API Key；禁后台高频轮询私有额度；网页端仅内置浏览器人工访问。
+- **原型先行**：改 UI/功能必先改 `D:\软件\豆包\下载\Coco\coco-t3-prototype.html` 预览确认，拍板后再封装客户端。
 
-## 本类目专属质量与验真红线
+## 本类目质量与验真红线
 
 <!-- PROFILE_RULES_START -->
 
-- **收口门禁**：修改后运行一次 `corepack pnpm check:changed`；迭代期仅跑精准目标单测（`--maxWorkers=1`）、`oxfmt`/`oxlint` 与单端 `typecheck`，禁并发堆叠重型任务；严禁 `--no-verify`。
-- **单测与视觉零盲交**：单测聚焦高价值不变量（解析、安全边界、持久化、状态机、Windows 路径）；UI/皮肤/动效改动必后台无弹窗 CDP 实拍并用 `read_file` 亲眼读图核验（含视频必抽帧去重）。
-- **设计系统与原生骨架**：严守 `docs/STYLEGUIDE.md` 与 `config/oxlint-design-system.json`（零裸色、零 restyle shadcn 原语），100% 尊重宿主三栏骨架；参考图/视频未经许可严禁直接裁剪入库。
-- **代码风格**：优先复用既有模块；注释只写 1 行解释 _why_；按领域概念命名，避免泛化 `utils`/`misc`。
+- **机械门禁**：收口跑 `corepack pnpm check:changed`；迭代期仅跑精准单测（`--maxWorkers=1`）、`oxfmt`/`oxlint`、`oxlint-design-system` 与单端 `typecheck`；严禁 `--no-verify`；打包前确保 `config/electron-builder.config.cjs` 排除 `.coco-dev-profile`/`.project-memory`/根文档。
+- **设计系统与壳层**：默认采用 v2 极简浅色壳（`src/renderer/src/components/coco-codex-shell/`），保留经典壳切回入口；视觉色板以 `DESIGN.md` 与 `coco-codex-shell.css` 为真源，共享原语遵循 `docs/STYLEGUIDE.md` 与 `config/oxlint-design-system.json`。
+- **验真与代码风格**：单测聚焦高价值不变量；UI/动效改动必无弹窗 CDP 实拍并用 `read_file` 读图核验；优先复用模块，注释仅 1 行写 _why_，按领域命名避 `utils`/`misc`。
 
 <!-- PROFILE_RULES_END -->

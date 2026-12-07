@@ -1,13 +1,11 @@
 const {
   chmodSync,
   existsSync,
-  lstatSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync
 } = require('node:fs')
-const { execFileSync } = require('node:child_process')
 const { join, resolve } = require('node:path')
 const electronBuilderNativeRebuild = require('./scripts/desktop-distribution/runtime-verification/electron-builder-native-rebuild.cjs')
 const {
@@ -229,10 +227,13 @@ module.exports = {
     '!pr-evidence{,/**/*}',
     // Local build logs and rollback copies are never application resources.
     '!notes{,/**/*}',
-    // Local tooling directories are not runtime inputs and may contain symlink loops.
-    '!{.claude,.grok,.agents,.codex}{,/**/*}',
+    // Local tooling, dev profile, and project memory directories are never runtime inputs and must never leak into app.asar.
+    '!.coco-dev-profile{,/**/*}',
+    '!.project-memory{,/**/*}',
+    '!{.claude,.grok,.agents,.codex,.gemini,.cursor}{,/**/*}',
     '!Casks{,/**/*}',
-    '!{AGENTS.md,CLAUDE.md,DEVELOPING.md,bundle-size-progress.md,ORCHESTRATION_IMPLEMENTATION_CHECKLIST.md,ORCHESTRATION_STRUCTURED_OUTPUT_DESIGN.md}',
+    '!{AGENTS.md,CLAUDE.md,GEMINI.md,HANDOFF.md,DESIGN.md,DEVELOPING.md,CHANGELOG.zh-CN.md,bundle-size-progress.md,ORCHESTRATION_IMPLEMENTATION_CHECKLIST.md,ORCHESTRATION_STRUCTURED_OUTPUT_DESIGN.md}',
+    '!*.{bat,cmd}',
     '!out/**/*.test.js',
     // Why: main builds with sourcemap:'hidden' so release CI can publish maps
     // for decoding minified crash traces. The app never loads them (no
@@ -551,4 +552,3 @@ function chmodUnixCliLaunchers(resourcesDir, electronPlatformName) {
     chmodSync(launcherPath, 0o755)
   }
 }
-

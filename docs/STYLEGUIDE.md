@@ -1,5 +1,7 @@
 # Orca UI Style Guide
 
+> **Coco 作用域说明**：Coco 仅面向 Windows；v2 极简浅色外壳（`src/renderer/src/components/coco-codex-shell/`）的视觉层级与色板以根目录 [DESIGN.md](../DESIGN.md) 与 `src/renderer/src/assets/coco-codex-shell.css` 为优先，本文档约束宿主共享原语与经典壳组件（下方 macOS/Linux 条款仅作上游参考）。
+
 UI rules for Orca. Token values live in `src/renderer/src/assets/main.css` (canonical); this file documents _roles and rules_, not values.
 
 The identity is **monochrome and quiet**: neutral grays carry the chrome, color is reserved for state (selection ring, destructive, git decorations). Orca mostly hosts other tools (Monaco, xterm, Markdown previews), so its own UI should recede and frame. When in doubt:
