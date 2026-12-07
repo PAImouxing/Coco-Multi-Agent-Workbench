@@ -1,14 +1,15 @@
 # Coco 热交接卡（开局唯一必读，硬上限 ≤ 4 KB）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-07` | 基线：`v1.4` | 状态：`#73`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-07` | 基线：`v1.4` | 状态：`#74`
 
 ## 1. 当前状态快照
 
-- **版本与分支**：`main` 最新业务提交 **`4e6e56930df`**（已推送 `coco/main`）；公开仓 `PAImouxing/Coco-Releases` `v1.2.2` 已替换为零泄漏干净包（`331.25 MB`）；旧动态壁纸改动存于 `git stash`。
-- **「100% 真可用化」3 阶段进度（已拍板选项 A + 主对话走原生 `nativeChat`）**：
-  1. **阶段 1（已完成并实测，`4e6e56930df`）**：主对话直连宿主 `launchAgentInNewTabWithOutcome`（`requestedSurface:'chat'`）原生结构化对话并 1:1 绑定 `nativeTabId`（删会话同步 `closeUnifiedTab`）；接通 `useTeamAgentModelCatalog` 动态模型目录、`model`/`effort`/`permissionMode` 真实透传与持久化、`fs.getPathForFile` 绝对路径附件、`resumeAiVaultSessionInNewChat` 历史真续聊、自定义 CLI 首次启动/后续仅送 stdin、清零假 `'api'` 空壳、接通 `updater.getVersion()` 动态版本，彻底清零假回复/假步骤/假 Token 估算（单测 6/6 + 全门禁 0 错 0 警）。
-  2. **阶段 2（下一步待做）**：改造 `CocoTeamRoomView.tsx`（砍掉静态假黑板与假方案 A/B，直连宿主真 `team-groups` + 真实 Worktree）与 `CocoAutomationsView.tsx`（直连 `window.api.automations` 显示真实任务列表、一键用模板创建真任务/启停/立即运行）；界面改版先改 [coco-t3-prototype.html](file:///D:/软件/豆包/下载/Coco/coco-t3-prototype.html) 预览确认。
-  3. **阶段 3（待做）**：改造 `CocoCustomizeView.tsx` 清零假 `FALLBACK_PLUGINS`/`FALLBACK_SKILLS`/`BOT_ITEMS`，接通真实空态与真工作伙伴；完成后统一重打包 `build:win` 与静默更新本机（并只读 UI 截屏核验）。
+- **版本与分支**：`main` 最新业务提交 **`3b2b7c753ca`**（已推送 `coco/main`）；本机已静默安装最新干净签章包（`331.26 MB`）；公开仓 `PAImouxing/Coco-Releases` 当前最新为 `v1.2.2`（待按需发版）；旧动态壁纸改动存于 `git stash`。
+- **「100% 真可用化」3 阶段全部完工并实测验收**：
+  1. **阶段 1（`4e6e56930df`）**：主对话直连原生结构化引擎、动态模型目录、参数与附件路径透传、历史真续聊、零假回复。
+  2. **阶段 2（`3b2b7c753ca`）**：协同页与侧栏统一接管 `multiModelTeamWorkspace`，清零假群组/假黑板/假方案 A/B，直连真实 `BASELINE.md`/`STATE_LOG.md`、真实 Git Worktree、启动总指挥与原生群聊；定时任务页直连 Runtime RPC（`automation.list/create/update/runNow/delete` + `onChanged`）+ T1 弹窗（标准 RRULE + 官方 API Key 防封闸门）。
+  3. **阶段 3（`3b2b7c753ca`）**：自定义中心清零假插件/技能/伙伴，直连真插件、真技能、真 Bots（`useBots` + `openBotHomeTab` + `NewBotDialog`）及诚实空态；原型 [coco-t3-prototype.html](file:///D:/软件/豆包/下载/Coco/coco-t3-prototype.html) 已同步。
+- **验收**：`oxfmt`/`oxlint` 172 规则/设计系统门禁/`tsconfig.tc.web.json` + Vitest 16/16 + `build:win` + 隔离 profile 无弹窗只读实拍 5 图（`PAGE_ERRORS_COUNT=0`，0 假残留，0 次向真代理发对话）全绿。
 
 ## 2. 本项目核心红线（详见 `AGENTS.md`）
 
@@ -29,7 +30,7 @@
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先阅读 D:\软件\coco\HANDOFF.md（勿全量预载历史归档），首行注明「已核验 HANDOFF（Coco #73）」，严格遵守防封 ToS 红线、严禁用 Coco 客户端向任何真实代理发对话测试、重述目标问题与深入四问及长期工作流（界面改版先改原型预览确认，拍板后再封装客户端）。
-当前进度：Coco v2「100% 真可用化」阶段 1（主对话直连原生结构化对话引擎 + 零假回复 + 真模型目录/参数/附件路径/动态版本）已完成并推送 coco/main（4e6e56930df），全门禁与单测绿灯。
-下一步：继续推进阶段 2（多模型协同页与定时任务页 100% 直连宿主真后端，砍掉全部静态假文案）及阶段 3（自定义中心真可用），完成后统一重打包验收。
+请先阅读 D:\软件\coco\HANDOFF.md（勿全量预载历史归档），首行注明「已核验 HANDOFF（Coco #74）」，严格遵守防封 ToS 红线、严禁用 Coco 客户端向任何真实代理发对话测试、重述目标问题与深入四问及长期工作流（界面改版先改原型预览确认，拍板后再封装客户端）。
+当前进度：Coco v2「100% 真可用化」全部 3 阶段（主对话原生引擎 + 协同群与定时任务真后端/T1 防封闸门 + 自定义中心真插件/技能/工作伙伴）已全部落地（3b2b7c753ca）、全门禁与 16/16 单测绿灯，并已完成 build:win 签章重打包（331.26 MB）、静默更新本机与只读 UI 5 图实拍验收。
+下一步：按需进行 GitHub Release 发版（如 v1.2.3）或开展下一阶段体验优化。
 ```
