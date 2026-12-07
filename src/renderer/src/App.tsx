@@ -19,6 +19,8 @@ import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
 import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
+import { CocoCodexShell } from './components/coco-codex-shell/CocoCodexShell'
+import { useCocoCodexShellStore } from './components/coco-codex-shell/coco-codex-shell-store'
 import { WindowControls } from './app-shell/chrome/WindowControls'
 import {
   MAC_TRAFFIC_LIGHTS_WIDTH,
@@ -65,6 +67,7 @@ const showsDockBadge = isMac && !isWebClientLocation()
 
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
+  const cocoCodexShellEnabled = useCocoCodexShellStore((s) => s.shellEnabled)
   const tilingWindowMode = useAppStore(
     (s) => supportsLinuxTilingWindowMode && s.settings?.linuxTilingWindowMode === true
   )
@@ -142,7 +145,11 @@ function App(): React.JSX.Element {
                   <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
                 )}
                 <SpaceWindowStatePublisher />
-                <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                {cocoCodexShellEnabled ? (
+                  <CocoCodexShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                ) : (
+                  <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                )}
                 <AppRootSurfaces
                   floatingWorkspace={floatingWorkspace}
                   onboardingGate={onboardingGate}
@@ -173,12 +180,16 @@ function App(): React.JSX.Element {
           <CocoWindowCloseDialog />
         </>
       )}
-      <CocoThemeArtworkBackdrop />
-      <CocoThemeBgmPlayer />
-      <CocoMicroInteractionLayer />
-      <CocoResumeFxOverlay />
-      <CocoThemeQuickDock />
-      <CocoBootSequenceOverlay />
+      {!cocoCodexShellEnabled && (
+        <>
+          <CocoThemeArtworkBackdrop />
+          <CocoThemeBgmPlayer />
+          <CocoMicroInteractionLayer />
+          <CocoResumeFxOverlay />
+          <CocoThemeQuickDock />
+          <CocoBootSequenceOverlay />
+        </>
+      )}
       {/* Electron drag hit-testing follows DOM order, ignoring z-index; render controls last to keep them clickable. */}
       {hasCustomTitleBar && <WindowControls closeOnly={tilingWindowMode} />}
     </div>
