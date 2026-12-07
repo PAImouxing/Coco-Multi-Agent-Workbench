@@ -14,26 +14,13 @@ import { CocoTeamRoomView } from './CocoTeamRoomView'
 import { CocoCustomizeView } from './CocoCustomizeView'
 import { CocoAutomationsView } from './CocoAutomationsView'
 import { CocoChatMessagesList } from './CocoChatMessagesList'
+import { CocoSettingsView } from './CocoSettingsView'
 import { CocoShellTopbar } from './CocoShellTopbar'
 import { getAllCocoAgents, useCocoCodexShellStore } from './coco-codex-shell-store'
 import { getVaultSessionKey } from './coco-vault-session-actions'
 import { useCocoShellExecution } from './use-coco-shell-execution'
 
 const Terminal = lazy(() => import('@/components/terminal/workbench/Terminal'))
-const Settings = lazy(() => import('@/components/settings/Settings'))
-
-function formatExecutionHostLabel(hostId: string | null | undefined): string {
-  if (!hostId || hostId === 'local') {
-    return '此计算机'
-  }
-  if (hostId.startsWith('wsl')) {
-    return 'WSL 环境'
-  }
-  if (hostId.startsWith('ssh')) {
-    return 'SSH 远程主机'
-  }
-  return hostId
-}
 
 export function CocoCodexShell(props: {
   layout: AppChromeLayout
@@ -41,6 +28,7 @@ export function CocoCodexShell(props: {
 }): React.JSX.Element {
   const { layout } = props
   const activeSection = useCocoCodexShellStore((s) => s.activeSection)
+  const activeSettingsTab = useCocoCodexShellStore((s) => s.activeSettingsTab)
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
   const sidebarCollapsed = useCocoCodexShellStore((s) => s.sidebarCollapsed)
   const toggleSidebarCollapsed = useCocoCodexShellStore((s) => s.toggleSidebarCollapsed)
@@ -56,7 +44,6 @@ export function CocoCodexShell(props: {
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
 
@@ -145,11 +132,12 @@ export function CocoCodexShell(props: {
       <CocoCodexSidebar />
       <div
         className="coco-v2-canvas-frame"
-        data-sidebar-collapsed={sidebarCollapsed || activeSection === 'settings' ? 'true' : 'false'}
+        data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}
       >
         <main className="coco-v2-canvas">
           <CocoShellTopbar
             activeSection={activeSection}
+            activeSettingsTab={activeSettingsTab}
             sidebarCollapsed={sidebarCollapsed}
             title={activeContext.title}
             branchName={activeContext.branchName}
@@ -201,8 +189,6 @@ export function CocoCodexShell(props: {
                       projectName={activeContext.projectName}
                       branchName={activeContext.branchName}
                       worktreeId={activeWorktreeId ?? undefined}
-                      hostLabel={formatExecutionHostLabel(activeHostId)}
-                      onOpenSettings={() => setActiveSection('settings')}
                       onOpenTerminal={() => execution.handleOpenTerminal(true)}
                       onOpenDiff={execution.handleToggleDiff}
                       onExecuteAgentPrompt={execution.handleExecuteAgentPrompt}
@@ -219,13 +205,7 @@ export function CocoCodexShell(props: {
               ) : null}
               {activeSection === 'automations' ? <CocoAutomationsView /> : null}
               {activeSection === 'customize' ? <CocoCustomizeView /> : null}
-              {activeSection === 'settings' ? (
-                <div className="coco-v2-embedded-surface">
-                  <Suspense fallback={null}>
-                    <Settings />
-                  </Suspense>
-                </div>
-              ) : null}
+              {activeSection === 'settings' ? <CocoSettingsView /> : null}
             </div>
 
             {showDiffSidebar ? (

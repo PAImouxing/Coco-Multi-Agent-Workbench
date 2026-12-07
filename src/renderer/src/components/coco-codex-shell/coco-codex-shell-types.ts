@@ -3,6 +3,7 @@ import type {
   AiVaultSession
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { CocoSettingsTabId } from './coco-settings-helper'
 
 export const DEFAULT_MODEL_SENTINEL = '__cli_default__'
 
@@ -73,6 +74,7 @@ export type PersistedShellState = {
 export type CocoCodexShellState = {
   shellEnabled: boolean
   activeSection: CocoShellSection
+  activeSettingsTab: CocoSettingsTabId
   sidebarCollapsed: boolean
   activeAgentId: string
   customAgents: CocoAgentEntry[]
@@ -92,6 +94,7 @@ export type CocoCodexShellState = {
   clearAttachedFiles: () => void
   setShellEnabled: (enabled: boolean) => void
   setActiveSection: (section: CocoShellSection) => void
+  setActiveSettingsTab: (tab: CocoSettingsTabId) => void
   toggleSidebarCollapsed: () => void
   setActiveAgentId: (agentId: string) => void
   setAgentModel: (agentId: string, modelId: string) => void

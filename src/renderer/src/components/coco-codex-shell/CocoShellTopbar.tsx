@@ -8,9 +8,11 @@ import {
   Terminal as TerminalIcon
 } from 'lucide-react'
 import type { CocoDrawerKind, CocoShellSection } from './coco-codex-shell-store'
+import { getCocoSettingsTabMeta, type CocoSettingsTabId } from './coco-settings-helper'
 
 export function CocoShellTopbar(props: {
   activeSection: CocoShellSection
+  activeSettingsTab: CocoSettingsTabId
   sidebarCollapsed: boolean
   title: string
   branchName: string
@@ -27,6 +29,7 @@ export function CocoShellTopbar(props: {
 }): React.JSX.Element {
   const {
     activeSection,
+    activeSettingsTab,
     sidebarCollapsed,
     title,
     branchName,
@@ -51,7 +54,7 @@ export function CocoShellTopbar(props: {
           ? '定时任务'
           : activeSection === 'customize'
             ? '自定义（插件 / 技能 / 工作伙伴）'
-            : '设置'
+            : `设置 / ${getCocoSettingsTabMeta(activeSettingsTab).name}`
 
   return (
     <header className="coco-v2-canvas-topbar">

@@ -4,7 +4,7 @@ import {
   CalendarClock,
   Clock,
   Ellipsis,
-  GitBranch,
+  Globe,
   Home,
   Network,
   RefreshCw,
@@ -25,7 +25,7 @@ type RailPopoverKind = 'more' | 'usage' | 'account' | null
 export function CocoCodexRail(): React.JSX.Element {
   const activeSection = useCocoCodexShellStore((s) => s.activeSection)
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
-  const setShellEnabled = useCocoCodexShellStore((s) => s.setShellEnabled)
+  const setActiveSettingsTab = useCocoCodexShellStore((s) => s.setActiveSettingsTab)
   const sidebarCollapsed = useCocoCodexShellStore((s) => s.sidebarCollapsed)
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
@@ -226,22 +226,13 @@ export function CocoCodexRail(): React.JSX.Element {
           <button
             type="button"
             className="coco-v2-popover-btn"
-            onClick={() => handleSelectSection('settings')}
+            onClick={() => {
+              setActiveSettingsTab('network')
+              handleSelectSection('settings')
+            }}
           >
             <span>设置（Ctrl+,）</span>
             <Settings size={14} />
-          </button>
-          <div className="coco-v2-popover-divider" />
-          <button
-            type="button"
-            className="coco-v2-popover-btn"
-            onClick={() => {
-              setOpenPopover(null)
-              setShellEnabled(false)
-            }}
-          >
-            <span>切回经典 Orca 外壳</span>
-            <GitBranch size={14} />
           </button>
         </div>
       ) : null}
@@ -298,9 +289,12 @@ export function CocoCodexRail(): React.JSX.Element {
           <button
             type="button"
             className="coco-v2-popover-btn"
-            onClick={() => handleSelectSection('settings')}
+            onClick={() => {
+              setActiveSettingsTab('agents')
+              handleSelectSection('settings')
+            }}
           >
-            <span>管理用量与账号</span>
+            <span>管理代理与 API Key</span>
             <Settings size={14} />
           </button>
         </div>
@@ -319,7 +313,10 @@ export function CocoCodexRail(): React.JSX.Element {
           <button
             type="button"
             className="coco-v2-popover-btn"
-            onClick={() => handleSelectSection('settings')}
+            onClick={() => {
+              setActiveSettingsTab('network')
+              handleSelectSection('settings')
+            }}
           >
             <span>设置（Ctrl+,）</span>
             <Settings size={14} />
@@ -328,12 +325,24 @@ export function CocoCodexRail(): React.JSX.Element {
             type="button"
             className="coco-v2-popover-btn"
             onClick={() => {
-              setOpenPopover(null)
-              setShellEnabled(false)
+              setActiveSettingsTab('network')
+              handleSelectSection('settings')
             }}
           >
-            <span>切回经典 Orca 外壳</span>
-            <GitBranch size={14} />
+            <span>客户端网络</span>
+            <Globe size={14} />
+          </button>
+          <div className="coco-v2-popover-divider" />
+          <button
+            type="button"
+            className="coco-v2-popover-btn"
+            onClick={() => {
+              setActiveSettingsTab('about')
+              handleSelectSection('settings')
+            }}
+          >
+            <span>关于与更新</span>
+            <RefreshCw size={14} />
           </button>
         </div>
       ) : null}

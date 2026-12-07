@@ -33,8 +33,10 @@ const initialModels =
     : {}
 
 export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => ({
-  shellEnabled: persisted.shellEnabled ?? true,
+  // 永久锁定纯净 Coco v2 外壳（彻底移除经典外壳单向死锁）
+  shellEnabled: true,
   activeSection: 'chat',
+  activeSettingsTab: 'network',
   sidebarCollapsed: persisted.sidebarCollapsed ?? false,
   activeAgentId: persisted.activeAgentId ?? 'claude',
   customAgents: sanitizePersistedCustomAgents(persisted.customAgents),
@@ -61,6 +63,7 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     set((s) => ({ activeDrawer: s.activeDrawer === drawer ? null : drawer })),
   setCustomAgentModalOpen: (open) => set({ customAgentModalOpen: open }),
   setActiveSection: (section) => set({ activeSection: section }),
+  setActiveSettingsTab: (tab) => set({ activeSettingsTab: tab }),
 
   addAttachedFile: (file) => {
     const cleanPath = file.path.trim()
@@ -73,8 +76,8 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
         : [...s.attachedFiles, { ...file, path: cleanPath }]
     }))
   },
-  setShellEnabled: (enabled) => {
-    set({ shellEnabled: enabled })
+  setShellEnabled: (_enabled) => {
+    set({ shellEnabled: true })
     persistSnapshot(get())
   },
   toggleSidebarCollapsed: () => {

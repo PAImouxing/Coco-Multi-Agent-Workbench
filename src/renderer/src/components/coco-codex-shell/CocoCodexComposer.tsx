@@ -6,7 +6,6 @@ import {
   Database,
   Ellipsis,
   Folder,
-  Laptop,
   Paperclip,
   Plus,
   ShieldCheck,
@@ -48,8 +47,6 @@ export function CocoCodexComposer(props: {
   projectName: string
   branchName: string
   worktreeId?: string
-  hostLabel: string
-  onOpenSettings: () => void
   onOpenTerminal: () => void
   onOpenDiff: () => void
   onExecuteAgentPrompt: (
@@ -58,16 +55,8 @@ export function CocoCodexComposer(props: {
     session: CocoRecentSession | null
   ) => void
 }): React.JSX.Element {
-  const {
-    projectName,
-    branchName,
-    worktreeId,
-    hostLabel,
-    onOpenSettings,
-    onOpenTerminal,
-    onOpenDiff,
-    onExecuteAgentPrompt
-  } = props
+  const { projectName, branchName, worktreeId, onOpenTerminal, onOpenDiff, onExecuteAgentPrompt } =
+    props
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
@@ -225,15 +214,6 @@ export function CocoCodexComposer(props: {
       <div className="coco-v2-composer-wrap">
         <div className="coco-v2-composer-tray">
           <div className="coco-v2-tray-group">
-            <button
-              type="button"
-              className="coco-v2-tray-btn"
-              title="查看执行主机与连接设置"
-              onClick={onOpenSettings}
-            >
-              <Laptop size={13} strokeWidth={1.75} />
-              <span>{hostLabel}</span>
-            </button>
             <button
               type="button"
               className="coco-v2-tray-btn"

@@ -1682,3 +1682,63 @@
 .coco-v2-title-text {
   flex-shrink: 0;
 }
+
+/* ==================== Coco v2 极简 5 项内嵌设置页 ==================== */
+
+.coco-v2-settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.coco-v2-settings-search-box {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  margin-bottom: 10px;
+  border-radius: 999px;
+  border: 1px solid var(--coco-border-subtle);
+  background-color: var(--coco-bg-canvas);
+  color: var(--coco-text-muted);
+}
+
+.coco-v2-settings-search-box:focus-within {
+  border-color: var(--coco-text-primary);
+  color: var(--coco-text-primary);
+}
+
+.coco-v2-settings-search-input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--coco-text-primary);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.coco-v2-settings-search-input::placeholder {
+  color: var(--coco-text-muted);
+}
+
+.coco-v2-settings-inner {
+  max-width: 780px;
+}
+
+.coco-v2-settings-surface {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.coco-v2-settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.coco-v2-settings-about-card {
+  gap: 6px;
+}

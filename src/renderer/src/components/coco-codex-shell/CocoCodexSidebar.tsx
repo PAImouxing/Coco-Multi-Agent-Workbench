@@ -8,18 +8,17 @@ import {
   useCocoCodexShellStore,
   type CocoRecentSession
 } from './coco-codex-shell-store'
-import { mapVaultAgentToCocoAgentId } from './coco-codex-quota-helper'
 import {
   deleteVaultHistoryIfSupported,
   getVaultSessionKey,
-  toRawVaultRecentSession,
   type SidebarContextMenuState,
   type SidebarDeleteTargetState
 } from './coco-vault-session-actions'
-import { CocoAgentIcon } from './CocoAgentIcons'
 import { CocoSidebarPopovers } from './CocoSidebarPopovers'
 import { CocoSidebarArchivedSection } from './CocoSidebarArchivedSection'
 import { CocoSidebarAgentList } from './CocoSidebarAgentList'
+import { CocoSidebarRecentSection } from './CocoSidebarRecentSection'
+import { CocoSidebarSettingsSection } from './CocoSidebarSettingsSection'
 import { CocoSidebarWorktreeList } from './CocoSidebarWorktreeList'
 import { CocoSidebarTeamSection } from './CocoSidebarTeamSection'
 
@@ -28,6 +27,8 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
   const toggleSidebarCollapsed = useCocoCodexShellStore((s) => s.toggleSidebarCollapsed)
   const activeSection = useCocoCodexShellStore((s) => s.activeSection)
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
+  const activeSettingsTab = useCocoCodexShellStore((s) => s.activeSettingsTab)
+  const setActiveSettingsTab = useCocoCodexShellStore((s) => s.setActiveSettingsTab)
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
@@ -128,7 +129,7 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
     return () => window.removeEventListener('mousedown', onMouseDown)
   }, [repoMenuOpen, contextMenu])
 
-  if (sidebarCollapsed || activeSection === 'settings') {
+  if (sidebarCollapsed) {
     return null
   }
 
@@ -255,64 +256,18 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
               onRemoveCustomAgent={removeCustomAgent}
             />
 
-            <div className="coco-v2-section-label">
-              <span>最近</span>
-              <span>{visibleSessions.length + topVaultSessions.length}</span>
-            </div>
-
-            {visibleSessions.map((session) => {
-              const boundAgent = agentMap.get(session.agentId) ?? allAgents[0]
-              return (
-                <button
-                  key={session.id}
-                  type="button"
-                  className="coco-v2-list-item"
-                  data-active={activeSessionId === session.id ? 'true' : 'false'}
-                  onClick={() => handleActivateSessionRow(session)}
-                  onContextMenu={(event) => {
-                    event.preventDefault()
-                    setContextMenu({ session, x: event.clientX, y: event.clientY })
-                  }}
-                >
-                  <span className="coco-v2-item-main">
-                    <CocoAgentIcon agent={boundAgent} />
-                    <span className="coco-v2-item-title">{session.title}</span>
-                  </span>
-                </button>
-              )
-            })}
-
-            {/* 本机真实历史会话（固定展示所属代理官方图标，按唯一 ID 去重选中） */}
-            {topVaultSessions.map((vs) => {
-              const mappedAgentId = mapVaultAgentToCocoAgentId(vs.agent)
-              const boundAgent = agentMap.get(mappedAgentId) ?? allAgents[0]
-              const label = vs.title?.trim() || `${boundAgent.name} 会话`
-              const vaultKey = getVaultSessionKey(vs)
-              return (
-                <button
-                  key={vaultKey}
-                  type="button"
-                  className="coco-v2-list-item"
-                  data-active={activeSessionId === vaultKey ? 'true' : 'false'}
-                  title={`${boundAgent.name} · ${label}`}
-                  onClick={() => openVaultSession(vs, mappedAgentId)}
-                  onContextMenu={(event) => {
-                    event.preventDefault()
-                    setContextMenu({
-                      session: toRawVaultRecentSession(vs, mappedAgentId, label),
-                      isRawVault: true,
-                      x: event.clientX,
-                      y: event.clientY
-                    })
-                  }}
-                >
-                  <span className="coco-v2-item-main">
-                    <CocoAgentIcon agent={boundAgent} />
-                    <span className="coco-v2-item-title">{label}</span>
-                  </span>
-                </button>
-              )
-            })}
+            <CocoSidebarRecentSection
+              visibleSessions={visibleSessions}
+              topVaultSessions={topVaultSessions}
+              activeSessionId={activeSessionId}
+              agentMap={agentMap}
+              fallbackAgent={allAgents[0]}
+              onActivateSession={handleActivateSessionRow}
+              onOpenVaultSession={openVaultSession}
+              onContextMenu={(session, x, y, isRawVault) =>
+                setContextMenu({ session, x, y, isRawVault })
+              }
+            />
 
             <CocoSidebarArchivedSection
               archivedSessions={archivedSessions}
@@ -353,6 +308,13 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
                 multiModelTeamWorkspace: { ...teamWorkspace, activeGroupId: groupId }
               })
             }
+          />
+        ) : null}
+
+        {activeSection === 'settings' ? (
+          <CocoSidebarSettingsSection
+            activeTab={activeSettingsTab}
+            onSelectTab={setActiveSettingsTab}
           />
         ) : null}
 

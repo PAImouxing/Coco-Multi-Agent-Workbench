@@ -1,0 +1,105 @@
+import React, { useState } from 'react'
+import { ShieldAlert } from 'lucide-react'
+import { useAppStore } from '@/store/index'
+import { normalizeUiLanguage } from '../../../../shared/i18n/ui-language'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { CocoClientNetworkSection } from '../settings/general/CocoClientNetworkSection'
+import { WorkspaceDirectorySetting } from '../settings/general/WorkspaceDirectorySetting'
+import { AppearanceLanguageSetting } from '../settings/appearance/AppearanceLanguageSetting'
+import { NotificationsPane } from '../settings/notifications/NotificationsPane'
+import { AgentsPane } from '../settings/agents/AgentsPane'
+import { McpServersSettings } from '../settings/mcp-servers/McpServersSettings'
+import type { McpServerSubPage } from '../settings/mcp-servers/mcp-server-sub-page'
+import { GeneralUpdateSettingsSection } from '../settings/updates/GeneralUpdateSettingsSection'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '../settings/host-scope/settings-host-scope'
+import { SettingsGroup } from '../settings/section-layout/SettingsGroup'
+import { useCocoCodexShellStore } from './coco-codex-shell-store'
+import { getCocoSettingsTabMeta } from './coco-settings-helper'
+
+const LOCAL_RUNTIME_TARGET: RuntimeClientTarget = { kind: 'local' }
+
+export function CocoSettingsView(): React.JSX.Element {
+  const activeSettingsTab = useCocoCodexShellStore((s) => s.activeSettingsTab)
+  const settings = useAppStore((s) => s.settings)
+  const updateSettings = useAppStore((s) => s.updateSettings)
+  const [mcpSubPage, setMcpSubPage] = useState<McpServerSubPage | null>(null)
+
+  const currentTab = getCocoSettingsTabMeta(activeSettingsTab)
+
+  return (
+    <div className="coco-v2-subpage" data-coco-settings-view={currentTab.id}>
+      <div className="coco-v2-subpage-inner coco-v2-settings-inner">
+        <div className="coco-v2-subpage-header">
+          <div>
+            <h1 className="coco-v2-subpage-title">{currentTab.name}</h1>
+            <p className="coco-v2-subpage-subtitle">{currentTab.description}</p>
+          </div>
+        </div>
+
+        {!settings ? (
+          <div className="coco-v2-empty-state">
+            <div className="coco-v2-empty-title">正在读取本机配置…</div>
+          </div>
+        ) : (
+          <div className="coco-v2-settings-surface">
+            {currentTab.id === 'network' ? (
+              <CocoClientNetworkSection settings={settings} updateSettings={updateSettings} />
+            ) : null}
+
+            {currentTab.id === 'agents' ? (
+              <>
+                <div className="coco-v2-notice-banner">
+                  <ShieldAlert size={15} />
+                  <span>
+                    <strong>2026 防封合规原则：</strong>
+                    消费级订阅仅本机原样拉起未修改官方 CLI，绝不提取/反代 OAuth Token 或 Cookie；
+                    后台定时任务与无人值守场景必须使用下方官方 API Key。
+                  </span>
+                </div>
+                <AgentsPane
+                  settings={settings}
+                  updateSettings={updateSettings}
+                  hostScope={LOCAL_SETTINGS_HOST_SCOPE}
+                />
+              </>
+            ) : null}
+
+            {currentTab.id === 'mcp' ? (
+              <McpServersSettings
+                target={LOCAL_RUNTIME_TARGET}
+                subPage={mcpSubPage}
+                onSubPage={setMcpSubPage}
+              />
+            ) : null}
+
+            {currentTab.id === 'general' ? (
+              <div className="coco-v2-settings-stack">
+                <SettingsGroup title="工作区与界面语言">
+                  <WorkspaceDirectorySetting settings={settings} updateSettings={updateSettings} />
+                  <AppearanceLanguageSetting
+                    uiLanguage={normalizeUiLanguage(settings.uiLanguage)}
+                    forceVisible
+                  />
+                </SettingsGroup>
+                <NotificationsPane settings={settings} updateSettings={updateSettings} />
+              </div>
+            ) : null}
+
+            {currentTab.id === 'about' ? (
+              <div className="coco-v2-settings-stack">
+                <GeneralUpdateSettingsSection />
+                <div className="coco-v2-card coco-v2-settings-about-card">
+                  <div className="coco-v2-card-title">Coco 独立隔离与合规说明</div>
+                  <div className="coco-v2-card-desc">
+                    Windows 独立安装目录（%LOCALAPPDATA%\Programs\coco）与独立数据目录，与官方 Orca
+                    物理隔离；公开自动更新仓库：PAImouxing/Coco-Releases。
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
