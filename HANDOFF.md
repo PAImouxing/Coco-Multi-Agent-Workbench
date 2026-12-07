@@ -17,7 +17,7 @@
 <!-- PROFILE_HANDOFF_START -->
 
 - **2026 三厂防封 ToS**：禁提取/转发消费订阅 OAuth Token 或 Cookie 做反代；订阅模式仅本机原样拉起未修改官方 CLI（`claude`/`codex`/`agy -p` 或官方 `stdio`/ACP/真 PTY）；定时任务必走官方 API Key；禁高频轮询私有额度；网页端仅内置浏览器人工访问。
-- **隔离与门禁**：严禁触碰正式版 Orca；开发态必带 `--user-data-dir="D:\软件\coco\.coco-dev-profile"` 与 `ORCA_BACKGROUND_LAUNCH=1`；新需求首轮禁改 + 三问前置；禁 `--no-verify`；UI 交付必无弹窗实拍读图。
+- **隔离与门禁**：严禁触碰正式版 Orca；开发态必带 `--user-data-dir="D:\软件\coco\.coco-dev-profile"` 与 `ORCA_BACKGROUND_LAUNCH=1`；新需求首轮禁改 + 重述目标问题与深入四问；禁 `--no-verify`；UI 交付必无弹窗实拍读图。
 
 <!-- PROFILE_HANDOFF_END -->
 
@@ -30,7 +30,7 @@
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先阅读 D:\软件\coco\HANDOFF.md（勿全量预载历史归档），首行注明「已核验 HANDOFF（Coco #72）」，严格遵守防封 ToS 红线、三问前置与长期工作流（改 UI/功能先改网页原型预览确认，拍板后再封装进客户端）。
+请先阅读 D:\软件\coco\HANDOFF.md（勿全量预载历史归档），首行注明「已核验 HANDOFF（Coco #72）」，严格遵守防封 ToS 红线、重述目标问题与深入四问及长期工作流（改 UI/功能先改网页原型预览确认，拍板后再封装进客户端）。
 当前进度：main 已含会话去重/归档恢复/真删除/1:1独立PTY及 P0 打包防泄漏与 AI 文档瘦身（31862359520），Coco-Releases v1.2.2 已替换为零泄漏干净包（331.25 MB）且本机静默更新验收。
 下一步：待评估是否清查更早历史 Release 资产，或按实机体验规划新迭代。
 ```
