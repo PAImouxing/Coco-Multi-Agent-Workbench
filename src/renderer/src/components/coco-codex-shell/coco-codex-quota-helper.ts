@@ -4,7 +4,7 @@ import type {
   RateLimitBucket,
   RateLimitState
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { CocoAgentEntry } from './coco-codex-shell-store'
+import type { CocoAgentEntry, CocoChatMessage, CocoRecentSession } from './coco-codex-shell-types'
 
 export type CocoAgentQuotaSnapshot = {
   sourceLabel: string
@@ -178,4 +178,122 @@ export function sumVaultTokensForAgent(
     }
   }
   return total
+}
+
+export function getVaultSessionKey(session: AiVaultSession): string {
+  return `vault:${session.id || session.sessionId}`
+}
+
+export function buildVaultSessionMessages(
+  session: AiVaultSession,
+  mappedAgentId: string
+): CocoChatMessage[] {
+  const modelName = session.model?.trim() || session.agent
+  const baseTs = Date.parse(session.updatedAt || session.modifiedAt || '') || Date.now()
+  const preview = Array.isArray(session.previewMessages) ? session.previewMessages : []
+  const mapped: CocoChatMessage[] = []
+  for (let i = 0; i < preview.length; i += 1) {
+    const item = preview[i]
+    const text = item.text?.trim()
+    if (!text) {
+      continue
+    }
+    mapped.push({
+      id: `vault-msg-${session.id || session.sessionId}-${i}`,
+      role: item.role === 'user' ? 'user' : 'assistant',
+      content: text,
+      agentId: mappedAgentId,
+      model: modelName,
+      createdAt: (item.timestamp ? Date.parse(item.timestamp) : Number.NaN) || baseTs + i
+    })
+  }
+  if (mapped.length > 0) {
+    return mapped
+  }
+  const summaryLines = [
+    `已载入本机历史会话（只读预览）：${session.title?.trim() || '未命名会话'}`,
+    session.cwd ? `目录：${session.cwd}` : null,
+    session.branch ? `分支：${session.branch}` : null,
+    `消息数：${session.messageCount} 条 · 累计 Token：${session.totalTokens}`,
+    session.resumeCommand ? `恢复命令：${session.resumeCommand}` : null
+  ].filter((line): line is string => Boolean(line))
+  return [
+    {
+      id: `vault-summary-${session.id || session.sessionId}`,
+      role: 'assistant',
+      content: summaryLines.join('\n'),
+      agentId: mappedAgentId,
+      model: modelName,
+      createdAt: baseTs
+    }
+  ]
+}
+
+export function sanitizePersistedSessions(
+  sessions: readonly CocoRecentSession[],
+  messagesBySession: Record<string, CocoChatMessage[]>
+): CocoRecentSession[] {
+  const seenIds = new Set<string>()
+  const seenEmptyKey = new Set<string>()
+  const out: CocoRecentSession[] = []
+  for (const item of sessions) {
+    if (!item || typeof item.id !== 'string' || seenIds.has(item.id)) {
+      continue
+    }
+    const msgs = messagesBySession[item.id]
+    const isEmpty = !Array.isArray(msgs) || msgs.length === 0
+    if (isEmpty && !item.archived) {
+      const emptyKey = `${item.agentId}::${item.title.trim()}`
+      if (seenEmptyKey.has(emptyKey)) {
+        continue
+      }
+      seenEmptyKey.add(emptyKey)
+    }
+    seenIds.add(item.id)
+    out.push(item)
+  }
+  return out
+}
+
+export function applyOpenVaultSession(
+  recentSessions: readonly CocoRecentSession[],
+  messagesBySession: Record<string, CocoChatMessage[]>,
+  vaultSession: AiVaultSession,
+  mappedAgentId: string
+): {
+  recentSessions: CocoRecentSession[]
+  activeSessionId: string
+  activeAgentId: string
+  activeSection: 'chat'
+  activeDrawer: null
+  messagesBySession: Record<string, CocoChatMessage[]>
+} {
+  const id = getVaultSessionKey(vaultSession)
+  const label = vaultSession.title?.trim() || '历史会话'
+  const existing = recentSessions.some((item) => item.id === id)
+  const nextSessions = existing
+    ? recentSessions.map((item) =>
+        item.id === id ? { ...item, archived: false, updatedAt: Date.now() } : item
+      )
+    : [
+        {
+          id,
+          title: label,
+          agentId: mappedAgentId,
+          branch: vaultSession.branch || undefined,
+          updatedAt: Date.now()
+        },
+        ...recentSessions
+      ].slice(0, 40)
+  const hasMsgs = (messagesBySession[id]?.length ?? 0) > 0
+  return {
+    recentSessions: nextSessions,
+    activeSessionId: id,
+    activeAgentId: mappedAgentId,
+    activeSection: 'chat',
+    activeDrawer: null,
+    messagesBySession: hasMsgs
+      ? messagesBySession
+      : { ...messagesBySession, [id]: buildVaultSessionMessages(vaultSession, mappedAgentId) }
+  }
 }

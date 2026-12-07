@@ -117,6 +117,7 @@ export type CocoCodexShellState = {
     worktreeId?: string
     branch?: string
   }) => CocoRecentSession
+  openVaultSession: (session: AiVaultSession, mappedAgentId: string) => void
   selectSession: (sessionId: string) => void
   renameSession: (sessionId: string, title: string) => void
   archiveSession: (sessionId: string) => void
@@ -216,6 +217,36 @@ export function persistShellSnapshot(state: CocoCodexShellState): void {
     messagesBySession: state.messagesBySession
   })
 }
+
+export const DEFAULT_SELECTED_MODELS: Record<string, string> = {
+  claude: 'Claude Sonnet 4',
+  codex: 'GPT-5.4',
+  antigravity: 'Gemini 3 Pro',
+  'gemini-web': 'Gemini Web (内置浏览器)'
+}
+
+export const DEFAULT_LOCAL_TOKENS: Record<
+  string,
+  { totalTokens: number; contextUsed: number; contextMax: number }
+> = {
+  claude: { totalTokens: 0, contextUsed: 0, contextMax: 200_000 },
+  codex: { totalTokens: 0, contextUsed: 0, contextMax: 512_000 },
+  antigravity: { totalTokens: 0, contextUsed: 0, contextMax: 1_000_000 },
+  'gemini-web': { totalTokens: 0, contextUsed: 0, contextMax: 1_000_000 }
+}
+
+export const DEFAULT_TEAM_GROUPS: CocoTeamGroup[] = [
+  {
+    id: 'team-coco-shell',
+    name: 'Coco v2 极简外壳并行群',
+    projectName: 'Coco',
+    commander: 'Claude Code',
+    advisor: 'Antigravity',
+    executor: 'Codex',
+    status: '并行比稿中',
+    adoptedOption: null
+  }
+]
 
 export function buildSafeCliCommand(agent: CocoAgentEntry, prompt: string): string {
   const escaped = prompt.replace(/"/g, '\\"').replace(/\r?\n/g, ' ')

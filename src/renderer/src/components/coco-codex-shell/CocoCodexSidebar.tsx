@@ -6,7 +6,7 @@ import {
   useCocoCodexShellStore,
   type CocoRecentSession
 } from './coco-codex-shell-store'
-import { mapVaultAgentToCocoAgentId } from './coco-codex-quota-helper'
+import { getVaultSessionKey, mapVaultAgentToCocoAgentId } from './coco-codex-quota-helper'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import { CocoSidebarPopovers } from './CocoSidebarPopovers'
 
@@ -23,6 +23,7 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
   const vaultSessions = useCocoCodexShellStore((s) => s.vaultSessions)
   const activeSessionId = useCocoCodexShellStore((s) => s.activeSessionId)
   const createSession = useCocoCodexShellStore((s) => s.createSession)
+  const openVaultSession = useCocoCodexShellStore((s) => s.openVaultSession)
   const selectSession = useCocoCodexShellStore((s) => s.selectSession)
   const renameSession = useCocoCodexShellStore((s) => s.renameSession)
   const archiveSession = useCocoCodexShellStore((s) => s.archiveSession)
@@ -69,7 +70,10 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
     [recentSessions]
   )
 
-  const topVaultSessions = useMemo(() => vaultSessions.slice(0, 8), [vaultSessions])
+  const topVaultSessions = useMemo(() => {
+    const existingIds = new Set(visibleSessions.map((item) => item.id))
+    return vaultSessions.filter((vs) => !existingIds.has(getVaultSessionKey(vs))).slice(0, 8)
+  }, [vaultSessions, visibleSessions])
 
   const allWorktrees = useMemo(() => {
     const out: { id: string; repoName: string; branch: string; displayName: string }[] = []
@@ -254,21 +258,20 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
               )
             })}
 
-            {/* 本机真实历史会话（固定展示所属代理官方图标） */}
+            {/* 本机真实历史会话（固定展示所属代理官方图标，按唯一 ID 去重选中） */}
             {topVaultSessions.map((vs) => {
               const mappedAgentId = mapVaultAgentToCocoAgentId(vs.agent)
               const boundAgent = agentMap.get(mappedAgentId) ?? allAgents[0]
               const label = vs.title?.trim() || `${boundAgent.name} 会话`
+              const vaultKey = getVaultSessionKey(vs)
               return (
                 <button
-                  key={`vault-${vs.id || vs.sessionId}`}
+                  key={vaultKey}
                   type="button"
                   className="coco-v2-list-item"
+                  data-active={activeSessionId === vaultKey ? 'true' : 'false'}
                   title={`${boundAgent.name} · ${label}`}
-                  onClick={() => {
-                    setActiveAgentId(mappedAgentId)
-                    createSession({ title: label })
-                  }}
+                  onClick={() => openVaultSession(vs, mappedAgentId)}
                 >
                   <span className="coco-v2-item-main">
                     <CocoAgentIcon agent={boundAgent} />

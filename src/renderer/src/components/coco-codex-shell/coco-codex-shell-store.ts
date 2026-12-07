@@ -1,5 +1,8 @@
 import { create } from 'zustand'
 import {
+  DEFAULT_LOCAL_TOKENS,
+  DEFAULT_SELECTED_MODELS,
+  DEFAULT_TEAM_GROUPS,
   getAllCocoAgents,
   normalizeCustomBadge,
   persistShellSnapshot as persistSnapshot,
@@ -11,9 +14,18 @@ import {
   type CocoTeamGroup
 } from './coco-codex-shell-types'
 
+import { applyOpenVaultSession, sanitizePersistedSessions } from './coco-codex-quota-helper'
+
 export * from './coco-codex-shell-types'
 
 const initialPersisted = typeof window !== 'undefined' ? readPersistedState() : {}
+const initialMessages =
+  initialPersisted.messagesBySession && typeof initialPersisted.messagesBySession === 'object'
+    ? initialPersisted.messagesBySession
+    : {}
+const initialSessions = Array.isArray(initialPersisted.recentSessions)
+  ? sanitizePersistedSessions(initialPersisted.recentSessions, initialMessages)
+  : []
 
 export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => ({
   shellEnabled: initialPersisted.shellEnabled ?? true,
@@ -21,44 +33,18 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   sidebarCollapsed: initialPersisted.sidebarCollapsed ?? false,
   activeAgentId: initialPersisted.activeAgentId ?? 'claude',
   customAgents: Array.isArray(initialPersisted.customAgents) ? initialPersisted.customAgents : [],
-  recentSessions: Array.isArray(initialPersisted.recentSessions)
-    ? initialPersisted.recentSessions
-    : [],
+  recentSessions: initialSessions,
   activeSessionId: initialPersisted.activeSessionId ?? null,
   activeDrawer: null,
   customAgentModalOpen: false,
-  selectedModelByAgent: {
-    claude: 'Claude Sonnet 4',
-    codex: 'GPT-5.4',
-    antigravity: 'Gemini 3 Pro',
-    'gemini-web': 'Gemini Web (内置浏览器)'
-  },
+  selectedModelByAgent: DEFAULT_SELECTED_MODELS,
   thinkingLevel: '中',
   permissionMode: 'approve',
-  messagesBySession:
-    initialPersisted.messagesBySession && typeof initialPersisted.messagesBySession === 'object'
-      ? initialPersisted.messagesBySession
-      : {},
+  messagesBySession: initialMessages,
   vaultSessions: [],
   attachedFiles: [],
-  localTokensByAgent: {
-    claude: { totalTokens: 0, contextUsed: 0, contextMax: 200_000 },
-    codex: { totalTokens: 0, contextUsed: 0, contextMax: 512_000 },
-    antigravity: { totalTokens: 0, contextUsed: 0, contextMax: 1_000_000 },
-    'gemini-web': { totalTokens: 0, contextUsed: 0, contextMax: 1_000_000 }
-  },
-  teamGroups: [
-    {
-      id: 'team-coco-shell',
-      name: 'Coco v2 极简外壳并行群',
-      projectName: 'Coco',
-      commander: 'Claude Code',
-      advisor: 'Antigravity',
-      executor: 'Codex',
-      status: '并行比稿中',
-      adoptedOption: null
-    }
-  ],
+  localTokensByAgent: DEFAULT_LOCAL_TOKENS,
+  teamGroups: DEFAULT_TEAM_GROUPS,
   activeTeamGroupId: 'team-coco-shell',
 
   setVaultSessions: (sessions) => {
@@ -270,6 +256,13 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     }))
     persistSnapshot(get())
     return session
+  },
+
+  openVaultSession: (vaultSession, mappedAgentId) => {
+    set((s) =>
+      applyOpenVaultSession(s.recentSessions, s.messagesBySession, vaultSession, mappedAgentId)
+    )
+    persistSnapshot(get())
   },
 
   selectSession: (sessionId) => {
