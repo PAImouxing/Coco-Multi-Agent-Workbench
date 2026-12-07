@@ -1,11 +1,9 @@
+import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { isAiVaultDeletableAgent } from '../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import {
-  buildSafeCliCommand,
-  type CocoAgentEntry,
-  type CocoChatMessage,
-  type CocoRecentSession
-} from './coco-codex-shell-types'
+import { adoptsCliConversations } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
+import { resumeAiVaultSessionInNewChat } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-launch'
+import type { CocoChatMessage, CocoRecentSession } from './coco-codex-shell-types'
 
 export type SidebarContextMenuState = {
   session: CocoRecentSession
@@ -69,7 +67,7 @@ export function buildVaultSessionMessages(
     return mapped
   }
   const summaryLines = [
-    `已载入本机历史会话（只读预览）：${session.title?.trim() || '未命名会话'}`,
+    `本机历史会话（只读预览）：${session.title?.trim() || '未命名会话'}`,
     session.cwd ? `目录：${session.cwd}` : null,
     session.branch ? `分支：${session.branch}` : null,
     `消息数：${session.messageCount} 条 · 累计 Token：${session.totalTokens}`,
@@ -100,7 +98,7 @@ export function sanitizePersistedSessions(
     }
     const msgs = messagesBySession[item.id]
     const isEmpty = !Array.isArray(msgs) || msgs.length === 0
-    if (isEmpty && !item.archived) {
+    if (isEmpty && !item.archived && !item.nativeTabId) {
       const emptyKey = `${item.agentId}::${item.title.trim()}`
       if (seenEmptyKey.has(emptyKey)) {
         continue
@@ -170,13 +168,15 @@ export function applyDeleteSession(
   recentSessions: CocoRecentSession[]
   messagesBySession: Record<string, CocoChatMessage[]>
   activeSessionId: string | null
+  activeDrawer?: null
 } {
   const nextMessages = { ...messagesBySession }
   delete nextMessages[sessionId]
   return {
     recentSessions: recentSessions.filter((item) => item.id !== sessionId),
     messagesBySession: nextMessages,
-    activeSessionId: activeSessionId === sessionId ? null : activeSessionId
+    activeSessionId: activeSessionId === sessionId ? null : activeSessionId,
+    ...(activeSessionId === sessionId ? { activeDrawer: null } : {})
   }
 }
 
@@ -211,23 +211,18 @@ export async function deleteVaultHistoryIfSupported(target: {
   }
 }
 
-export function dispatchIsolatedCliCommand(
-  getTabs: () => { id: string; ptyId?: string | null }[],
-  tabId: string,
-  agent: CocoAgentEntry,
-  prompt: string,
-  resumeCommand?: string
-): void {
-  const cmd = resumeCommand || buildSafeCliCommand(agent, prompt)
-  const tryWrite = (attempt: number): void => {
-    const target = getTabs().find((t) => t.id === tabId)
-    if (target?.ptyId) {
-      window.api.pty.write(target.ptyId, `${cmd}\r`, 'launch')
-      return
-    }
-    if (attempt < 10) {
-      window.setTimeout(() => tryWrite(attempt + 1), 250)
-    }
+export async function resumeVaultSessionInNativeChat(
+  vaultSession: AiVaultSession,
+  worktreeId: string
+): Promise<'structured' | 'terminal-only'> {
+  if (!adoptsCliConversations(vaultSession.agent)) {
+    return 'terminal-only'
   }
-  tryWrite(0)
+  await resumeAiVaultSessionInNewChat(
+    vaultSession,
+    vaultSession.agent,
+    worktreeId,
+    createNonSecureContextUuid()
+  )
+  return 'structured'
 }

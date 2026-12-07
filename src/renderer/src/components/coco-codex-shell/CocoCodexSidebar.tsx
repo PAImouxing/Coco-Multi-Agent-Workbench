@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, FolderOpen, PanelLeftClose, Plus, SquarePen } from 'lucide-react'
+import { ChevronDown, PanelLeftClose, Plus, SquarePen } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import {
   getAllCocoAgents,
@@ -18,6 +18,7 @@ import { CocoAgentIcon } from './CocoAgentIcons'
 import { CocoSidebarPopovers } from './CocoSidebarPopovers'
 import { CocoSidebarArchivedSection } from './CocoSidebarArchivedSection'
 import { CocoSidebarAgentList } from './CocoSidebarAgentList'
+import { CocoSidebarWorktreeList } from './CocoSidebarWorktreeList'
 
 export function CocoCodexSidebar(): React.JSX.Element | null {
   const sidebarCollapsed = useCocoCodexShellStore((s) => s.sidebarCollapsed)
@@ -34,6 +35,7 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
   const createSession = useCocoCodexShellStore((s) => s.createSession)
   const openVaultSession = useCocoCodexShellStore((s) => s.openVaultSession)
   const selectSession = useCocoCodexShellStore((s) => s.selectSession)
+  const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
   const renameSession = useCocoCodexShellStore((s) => s.renameSession)
   const archiveSession = useCocoCodexShellStore((s) => s.archiveSession)
   const restoreSession = useCocoCodexShellStore((s) => s.restoreSession)
@@ -67,11 +69,11 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
 
   const activeRepo = useMemo(() => {
     if (activeWorktreeId) {
-      for (const repo of repos) {
-        const list = worktreesByRepo[repo.id] ?? []
-        if (list.some((wt) => wt.id === activeWorktreeId)) {
-          return repo
-        }
+      const hit = repos.find((r) =>
+        (worktreesByRepo[r.id] ?? []).some((wt) => wt.id === activeWorktreeId)
+      )
+      if (hit) {
+        return hit
       }
     }
     return repos[0] ?? null
@@ -85,27 +87,22 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
     () => recentSessions.filter((item) => item.archived),
     [recentSessions]
   )
-
   const topVaultSessions = useMemo(() => {
     const existingIds = new Set(recentSessions.map((item) => item.id))
     return vaultSessions.filter((vs) => !existingIds.has(getVaultSessionKey(vs))).slice(0, 8)
   }, [vaultSessions, recentSessions])
-
-  const allWorktrees = useMemo(() => {
-    const out: { id: string; repoName: string; branch: string; displayName: string }[] = []
-    for (const repo of repos) {
-      const list = worktreesByRepo[repo.id] ?? []
-      for (const wt of list) {
-        out.push({
+  const allWorktrees = useMemo(
+    () =>
+      repos.flatMap((repo) =>
+        (worktreesByRepo[repo.id] ?? []).map((wt) => ({
           id: wt.id,
           repoName: repo.displayName,
           branch: wt.branch || 'main',
           displayName: wt.displayName || wt.branch || repo.displayName
-        })
-      }
-    }
-    return out
-  }, [repos, worktreesByRepo])
+        }))
+      ),
+    [repos, worktreesByRepo]
+  )
 
   useEffect(() => {
     if (!repoMenuOpen && !contextMenu) {
@@ -129,13 +126,23 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
     return null
   }
 
-  const handleNewChat = (): void => {
-    const wt = allWorktrees.find((item) => item.id === activeWorktreeId)
-    createSession({
-      title: wt ? `${wt.repoName} · 新对话` : '新对话',
-      worktreeId: wt?.id,
-      branch: wt?.branch
-    })
+  const handleActivateSessionRow = (session: CocoRecentSession): void => {
+    selectSession(session.id)
+    const appState = useAppStore.getState()
+    const targetWtId = session.worktreeId ?? activeWorktreeId ?? undefined
+    if (session.worktreeId) {
+      setActiveWorktree(session.worktreeId)
+    }
+    if (session.nativeTabId && appState.getTab(session.nativeTabId)) {
+      setActiveView('terminal')
+      appState.activateTab(session.nativeTabId, { worktreeId: targetWtId })
+      setActiveDrawer('native-chat')
+      return
+    }
+    if (session.ptyTabId) {
+      appState.setActiveTab(session.ptyTabId)
+    }
+    setActiveDrawer(null)
   }
 
   const handleSelectWorktree = (worktreeId: string): void => {
@@ -168,6 +175,11 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
       setDeleting(false)
       return
     }
+    if (session.nativeTabId) {
+      useAppStore.getState().closeUnifiedTab(session.nativeTabId, {
+        preserveWorktreeSelection: true
+      })
+    }
     if (session.ptyTabId) {
       useAppStore.getState().closeTab(session.ptyTabId)
     }
@@ -177,6 +189,11 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
     deleteSession(session.id)
     setDeleting(false)
     setDeleteTarget(null)
+  }
+
+  const closeDeleteDialog = (): void => {
+    setDeleteTarget(null)
+    setDeleteError(null)
   }
 
   return (
@@ -198,7 +215,14 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
             className="coco-v2-icon-btn"
             title="新建对话"
             aria-label="新建对话"
-            onClick={handleNewChat}
+            onClick={() => {
+              const wt = allWorktrees.find((item) => item.id === activeWorktreeId)
+              createSession({
+                title: wt ? `${wt.repoName} · 新对话` : '新对话',
+                worktreeId: wt?.id,
+                branch: wt?.branch
+              })
+            }}
           >
             <SquarePen size={15} strokeWidth={1.75} />
           </button>
@@ -227,7 +251,7 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
 
             <div className="coco-v2-section-label">
               <span>最近</span>
-              <span>{visibleSessions.length + topVaultSessions.length + allWorktrees.length}</span>
+              <span>{visibleSessions.length + topVaultSessions.length}</span>
             </div>
 
             {visibleSessions.map((session) => {
@@ -238,15 +262,7 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
                   type="button"
                   className="coco-v2-list-item"
                   data-active={activeSessionId === session.id ? 'true' : 'false'}
-                  onClick={() => {
-                    selectSession(session.id)
-                    if (session.worktreeId) {
-                      setActiveWorktree(session.worktreeId)
-                    }
-                    if (session.ptyTabId) {
-                      useAppStore.getState().setActiveTab(session.ptyTabId)
-                    }
-                  }}
+                  onClick={() => handleActivateSessionRow(session)}
                   onContextMenu={(event) => {
                     event.preventDefault()
                     setContextMenu({ session, x: event.clientX, y: event.clientY })
@@ -301,31 +317,24 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
               onRestore={(id) => {
                 restoreSession(id)
                 const found = archivedSessions.find((item) => item.id === id)
-                if (found?.ptyTabId) {
-                  useAppStore.getState().setActiveTab(found.ptyTabId)
+                const appState = useAppStore.getState()
+                if (found?.nativeTabId && appState.getTab(found.nativeTabId)) {
+                  setActiveView('terminal')
+                  appState.activateTab(found.nativeTabId, { worktreeId: found.worktreeId })
+                  setActiveDrawer('native-chat')
+                } else if (found?.ptyTabId) {
+                  appState.setActiveTab(found.ptyTabId)
                 }
               }}
               onContextMenu={(session, x, y) => setContextMenu({ session, x, y })}
             />
 
-            {allWorktrees.slice(0, 8).map((wt) => {
-              const isSelected = activeSessionId === null && activeWorktreeId === wt.id
-              return (
-                <button
-                  key={wt.id}
-                  type="button"
-                  className="coco-v2-list-item"
-                  data-active={isSelected ? 'true' : 'false'}
-                  onClick={() => handleSelectWorktree(wt.id)}
-                >
-                  <span className="coco-v2-item-main">
-                    <FolderOpen size={14} strokeWidth={1.75} />
-                    <span className="coco-v2-item-title">{wt.displayName}</span>
-                  </span>
-                  <span className="coco-v2-item-meta">{wt.branch}</span>
-                </button>
-              )
-            })}
+            <CocoSidebarWorktreeList
+              worktrees={allWorktrees}
+              activeSessionId={activeSessionId}
+              activeWorktreeId={activeWorktreeId}
+              onSelectWorktree={handleSelectWorktree}
+            />
           </>
         ) : null}
 
@@ -351,9 +360,7 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
                 data-active={group.id === activeTeamGroupId ? 'true' : 'false'}
                 onClick={() => setActiveTeamGroupId(group.id)}
               >
-                <span className="coco-v2-item-main">
-                  <span className="coco-v2-item-title">{group.name}</span>
-                </span>
+                <span className="coco-v2-item-title">{group.name}</span>
                 <span className="coco-v2-item-meta">{group.projectName}</span>
               </button>
             ))}
@@ -361,16 +368,11 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
         ) : null}
 
         {activeSection === 'automations' || activeSection === 'customize' ? (
-          <>
-            <div className="coco-v2-section-label">
-              <span>{activeSection === 'automations' ? '定时任务' : '自定义中心'}</span>
-            </div>
-            <div className="coco-v2-popover-note">
-              {activeSection === 'automations'
-                ? '合规提示：无人值守定时任务仅允许配置官方 API Key，严禁使用消费级订阅 OAuth。'
-                : '集中管理插件（MCP / CLI）、技能（Skills）与工作伙伴（Orca Bots）。'}
-            </div>
-          </>
+          <div className="coco-v2-popover-note">
+            {activeSection === 'automations'
+              ? '定时任务合规提示：无人值守任务仅允许使用官方 API Key，严禁使用消费级订阅 OAuth。'
+              : '自定义中心：管理本机插件（MCP / CLI）、技能（Skills）与工作伙伴。'}
+          </div>
         ) : null}
       </div>
 
@@ -397,17 +399,13 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
           setDeleteError(null)
           setDeleteTarget({ session, agentName: ag.name })
         }}
-        onCancelDelete={() => {
-          setDeleteTarget(null)
-          setDeleteError(null)
-        }}
+        onCancelDelete={closeDeleteDialog}
         onConfirmDelete={() => void handleConfirmDelete()}
         onSwitchDeleteToArchive={() => {
           if (deleteTarget) {
             handleArchiveTarget(deleteTarget.session)
           }
-          setDeleteTarget(null)
-          setDeleteError(null)
+          closeDeleteDialog()
         }}
         onCancelRename={() => setRenameTarget(null)}
         onConfirmRename={renameSession}

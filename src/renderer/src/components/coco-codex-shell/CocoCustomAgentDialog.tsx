@@ -1,15 +1,18 @@
 import React, { useState } from 'react'
 import { useCocoCodexShellStore, type CocoAgentKind } from './coco-codex-shell-store'
+import { normalizeValidHttpUrl } from './coco-native-chat-launcher'
 
 export function CocoCustomAgentDialog(): React.JSX.Element | null {
   const open = useCocoCodexShellStore((s) => s.customAgentModalOpen)
   const setOpen = useCocoCodexShellStore((s) => s.setCustomAgentModalOpen)
+  const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
   const addCustomAgent = useCocoCodexShellStore((s) => s.addCustomAgent)
 
   const [name, setName] = useState('')
   const [badgeText, setBadgeText] = useState('')
   const [kind, setKind] = useState<CocoAgentKind>('cli')
   const [commandOrUrl, setCommandOrUrl] = useState('')
+  const [errorText, setErrorText] = useState<string | null>(null)
 
   if (!open) {
     return null
@@ -17,19 +20,31 @@ export function CocoCustomAgentDialog(): React.JSX.Element | null {
 
   const handleSubmit = (event: React.FormEvent): void => {
     event.preventDefault()
-    if (!name.trim()) {
+    const cleanName = name.trim()
+    if (!cleanName) {
+      setErrorText('请输入代理名称。')
       return
     }
-    addCustomAgent({
-      name,
-      badgeText,
-      kind,
-      commandOrUrl
-    })
+    const cleanTarget = commandOrUrl.trim()
+    if (kind === 'web') {
+      const normalizedUrl = normalizeValidHttpUrl(cleanTarget)
+      if (!normalizedUrl) {
+        setErrorText('请输入合法的 http:// 或 https:// 网页地址。')
+        return
+      }
+      addCustomAgent({ name: cleanName, badgeText, kind: 'web', commandOrUrl: normalizedUrl })
+    } else {
+      if (!cleanTarget) {
+        setErrorText('请输入可在本机终端直接执行的 CLI 命令（例如 kimi、aider、opencode）。')
+        return
+      }
+      addCustomAgent({ name: cleanName, badgeText, kind: 'cli', commandOrUrl: cleanTarget })
+    }
     setName('')
     setBadgeText('')
     setCommandOrUrl('')
     setKind('cli')
+    setErrorText(null)
   }
 
   return (
@@ -40,6 +55,7 @@ export function CocoCustomAgentDialog(): React.JSX.Element | null {
       aria-label="添加自定义代理"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
+          setErrorText(null)
           setOpen(false)
         }
       }}
@@ -47,8 +63,8 @@ export function CocoCustomAgentDialog(): React.JSX.Element | null {
       <form className="coco-v2-modal" onSubmit={handleSubmit}>
         <h2 className="coco-v2-modal-title">添加自定义代理</h2>
         <p className="coco-v2-modal-desc">
-          仅支持原样拉起本机官方 CLI、配置官方 API Key 或内置浏览器访问，不提取/转发第三方消费订阅
-          OAuth。
+          仅接入真实可用入口：本机已安装的官方 CLI（自动匹配原生结构化对话或独立
+          PTY），或通过内置浏览器人工访问的网页端。
         </p>
 
         <div className="coco-v2-field">
@@ -58,9 +74,12 @@ export function CocoCustomAgentDialog(): React.JSX.Element | null {
           <input
             id="coco-agent-name"
             className="coco-v2-input"
-            placeholder="例如：Kimi CLI / DeepSeek API"
+            placeholder="例如：Kimi CLI / DeepSeek 网页端"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value)
+              setErrorText(null)
+            }}
             autoFocus
             required
           />
@@ -73,7 +92,7 @@ export function CocoCustomAgentDialog(): React.JSX.Element | null {
           <input
             id="coco-agent-badge"
             className="coco-v2-input"
-            placeholder="例如：KM 或 D"
+            placeholder="例如：KM 或 DS"
             maxLength={2}
             value={badgeText}
             onChange={(e) => setBadgeText(e.target.value)}
@@ -87,23 +106,21 @@ export function CocoCustomAgentDialog(): React.JSX.Element | null {
               type="button"
               className="coco-v2-pill-btn"
               data-active={kind === 'cli' ? 'true' : 'false'}
-              onClick={() => setKind('cli')}
+              onClick={() => {
+                setKind('cli')
+                setErrorText(null)
+              }}
             >
               本机官方 CLI
             </button>
             <button
               type="button"
               className="coco-v2-pill-btn"
-              data-active={kind === 'api' ? 'true' : 'false'}
-              onClick={() => setKind('api')}
-            >
-              官方 API Key
-            </button>
-            <button
-              type="button"
-              className="coco-v2-pill-btn"
               data-active={kind === 'web' ? 'true' : 'false'}
-              onClick={() => setKind('web')}
+              onClick={() => {
+                setKind('web')
+                setErrorText(null)
+              }}
             >
               内置浏览器网页端
             </button>
@@ -112,11 +129,7 @@ export function CocoCustomAgentDialog(): React.JSX.Element | null {
 
         <div className="coco-v2-field">
           <label className="coco-v2-field-label" htmlFor="coco-agent-target">
-            {kind === 'web'
-              ? '网页地址'
-              : kind === 'api'
-                ? '官方 API Base URL（可选）'
-                : '本机 CLI 命令'}
+            {kind === 'web' ? '网页地址（https://）' : '本机可执行 CLI 命令'}
           </label>
           <input
             id="coco-agent-target"
@@ -124,21 +137,42 @@ export function CocoCustomAgentDialog(): React.JSX.Element | null {
             placeholder={
               kind === 'web'
                 ? 'https://chat.deepseek.com'
-                : kind === 'api'
-                  ? 'https://api.deepseek.com/v1'
-                  : '例如：aider / gemini'
+                : '例如：kimi / aider / opencode / qwen-code'
             }
             value={commandOrUrl}
-            onChange={(e) => setCommandOrUrl(e.target.value)}
+            onChange={(e) => {
+              setCommandOrUrl(e.target.value)
+              setErrorText(null)
+            }}
+            required
           />
         </div>
 
+        {errorText ? <div className="coco-v2-dialog-error">{errorText}</div> : null}
+
         <div className="coco-v2-modal-footer">
-          <button type="button" className="coco-v2-btn-secondary" onClick={() => setOpen(false)}>
+          <button
+            type="button"
+            className="coco-v2-btn-secondary"
+            onClick={() => {
+              setOpen(false)
+              setActiveSection('settings')
+            }}
+          >
+            前往设置配 API Key
+          </button>
+          <button
+            type="button"
+            className="coco-v2-btn-secondary"
+            onClick={() => {
+              setErrorText(null)
+              setOpen(false)
+            }}
+          >
             取消
           </button>
           <button type="submit" className="coco-v2-btn-primary">
-            添加到代理列表
+            添加代理
           </button>
         </div>
       </form>

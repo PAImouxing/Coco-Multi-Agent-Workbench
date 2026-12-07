@@ -36,7 +36,25 @@ export function CocoCodexRail(): React.JSX.Element {
 
   const [openPopover, setOpenPopover] = useState<RailPopoverKind>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [appVersion, setAppVersion] = useState('')
   const popoverRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void window.api.updater
+      ?.getVersion?.()
+      .then((ver) => {
+        if (!cancelled && typeof ver === 'string' && ver.trim()) {
+          setAppVersion(ver.trim())
+        }
+      })
+      .catch(() => {
+        // 浏览器预览环境无 updater 时静默忽略
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const allAgents = useMemo(() => getAllCocoAgents(customAgents), [customAgents])
   const currentAgent = useMemo(
@@ -295,7 +313,9 @@ export function CocoCodexRail(): React.JSX.Element {
           style={{ left: 56, bottom: 14, width: 236 }}
           role="menu"
         >
-          <div className="coco-v2-popover-title">Coco 工作台 · v1.2.1 极简壳</div>
+          <div className="coco-v2-popover-title">
+            {appVersion ? `Coco 工作台 · v${appVersion}` : 'Coco 工作台'}
+          </div>
           <button
             type="button"
             className="coco-v2-popover-btn"

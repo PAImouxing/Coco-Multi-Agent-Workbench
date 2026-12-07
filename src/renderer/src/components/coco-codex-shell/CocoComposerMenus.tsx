@@ -1,9 +1,18 @@
 import React from 'react'
 import { Check, Folder, FolderPlus } from 'lucide-react'
 import { CocoAgentIcon } from './CocoAgentIcons'
-import type { CocoAgentEntry, CocoThinkingLevel } from './coco-codex-shell-store'
+import {
+  DEFAULT_MODEL_SENTINEL,
+  type CocoAgentEntry,
+  type CocoThinkingLevel
+} from './coco-codex-shell-store'
 
 export type ComposerDropdownKind = 'agent' | 'model' | 'thinking' | 'trayMore' | 'project' | null
+
+export type ComposerModelOption = {
+  id: string
+  label: string
+}
 
 const THINKING_LEVELS: CocoThinkingLevel[] = ['低', '中', '高']
 
@@ -14,14 +23,16 @@ export function CocoComposerMenus(props: {
   allWorktrees: { id: string; displayName: string; branch: string }[]
   allAgents: CocoAgentEntry[]
   currentAgent: CocoAgentEntry
-  currentModel: string
+  currentModelId: string
+  modelOptions: readonly ComposerModelOption[]
+  loadingModels: boolean
   thinkingLevel: CocoThinkingLevel
   onClose: () => void
   onSelectWorktree: (worktreeId: string) => void
   onOpenAddRepo: () => void
   onOpenCreateWorktree: () => void
   onSelectAgent: (agentId: string) => void
-  onSelectModel: (agentId: string, model: string) => void
+  onSelectModel: (agentId: string, modelId: string) => void
   onSelectThinking: (level: CocoThinkingLevel) => void
   onOpenTerminal: () => void
   onOpenDiff: () => void
@@ -33,7 +44,9 @@ export function CocoComposerMenus(props: {
     allWorktrees,
     allAgents,
     currentAgent,
-    currentModel,
+    currentModelId,
+    modelOptions,
+    loadingModels,
     thinkingLevel,
     onClose,
     onSelectWorktree,
@@ -125,24 +138,43 @@ export function CocoComposerMenus(props: {
       <div
         ref={menuRef}
         className="coco-v2-popover"
-        style={{ left: menuPos.left, bottom: menuPos.bottom, minWidth: 210 }}
+        style={{ left: menuPos.left, bottom: menuPos.bottom, minWidth: 224 }}
         role="menu"
       >
-        <div className="coco-v2-popover-title">{currentAgent.name} 模型</div>
-        {currentAgent.models.map((model) => (
+        <div className="coco-v2-popover-title">
+          {currentAgent.name} 模型{loadingModels ? '（读取本机目录…）' : ''}
+        </div>
+        <button
+          type="button"
+          className="coco-v2-popover-btn"
+          onClick={() => {
+            onSelectModel(currentAgent.id, DEFAULT_MODEL_SENTINEL)
+            onClose()
+          }}
+        >
+          <span>跟随 CLI 默认</span>
+          {currentModelId === DEFAULT_MODEL_SENTINEL ? <Check size={14} /> : null}
+        </button>
+        {modelOptions.length > 0 ? <div className="coco-v2-popover-divider" /> : null}
+        {modelOptions.map((model) => (
           <button
-            key={model}
+            key={model.id}
             type="button"
             className="coco-v2-popover-btn"
             onClick={() => {
-              onSelectModel(currentAgent.id, model)
+              onSelectModel(currentAgent.id, model.id)
               onClose()
             }}
           >
-            <span>{model}</span>
-            {model === currentModel ? <Check size={14} /> : null}
+            <span className="coco-v2-item-title">{model.label}</span>
+            {model.id === currentModelId ? <Check size={14} /> : null}
           </button>
         ))}
+        {!loadingModels && modelOptions.length === 0 ? (
+          <div className="coco-v2-popover-note">
+            当前代理未返回独立模型目录，发送时将直接使用该 CLI 默认配置；进入原生对话后可继续切换。
+          </div>
+        ) : null}
       </div>
     )
   }
@@ -201,7 +233,7 @@ export function CocoComposerMenus(props: {
             onOpenTerminal()
           }}
         >
-          <span>打开真 PTY 官方 CLI 终端</span>
+          <span>打开真 PTY 终端</span>
         </button>
         <button
           type="button"

@@ -4,12 +4,20 @@ import type {
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
+export const DEFAULT_MODEL_SENTINEL = '__cli_default__'
+
 export type CocoShellSection = 'chat' | 'team' | 'automations' | 'customize' | 'settings'
-export type CocoAgentKind = 'cli' | 'api' | 'web'
+export type CocoAgentKind = 'cli' | 'web'
 export type CocoAgentIconKind = 'claude' | 'codex' | 'antigravity' | 'gemini' | 'custom'
-export type CocoDrawerKind = 'diff' | 'terminal' | 'preview' | null
+export type CocoDrawerKind = 'diff' | 'terminal' | 'preview' | 'native-chat' | null
 export type CocoThinkingLevel = '低' | '中' | '高'
 export type CocoPermissionMode = 'approve' | 'auto'
+
+export type CocoAttachedFile = {
+  name: string
+  path: string
+  hasAbsolutePath: boolean
+}
 
 export type CocoChatMessage = {
   id: string
@@ -17,7 +25,6 @@ export type CocoChatMessage = {
   content: string
   agentId: string
   model: string
-  steps?: string[]
   createdAt: number
 }
 
@@ -40,7 +47,6 @@ export type CocoAgentEntry = {
   badgeText?: string
   commandOrUrl?: string
   builtIn: boolean
-  models: string[]
   defaultModel: string
 }
 
@@ -50,7 +56,9 @@ export type CocoRecentSession = {
   agentId: string
   worktreeId?: string
   branch?: string
+  nativeTabId?: string
   ptyTabId?: string
+  ptyStarted?: boolean
   vaultSessionId?: string
   vaultAgent?: AiVaultAgent
   vaultFilePath?: string
@@ -68,6 +76,9 @@ export type PersistedShellState = {
   recentSessions: CocoRecentSession[]
   activeSessionId: string | null
   messagesBySession: Record<string, CocoChatMessage[]>
+  selectedModelByAgent: Record<string, string>
+  thinkingLevel: CocoThinkingLevel
+  permissionMode: CocoPermissionMode
 }
 
 export type CocoCodexShellState = {
@@ -84,29 +95,25 @@ export type CocoCodexShellState = {
   thinkingLevel: CocoThinkingLevel
   permissionMode: CocoPermissionMode
   messagesBySession: Record<string, CocoChatMessage[]>
-  localTokensByAgent: Record<
-    string,
-    { totalTokens: number; contextUsed: number; contextMax: number }
-  >
   teamGroups: CocoTeamGroup[]
   activeTeamGroupId: string
   vaultSessions: AiVaultSession[]
-  attachedFiles: string[]
+  attachedFiles: CocoAttachedFile[]
   setVaultSessions: (sessions: AiVaultSession[]) => void
-  addAttachedFile: (fileName: string) => void
-  removeAttachedFile: (fileName: string) => void
+  addAttachedFile: (file: CocoAttachedFile) => void
+  removeAttachedFile: (filePath: string) => void
   clearAttachedFiles: () => void
   setShellEnabled: (enabled: boolean) => void
   setActiveSection: (section: CocoShellSection) => void
   toggleSidebarCollapsed: () => void
   setActiveAgentId: (agentId: string) => void
-  setAgentModel: (agentId: string, model: string) => void
+  setAgentModel: (agentId: string, modelId: string) => void
   setThinkingLevel: (level: CocoThinkingLevel) => void
   togglePermissionMode: () => void
-  sendMessage: (
+  recordUserMessage: (
     content: string,
-    context?: { worktreeId?: string; branch?: string; projectName?: string }
-  ) => void
+    context?: { worktreeId?: string; branch?: string }
+  ) => CocoRecentSession | null
   addTeamGroup: (input: { name: string; projectName: string }) => void
   setActiveTeamGroupId: (groupId: string) => void
   updateTeamRole: (
@@ -134,7 +141,9 @@ export type CocoCodexShellState = {
   restoreSession: (sessionId: string) => void
   deleteSession: (sessionId: string) => void
   removeVaultSessionById: (vaultId: string) => void
+  bindSessionNativeTab: (sessionId: string, nativeTabId: string) => void
   bindSessionPtyTab: (sessionId: string, ptyTabId: string) => void
+  markSessionPtyStarted: (sessionId: string) => void
   setActiveDrawer: (drawer: CocoDrawerKind) => void
   toggleDrawer: (drawer: Exclude<CocoDrawerKind, null>) => void
   setCustomAgentModalOpen: (open: boolean) => void
@@ -150,8 +159,7 @@ export const BUILTIN_COCO_AGENTS: CocoAgentEntry[] = [
     iconKind: 'claude',
     commandOrUrl: 'claude',
     builtIn: true,
-    models: ['Claude Sonnet 4', 'Claude Opus 4.1', 'Claude Haiku 4'],
-    defaultModel: 'Claude Sonnet 4'
+    defaultModel: DEFAULT_MODEL_SENTINEL
   },
   {
     id: 'codex',
@@ -160,8 +168,7 @@ export const BUILTIN_COCO_AGENTS: CocoAgentEntry[] = [
     iconKind: 'codex',
     commandOrUrl: 'codex',
     builtIn: true,
-    models: ['GPT-5.4', 'GPT-5.4 Mini', 'o3'],
-    defaultModel: 'GPT-5.4'
+    defaultModel: DEFAULT_MODEL_SENTINEL
   },
   {
     id: 'antigravity',
@@ -170,8 +177,7 @@ export const BUILTIN_COCO_AGENTS: CocoAgentEntry[] = [
     iconKind: 'antigravity',
     commandOrUrl: 'agy -p',
     builtIn: true,
-    models: ['Gemini 3 Pro', 'Gemini 3 Flash'],
-    defaultModel: 'Gemini 3 Pro'
+    defaultModel: DEFAULT_MODEL_SENTINEL
   },
   {
     id: 'gemini-web',
@@ -180,10 +186,44 @@ export const BUILTIN_COCO_AGENTS: CocoAgentEntry[] = [
     iconKind: 'gemini',
     commandOrUrl: 'https://gemini.google.com',
     builtIn: true,
-    models: ['Gemini Web (内置浏览器)'],
-    defaultModel: 'Gemini Web (内置浏览器)'
+    defaultModel: DEFAULT_MODEL_SENTINEL
   }
 ]
+
+function sanitizeCustomAgent(raw: unknown): CocoAgentEntry | null {
+  if (!raw || typeof raw !== 'object') {
+    return null
+  }
+  const entry = new Map<string, unknown>(Object.entries(raw))
+  const id = typeof entry.get('id') === 'string' ? String(entry.get('id')).trim() : ''
+  const name = typeof entry.get('name') === 'string' ? String(entry.get('name')).trim() : ''
+  if (!id || !name) {
+    return null
+  }
+  const rawKind = entry.get('kind')
+  const kind: CocoAgentKind = rawKind === 'web' ? 'web' : 'cli'
+  const commandOrUrl =
+    typeof entry.get('commandOrUrl') === 'string' ? String(entry.get('commandOrUrl')).trim() : ''
+  const badgeText =
+    typeof entry.get('badgeText') === 'string' ? String(entry.get('badgeText')).trim() : undefined
+  return {
+    id,
+    name,
+    kind,
+    iconKind: 'custom',
+    badgeText,
+    commandOrUrl: commandOrUrl || undefined,
+    builtIn: false,
+    defaultModel: DEFAULT_MODEL_SENTINEL
+  }
+}
+
+export function sanitizePersistedCustomAgents(raw: unknown): CocoAgentEntry[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  return raw.map(sanitizeCustomAgent).filter((item): item is CocoAgentEntry => item !== null)
+}
 
 export function readPersistedState(): Partial<PersistedShellState> {
   try {
@@ -228,25 +268,11 @@ export function persistShellSnapshot(state: CocoCodexShellState): void {
     customAgents: state.customAgents,
     recentSessions: state.recentSessions,
     activeSessionId: state.activeSessionId,
-    messagesBySession: state.messagesBySession
+    messagesBySession: state.messagesBySession,
+    selectedModelByAgent: state.selectedModelByAgent,
+    thinkingLevel: state.thinkingLevel,
+    permissionMode: state.permissionMode
   })
-}
-
-export const DEFAULT_SELECTED_MODELS: Record<string, string> = {
-  claude: 'Claude Sonnet 4',
-  codex: 'GPT-5.4',
-  antigravity: 'Gemini 3 Pro',
-  'gemini-web': 'Gemini Web (内置浏览器)'
-}
-
-export const DEFAULT_LOCAL_TOKENS: Record<
-  string,
-  { totalTokens: number; contextUsed: number; contextMax: number }
-> = {
-  claude: { totalTokens: 0, contextUsed: 0, contextMax: 200_000 },
-  codex: { totalTokens: 0, contextUsed: 0, contextMax: 512_000 },
-  antigravity: { totalTokens: 0, contextUsed: 0, contextMax: 1_000_000 },
-  'gemini-web': { totalTokens: 0, contextUsed: 0, contextMax: 1_000_000 }
 }
 
 export const DEFAULT_TEAM_GROUPS: CocoTeamGroup[] = [

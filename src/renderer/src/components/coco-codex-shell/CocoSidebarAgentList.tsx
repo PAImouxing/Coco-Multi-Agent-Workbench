@@ -61,9 +61,7 @@ export function CocoSidebarAgentList(props: {
             ) : isSelected ? (
               <span className="coco-v2-status-dot" aria-label="当前代理" />
             ) : (
-              <span className="coco-v2-item-meta">
-                {agent.kind === 'web' ? '网页端' : agent.kind === 'api' ? 'API' : 'CLI'}
-              </span>
+              <span className="coco-v2-item-meta">{agent.kind === 'web' ? '网页端' : 'CLI'}</span>
             )}
           </div>
         )

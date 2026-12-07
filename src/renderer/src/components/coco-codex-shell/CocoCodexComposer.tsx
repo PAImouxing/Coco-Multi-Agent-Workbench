@@ -15,12 +15,20 @@ import {
 } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useTeamAgentModelCatalog } from '@/components/team-preset/useTeamAgentModelCatalog'
 import {
+  DEFAULT_MODEL_SENTINEL,
   getAllCocoAgents,
   useCocoCodexShellStore,
-  type CocoAgentEntry
+  type CocoAgentEntry,
+  type CocoRecentSession
 } from './coco-codex-shell-store'
 import { resolveCocoAgentQuota, sumVaultTokensForAgent } from './coco-codex-quota-helper'
+import {
+  formatPromptWithAttachments,
+  resolveAttachedFileEntry,
+  resolveTuiAgentForCocoEntry
+} from './coco-native-chat-launcher'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import { CocoComposerMenus, type ComposerDropdownKind } from './CocoComposerMenus'
 
@@ -40,12 +48,26 @@ export function CocoCodexComposer(props: {
   projectName: string
   branchName: string
   worktreeId?: string
+  hostLabel: string
+  onOpenSettings: () => void
   onOpenTerminal: () => void
   onOpenDiff: () => void
-  onExecuteAgentPrompt: (agent: CocoAgentEntry, prompt: string) => void
+  onExecuteAgentPrompt: (
+    agent: CocoAgentEntry,
+    prompt: string,
+    session: CocoRecentSession | null
+  ) => void
 }): React.JSX.Element {
-  const { projectName, branchName, worktreeId, onOpenTerminal, onOpenDiff, onExecuteAgentPrompt } =
-    props
+  const {
+    projectName,
+    branchName,
+    worktreeId,
+    hostLabel,
+    onOpenSettings,
+    onOpenTerminal,
+    onOpenDiff,
+    onExecuteAgentPrompt
+  } = props
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
@@ -55,12 +77,11 @@ export function CocoCodexComposer(props: {
   const setThinkingLevel = useCocoCodexShellStore((s) => s.setThinkingLevel)
   const permissionMode = useCocoCodexShellStore((s) => s.permissionMode)
   const togglePermissionMode = useCocoCodexShellStore((s) => s.togglePermissionMode)
-  const localTokensByAgent = useCocoCodexShellStore((s) => s.localTokensByAgent)
   const vaultSessions = useCocoCodexShellStore((s) => s.vaultSessions)
   const attachedFiles = useCocoCodexShellStore((s) => s.attachedFiles)
   const addAttachedFile = useCocoCodexShellStore((s) => s.addAttachedFile)
   const removeAttachedFile = useCocoCodexShellStore((s) => s.removeAttachedFile)
-  const sendMessage = useCocoCodexShellStore((s) => s.sendMessage)
+  const recordUserMessage = useCocoCodexShellStore((s) => s.recordUserMessage)
 
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
@@ -82,7 +103,25 @@ export function CocoCodexComposer(props: {
     () => allAgents.find((a) => a.id === activeAgentId) ?? allAgents[0],
     [allAgents, activeAgentId]
   )
-  const currentModel = selectedModelByAgent[currentAgent.id] || currentAgent.defaultModel
+  const currentTuiAgent = useMemo(() => resolveTuiAgentForCocoEntry(currentAgent), [currentAgent])
+  const catalogIds = useMemo(() => (currentTuiAgent ? [currentTuiAgent] : []), [currentTuiAgent])
+  const modelCatalog = useTeamAgentModelCatalog(catalogIds, openMenu === 'model')
+  const discoveredModels = useMemo(
+    () => (currentTuiAgent ? (modelCatalog.discoveredByAgent[currentTuiAgent] ?? []) : []),
+    [currentTuiAgent, modelCatalog.discoveredByAgent]
+  )
+  const loadingModels = currentTuiAgent ? modelCatalog.loadingAgents.has(currentTuiAgent) : false
+  const currentModelId = selectedModelByAgent[currentAgent.id] || DEFAULT_MODEL_SENTINEL
+  const currentModelLabel = useMemo(() => {
+    if (currentAgent.kind === 'web') {
+      return '内置浏览器'
+    }
+    if (currentModelId === DEFAULT_MODEL_SENTINEL) {
+      return '默认模型'
+    }
+    const found = discoveredModels.find((item) => item.id === currentModelId)
+    return found?.label ?? currentModelId
+  }, [currentAgent.kind, currentModelId, discoveredModels])
 
   const allWorktrees = useMemo(() => {
     const out: { id: string; displayName: string; branch: string }[] = []
@@ -103,51 +142,32 @@ export function CocoCodexComposer(props: {
     [currentAgent, rateLimits]
   )
 
-  // 实时合规微指标：融合本机 aiVault 只读会话 + claudeUsage/codexUsage + rateLimits（含 Antigravity buckets）
+  // 仅呈现本机可核验的真实 Token 与真实额度，零前端编造估算
   const metrics = useMemo(() => {
-    const local = localTokensByAgent[currentAgent.id] ?? {
-      totalTokens: 0,
-      contextUsed: 0,
-      contextMax: 200_000
-    }
     const vaultTotal = sumVaultTokensForAgent(vaultSessions, currentAgent.id)
-    let totalTok = local.totalTokens + vaultTotal
-    let cacheRateText = vaultTotal > 0 ? '本机实测' : '本地统计'
+    let totalTok = vaultTotal
+    let cacheRateText = vaultTotal > 0 ? '本机实测' : '暂无历史统计'
     if (currentAgent.id === 'claude' && claudeSummary) {
       totalTok = Math.max(totalTok, claudeSummary.inputTokens + claudeSummary.outputTokens)
       const totalIn = claudeSummary.inputTokens + claudeSummary.cacheReadTokens
       if (totalIn > 0) {
         const hit = Math.round((claudeSummary.cacheReadTokens / totalIn) * 1000) / 10
-        cacheRateText = `命中 ${hit}%`
+        cacheRateText = `缓存 ${hit}%`
       }
     } else if (currentAgent.id === 'codex' && codexSummary) {
       totalTok = Math.max(totalTok, codexSummary.totalTokens)
       const totalIn = codexSummary.inputTokens + codexSummary.cachedInputTokens
       if (totalIn > 0) {
         const hit = Math.round((codexSummary.cachedInputTokens / totalIn) * 1000) / 10
-        cacheRateText = `命中 ${hit}%`
+        cacheRateText = `缓存 ${hit}%`
       }
     }
-
-    const ctxPct =
-      local.contextMax > 0
-        ? Math.min(100, Math.round((local.contextUsed / local.contextMax) * 100))
-        : 0
-
     return {
-      tokenLabel: `${formatCompactTokens(totalTok)} tok · ${cacheRateText}`,
-      ctxLabel: `${formatCompactTokens(local.contextUsed)}/${formatCompactTokens(local.contextMax)} · ${ctxPct}%`,
-      ctxPct,
+      tokenLabel:
+        totalTok > 0 ? `${formatCompactTokens(totalTok)} tok · ${cacheRateText}` : cacheRateText,
       limitLabel: quotaSnapshot.shortBarText
     }
-  }, [
-    currentAgent,
-    localTokensByAgent,
-    vaultSessions,
-    claudeSummary,
-    codexSummary,
-    quotaSnapshot.shortBarText
-  ])
+  }, [currentAgent.id, vaultSessions, claudeSummary, codexSummary, quotaSnapshot.shortBarText])
 
   useEffect(() => {
     if (!openMenu) {
@@ -182,7 +202,7 @@ export function CocoCodexComposer(props: {
     }
     const rect = target.getBoundingClientRect()
     setMenuPos({
-      left: Math.max(16, Math.min(rect.left, window.innerWidth - 236)),
+      left: Math.max(16, Math.min(rect.left, window.innerWidth - 240)),
       bottom: window.innerHeight - rect.top + 8
     })
     setOpenMenu(kind)
@@ -193,28 +213,27 @@ export function CocoCodexComposer(props: {
     if (!clean) {
       return
     }
-    const fullPrompt =
-      attachedFiles.length > 0 ? `[附加文件: ${attachedFiles.join(', ')}]\n${clean}` : clean
-    sendMessage(fullPrompt, { worktreeId, branch: branchName, projectName })
+    const fullPrompt = formatPromptWithAttachments(clean, attachedFiles)
+    const session = recordUserMessage(fullPrompt, { worktreeId, branch: branchName })
     setDraft('')
-    onExecuteAgentPrompt(currentAgent, fullPrompt)
+    onExecuteAgentPrompt(currentAgent, fullPrompt, session)
     void fetchRateLimits()
   }
-
-  const ringRadius = 5.5
-  const ringCircumference = 2 * Math.PI * ringRadius
-  const ringOffset = ringCircumference * (1 - metrics.ctxPct / 100)
 
   return (
     <div className="coco-v2-composer-dock">
       <div className="coco-v2-composer-wrap">
-        {/* 上层浅灰单色线性托盘 */}
         <div className="coco-v2-composer-tray">
           <div className="coco-v2-tray-group">
-            <span className="coco-v2-tray-btn" title="本地运行环境">
+            <button
+              type="button"
+              className="coco-v2-tray-btn"
+              title="查看执行主机与连接设置"
+              onClick={onOpenSettings}
+            >
               <Laptop size={13} strokeWidth={1.75} />
-              <span>此计算机</span>
-            </span>
+              <span>{hostLabel}</span>
+            </button>
             <button
               type="button"
               className="coco-v2-tray-btn"
@@ -247,20 +266,19 @@ export function CocoCodexComposer(props: {
           </button>
         </div>
 
-        {/* 下层纯白大圆角浮起输入卡 */}
         <div className="coco-v2-composer-card">
           {attachedFiles.length > 0 ? (
             <div className="coco-v2-msg-actions" style={{ marginBottom: 6 }}>
               {attachedFiles.map((file) => (
-                <span key={file} className="coco-v2-branch-pill">
+                <span key={file.path} className="coco-v2-branch-pill" title={file.path}>
                   <Paperclip size={11} />
-                  <span>{file}</span>
+                  <span>{file.name}</span>
                   <button
                     type="button"
                     className="coco-v2-icon-btn"
                     style={{ width: 16, height: 16 }}
-                    aria-label={`移除 ${file}`}
-                    onClick={() => removeAttachedFile(file)}
+                    aria-label={`移除 ${file.name}`}
+                    onClick={() => removeAttachedFile(file.path)}
                   >
                     <X size={10} />
                   </button>
@@ -272,7 +290,7 @@ export function CocoCodexComposer(props: {
           <textarea
             className="coco-v2-composer-textarea"
             rows={2}
-            placeholder="随心输入，Enter 发送，Shift + Enter 换行"
+            placeholder="随心输入，Enter 发送至原生结构化对话，Shift + Enter 换行"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -294,7 +312,7 @@ export function CocoCodexComposer(props: {
             onChange={(e) => {
               const files = Array.from(e.target.files ?? [])
               for (const file of files) {
-                addAttachedFile(file.name)
+                addAttachedFile(resolveAttachedFileEntry(file, window.api.fs?.getPathForFile))
               }
               e.target.value = ''
             }}
@@ -305,53 +323,29 @@ export function CocoCodexComposer(props: {
               <button
                 type="button"
                 className="coco-v2-icon-btn"
-                title="附加本地文件上下文"
+                title="附加本地文件真实路径"
                 aria-label="附加文件"
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Plus size={15} />
               </button>
 
-              <button
-                type="button"
-                className="coco-v2-select-trigger"
-                onClick={togglePermissionMode}
-                title="点击切换执行审批模式"
-              >
-                {permissionMode === 'approve' ? <ShieldCheck size={13} /> : <Zap size={13} />}
-                <span>{permissionMode === 'approve' ? '帮我批准' : '自动执行'}</span>
-              </button>
+              {currentAgent.kind !== 'web' ? (
+                <button
+                  type="button"
+                  className="coco-v2-select-trigger"
+                  onClick={togglePermissionMode}
+                  title="点击切换执行审批模式（真实下发至原生对话 permissionMode）"
+                >
+                  {permissionMode === 'approve' ? <ShieldCheck size={13} /> : <Zap size={13} />}
+                  <span>{permissionMode === 'approve' ? '帮我批准' : '自动执行'}</span>
+                </button>
+              ) : null}
 
-              {/* 3 项合规实时微指标（随当前代理动态联动） */}
-              <div className="coco-v2-metrics-strip" aria-label="当前代理实时指标">
-                <span className="coco-v2-metric-chip" title="本机累计 Token 与缓存命中率">
+              <div className="coco-v2-metrics-strip" aria-label="当前代理真实指标">
+                <span className="coco-v2-metric-chip" title="本机真实累计 Token 与缓存命中率">
                   <Database size={12} strokeWidth={1.7} />
                   <span>{metrics.tokenLabel}</span>
-                </span>
-                <span className="coco-v2-metric-chip" title="当前会话上下文占用">
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                    <circle
-                      cx="7"
-                      cy="7"
-                      r={ringRadius}
-                      fill="none"
-                      strokeWidth="1.8"
-                      className="coco-v2-ring-track"
-                    />
-                    <circle
-                      cx="7"
-                      cy="7"
-                      r={ringRadius}
-                      fill="none"
-                      strokeWidth="1.8"
-                      strokeDasharray={ringCircumference}
-                      strokeDashoffset={ringOffset}
-                      strokeLinecap="round"
-                      transform="rotate(-90 7 7)"
-                      className="coco-v2-ring-fill"
-                    />
-                  </svg>
-                  <span>{metrics.ctxLabel}</span>
                 </span>
                 <span className="coco-v2-metric-chip" title="当前代理额度（按需读取）">
                   <Clock size={12} strokeWidth={1.7} />
@@ -361,30 +355,34 @@ export function CocoCodexComposer(props: {
             </div>
 
             <div className="coco-v2-composer-right">
-              <button
-                type="button"
-                className="coco-v2-select-trigger"
-                data-open={openMenu === 'model' ? 'true' : 'false'}
-                onClick={(e) => openPopoverAt('model', e.currentTarget)}
-              >
-                <span>{currentModel}</span>
-                <ChevronDown size={12} />
-              </button>
+              {currentAgent.kind !== 'web' ? (
+                <>
+                  <button
+                    type="button"
+                    className="coco-v2-select-trigger"
+                    data-open={openMenu === 'model' ? 'true' : 'false'}
+                    onClick={(e) => openPopoverAt('model', e.currentTarget)}
+                  >
+                    <span>{currentModelLabel}</span>
+                    <ChevronDown size={12} />
+                  </button>
 
-              <button
-                type="button"
-                className="coco-v2-select-trigger"
-                data-open={openMenu === 'thinking' ? 'true' : 'false'}
-                onClick={(e) => openPopoverAt('thinking', e.currentTarget)}
-              >
-                <span>{thinkingLevel}</span>
-                <ChevronDown size={12} />
-              </button>
+                  <button
+                    type="button"
+                    className="coco-v2-select-trigger"
+                    data-open={openMenu === 'thinking' ? 'true' : 'false'}
+                    onClick={(e) => openPopoverAt('thinking', e.currentTarget)}
+                  >
+                    <span>{thinkingLevel}</span>
+                    <ChevronDown size={12} />
+                  </button>
+                </>
+              ) : null}
 
               <button
                 type="button"
                 className="coco-v2-send-btn"
-                title="发送并执行"
+                title="发送并启动原生对话"
                 aria-label="发送消息"
                 disabled={!draft.trim()}
                 onClick={handleSend}
@@ -403,7 +401,9 @@ export function CocoCodexComposer(props: {
         allWorktrees={allWorktrees}
         allAgents={allAgents}
         currentAgent={currentAgent}
-        currentModel={currentModel}
+        currentModelId={currentModelId}
+        modelOptions={discoveredModels}
+        loadingModels={loadingModels}
         thinkingLevel={thinkingLevel}
         onClose={() => setOpenMenu(null)}
         onSelectWorktree={setActiveWorktree}

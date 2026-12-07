@@ -137,14 +137,14 @@ export function resolveCocoAgentQuota(
   }
 
   return {
-    sourceLabel: `${agent.name}（${agent.kind === 'api' ? '官方 API Key' : '自定义 CLI'}）`,
+    sourceLabel: `${agent.name}（自定义 CLI）`,
     primaryLabel: '计费模式',
-    primaryValue: agent.kind === 'api' ? '按量计费' : '本机 CLI',
+    primaryValue: '本机 CLI',
     secondaryLabel: '状态',
     secondaryValue: '无额外轮询开销',
-    shortBarText: agent.kind === 'api' ? '官方 API Key' : '自定义 CLI',
+    shortBarText: '自定义 CLI',
     buckets: [],
-    complianceNote: '使用用户自配官方 CLI 或官方 API Key，无第三方反代风险。',
+    complianceNote: '使用用户本机已安装的官方 CLI，无第三方反代风险。',
     canRefresh: false
   }
 }
