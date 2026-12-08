@@ -3,14 +3,19 @@ import { Archive, FolderOpen, FolderPlus, GitBranchPlus, Trash2 } from 'lucide-r
 import { CocoTextPromptDialog } from './CocoTextPromptDialog'
 import { CocoDeleteSessionDialog } from './CocoDeleteSessionDialog'
 import type { CocoRecentSession } from './coco-codex-shell-store'
+import type {
+  SidebarContextMenuState,
+  SidebarDeleteTargetState
+} from './coco-vault-session-actions'
+import { clampContextMenuPosition, type SidebarSelectionScope } from './coco-sidebar-selection'
 
 export function CocoSidebarPopovers(props: {
   menuRef: React.RefObject<HTMLDivElement | null>
   repoMenuOpen: boolean
   allWorktrees: { id: string; repoName: string; branch: string; displayName: string }[]
-  contextMenu: { session: CocoRecentSession; isRawVault?: boolean; x: number; y: number } | null
+  contextMenu: SidebarContextMenuState | null
   renameTarget: CocoRecentSession | null
-  deleteTarget: { session: CocoRecentSession; agentName: string } | null
+  deleteTarget: SidebarDeleteTargetState | null
   deleting: boolean
   deleteError: string | null
   newTeamModalOpen: boolean
@@ -18,11 +23,13 @@ export function CocoSidebarPopovers(props: {
   onSelectWorktree: (worktreeId: string) => void
   onCloseRepoMenu: () => void
   onCloseContextMenu: () => void
+  onClearSelection: () => void
   onOpenAddRepo: () => void
   onOpenCreateWorktree: () => void
   onStartRename: (session: CocoRecentSession) => void
-  onArchiveSession: (session: CocoRecentSession) => void
-  onRequestDelete: (session: CocoRecentSession) => void
+  onArchiveSessions: (sessions: readonly CocoRecentSession[]) => void
+  onRestoreSessions: (sessions: readonly CocoRecentSession[]) => void
+  onRequestDelete: (sessions: readonly CocoRecentSession[], scope: SidebarSelectionScope) => void
   onCancelDelete: () => void
   onConfirmDelete: () => void
   onSwitchDeleteToArchive: () => void
@@ -45,10 +52,12 @@ export function CocoSidebarPopovers(props: {
     onSelectWorktree,
     onCloseRepoMenu,
     onCloseContextMenu,
+    onClearSelection,
     onOpenAddRepo,
     onOpenCreateWorktree,
     onStartRename,
-    onArchiveSession,
+    onArchiveSessions,
+    onRestoreSessions,
     onRequestDelete,
     onCancelDelete,
     onConfirmDelete,
@@ -58,6 +67,18 @@ export function CocoSidebarPopovers(props: {
     onCancelNewTeam,
     onConfirmNewTeam
   } = props
+
+  const contextMenuPos = contextMenu
+    ? clampContextMenuPosition(
+        contextMenu.x,
+        contextMenu.y,
+        204,
+        contextMenu.sessions.length > 1 ? 156 : 190,
+        typeof window !== 'undefined' ? window.innerWidth : 1280,
+        typeof window !== 'undefined' ? window.innerHeight : 800
+      )
+    : null
+  const isBatchContext = Boolean(contextMenu && contextMenu.sessions.length > 1)
 
   return (
     <>
@@ -117,66 +138,143 @@ export function CocoSidebarPopovers(props: {
         </div>
       ) : null}
 
-      {contextMenu ? (
+      {contextMenu && contextMenuPos ? (
         <div
           ref={menuRef}
           className="coco-v2-popover"
-          style={{ left: contextMenu.x, top: contextMenu.y, minWidth: 184 }}
+          style={{ left: contextMenuPos.left, top: contextMenuPos.top, minWidth: 192 }}
           role="menu"
         >
-          {!contextMenu.isRawVault ? (
-            <button
-              type="button"
-              className="coco-v2-popover-btn"
-              onClick={() => {
-                onStartRename(contextMenu.session)
-                onCloseContextMenu()
-              }}
-            >
-              <span>重命名</span>
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="coco-v2-popover-btn"
-            onClick={() => {
-              onCloseContextMenu()
-              onOpenCreateWorktree()
-            }}
-          >
-            <span>分叉到新 Worktree</span>
-          </button>
-          <button
-            type="button"
-            className="coco-v2-popover-btn"
-            onClick={() => {
-              onArchiveSession(contextMenu.session)
-              onCloseContextMenu()
-            }}
-          >
-            <span>归档会话</span>
-            <Archive size={13} />
-          </button>
-          <div className="coco-v2-popover-divider" />
-          <button
-            type="button"
-            className="coco-v2-popover-btn coco-v2-popover-btn-danger"
-            onClick={() => {
-              onRequestDelete(contextMenu.session)
-              onCloseContextMenu()
-            }}
-          >
-            <span>删除对话</span>
-            <Trash2 size={13} />
-          </button>
+          {isBatchContext ? (
+            <>
+              {contextMenu.scope === 'recent' ? (
+                <button
+                  type="button"
+                  className="coco-v2-popover-btn"
+                  onClick={() => {
+                    onArchiveSessions(contextMenu.sessions)
+                    onCloseContextMenu()
+                  }}
+                >
+                  <span>批量归档（{contextMenu.sessions.length} 项）</span>
+                  <Archive size={13} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="coco-v2-popover-btn"
+                  onClick={() => {
+                    onRestoreSessions(contextMenu.sessions)
+                    onCloseContextMenu()
+                  }}
+                >
+                  <span>批量恢复（{contextMenu.sessions.length} 项）</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="coco-v2-popover-btn"
+                onClick={() => {
+                  onClearSelection()
+                  onCloseContextMenu()
+                }}
+              >
+                <span>取消多选</span>
+              </button>
+              <div className="coco-v2-popover-divider" />
+              <button
+                type="button"
+                className="coco-v2-popover-btn coco-v2-popover-btn-danger"
+                onClick={() => {
+                  onRequestDelete(contextMenu.sessions, contextMenu.scope)
+                  onCloseContextMenu()
+                }}
+              >
+                <span>批量删除（{contextMenu.sessions.length} 项）…</span>
+                <Trash2 size={13} />
+              </button>
+            </>
+          ) : contextMenu.scope === 'archived' ? (
+            <>
+              <button
+                type="button"
+                className="coco-v2-popover-btn"
+                onClick={() => {
+                  onRestoreSessions([contextMenu.session])
+                  onCloseContextMenu()
+                }}
+              >
+                <span>恢复到最近</span>
+              </button>
+              <div className="coco-v2-popover-divider" />
+              <button
+                type="button"
+                className="coco-v2-popover-btn coco-v2-popover-btn-danger"
+                onClick={() => {
+                  onRequestDelete([contextMenu.session], 'archived')
+                  onCloseContextMenu()
+                }}
+              >
+                <span>彻底删除</span>
+                <Trash2 size={13} />
+              </button>
+            </>
+          ) : (
+            <>
+              {!contextMenu.isRawVault ? (
+                <button
+                  type="button"
+                  className="coco-v2-popover-btn"
+                  onClick={() => {
+                    onStartRename(contextMenu.session)
+                    onCloseContextMenu()
+                  }}
+                >
+                  <span>重命名</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="coco-v2-popover-btn"
+                onClick={() => {
+                  onCloseContextMenu()
+                  onOpenCreateWorktree()
+                }}
+              >
+                <span>分叉到新 Worktree</span>
+              </button>
+              <button
+                type="button"
+                className="coco-v2-popover-btn"
+                onClick={() => {
+                  onArchiveSessions([contextMenu.session])
+                  onCloseContextMenu()
+                }}
+              >
+                <span>归档会话</span>
+                <Archive size={13} />
+              </button>
+              <div className="coco-v2-popover-divider" />
+              <button
+                type="button"
+                className="coco-v2-popover-btn coco-v2-popover-btn-danger"
+                onClick={() => {
+                  onRequestDelete([contextMenu.session], 'recent')
+                  onCloseContextMenu()
+                }}
+              >
+                <span>删除对话</span>
+                <Trash2 size={13} />
+              </button>
+            </>
+          )}
         </div>
       ) : null}
 
       <CocoDeleteSessionDialog
-        open={Boolean(deleteTarget)}
-        title={deleteTarget?.session.title ?? ''}
-        agentName={deleteTarget?.agentName ?? '代理'}
-        hasVaultHistory={Boolean(deleteTarget?.session.vaultFilePath)}
+        open={Boolean(deleteTarget && deleteTarget.targets.length > 0)}
+        targets={deleteTarget?.targets ?? []}
+        scope={deleteTarget?.scope ?? 'recent'}
         deleting={deleting}
         errorMessage={deleteError}
         onCancel={onCancelDelete}

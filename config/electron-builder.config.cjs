@@ -22,11 +22,9 @@ const {
   normalizeElectronArchitecture,
   prunePackagedRuntimeNodeModules,
   prunePackagedUnusedSharedFiles,
-  readPackage,
   verifyPackagedMainRuntimeDeps
 } = require('./packaged-runtime-node-modules.cjs')
 const { minifyPackagedRuntimeNodeModules } = require('./minify-packaged-runtime-node-modules.cjs')
-const { copyPackagedTranscribeCpp } = require('./packaged-transcribe-cpp.cjs')
 const {
   assertNoWindowsExecutablesInRuntimeNodeModules
 } = require('./packaged-windows-only-runtime-files.cjs')
@@ -95,10 +93,6 @@ const devChannelBuildVersion = isHourlyChannel
 // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
 const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
 const brand = require('./coco-branding.cjs')
-const featureWallResources = {
-  from: 'resources/onboarding/feature-wall',
-  to: 'onboarding/feature-wall'
-}
 // Freshness checks need immutable build identity, not skill bytes or runtime network access.
 const skillFreshnessResources = {
   from: 'resources/skills',
@@ -401,13 +395,9 @@ module.exports = {
       throw new Error(`Missing packaged resources directory: ${resourcesDir}`)
     }
     stampPackagedCliVersion(resourcesDir, context.packager.appInfo.version)
-    // Before the prune, which drops the copied packages' type declarations too.
-    copyPackagedTranscribeCpp(
-      readPackage,
-      resourcesDir,
-      context.electronPlatformName,
-      normalizeElectronArchitecture(context.arch)
-    )
+    // Coco v2 不内置离线 Whisper 语音转录（省 ~55.3 MB）；仅保留中英 Chromium 与前端语言包（再省 ~60 MB）。
+    prunePackagedElectronLocales(context.appOutDir)
+    prunePackagedUnusedRendererLocales(resourcesDir)
     prunePackagedRuntimeNodeModules(resourcesDir, context.electronPlatformName, context.arch)
     minifyPackagedRuntimeNodeModules(resourcesDir)
     prunePackagedUnusedSharedFiles(resourcesDir)
@@ -502,8 +492,7 @@ module.exports = {
       {
         from: 'native/computer-use-windows/runtime.ps1',
         to: 'computer-use-windows/runtime.ps1'
-      },
-      featureWallResources
+      }
     ]
   },
   nsis: {
@@ -526,6 +515,45 @@ module.exports = {
     // Keep main-repo releases draft until release-cut verifies all assets; early --publish always would expose missing Windows installers.
     releaseType: devChannelRepo ? 'prerelease' : 'draft',
     ...getWindowsUpdateChannelPublishOptions()
+  }
+}
+
+// 仅保留中英 Chromium 语言包（zh-CN.pak / en-US.pak），剔除其余 53 国语言包（省 ~47.7 MB）。
+function prunePackagedElectronLocales(appOutDir) {
+  const localesDir = join(appOutDir, 'locales')
+  if (!existsSync(localesDir)) {
+    return
+  }
+  const keep = new Set(['zh-CN.pak', 'en-US.pak'])
+  for (const filename of readdirSync(localesDir)) {
+    if (filename.endsWith('.pak') && !keep.has(filename)) {
+      rmSync(join(localesDir, filename), { force: true })
+    }
+  }
+}
+
+// 剔除未使用的非中英巨型前端翻译 JSON（ru/ja/ko/fr/de/pt/es/tr，省 ~12.4 MB），保留 zh / zh-Hant / en，并同步更新 web client 清单。
+function prunePackagedUnusedRendererLocales(resourcesDir) {
+  const rendererDir = join(resourcesDir, 'app.asar.unpacked', 'out', 'renderer')
+  const assetsDir = join(rendererDir, 'assets')
+  if (!existsSync(assetsDir)) {
+    return
+  }
+  const dropPattern = /^(ru|ja|ko|fr|de|pt|es|tr)-[A-Za-z0-9_-]+\.json$/
+  const removedRelPaths = new Set()
+  for (const filename of readdirSync(assetsDir)) {
+    if (dropPattern.test(filename)) {
+      rmSync(join(assetsDir, filename), { force: true })
+      removedRelPaths.add(`assets/${filename}`)
+    }
+  }
+  const manifestPath = join(rendererDir, '.orca-web-client-files.json')
+  if (removedRelPaths.size > 0 && existsSync(manifestPath)) {
+    const files = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    if (Array.isArray(files)) {
+      const filtered = files.filter((item) => !removedRelPaths.has(item))
+      writeFileSync(manifestPath, `${JSON.stringify(filtered, null, 2)}\n`, 'utf8')
+    }
   }
 }
 

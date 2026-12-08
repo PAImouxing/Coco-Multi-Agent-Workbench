@@ -5,7 +5,6 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 
 import { AppearanceInterfaceSection } from './AppearanceInterfaceSection'
 import { AppearanceWindowSidebarSection } from './AppearanceWindowSidebarSection'
-import { CocoThemePresetGallery } from './themes/CocoThemePresetGallery'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
@@ -156,13 +155,6 @@ export function AppearancePane({
 
   return (
     <>
-      {interfaceMatches ? (
-        <CocoThemePresetGallery
-          settings={settings}
-          updateSettings={updateSettings}
-          applyTheme={applyTheme}
-        />
-      ) : null}
       {interfaceMatches ? (
         <SettingsGroup title={interfaceTitle}>
           <AppearanceInterfaceSection

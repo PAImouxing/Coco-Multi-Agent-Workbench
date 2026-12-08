@@ -9,20 +9,26 @@ export function CocoSidebarRecentSection(props: {
   visibleSessions: CocoRecentSession[]
   topVaultSessions: AiVaultSession[]
   activeSessionId: string | null
+  selectedIds: ReadonlySet<string>
   agentMap: Map<string, CocoAgentEntry>
   fallbackAgent: CocoAgentEntry
+  onRowClick: (event: React.MouseEvent, sessionId: string, openDefault: () => void) => void
   onActivateSession: (session: CocoRecentSession) => void
   onOpenVaultSession: (session: AiVaultSession, mappedAgentId: string) => void
+  onClearSelection: () => void
   onContextMenu: (session: CocoRecentSession, x: number, y: number, isRawVault?: boolean) => void
 }): React.JSX.Element {
   const {
     visibleSessions,
     topVaultSessions,
     activeSessionId,
+    selectedIds,
     agentMap,
     fallbackAgent,
+    onRowClick,
     onActivateSession,
     onOpenVaultSession,
+    onClearSelection,
     onContextMenu
   } = props
 
@@ -30,7 +36,18 @@ export function CocoSidebarRecentSection(props: {
     <>
       <div className="coco-v2-section-label">
         <span>最近</span>
-        <span>{visibleSessions.length + topVaultSessions.length}</span>
+        {selectedIds.size > 0 ? (
+          <button
+            type="button"
+            className="coco-v2-sel-pill"
+            title="点击或按 Esc 取消多选"
+            onClick={onClearSelection}
+          >
+            已选 {selectedIds.size} 项 ×
+          </button>
+        ) : (
+          <span>{visibleSessions.length + topVaultSessions.length}</span>
+        )}
       </div>
 
       {visibleSessions.map((session) => {
@@ -39,9 +56,11 @@ export function CocoSidebarRecentSection(props: {
           <button
             key={session.id}
             type="button"
-            className="coco-v2-list-item"
+            className="coco-v2-list-item coco-v2-selectable-row"
+            data-session-id={session.id}
             data-active={activeSessionId === session.id ? 'true' : 'false'}
-            onClick={() => onActivateSession(session)}
+            data-selected={selectedIds.has(session.id) ? 'true' : 'false'}
+            onClick={(event) => onRowClick(event, session.id, () => onActivateSession(session))}
             onContextMenu={(event) => {
               event.preventDefault()
               onContextMenu(session, event.clientX, event.clientY)
@@ -64,10 +83,14 @@ export function CocoSidebarRecentSection(props: {
           <button
             key={vaultKey}
             type="button"
-            className="coco-v2-list-item"
+            className="coco-v2-list-item coco-v2-selectable-row"
+            data-session-id={vaultKey}
             data-active={activeSessionId === vaultKey ? 'true' : 'false'}
+            data-selected={selectedIds.has(vaultKey) ? 'true' : 'false'}
             title={`${boundAgent.name} · ${label}`}
-            onClick={() => onOpenVaultSession(vs, mappedAgentId)}
+            onClick={(event) =>
+              onRowClick(event, vaultKey, () => onOpenVaultSession(vs, mappedAgentId))
+            }
             onContextMenu={(event) => {
               event.preventDefault()
               onContextMenu(

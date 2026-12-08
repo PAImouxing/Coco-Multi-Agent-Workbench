@@ -32,7 +32,7 @@ const HOST_READY_TIMEOUT_MS = 4_000
 // A slow start retries later, not never: in-process readers are back in main's V8 cage.
 const RETRY_FIRST_MS = 1_000
 const RETRY_MAX_MS = 60_000
-const HOST_IDLE_EXIT_MS = 30_000
+const HOST_IDLE_EXIT_MS = 3_000
 
 /** Electron stops utility processes as it quits; those exits are not failures. */
 let quitting = false

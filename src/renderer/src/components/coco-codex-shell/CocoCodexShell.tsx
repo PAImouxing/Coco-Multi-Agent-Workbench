@@ -2,27 +2,41 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'reac
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { AppChromeLayout } from '@/app-shell/chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '@/components/floating-terminal/workspace/use-floating-workspace-panel'
-import { TerminalWorkbenchContainer } from '@/components/terminal/workbench/TerminalWorkbenchContainer'
-import RightSidebar from '@/components/right-sidebar/RightSidebar'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { useAppStore } from '@/store/index'
 import { CocoCodexRail } from './CocoCodexRail'
 import { CocoCodexSidebar } from './CocoCodexSidebar'
 import { CocoSidebarResizer } from './CocoSidebarResizer'
 import { CocoWindowTitlebar } from './CocoWindowTitlebar'
-import { CocoCustomAgentDialog } from './CocoCustomAgentDialog'
 import { CocoCodexComposer } from './CocoCodexComposer'
-import { CocoTeamRoomView } from './CocoTeamRoomView'
-import { CocoCustomizeView } from './CocoCustomizeView'
-import { CocoAutomationsView } from './CocoAutomationsView'
 import { CocoChatMessagesList } from './CocoChatMessagesList'
-import { CocoSettingsView } from './CocoSettingsView'
 import { CocoShellTopbar } from './CocoShellTopbar'
 import { getAllCocoAgents, useCocoCodexShellStore } from './coco-codex-shell-store'
 import { getVaultSessionKey } from './coco-vault-session-actions'
 import { useCocoShellExecution } from './use-coco-shell-execution'
 
 const Terminal = lazy(() => import('@/components/terminal/workbench/Terminal'))
+const TerminalWorkbenchContainer = lazy(() =>
+  import('@/components/terminal/workbench/TerminalWorkbenchContainer').then((m) => ({
+    default: m.TerminalWorkbenchContainer
+  }))
+)
+const RightSidebar = lazy(() => import('@/components/right-sidebar/RightSidebar'))
+const CocoCustomAgentDialog = lazy(() =>
+  import('./CocoCustomAgentDialog').then((m) => ({ default: m.CocoCustomAgentDialog }))
+)
+const CocoTeamRoomView = lazy(() =>
+  import('./CocoTeamRoomView').then((m) => ({ default: m.CocoTeamRoomView }))
+)
+const CocoCustomizeView = lazy(() =>
+  import('./CocoCustomizeView').then((m) => ({ default: m.CocoCustomizeView }))
+)
+const CocoAutomationsView = lazy(() =>
+  import('./CocoAutomationsView').then((m) => ({ default: m.CocoAutomationsView }))
+)
+const CocoSettingsView = lazy(() =>
+  import('./CocoSettingsView').then((m) => ({ default: m.CocoSettingsView }))
+)
 
 export function CocoCodexShell(props: {
   layout: AppChromeLayout
@@ -54,6 +68,7 @@ export function CocoCodexShell(props: {
   const recentSessions = useCocoCodexShellStore((s) => s.recentSessions)
   const vaultSessions = useCocoCodexShellStore((s) => s.vaultSessions)
   const activeDrawer = useCocoCodexShellStore((s) => s.activeDrawer)
+  const customAgentModalOpen = useCocoCodexShellStore((s) => s.customAgentModalOpen)
   const messagesBySession = useCocoCodexShellStore((s) => s.messagesBySession)
   const setVaultSessions = useCocoCodexShellStore((s) => s.setVaultSessions)
 
@@ -83,8 +98,12 @@ export function CocoCodexShell(props: {
   const currentMessages = activeSessionId ? (messagesBySession[activeSessionId] ?? []) : []
 
   useEffect(() => {
-    void fetchRateLimits()
     let cancelled = false
+    const rateLimitTimer = window.setTimeout(() => {
+      if (!cancelled) {
+        void fetchRateLimits()
+      }
+    }, 1200)
     void window.api.aiVault
       .listSessions()
       .then((res) => {
@@ -97,6 +116,7 @@ export function CocoCodexShell(props: {
       })
     return () => {
       cancelled = true
+      window.clearTimeout(rateLimitTimer)
     }
   }, [fetchRateLimits, setVaultSessions])
 
@@ -211,8 +231,8 @@ export function CocoCodexShell(props: {
                 {activeSection === 'chat' ? (
                   showNativeWorkbench ? (
                     <div className="coco-v2-embedded-surface">
-                      <TerminalWorkbenchContainer isVisible={true}>
-                        <Suspense fallback={null}>
+                      <Suspense fallback={null}>
+                        <TerminalWorkbenchContainer isVisible={true}>
                           <RecoverableRenderErrorBoundary
                             boundaryId="coco-v2.terminal-workbench"
                             surface="terminal-workbench"
@@ -222,8 +242,8 @@ export function CocoCodexShell(props: {
                           >
                             <Terminal />
                           </RecoverableRenderErrorBoundary>
-                        </Suspense>
-                      </TerminalWorkbenchContainer>
+                        </TerminalWorkbenchContainer>
+                      </Suspense>
                     </div>
                   ) : (
                     <div className="coco-v2-chat-stage">
@@ -251,14 +271,28 @@ export function CocoCodexShell(props: {
                 ) : null}
 
                 {activeSection === 'team' ? (
-                  <CocoTeamRoomView
-                    onOpenDiff={execution.handleToggleDiff}
-                    onOpenTerminal={() => execution.handleOpenTerminal(true)}
-                  />
+                  <Suspense fallback={null}>
+                    <CocoTeamRoomView
+                      onOpenDiff={execution.handleToggleDiff}
+                      onOpenTerminal={() => execution.handleOpenTerminal(true)}
+                    />
+                  </Suspense>
                 ) : null}
-                {activeSection === 'automations' ? <CocoAutomationsView /> : null}
-                {activeSection === 'customize' ? <CocoCustomizeView /> : null}
-                {activeSection === 'settings' ? <CocoSettingsView /> : null}
+                {activeSection === 'automations' ? (
+                  <Suspense fallback={null}>
+                    <CocoAutomationsView />
+                  </Suspense>
+                ) : null}
+                {activeSection === 'customize' ? (
+                  <Suspense fallback={null}>
+                    <CocoCustomizeView />
+                  </Suspense>
+                ) : null}
+                {activeSection === 'settings' ? (
+                  <Suspense fallback={null}>
+                    <CocoSettingsView />
+                  </Suspense>
+                ) : null}
               </div>
 
               {showDiffSidebar ? (
@@ -269,14 +303,20 @@ export function CocoCodexShell(props: {
                   title="右侧边栏异常"
                   description="重试加载 Diff 与文件树侧栏。"
                 >
-                  <RightSidebar />
+                  <Suspense fallback={null}>
+                    <RightSidebar />
+                  </Suspense>
                 </RecoverableRenderErrorBoundary>
               ) : null}
             </div>
           </main>
         </div>
       </div>
-      <CocoCustomAgentDialog />
+      {customAgentModalOpen ? (
+        <Suspense fallback={null}>
+          <CocoCustomAgentDialog />
+        </Suspense>
+      ) : null}
     </div>
   )
 }

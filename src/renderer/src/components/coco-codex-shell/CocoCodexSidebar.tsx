@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { normalizeMultiModelTeamWorkspace } from '../../../../shared/orchestration/multi-model-team-groups'
 import { useAppStore } from '@/store/index'
@@ -8,12 +8,8 @@ import {
   useCocoCodexShellStore,
   type CocoRecentSession
 } from './coco-codex-shell-store'
-import {
-  deleteVaultHistoryIfSupported,
-  getVaultSessionKey,
-  type SidebarContextMenuState,
-  type SidebarDeleteTargetState
-} from './coco-vault-session-actions'
+import { getVaultSessionKey } from './coco-vault-session-actions'
+import { useCocoSidebarSelection } from './use-coco-sidebar-selection'
 import { CocoSidebarPopovers } from './CocoSidebarPopovers'
 import { CocoSidebarArchivedSection } from './CocoSidebarArchivedSection'
 import { CocoSidebarAgentList } from './CocoSidebarAgentList'
@@ -63,13 +59,10 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
 
   const [repoMenuOpen, setRepoMenuOpen] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
-  const [contextMenu, setContextMenu] = useState<SidebarContextMenuState | null>(null)
   const [renameTarget, setRenameTarget] = useState<CocoRecentSession | null>(null)
-  const [deleteTarget, setDeleteTarget] = useState<SidebarDeleteTargetState | null>(null)
-  const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [newTeamModalOpen, setNewTeamModalOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const closeRepoMenu = useCallback(() => setRepoMenuOpen(false), [])
 
   const allAgents = useMemo(() => getAllCocoAgents(customAgents), [customAgents])
   const agentMap = useMemo(() => new Map(allAgents.map((a) => [a.id, a])), [allAgents])
@@ -111,23 +104,24 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
     [repos, worktreesByRepo]
   )
 
-  useEffect(() => {
-    if (!repoMenuOpen && !contextMenu) {
-      return
-    }
-    const onMouseDown = (event: MouseEvent): void => {
-      if (
-        menuRef.current &&
-        event.target instanceof Node &&
-        !menuRef.current.contains(event.target)
-      ) {
-        setRepoMenuOpen(false)
-        setContextMenu(null)
-      }
-    }
-    window.addEventListener('mousedown', onMouseDown)
-    return () => window.removeEventListener('mousedown', onMouseDown)
-  }, [repoMenuOpen, contextMenu])
+  const sel = useCocoSidebarSelection({
+    visibleSessions,
+    archivedSessions,
+    topVaultSessions,
+    recentSessions,
+    vaultSessions,
+    activeSessionId,
+    agentMap,
+    fallbackAgent: allAgents[0],
+    repoMenuOpen,
+    menuRef,
+    onCloseRepoMenu: closeRepoMenu,
+    openVaultSession,
+    archiveSession,
+    restoreSession,
+    deleteSession,
+    removeVaultSessionById
+  })
 
   if (sidebarCollapsed) {
     return null
@@ -159,50 +153,6 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
     setRepoMenuOpen(false)
   }
 
-  const handleArchiveTarget = (session: CocoRecentSession): void => {
-    if (!recentSessions.some((item) => item.id === session.id)) {
-      const raw = vaultSessions.find((vs) => getVaultSessionKey(vs) === session.id)
-      if (raw) {
-        openVaultSession(raw, session.agentId)
-      }
-    }
-    archiveSession(session.id)
-  }
-
-  const handleConfirmDelete = async (): Promise<void> => {
-    if (!deleteTarget || deleting) {
-      return
-    }
-    setDeleting(true)
-    setDeleteError(null)
-    const { session } = deleteTarget
-    const vaultRes = await deleteVaultHistoryIfSupported(session)
-    if (!vaultRes.ok) {
-      setDeleteError(vaultRes.error ?? '删除本机历史失败')
-      setDeleting(false)
-      return
-    }
-    if (session.nativeTabId) {
-      useAppStore.getState().closeUnifiedTab(session.nativeTabId, {
-        preserveWorktreeSelection: true
-      })
-    }
-    if (session.ptyTabId) {
-      useAppStore.getState().closeTab(session.ptyTabId)
-    }
-    if (session.vaultSessionId) {
-      removeVaultSessionById(session.vaultSessionId)
-    }
-    deleteSession(session.id)
-    setDeleting(false)
-    setDeleteTarget(null)
-  }
-
-  const closeDeleteDialog = (): void => {
-    setDeleteTarget(null)
-    setDeleteError(null)
-  }
-
   return (
     <aside className="coco-v2-sidebar" aria-label="二级侧栏" style={{ width: `${sidebarWidth}px` }}>
       <div className="coco-v2-sidebar-header">
@@ -232,21 +182,35 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
               visibleSessions={visibleSessions}
               topVaultSessions={topVaultSessions}
               activeSessionId={activeSessionId}
+              selectedIds={sel.recentSelectedSet}
               agentMap={agentMap}
               fallbackAgent={allAgents[0]}
+              onRowClick={sel.handleRecentRowClick}
               onActivateSession={handleActivateSessionRow}
               onOpenVaultSession={openVaultSession}
+              onClearSelection={sel.clearSelection}
               onContextMenu={(session, x, y, isRawVault) =>
-                setContextMenu({ session, x, y, isRawVault })
+                sel.handleOpenRowContextMenu(session, x, y, 'recent', isRawVault)
               }
             />
 
             <CocoSidebarArchivedSection
               archivedSessions={archivedSessions}
               showArchived={showArchived}
+              selectedIds={sel.archivedSelectedSet}
               agentMap={agentMap}
               fallbackAgent={allAgents[0]}
-              onToggleShow={() => setShowArchived((v) => !v)}
+              onToggleShow={() => {
+                setShowArchived((v) => {
+                  const next = !v
+                  if (!next && sel.selectionScope === 'archived') {
+                    sel.clearSelection()
+                  }
+                  return next
+                })
+              }}
+              onRowClick={sel.handleArchivedRowClick}
+              onClearSelection={sel.clearSelection}
               onRestore={(id) => {
                 restoreSession(id)
                 const found = archivedSessions.find((item) => item.id === id)
@@ -259,7 +223,9 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
                   appState.setActiveTab(found.ptyTabId)
                 }
               }}
-              onContextMenu={(session, x, y) => setContextMenu({ session, x, y })}
+              onContextMenu={(session, x, y) =>
+                sel.handleOpenRowContextMenu(session, x, y, 'archived')
+              }
             />
 
             <CocoSidebarWorktreeList
@@ -303,33 +269,26 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
         menuRef={menuRef}
         repoMenuOpen={repoMenuOpen}
         allWorktrees={allWorktrees}
-        contextMenu={contextMenu}
+        contextMenu={sel.contextMenu}
         renameTarget={renameTarget}
-        deleteTarget={deleteTarget}
-        deleting={deleting}
-        deleteError={deleteError}
+        deleteTarget={sel.deleteTarget}
+        deleting={sel.deleting}
+        deleteError={sel.deleteError}
         newTeamModalOpen={newTeamModalOpen}
         activeRepoName={activeRepo?.displayName || 'Coco'}
         onSelectWorktree={handleSelectWorktree}
-        onCloseRepoMenu={() => setRepoMenuOpen(false)}
-        onCloseContextMenu={() => setContextMenu(null)}
+        onCloseRepoMenu={closeRepoMenu}
+        onCloseContextMenu={sel.closeContextMenu}
+        onClearSelection={sel.clearSelection}
         onOpenAddRepo={() => openModal('add-repo')}
         onOpenCreateWorktree={() => openModal('create-worktree')}
         onStartRename={setRenameTarget}
-        onArchiveSession={handleArchiveTarget}
-        onRequestDelete={(session) => {
-          const ag = agentMap.get(session.agentId) ?? allAgents[0]
-          setDeleteError(null)
-          setDeleteTarget({ session, agentName: ag.name })
-        }}
-        onCancelDelete={closeDeleteDialog}
-        onConfirmDelete={() => void handleConfirmDelete()}
-        onSwitchDeleteToArchive={() => {
-          if (deleteTarget) {
-            handleArchiveTarget(deleteTarget.session)
-          }
-          closeDeleteDialog()
-        }}
+        onArchiveSessions={sel.handleArchiveSessions}
+        onRestoreSessions={sel.handleRestoreSessions}
+        onRequestDelete={sel.requestDeleteSessions}
+        onCancelDelete={sel.closeDeleteDialog}
+        onConfirmDelete={() => void sel.handleConfirmDelete()}
+        onSwitchDeleteToArchive={sel.switchDeleteToArchive}
         onCancelRename={() => setRenameTarget(null)}
         onConfirmRename={renameSession}
         onCancelNewTeam={() => setNewTeamModalOpen(false)}

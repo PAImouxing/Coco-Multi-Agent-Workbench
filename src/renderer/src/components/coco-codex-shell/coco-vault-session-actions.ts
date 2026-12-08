@@ -4,17 +4,25 @@ import { isAiVaultDeletableAgent } from '../../../../shared/ai-vault/contracts/a
 import { adoptsCliConversations } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { resumeAiVaultSessionInNewChat } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-launch'
 import type { CocoChatMessage, CocoRecentSession } from './coco-codex-shell-types'
+import type { SidebarSelectionScope } from './coco-sidebar-selection'
 
 export type SidebarContextMenuState = {
   session: CocoRecentSession
+  sessions: CocoRecentSession[]
+  scope: SidebarSelectionScope
   isRawVault?: boolean
   x: number
   y: number
 }
 
-export type SidebarDeleteTargetState = {
+export type SidebarDeleteTargetItem = {
   session: CocoRecentSession
   agentName: string
+}
+
+export type SidebarDeleteTargetState = {
+  targets: SidebarDeleteTargetItem[]
+  scope: SidebarSelectionScope
 }
 
 export function getVaultSessionKey(session: AiVaultSession): string {

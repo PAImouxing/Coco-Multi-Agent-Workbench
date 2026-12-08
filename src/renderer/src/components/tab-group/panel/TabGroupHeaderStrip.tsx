@@ -2,8 +2,6 @@ import { useCallback } from 'react'
 import { useAppStore } from '../../../store/index'
 import TabBar from '../../tab-bar/TabBar'
 import { TabGroupStripActions } from './TabGroupStripActions'
-import { CocoDynamicIslandPill } from '../../settings/appearance/themes/CocoDynamicIslandPill'
-import { useCocoCodexShellStore } from '../../coco-codex-shell/coco-codex-shell-store'
 import { useTabGroupWorkspaceModel } from '../workspace-model/useTabGroupWorkspaceModel'
 import { closeTerminalTab } from '../../terminal/tab-lifecycle/terminal-tab-actions'
 import { resolveGroupTabFromVisibleId } from '../workspace-model/tab-group-visible-id'
@@ -76,7 +74,6 @@ export function TabGroupHeaderStrip({
     holdTabStripPointerGestureUntilRelease(targetWindow, event.pointerId, revealsSelectedTab)
   }, [])
 
-  const cocoCodexShellEnabled = useCocoCodexShellStore((s) => s.shellEnabled)
   return (
     <div
       className="flex h-(--workspace-tab-row-height) shrink-0 items-stretch border-b border-border bg-tab-bar"
@@ -205,9 +202,6 @@ export function TabGroupHeaderStrip({
           {/* Why: preserve a window-drag handle in narrow strips without clipping controls. */}
           {reserveRightTitlebarSpace ? (
             <div className="workspace-tab-drag-handle w-10 min-w-0 @max-[203px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[243px]/tab-strip:hidden" />
-          ) : null}
-          {!cocoCodexShellEnabled && (!hasSplitGroups || isFocused) ? (
-            <CocoDynamicIslandPill />
           ) : null}
           <TabGroupStripActions
             worktreeId={worktreeId}

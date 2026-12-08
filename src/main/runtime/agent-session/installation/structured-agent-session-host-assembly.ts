@@ -221,7 +221,10 @@ export async function installOnJournal(
       registrations.map(({ adapter }) => adapter.atRestCommands)
     )
     detachCatalog = catalogOwner.attach({ store, host })
-    void host.deps.modelCatalog?.prewarm()
+    // 仅在显式开启或用户点开模型选择器时才探测外部 CLI，避免启动瞬时拉起 codex/agy 探针进程风暴。
+    if (process.env.ORCA_PREWARM_MODEL_CATALOG === '1') {
+      void host.deps.modelCatalog?.prewarm()
+    }
     setStructuredAgentSessionHost(host)
     turnAttention?.start()
   } catch (error) {

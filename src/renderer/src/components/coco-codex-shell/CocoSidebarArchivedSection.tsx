@@ -5,18 +5,24 @@ import type { CocoAgentEntry, CocoRecentSession } from './coco-codex-shell-store
 export function CocoSidebarArchivedSection(props: {
   archivedSessions: readonly CocoRecentSession[]
   showArchived: boolean
+  selectedIds: ReadonlySet<string>
   agentMap: ReadonlyMap<string, CocoAgentEntry>
   fallbackAgent: CocoAgentEntry
   onToggleShow: () => void
+  onRowClick: (event: React.MouseEvent, sessionId: string) => void
+  onClearSelection: () => void
   onRestore: (sessionId: string) => void
   onContextMenu: (session: CocoRecentSession, x: number, y: number) => void
 }): React.JSX.Element | null {
   const {
     archivedSessions,
     showArchived,
+    selectedIds,
     agentMap,
     fallbackAgent,
     onToggleShow,
+    onRowClick,
+    onClearSelection,
     onRestore,
     onContextMenu
   } = props
@@ -27,20 +33,37 @@ export function CocoSidebarArchivedSection(props: {
 
   return (
     <>
-      <button type="button" className="coco-v2-archived-toggle" onClick={onToggleShow}>
-        <span>已归档（保留记忆）</span>
-        <span>
-          {showArchived ? '▾ ' : '▸ '}
-          {archivedSessions.length}
-        </span>
-      </button>
+      <div className="coco-v2-archived-header">
+        <button type="button" className="coco-v2-archived-toggle" onClick={onToggleShow}>
+          <span>已归档（保留记忆）</span>
+          {selectedIds.size === 0 ? (
+            <span>
+              {showArchived ? '▾ ' : '▸ '}
+              {archivedSessions.length}
+            </span>
+          ) : null}
+        </button>
+        {selectedIds.size > 0 ? (
+          <button
+            type="button"
+            className="coco-v2-sel-pill"
+            title="点击或按 Esc 取消多选"
+            onClick={onClearSelection}
+          >
+            已选 {selectedIds.size} 项 ×
+          </button>
+        ) : null}
+      </div>
       {showArchived
         ? archivedSessions.map((session) => {
             const boundAgent = agentMap.get(session.agentId) ?? fallbackAgent
             return (
               <div
                 key={session.id}
-                className="coco-v2-list-item coco-v2-archived-row"
+                className="coco-v2-list-item coco-v2-archived-row coco-v2-selectable-row"
+                data-archived-id={session.id}
+                data-selected={selectedIds.has(session.id) ? 'true' : 'false'}
+                onClick={(event) => onRowClick(event, session.id)}
                 onContextMenu={(event) => {
                   event.preventDefault()
                   onContextMenu(session, event.clientX, event.clientY)
@@ -53,7 +76,10 @@ export function CocoSidebarArchivedSection(props: {
                 <button
                   type="button"
                   className="coco-v2-restore-chip"
-                  onClick={() => onRestore(session.id)}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onRestore(session.id)
+                  }}
                 >
                   恢复
                 </button>

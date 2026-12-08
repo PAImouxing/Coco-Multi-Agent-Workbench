@@ -1,5 +1,6 @@
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
-import { useCallback, useEffect, useLayoutEffect } from 'react'
+import { useCallback, useEffect, useLayoutEffect, Suspense } from 'react'
+import { lazyWithRetry as lazy } from './app-shell/startup/lazy-with-retry'
 import { createPortal } from 'react-dom'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -18,9 +19,12 @@ import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
 import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
-import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
 import { CocoCodexShell } from './components/coco-codex-shell/CocoCodexShell'
 import { useCocoCodexShellStore } from './components/coco-codex-shell/coco-codex-shell-store'
+
+const AppWorkspaceShell = lazy(() =>
+  import('./app-shell/AppWorkspaceShell').then((m) => ({ default: m.AppWorkspaceShell }))
+)
 import { WindowControls } from './app-shell/chrome/WindowControls'
 import {
   MAC_TRAFFIC_LIGHTS_WIDTH,
@@ -35,16 +39,7 @@ import { useAppSessionPersistence } from './app-shell/storage/use-app-session-pe
 import { useAppShellServices } from './app-shell/use-app-shell-services'
 import { useAppStartupHydration } from './app-shell/startup/use-app-startup-hydration'
 import { startNativeChatDraftLoad } from './components/native-chat/drafts/native-chat-draft-startup'
-import { ensureCocoThemePresetSync } from './components/settings/appearance/themes/coco-theme-presets'
-import { CocoThemeArtworkBackdrop } from './components/settings/appearance/themes/CocoThemeArtworkBackdrop'
-import { CocoThemeBgmPlayer } from './components/settings/appearance/themes/CocoThemeBgmPlayer'
-import { CocoBootSequenceOverlay } from './components/settings/appearance/themes/CocoBootSequenceOverlay'
-import { CocoResumeFxOverlay } from './components/settings/appearance/themes/CocoResumeFxOverlay'
-import { CocoThemeQuickDock } from './components/settings/appearance/themes/CocoThemeQuickDock'
-import { CocoMicroInteractionLayer } from './components/settings/appearance/themes/CocoMicroInteractionLayer'
 import { runWslMoveRendererStoreRewrites } from './lib/workspace/persistence/wsl-move-renderer-store-rewrites'
-
-ensureCocoThemePresetSync()
 import { runWslDriveUncRendererStoreRewrites } from './lib/workspace/persistence/wsl-drive-unc-renderer-store-rewrites'
 import { useDocumentAppearance } from './app-shell/appearance/use-document-appearance'
 import { useFloatingWorkspacePanel } from './components/floating-terminal/workspace/use-floating-workspace-panel'
@@ -148,7 +143,9 @@ function App(): React.JSX.Element {
                 {cocoCodexShellEnabled ? (
                   <CocoCodexShell layout={layout} floatingWorkspace={floatingWorkspace} />
                 ) : (
-                  <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                  <Suspense fallback={null}>
+                    <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                  </Suspense>
                 )}
                 <AppRootSurfaces
                   floatingWorkspace={floatingWorkspace}
@@ -178,16 +175,6 @@ function App(): React.JSX.Element {
           <PinnedTabCloseDialog />
           <RunningTerminalCloseDialog />
           <CocoWindowCloseDialog />
-        </>
-      )}
-      {!cocoCodexShellEnabled && (
-        <>
-          <CocoThemeArtworkBackdrop />
-          <CocoThemeBgmPlayer />
-          <CocoMicroInteractionLayer />
-          <CocoResumeFxOverlay />
-          <CocoThemeQuickDock />
-          <CocoBootSequenceOverlay />
         </>
       )}
       {/* Electron drag hit-testing follows DOM order, ignoring z-index; render controls last to keep them clickable. */}
