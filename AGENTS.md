@@ -10,7 +10,8 @@
 <!-- PROFILE_RULES_START -->
 
 - **机械门禁**：收口跑 `corepack pnpm check:changed`；迭代期仅跑精准单测（`--maxWorkers=1`）、`oxfmt`/`oxlint`、`oxlint-design-system` 与单端 `typecheck`；严禁 `--no-verify`；打包前确保 `config/electron-builder.config.cjs` 排除 `.coco-dev-profile`/`.project-memory`/根文档。
-- **设计系统与壳层**：默认采用 v2 极简浅色壳（`src/renderer/src/components/coco-codex-shell/`），保留经典壳切回入口；视觉色板以 `DESIGN.md` 与 `coco-codex-shell.css` 为真源，共享原语遵循 `docs/STYLEGUIDE.md` 与 `config/oxlint-design-system.json`。
+- **测试禁令（最高红线）**：**严禁使用 Coco 客户端向任何真实 AI 代理发送对话测试**（测试仅限 Vitest 单测/Mock、静态门禁与不发消息的只读 UI 实拍）。
+- **设计系统与壳层**：永久锁定纯净 v2 极简浅色壳（`src/renderer/src/components/coco-codex-shell/`，`shellEnabled: true`），严禁加回「切回经典 Orca 外壳」入口或输入托盘「此计算机」按钮；视觉色板以 `DESIGN.md` 与 `coco-codex-shell.css` 为真源，共享原语遵循 `docs/STYLEGUIDE.md` 与 `config/oxlint-design-system.json`。
 - **验真与代码风格**：单测聚焦高价值不变量；UI/动效改动必无弹窗 CDP 实拍并用 `read_file` 读图核验；优先复用模块，注释仅 1 行写 _why_，按领域命名避 `utils`/`misc`。
 
 <!-- PROFILE_RULES_END -->
