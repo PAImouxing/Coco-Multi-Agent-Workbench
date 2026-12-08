@@ -4,7 +4,6 @@ import {
   GitCompare,
   Globe,
   MessageSquareText,
-  PanelLeftOpen,
   Terminal as TerminalIcon
 } from 'lucide-react'
 import type { CocoDrawerKind, CocoShellSection } from './coco-codex-shell-store'
@@ -13,7 +12,7 @@ import { getCocoSettingsTabMeta, type CocoSettingsTabId } from './coco-settings-
 export function CocoShellTopbar(props: {
   activeSection: CocoShellSection
   activeSettingsTab: CocoSettingsTabId
-  sidebarCollapsed: boolean
+  isWelcomeEmpty: boolean
   title: string
   branchName: string
   hasActiveSession: boolean
@@ -21,7 +20,6 @@ export function CocoShellTopbar(props: {
   activeDrawer: CocoDrawerKind
   rightSidebarOpen: boolean
   onBackToChat: () => void
-  onExpandSidebar: () => void
   onReturnToNativeChat: () => void
   onToggleDiff: () => void
   onToggleTerminal: () => void
@@ -30,7 +28,7 @@ export function CocoShellTopbar(props: {
   const {
     activeSection,
     activeSettingsTab,
-    sidebarCollapsed,
+    isWelcomeEmpty,
     title,
     branchName,
     hasActiveSession,
@@ -38,7 +36,6 @@ export function CocoShellTopbar(props: {
     activeDrawer,
     rightSidebarOpen,
     onBackToChat,
-    onExpandSidebar,
     onReturnToNativeChat,
     onToggleDiff,
     onToggleTerminal,
@@ -64,21 +61,11 @@ export function CocoShellTopbar(props: {
             <ArrowLeft size={13} />
             <span>返回工作台</span>
           </button>
-        ) : sidebarCollapsed ? (
-          <button
-            type="button"
-            className="coco-v2-icon-btn"
-            title="展开侧栏"
-            aria-label="展开侧栏"
-            onClick={onExpandSidebar}
-          >
-            <PanelLeftOpen size={16} strokeWidth={1.75} />
-          </button>
         ) : null}
 
-        <span className="coco-v2-canvas-title">{sectionTitle}</span>
+        {!isWelcomeEmpty ? <span className="coco-v2-canvas-title">{sectionTitle}</span> : null}
 
-        {activeSection === 'chat' ? (
+        {activeSection === 'chat' && !isWelcomeEmpty ? (
           <>
             <span className="coco-v2-branch-pill">{branchName}</span>
             {hasActiveSession ? (

@@ -4,7 +4,13 @@ import {
   filterCocoSettingsTabs,
   getCocoSettingsTabMeta
 } from './coco-settings-helper'
-import { useCocoCodexShellStore } from './coco-codex-shell-store'
+import {
+  clampCocoSidebarWidth,
+  DEFAULT_SIDEBAR_WIDTH,
+  MAX_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  useCocoCodexShellStore
+} from './coco-codex-shell-store'
 
 describe('Coco v2 极简设置页与纯净外壳锁定（A2 + B1 + C1）', () => {
   it('仅保留 5 个核心极简设置分组，彻底移除旧 Orca 冗余板块', () => {
@@ -37,5 +43,20 @@ describe('Coco v2 极简设置页与纯净外壳锁定（A2 + B1 + C1）', () =>
     expect(useCocoCodexShellStore.getState().activeSettingsTab).toBe('mcp')
     store.setActiveSettingsTab('network')
     expect(useCocoCodexShellStore.getState().activeSettingsTab).toBe('network')
+  })
+
+  it('支持左侧边栏自由拉宽钳位（180–460px 且不超过视口 45%）与状态持久化', () => {
+    expect(clampCocoSidebarWidth(224, 1440)).toBe(DEFAULT_SIDEBAR_WIDTH)
+    expect(clampCocoSidebarWidth(360, 1440)).toBe(360)
+    expect(clampCocoSidebarWidth(80, 1440)).toBe(MIN_SIDEBAR_WIDTH)
+    expect(clampCocoSidebarWidth(900, 1440)).toBe(MAX_SIDEBAR_WIDTH)
+    expect(clampCocoSidebarWidth(460, 800)).toBe(360)
+    expect(clampCocoSidebarWidth(Number.NaN, 1440)).toBe(DEFAULT_SIDEBAR_WIDTH)
+
+    const store = useCocoCodexShellStore.getState()
+    store.setSidebarWidth(340)
+    expect(useCocoCodexShellStore.getState().sidebarWidth).toBe(340)
+    store.setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
+    expect(useCocoCodexShellStore.getState().sidebarWidth).toBe(DEFAULT_SIDEBAR_WIDTH)
   })
 })

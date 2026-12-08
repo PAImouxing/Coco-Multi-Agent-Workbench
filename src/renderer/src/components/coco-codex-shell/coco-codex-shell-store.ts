@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import {
+  clampCocoSidebarWidth,
   DEFAULT_MODEL_SENTINEL,
+  DEFAULT_SIDEBAR_WIDTH,
   getAllCocoAgents,
   normalizeCustomBadge,
   persistShellSnapshot as persistSnapshot,
@@ -38,6 +40,10 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   activeSection: 'chat',
   activeSettingsTab: 'network',
   sidebarCollapsed: persisted.sidebarCollapsed ?? false,
+  sidebarWidth:
+    typeof persisted.sidebarWidth === 'number'
+      ? clampCocoSidebarWidth(persisted.sidebarWidth)
+      : DEFAULT_SIDEBAR_WIDTH,
   activeAgentId: persisted.activeAgentId ?? 'claude',
   customAgents: sanitizePersistedCustomAgents(persisted.customAgents),
   recentSessions: initialSessions,
@@ -82,6 +88,11 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   },
   toggleSidebarCollapsed: () => {
     set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed }))
+    persistSnapshot(get())
+  },
+  setSidebarWidth: (width) => {
+    const next = clampCocoSidebarWidth(width)
+    set({ sidebarWidth: next })
     persistSnapshot(get())
   },
   setActiveAgentId: (agentId) => {

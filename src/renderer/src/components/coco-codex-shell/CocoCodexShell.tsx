@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo } from 'react'
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { AppChromeLayout } from '@/app-shell/chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '@/components/floating-terminal/workspace/use-floating-workspace-panel'
@@ -8,6 +8,8 @@ import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/Re
 import { useAppStore } from '@/store/index'
 import { CocoCodexRail } from './CocoCodexRail'
 import { CocoCodexSidebar } from './CocoCodexSidebar'
+import { CocoSidebarResizer } from './CocoSidebarResizer'
+import { CocoWindowTitlebar } from './CocoWindowTitlebar'
 import { CocoCustomAgentDialog } from './CocoCustomAgentDialog'
 import { CocoCodexComposer } from './CocoCodexComposer'
 import { CocoTeamRoomView } from './CocoTeamRoomView'
@@ -31,7 +33,21 @@ export function CocoCodexShell(props: {
   const activeSettingsTab = useCocoCodexShellStore((s) => s.activeSettingsTab)
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
   const sidebarCollapsed = useCocoCodexShellStore((s) => s.sidebarCollapsed)
+  const sidebarWidth = useCocoCodexShellStore((s) => s.sidebarWidth)
   const toggleSidebarCollapsed = useCocoCodexShellStore((s) => s.toggleSidebarCollapsed)
+  const setSidebarWidth = useCocoCodexShellStore((s) => s.setSidebarWidth)
+  const createSession = useCocoCodexShellStore((s) => s.createSession)
+  const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
+  const [draggingSidebar, setDraggingSidebar] = useState(false)
+  const [previewSidebarWidth, setPreviewSidebarWidth] = useState<number | null>(null)
+  const effectiveSidebarWidth = previewSidebarWidth ?? sidebarWidth
+  const handleCommitSidebarWidth = useCallback(
+    (nextWidth: number) => {
+      setSidebarWidth(nextWidth)
+      setPreviewSidebarWidth(null)
+    },
+    [setSidebarWidth]
+  )
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
   const activeSessionId = useCocoCodexShellStore((s) => s.activeSessionId)
@@ -126,101 +142,139 @@ export function CocoCodexShell(props: {
     rightSidebarOpen &&
     layout.showRightSidebarControls
 
+  const handleCreateNewChat = useCallback(() => {
+    setActiveSection('chat')
+    setActiveDrawer(null)
+    createSession({
+      title: activeContext.projectName ? `${activeContext.projectName} · 新对话` : '新对话',
+      worktreeId: activeWorktreeId ?? undefined,
+      branch: activeContext.branchName
+    })
+  }, [
+    activeContext.branchName,
+    activeContext.projectName,
+    activeWorktreeId,
+    createSession,
+    setActiveDrawer,
+    setActiveSection
+  ])
+
+  const isWelcomeEmpty =
+    activeSection === 'chat' && !activeSessionId && currentMessages.length === 0
+
   return (
-    <div className="coco-v2-shell" data-coco-codex-shell="v2">
-      <CocoCodexRail />
-      <CocoCodexSidebar />
-      <div
-        className="coco-v2-canvas-frame"
-        data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}
-      >
-        <main className="coco-v2-canvas">
-          <CocoShellTopbar
-            activeSection={activeSection}
-            activeSettingsTab={activeSettingsTab}
-            sidebarCollapsed={sidebarCollapsed}
-            title={activeContext.title}
-            branchName={activeContext.branchName}
-            hasActiveSession={Boolean(activeSessionId)}
-            hasBoundNativeTab={Boolean(activeSession?.nativeTabId)}
-            activeDrawer={activeDrawer}
-            rightSidebarOpen={rightSidebarOpen}
-            onBackToChat={() => setActiveSection('chat')}
-            onExpandSidebar={toggleSidebarCollapsed}
-            onReturnToNativeChat={execution.returnToChatOrWelcome}
-            onToggleDiff={execution.handleToggleDiff}
-            onToggleTerminal={() => execution.handleOpenTerminal(false)}
-            onTogglePreview={() => execution.handleOpenPreview(undefined, false)}
+    <div
+      className="coco-v2-shell"
+      data-coco-codex-shell="v2"
+      data-resizing-sidebar={draggingSidebar ? 'true' : 'false'}
+    >
+      <CocoWindowTitlebar
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={toggleSidebarCollapsed}
+        onNewChat={handleCreateNewChat}
+      />
+      <div className="coco-v2-body">
+        <CocoCodexRail />
+        <CocoCodexSidebar widthOverride={effectiveSidebarWidth} />
+        {!sidebarCollapsed ? (
+          <CocoSidebarResizer
+            width={effectiveSidebarWidth}
+            onPreviewWidth={setPreviewSidebarWidth}
+            onCommitWidth={handleCommitSidebarWidth}
+            onDraggingChange={setDraggingSidebar}
           />
+        ) : null}
+        <div
+          className="coco-v2-canvas-frame"
+          data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}
+        >
+          <main className="coco-v2-canvas">
+            <CocoShellTopbar
+              activeSection={activeSection}
+              activeSettingsTab={activeSettingsTab}
+              isWelcomeEmpty={isWelcomeEmpty}
+              title={activeContext.title}
+              branchName={activeContext.branchName}
+              hasActiveSession={Boolean(activeSessionId)}
+              hasBoundNativeTab={Boolean(activeSession?.nativeTabId)}
+              activeDrawer={activeDrawer}
+              rightSidebarOpen={rightSidebarOpen}
+              onBackToChat={() => setActiveSection('chat')}
+              onReturnToNativeChat={execution.returnToChatOrWelcome}
+              onToggleDiff={execution.handleToggleDiff}
+              onToggleTerminal={() => execution.handleOpenTerminal(false)}
+              onTogglePreview={() => execution.handleOpenPreview(undefined, false)}
+            />
 
-          <div className="coco-v2-canvas-body">
-            <div className="coco-v2-main-pane">
-              {activeSection === 'chat' ? (
-                showNativeWorkbench ? (
-                  <div className="coco-v2-embedded-surface">
-                    <TerminalWorkbenchContainer isVisible={true}>
-                      <Suspense fallback={null}>
-                        <RecoverableRenderErrorBoundary
-                          boundaryId="coco-v2.terminal-workbench"
-                          surface="terminal-workbench"
-                          resetKey={activeDrawer || 'native-chat'}
-                          title="工作台面板异常"
-                          description="可重试加载原生对话、终端或预览面板。"
-                        >
-                          <Terminal />
-                        </RecoverableRenderErrorBoundary>
-                      </Suspense>
-                    </TerminalWorkbenchContainer>
-                  </div>
-                ) : (
-                  <div className="coco-v2-chat-stage">
-                    <CocoChatMessagesList
-                      projectName={activeContext.projectName}
-                      messages={currentMessages}
-                      agentMap={agentMap}
-                      fallbackAgent={currentAgent}
-                      canResumeVaultChat={Boolean(matchedRawVault)}
-                      resumingVault={execution.resumingVault}
-                      onResumeVaultChat={execution.handleResumeVaultChat}
-                      onOpenTerminal={() => execution.handleOpenTerminal(true)}
-                      onToggleDiff={execution.handleToggleDiff}
-                    />
-                    <CocoCodexComposer
-                      projectName={activeContext.projectName}
-                      branchName={activeContext.branchName}
-                      worktreeId={activeWorktreeId ?? undefined}
-                      onOpenTerminal={() => execution.handleOpenTerminal(true)}
-                      onOpenDiff={execution.handleToggleDiff}
-                      onExecuteAgentPrompt={execution.handleExecuteAgentPrompt}
-                    />
-                  </div>
-                )
-              ) : null}
+            <div className="coco-v2-canvas-body">
+              <div className="coco-v2-main-pane">
+                {activeSection === 'chat' ? (
+                  showNativeWorkbench ? (
+                    <div className="coco-v2-embedded-surface">
+                      <TerminalWorkbenchContainer isVisible={true}>
+                        <Suspense fallback={null}>
+                          <RecoverableRenderErrorBoundary
+                            boundaryId="coco-v2.terminal-workbench"
+                            surface="terminal-workbench"
+                            resetKey={activeDrawer || 'native-chat'}
+                            title="工作台面板异常"
+                            description="可重试加载原生对话、终端或预览面板。"
+                          >
+                            <Terminal />
+                          </RecoverableRenderErrorBoundary>
+                        </Suspense>
+                      </TerminalWorkbenchContainer>
+                    </div>
+                  ) : (
+                    <div className="coco-v2-chat-stage">
+                      <CocoChatMessagesList
+                        projectName={activeContext.projectName}
+                        messages={currentMessages}
+                        agentMap={agentMap}
+                        fallbackAgent={currentAgent}
+                        canResumeVaultChat={Boolean(matchedRawVault)}
+                        resumingVault={execution.resumingVault}
+                        onResumeVaultChat={execution.handleResumeVaultChat}
+                        onOpenTerminal={() => execution.handleOpenTerminal(true)}
+                        onToggleDiff={execution.handleToggleDiff}
+                      />
+                      <CocoCodexComposer
+                        projectName={activeContext.projectName}
+                        branchName={activeContext.branchName}
+                        worktreeId={activeWorktreeId ?? undefined}
+                        onOpenTerminal={() => execution.handleOpenTerminal(true)}
+                        onOpenDiff={execution.handleToggleDiff}
+                        onExecuteAgentPrompt={execution.handleExecuteAgentPrompt}
+                      />
+                    </div>
+                  )
+                ) : null}
 
-              {activeSection === 'team' ? (
-                <CocoTeamRoomView
-                  onOpenDiff={execution.handleToggleDiff}
-                  onOpenTerminal={() => execution.handleOpenTerminal(true)}
-                />
+                {activeSection === 'team' ? (
+                  <CocoTeamRoomView
+                    onOpenDiff={execution.handleToggleDiff}
+                    onOpenTerminal={() => execution.handleOpenTerminal(true)}
+                  />
+                ) : null}
+                {activeSection === 'automations' ? <CocoAutomationsView /> : null}
+                {activeSection === 'customize' ? <CocoCustomizeView /> : null}
+                {activeSection === 'settings' ? <CocoSettingsView /> : null}
+              </div>
+
+              {showDiffSidebar ? (
+                <RecoverableRenderErrorBoundary
+                  boundaryId="coco-v2.right-sidebar"
+                  surface="right-sidebar"
+                  resetKey={layout.rightSidebarTab}
+                  title="右侧边栏异常"
+                  description="重试加载 Diff 与文件树侧栏。"
+                >
+                  <RightSidebar />
+                </RecoverableRenderErrorBoundary>
               ) : null}
-              {activeSection === 'automations' ? <CocoAutomationsView /> : null}
-              {activeSection === 'customize' ? <CocoCustomizeView /> : null}
-              {activeSection === 'settings' ? <CocoSettingsView /> : null}
             </div>
-
-            {showDiffSidebar ? (
-              <RecoverableRenderErrorBoundary
-                boundaryId="coco-v2.right-sidebar"
-                surface="right-sidebar"
-                resetKey={layout.rightSidebarTab}
-                title="右侧边栏异常"
-                description="重试加载 Diff 与文件树侧栏。"
-              >
-                <RightSidebar />
-              </RecoverableRenderErrorBoundary>
-            ) : null}
-          </div>
-        </main>
+          </main>
+        </div>
       </div>
       <CocoCustomAgentDialog />
     </div>

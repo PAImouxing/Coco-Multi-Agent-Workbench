@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, PanelLeftClose, SquarePen } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { normalizeMultiModelTeamWorkspace } from '../../../../shared/orchestration/multi-model-team-groups'
 import { useAppStore } from '@/store/index'
 import { createGroupAndInitMemory } from '@/components/team-preset/teamGroupWorkspaceMutations'
@@ -22,9 +22,10 @@ import { CocoSidebarSettingsSection } from './CocoSidebarSettingsSection'
 import { CocoSidebarWorktreeList } from './CocoSidebarWorktreeList'
 import { CocoSidebarTeamSection } from './CocoSidebarTeamSection'
 
-export function CocoCodexSidebar(): React.JSX.Element | null {
+export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.JSX.Element | null {
   const sidebarCollapsed = useCocoCodexShellStore((s) => s.sidebarCollapsed)
-  const toggleSidebarCollapsed = useCocoCodexShellStore((s) => s.toggleSidebarCollapsed)
+  const storeSidebarWidth = useCocoCodexShellStore((s) => s.sidebarWidth)
+  const sidebarWidth = props.widthOverride ?? storeSidebarWidth
   const activeSection = useCocoCodexShellStore((s) => s.activeSection)
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
   const activeSettingsTab = useCocoCodexShellStore((s) => s.activeSettingsTab)
@@ -36,7 +37,6 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
   const recentSessions = useCocoCodexShellStore((s) => s.recentSessions)
   const vaultSessions = useCocoCodexShellStore((s) => s.vaultSessions)
   const activeSessionId = useCocoCodexShellStore((s) => s.activeSessionId)
-  const createSession = useCocoCodexShellStore((s) => s.createSession)
   const openVaultSession = useCocoCodexShellStore((s) => s.openVaultSession)
   const selectSession = useCocoCodexShellStore((s) => s.selectSession)
   const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
@@ -204,7 +204,7 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
   }
 
   return (
-    <aside className="coco-v2-sidebar" aria-label="二级侧栏">
+    <aside className="coco-v2-sidebar" aria-label="二级侧栏" style={{ width: `${sidebarWidth}px` }}>
       <div className="coco-v2-sidebar-header">
         <button
           type="button"
@@ -215,34 +215,6 @@ export function CocoCodexSidebar(): React.JSX.Element | null {
           <span>{activeRepo?.displayName || 'Coco'}</span>
           <ChevronDown size={13} strokeWidth={1.8} />
         </button>
-
-        <div className="coco-v2-header-actions">
-          <button
-            type="button"
-            className="coco-v2-icon-btn"
-            title="新建对话"
-            aria-label="新建对话"
-            onClick={() => {
-              const wt = allWorktrees.find((item) => item.id === activeWorktreeId)
-              createSession({
-                title: wt ? `${wt.repoName} · 新对话` : '新对话',
-                worktreeId: wt?.id,
-                branch: wt?.branch
-              })
-            }}
-          >
-            <SquarePen size={15} strokeWidth={1.75} />
-          </button>
-          <button
-            type="button"
-            className="coco-v2-icon-btn"
-            title="收起侧栏"
-            aria-label="收起侧栏"
-            onClick={toggleSidebarCollapsed}
-          >
-            <PanelLeftClose size={15} strokeWidth={1.75} />
-          </button>
-        </div>
       </div>
 
       <div className="coco-v2-sidebar-scroll">

@@ -6,6 +6,21 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { CocoSettingsTabId } from './coco-settings-helper'
 
 export const DEFAULT_MODEL_SENTINEL = '__cli_default__'
+export const DEFAULT_SIDEBAR_WIDTH = 224
+export const MIN_SIDEBAR_WIDTH = 180
+export const MAX_SIDEBAR_WIDTH = 460
+
+export function clampCocoSidebarWidth(width: number, viewportWidth?: number): number {
+  if (!Number.isFinite(width)) {
+    return DEFAULT_SIDEBAR_WIDTH
+  }
+  const viewportMax =
+    typeof viewportWidth === 'number' && Number.isFinite(viewportWidth) && viewportWidth > 0
+      ? Math.max(MIN_SIDEBAR_WIDTH, Math.floor(viewportWidth * 0.45))
+      : MAX_SIDEBAR_WIDTH
+  const upper = Math.min(MAX_SIDEBAR_WIDTH, viewportMax)
+  return Math.round(Math.max(MIN_SIDEBAR_WIDTH, Math.min(upper, width)))
+}
 
 export type CocoShellSection = 'chat' | 'team' | 'automations' | 'customize' | 'settings'
 export type CocoAgentKind = 'cli' | 'web'
@@ -61,6 +76,7 @@ export type CocoRecentSession = {
 export type PersistedShellState = {
   shellEnabled: boolean
   sidebarCollapsed: boolean
+  sidebarWidth?: number
   activeAgentId: string
   customAgents: CocoAgentEntry[]
   recentSessions: CocoRecentSession[]
@@ -76,6 +92,7 @@ export type CocoCodexShellState = {
   activeSection: CocoShellSection
   activeSettingsTab: CocoSettingsTabId
   sidebarCollapsed: boolean
+  sidebarWidth: number
   activeAgentId: string
   customAgents: CocoAgentEntry[]
   recentSessions: CocoRecentSession[]
@@ -96,6 +113,7 @@ export type CocoCodexShellState = {
   setActiveSection: (section: CocoShellSection) => void
   setActiveSettingsTab: (tab: CocoSettingsTabId) => void
   toggleSidebarCollapsed: () => void
+  setSidebarWidth: (width: number) => void
   setActiveAgentId: (agentId: string) => void
   setAgentModel: (agentId: string, modelId: string) => void
   setThinkingLevel: (level: CocoThinkingLevel) => void
@@ -246,6 +264,7 @@ export function persistShellSnapshot(state: CocoCodexShellState): void {
   writePersistedState({
     shellEnabled: state.shellEnabled,
     sidebarCollapsed: state.sidebarCollapsed,
+    sidebarWidth: state.sidebarWidth,
     activeAgentId: state.activeAgentId,
     customAgents: state.customAgents,
     recentSessions: state.recentSessions,

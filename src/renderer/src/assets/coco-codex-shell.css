@@ -1,16 +1,16 @@
 /* Coco v2 极简浅色工作台外壳样式（1:1 遵循 DESIGN.md，零裸色泄露到 TSX） */
 
 :root {
-  --coco-bg-shell: #f5f5f5;
+  --coco-bg-shell: #f9f9fa;
   --coco-bg-canvas: #ffffff;
-  --coco-bg-subtle: #f7f7f7;
-  --coco-bg-hover: #ececec;
-  --coco-bg-active: #e6e6e6;
+  --coco-bg-subtle: #f4f4f6;
+  --coco-bg-hover: #efefef;
+  --coco-bg-active: #ebebee;
   --coco-text-primary: #141413;
   --coco-text-secondary: #5c5c58;
   --coco-text-muted: #8a8a85;
-  --coco-border-hairline: rgba(20, 20, 19, 0.08);
-  --coco-border-subtle: rgba(20, 20, 19, 0.12);
+  --coco-border-hairline: rgba(20, 20, 19, 0.06);
+  --coco-border-subtle: rgba(20, 20, 19, 0.11);
   --coco-accent-blue: #2563eb;
   --coco-accent-blue-hover: #1d4ed8;
   --coco-accent-green: #16a34a;
@@ -19,8 +19,8 @@
   --coco-tooltip-bg: #181817;
   --coco-tooltip-fg: #ffffff;
   --coco-shadow-popover: 0 12px 32px rgba(20, 20, 19, 0.12), 0 1px 3px rgba(20, 20, 19, 0.06);
-  --coco-shadow-card: 0 2px 10px rgba(20, 20, 19, 0.05), 0 0 0 1px rgba(20, 20, 19, 0.07);
-  --coco-radius-canvas: 16px;
+  --coco-shadow-card: none;
+  --coco-radius-canvas: 12px;
   --coco-radius-popover: 12px;
   --coco-radius-item: 8px;
 }
@@ -41,11 +41,11 @@
   --accent-foreground: #141413;
   --border: rgba(20, 20, 19, 0.09);
   --input: rgba(20, 20, 19, 0.12);
-  --bg-titlebar: #ffffff;
-  --sidebar: #f5f5f5;
+  --bg-titlebar: #f9f9fa;
+  --sidebar: #f9f9fa;
   --sidebar-foreground: #141413;
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   flex: 1 1 0%;
   width: 100%;
   height: 100%;
@@ -58,6 +58,110 @@
   -webkit-font-smoothing: antialiased;
 }
 
+.coco-v2-shell[data-resizing-sidebar='true'] {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* 全站统一（覆盖主页/协同/定时任务/自定义中心/设置及所有嵌套子区）：
+   无箭头、无轨道、默认完全隐形，每层显式重置 --coco-sb-thumb 阻断祖先 :hover 向下继承，
+   仅鼠标所在滚动区柔和显现 6px 淡灰圆角胶囊条 */
+.coco-v2-shell,
+.coco-v2-shell * {
+  scrollbar-width: auto !important;
+  scrollbar-color: auto !important;
+  --coco-sb-thumb: transparent;
+}
+
+.coco-v2-shell *:hover {
+  --coco-sb-thumb: rgba(20, 20, 22, 0.17);
+}
+
+.coco-v2-shell ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.coco-v2-shell ::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.coco-v2-shell ::-webkit-scrollbar-track,
+.coco-v2-shell ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.coco-v2-shell ::-webkit-scrollbar-thumb {
+  min-height: 28px;
+  background-color: var(--coco-sb-thumb);
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-clip: content-box;
+}
+
+.coco-v2-shell ::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(20, 20, 22, 0.3);
+}
+
+/* 顶部贯通极浅灰标题栏（高度严格对齐 --app-header-height，承接 Windows 窗控与拖拽） */
+.coco-v2-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: var(--app-header-height, 36px);
+  padding-left: 11px;
+  padding-right: var(--window-controls-width, 138px);
+  background-color: var(--coco-bg-shell);
+  flex-shrink: 0;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.coco-v2-titlebar-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  -webkit-app-region: no-drag;
+}
+
+.coco-v2-titlebar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--coco-text-secondary);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.coco-v2-titlebar-btn:hover {
+  background-color: var(--coco-bg-hover);
+  color: var(--coco-text-primary);
+}
+
+.coco-v2-titlebar-btn[data-active='true'] {
+  background-color: var(--coco-bg-active);
+  color: var(--coco-text-primary);
+}
+
+.coco-v2-body {
+  display: flex;
+  flex-direction: row;
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
 /* 左侧 52px 极窄主导航轨 */
 .coco-v2-rail {
   position: relative;
@@ -67,9 +171,9 @@
   justify-content: space-between;
   width: 52px;
   flex-shrink: 0;
-  padding: 10px 0 12px;
+  padding: 6px 0 12px;
   background-color: var(--coco-bg-shell);
-  -webkit-app-region: drag;
+  -webkit-app-region: no-drag;
   user-select: none;
   z-index: 20;
 }
@@ -131,16 +235,50 @@
   background-color: var(--coco-accent-blue-hover);
 }
 
-/* 左侧 224px 动态二级侧栏（无硬边框） */
+/* 左侧可自由拖拽调宽的动态二级侧栏（默认 224px，支持 180–460px） */
 .coco-v2-sidebar {
   display: flex;
   flex-direction: column;
   width: 224px;
   flex-shrink: 0;
   min-height: 0;
-  padding: 10px 8px 12px 4px;
+  padding: 4px 8px 12px 4px;
   background-color: var(--coco-bg-shell);
   user-select: none;
+}
+
+.coco-v2-sidebar-resizer {
+  position: relative;
+  width: 0;
+  flex-shrink: 0;
+  z-index: 30;
+}
+
+.coco-v2-sidebar-resizer-handle {
+  position: absolute;
+  top: 12px;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  cursor: col-resize;
+  display: flex;
+  justify-content: center;
+  outline: none;
+}
+
+.coco-v2-sidebar-resizer-handle::after {
+  content: '';
+  width: 2px;
+  height: 100%;
+  border-radius: 9999px;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+
+.coco-v2-sidebar-resizer-handle:hover::after,
+.coco-v2-sidebar-resizer-handle:focus-visible::after,
+.coco-v2-sidebar-resizer-handle[data-active='true']::after {
+  background-color: rgba(20, 20, 22, 0.24);
 }
 
 .coco-v2-sidebar-header {
@@ -150,7 +288,6 @@
   height: 34px;
   padding: 0 6px 0 8px;
   margin-bottom: 6px;
-  -webkit-app-region: drag;
 }
 
 .coco-v2-brand-trigger {
@@ -207,6 +344,7 @@
   flex: 1 1 0%;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   gap: 2px;
   padding-right: 2px;
 }
@@ -342,18 +480,18 @@
   flex-shrink: 0;
 }
 
-/* 右侧纯白大圆角画布容器 */
+/* 右侧贴边纯白主画布（仅左上角 12px 柔和圆角，右/底彻底贴边，零投影） */
 .coco-v2-canvas-frame {
   display: flex;
   flex: 1 1 0%;
   min-width: 0;
   min-height: 0;
-  padding: 8px 8px 8px 0;
+  padding: 0;
   background-color: var(--coco-bg-shell);
 }
 
 .coco-v2-canvas-frame[data-sidebar-collapsed='true'] {
-  padding-left: 8px;
+  padding-left: 0;
 }
 
 .coco-v2-canvas {
@@ -364,9 +502,11 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border-radius: var(--coco-radius-canvas);
+  border-top: 1px solid rgba(20, 20, 22, 0.055);
+  border-left: 1px solid rgba(20, 20, 22, 0.055);
+  border-radius: var(--coco-radius-canvas) 0 0 0;
   background-color: var(--coco-bg-canvas);
-  box-shadow: var(--coco-shadow-card);
+  box-shadow: none;
 }
 
 .coco-v2-canvas-topbar {
@@ -374,10 +514,8 @@
   align-items: center;
   justify-content: space-between;
   height: 44px;
-  padding-left: 16px;
-  padding-right: calc(var(--window-controls-width, 138px) + 12px);
-  border-bottom: 1px solid var(--coco-border-hairline);
-  -webkit-app-region: drag;
+  padding: 0 18px;
+  border-bottom: none;
   flex-shrink: 0;
 }
 
@@ -720,6 +858,7 @@
   flex: 1 1 0%;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: 24px 28px 12px;
   gap: 18px;
 }
@@ -1016,6 +1155,7 @@
   flex: 1 1 0%;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: 28px 32px 48px;
 }
 
