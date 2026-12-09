@@ -80,6 +80,7 @@ export type PersistedShellState = {
   activeAgentId: string
   customAgents: CocoAgentEntry[]
   recentSessions: CocoRecentSession[]
+  hiddenVaultKeys?: string[]
   activeSessionId: string | null
   messagesBySession: Record<string, CocoChatMessage[]>
   selectedModelByAgent: Record<string, string>
@@ -96,6 +97,7 @@ export type CocoCodexShellState = {
   activeAgentId: string
   customAgents: CocoAgentEntry[]
   recentSessions: CocoRecentSession[]
+  hiddenVaultKeys: string[]
   activeSessionId: string | null
   activeDrawer: CocoDrawerKind
   customAgentModalOpen: boolean
@@ -135,6 +137,8 @@ export type CocoCodexShellState = {
     branch?: string
   }) => CocoRecentSession
   openVaultSession: (session: AiVaultSession, mappedAgentId: string) => void
+  archiveVaultSession: (session: AiVaultSession, mappedAgentId: string, label: string) => void
+  hideVaultSessions: (keys: readonly string[]) => void
   selectSession: (sessionId: string) => void
   renameSession: (sessionId: string, title: string) => void
   archiveSession: (sessionId: string) => void
@@ -225,6 +229,29 @@ export function sanitizePersistedCustomAgents(raw: unknown): CocoAgentEntry[] {
   return raw.map(sanitizeCustomAgent).filter((item): item is CocoAgentEntry => item !== null)
 }
 
+export function sanitizePersistedHiddenVaultKeys(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const item of raw) {
+    if (typeof item !== 'string') {
+      continue
+    }
+    const clean = item.trim()
+    if (!clean || seen.has(clean)) {
+      continue
+    }
+    seen.add(clean)
+    out.push(clean)
+    if (out.length >= 500) {
+      break
+    }
+  }
+  return out
+}
+
 export function readPersistedState(): Partial<PersistedShellState> {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
@@ -268,6 +295,7 @@ export function persistShellSnapshot(state: CocoCodexShellState): void {
     activeAgentId: state.activeAgentId,
     customAgents: state.customAgents,
     recentSessions: state.recentSessions,
+    hiddenVaultKeys: state.hiddenVaultKeys,
     activeSessionId: state.activeSessionId,
     messagesBySession: state.messagesBySession,
     selectedModelByAgent: state.selectedModelByAgent,

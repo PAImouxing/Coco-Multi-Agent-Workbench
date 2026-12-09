@@ -8,7 +8,7 @@ import {
   useCocoCodexShellStore,
   type CocoRecentSession
 } from './coco-codex-shell-store'
-import { getVaultSessionKey } from './coco-vault-session-actions'
+import { dedupeAndFilterVaultSessions } from './coco-vault-session-actions'
 import { useCocoSidebarSelection } from './use-coco-sidebar-selection'
 import { CocoSidebarPopovers } from './CocoSidebarPopovers'
 import { CocoSidebarArchivedSection } from './CocoSidebarArchivedSection'
@@ -31,9 +31,12 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
   const removeCustomAgent = useCocoCodexShellStore((s) => s.removeCustomAgent)
   const recentSessions = useCocoCodexShellStore((s) => s.recentSessions)
+  const hiddenVaultKeys = useCocoCodexShellStore((s) => s.hiddenVaultKeys)
   const vaultSessions = useCocoCodexShellStore((s) => s.vaultSessions)
   const activeSessionId = useCocoCodexShellStore((s) => s.activeSessionId)
   const openVaultSession = useCocoCodexShellStore((s) => s.openVaultSession)
+  const archiveVaultSession = useCocoCodexShellStore((s) => s.archiveVaultSession)
+  const hideVaultSessions = useCocoCodexShellStore((s) => s.hideVaultSessions)
   const selectSession = useCocoCodexShellStore((s) => s.selectSession)
   const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
   const renameSession = useCocoCodexShellStore((s) => s.renameSession)
@@ -87,10 +90,10 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
     () => recentSessions.filter((item) => item.archived),
     [recentSessions]
   )
-  const topVaultSessions = useMemo(() => {
-    const existingIds = new Set(recentSessions.map((item) => item.id))
-    return vaultSessions.filter((vs) => !existingIds.has(getVaultSessionKey(vs))).slice(0, 8)
-  }, [vaultSessions, recentSessions])
+  const topVaultSessions = useMemo(
+    () => dedupeAndFilterVaultSessions(vaultSessions, recentSessions, hiddenVaultKeys, 8),
+    [vaultSessions, recentSessions, hiddenVaultKeys]
+  )
   const allWorktrees = useMemo(
     () =>
       repos.flatMap((repo) =>
@@ -116,7 +119,8 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
     repoMenuOpen,
     menuRef,
     onCloseRepoMenu: closeRepoMenu,
-    openVaultSession,
+    archiveVaultSession,
+    hideVaultSessions,
     archiveSession,
     restoreSession,
     deleteSession,
@@ -288,6 +292,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
         onRequestDelete={sel.requestDeleteSessions}
         onCancelDelete={sel.closeDeleteDialog}
         onConfirmDelete={() => void sel.handleConfirmDelete()}
+        onForceRemoveFromCoco={sel.handleForceRemoveFromCoco}
         onSwitchDeleteToArchive={sel.switchDeleteToArchive}
         onCancelRename={() => setRenameTarget(null)}
         onConfirmRename={renameSession}

@@ -12,7 +12,13 @@ import { CocoCodexComposer } from './CocoCodexComposer'
 import { CocoChatMessagesList } from './CocoChatMessagesList'
 import { CocoShellTopbar } from './CocoShellTopbar'
 import { getAllCocoAgents, useCocoCodexShellStore } from './coco-codex-shell-store'
-import { getVaultSessionKey } from './coco-vault-session-actions'
+import { mapVaultAgentToCocoAgentId } from './coco-codex-quota-helper'
+import {
+  buildVaultSessionMessages,
+  formatVaultSessionDisplayTitle,
+  getVaultSessionKey,
+  toRawVaultRecentSession
+} from './coco-vault-session-actions'
 import { useCocoShellExecution } from './use-coco-shell-execution'
 
 const Terminal = lazy(() => import('@/components/terminal/workbench/Terminal'))
@@ -84,18 +90,42 @@ export function CocoCodexShell(props: {
     () => allAgents.find((a) => a.id === activeAgentId) ?? allAgents[0],
     [allAgents, activeAgentId]
   )
-  const activeSession = useMemo(
-    () => recentSessions.find((s) => s.id === activeSessionId) ?? null,
-    [recentSessions, activeSessionId]
-  )
   const matchedRawVault = useMemo(
     () =>
-      activeSession?.vaultSessionId
-        ? (vaultSessions.find((vs) => getVaultSessionKey(vs) === activeSession.id) ?? null)
+      activeSessionId
+        ? (vaultSessions.find((vs) => getVaultSessionKey(vs) === activeSessionId) ?? null)
         : null,
-    [activeSession, vaultSessions]
+    [activeSessionId, vaultSessions]
   )
-  const currentMessages = activeSessionId ? (messagesBySession[activeSessionId] ?? []) : []
+  const activeSession = useMemo(() => {
+    const persisted = recentSessions.find((s) => s.id === activeSessionId)
+    if (persisted) {
+      return persisted
+    }
+    if (!matchedRawVault) {
+      return null
+    }
+    const mappedAgentId = mapVaultAgentToCocoAgentId(matchedRawVault.agent)
+    const boundAgent = agentMap.get(mappedAgentId) ?? allAgents[0]
+    const label = formatVaultSessionDisplayTitle(matchedRawVault, boundAgent.name)
+    return toRawVaultRecentSession(matchedRawVault, mappedAgentId, label)
+  }, [recentSessions, activeSessionId, matchedRawVault, agentMap, allAgents])
+  const currentMessages = useMemo(() => {
+    if (!activeSessionId) {
+      return []
+    }
+    const stored = messagesBySession[activeSessionId]
+    if (Array.isArray(stored) && stored.length > 0) {
+      return stored
+    }
+    if (matchedRawVault) {
+      return buildVaultSessionMessages(
+        matchedRawVault,
+        mapVaultAgentToCocoAgentId(matchedRawVault.agent)
+      )
+    }
+    return []
+  }, [activeSessionId, messagesBySession, matchedRawVault])
 
   useEffect(() => {
     let cancelled = false

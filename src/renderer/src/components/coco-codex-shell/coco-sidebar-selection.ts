@@ -1,6 +1,28 @@
-import type { CocoRecentSession } from './coco-codex-shell-types'
+import type React from 'react'
+import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { CocoAgentEntry, CocoRecentSession } from './coco-codex-shell-types'
 
 export type SidebarSelectionScope = 'recent' | 'archived'
+
+export type UseCocoSidebarSelectionParams = {
+  visibleSessions: readonly CocoRecentSession[]
+  archivedSessions: readonly CocoRecentSession[]
+  topVaultSessions: readonly AiVaultSession[]
+  recentSessions: readonly CocoRecentSession[]
+  vaultSessions: readonly AiVaultSession[]
+  activeSessionId: string | null
+  agentMap: ReadonlyMap<string, CocoAgentEntry>
+  fallbackAgent: CocoAgentEntry
+  repoMenuOpen: boolean
+  menuRef: React.RefObject<HTMLDivElement | null>
+  onCloseRepoMenu: () => void
+  archiveVaultSession: (session: AiVaultSession, mappedAgentId: string, label: string) => void
+  hideVaultSessions: (keys: readonly string[]) => void
+  archiveSession: (sessionId: string) => void
+  restoreSession: (sessionId: string) => void
+  deleteSession: (sessionId: string) => void
+  removeVaultSessionById: (vaultId: string) => void
+}
 
 export type SidebarSelectionState = {
   scope: SidebarSelectionScope | null

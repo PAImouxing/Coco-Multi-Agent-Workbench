@@ -1,10 +1,13 @@
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { adoptsCliConversations } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { resumeAiVaultSessionInNewChat } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-launch'
 import { useAppStore } from '@/store/index'
 import {
   DEFAULT_MODEL_SENTINEL,
@@ -203,4 +206,20 @@ export function dispatchCustomCliPtyInput(args: {
     }
   }
   tryWrite(0)
+}
+
+export async function resumeVaultSessionInNativeChat(
+  vaultSession: AiVaultSession,
+  worktreeId: string
+): Promise<'structured' | 'terminal-only'> {
+  if (!adoptsCliConversations(vaultSession.agent)) {
+    return 'terminal-only'
+  }
+  await resumeAiVaultSessionInNewChat(
+    vaultSession,
+    vaultSession.agent,
+    worktreeId,
+    createNonSecureContextUuid()
+  )
+  return 'structured'
 }

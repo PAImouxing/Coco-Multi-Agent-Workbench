@@ -32,6 +32,7 @@ export function CocoSidebarPopovers(props: {
   onRequestDelete: (sessions: readonly CocoRecentSession[], scope: SidebarSelectionScope) => void
   onCancelDelete: () => void
   onConfirmDelete: () => void
+  onForceRemoveFromCoco: () => void
   onSwitchDeleteToArchive: () => void
   onCancelRename: () => void
   onConfirmRename: (sessionId: string, nextTitle: string) => void
@@ -61,6 +62,7 @@ export function CocoSidebarPopovers(props: {
     onRequestDelete,
     onCancelDelete,
     onConfirmDelete,
+    onForceRemoveFromCoco,
     onSwitchDeleteToArchive,
     onCancelRename,
     onConfirmRename,
@@ -280,6 +282,7 @@ export function CocoSidebarPopovers(props: {
         onCancel={onCancelDelete}
         onSwitchToArchive={onSwitchDeleteToArchive}
         onConfirmDelete={onConfirmDelete}
+        onForceRemoveFromCoco={onForceRemoveFromCoco}
       />
 
       <CocoTextPromptDialog

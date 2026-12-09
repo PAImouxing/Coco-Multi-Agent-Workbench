@@ -10,9 +10,9 @@ import {
   buildStructuredLaunchOptions,
   dispatchCustomCliPtyInput,
   launchStructuredChatForCoco,
-  resolveTuiAgentForCocoEntry
+  resolveTuiAgentForCocoEntry,
+  resumeVaultSessionInNativeChat
 } from './coco-native-chat-launcher'
-import { resumeVaultSessionInNativeChat } from './coco-vault-session-actions'
 
 export function useCocoShellExecution(params: {
   activeSession: CocoRecentSession | null

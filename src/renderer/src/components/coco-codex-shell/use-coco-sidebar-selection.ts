@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import type React from 'react'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { useAppStore } from '@/store/index'
-import type { CocoAgentEntry, CocoRecentSession } from './coco-codex-shell-store'
+import type { CocoRecentSession } from './coco-codex-shell-store'
 import { mapVaultAgentToCocoAgentId } from './coco-codex-quota-helper'
 import {
   deleteVaultHistoryIfSupported,
+  formatVaultSessionDisplayTitle,
+  getRecentSessionVaultKeys,
   getVaultSessionKey,
   toRawVaultRecentSession,
   type SidebarContextMenuState,
@@ -19,46 +20,29 @@ import {
   pruneSidebarSelection,
   resolveSidebarContextTargets,
   type SidebarSelectionScope,
-  type SidebarSelectionState
+  type SidebarSelectionState,
+  type UseCocoSidebarSelectionParams
 } from './coco-sidebar-selection'
 
-export function useCocoSidebarSelection(params: {
-  visibleSessions: readonly CocoRecentSession[]
-  archivedSessions: readonly CocoRecentSession[]
-  topVaultSessions: readonly AiVaultSession[]
-  recentSessions: readonly CocoRecentSession[]
-  vaultSessions: readonly AiVaultSession[]
-  activeSessionId: string | null
-  agentMap: ReadonlyMap<string, CocoAgentEntry>
-  fallbackAgent: CocoAgentEntry
-  repoMenuOpen: boolean
-  menuRef: React.RefObject<HTMLDivElement | null>
-  onCloseRepoMenu: () => void
-  openVaultSession: (session: AiVaultSession, mappedAgentId: string) => void
-  archiveSession: (sessionId: string) => void
-  restoreSession: (sessionId: string) => void
-  deleteSession: (sessionId: string) => void
-  removeVaultSessionById: (vaultId: string) => void
-}) {
-  const {
-    visibleSessions,
-    archivedSessions,
-    topVaultSessions,
-    recentSessions,
-    vaultSessions,
-    activeSessionId,
-    agentMap,
-    fallbackAgent,
-    repoMenuOpen,
-    menuRef,
-    onCloseRepoMenu,
-    openVaultSession,
-    archiveSession,
-    restoreSession,
-    deleteSession,
-    removeVaultSessionById
-  } = params
-
+export function useCocoSidebarSelection({
+  visibleSessions,
+  archivedSessions,
+  topVaultSessions,
+  recentSessions,
+  vaultSessions,
+  activeSessionId,
+  agentMap,
+  fallbackAgent,
+  repoMenuOpen,
+  menuRef,
+  onCloseRepoMenu,
+  archiveVaultSession,
+  hideVaultSessions,
+  archiveSession,
+  restoreSession,
+  deleteSession,
+  removeVaultSessionById
+}: UseCocoSidebarSelectionParams) {
   const [contextMenu, setContextMenu] = useState<SidebarContextMenuState | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<SidebarDeleteTargetState | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -69,7 +53,7 @@ export function useCocoSidebarSelection(params: {
     const rawVaultAsRecent = topVaultSessions.map((vs) => {
       const mappedAgentId = mapVaultAgentToCocoAgentId(vs.agent)
       const boundAgent = agentMap.get(mappedAgentId) ?? fallbackAgent
-      const label = vs.title?.trim() || `${boundAgent.name} 会话`
+      const label = formatVaultSessionDisplayTitle(vs, boundAgent.name)
       return toRawVaultRecentSession(vs, mappedAgentId, label)
     })
     return [...visibleSessions, ...rawVaultAsRecent]
@@ -144,23 +128,20 @@ export function useCocoSidebarSelection(params: {
     if (!recentSessions.some((item) => item.id === session.id)) {
       const raw = vaultSessions.find((vs) => getVaultSessionKey(vs) === session.id)
       if (raw) {
-        openVaultSession(raw, session.agentId)
+        archiveVaultSession(raw, session.agentId, session.title)
+        return
       }
     }
     archiveSession(session.id)
   }
 
   const handleArchiveSessions = (sessions: readonly CocoRecentSession[]): void => {
-    for (const session of sessions) {
-      handleArchiveSingle(session)
-    }
+    sessions.forEach(handleArchiveSingle)
     clearSelection()
   }
 
   const handleRestoreSessions = (sessions: readonly CocoRecentSession[]): void => {
-    for (const session of sessions) {
-      restoreSession(session.id)
-    }
+    sessions.forEach((session) => restoreSession(session.id))
     clearSelection()
   }
 
@@ -238,6 +219,24 @@ export function useCocoSidebarSelection(params: {
     })
   }
 
+  const removeSessionLocallyFromCoco = (session: CocoRecentSession): void => {
+    const appState = useAppStore.getState()
+    if (session.nativeTabId) {
+      appState.closeUnifiedTab(session.nativeTabId, { preserveWorktreeSelection: true })
+    }
+    if (session.ptyTabId) {
+      appState.closeTab(session.ptyTabId)
+    }
+    const vaultKeys = getRecentSessionVaultKeys(session)
+    if (vaultKeys.length > 0) {
+      hideVaultSessions(vaultKeys)
+    }
+    if (session.vaultSessionId) {
+      removeVaultSessionById(session.vaultSessionId)
+    }
+    deleteSession(session.id)
+  }
+
   const handleConfirmDelete = async (): Promise<void> => {
     if (!deleteTarget || deleteTarget.targets.length === 0 || deleting) {
       return
@@ -251,18 +250,7 @@ export function useCocoSidebarSelection(params: {
         if (!vaultRes.ok) {
           return { ok: false, error: vaultRes.error ?? '删除本机历史失败' }
         }
-        if (session.nativeTabId) {
-          useAppStore.getState().closeUnifiedTab(session.nativeTabId, {
-            preserveWorktreeSelection: true
-          })
-        }
-        if (session.ptyTabId) {
-          useAppStore.getState().closeTab(session.ptyTabId)
-        }
-        if (session.vaultSessionId) {
-          removeVaultSessionById(session.vaultSessionId)
-        }
-        deleteSession(session.id)
+        removeSessionLocallyFromCoco(session)
         return { ok: true }
       }
     )
@@ -294,6 +282,15 @@ export function useCocoSidebarSelection(params: {
     closeDeleteDialog()
   }
 
+  const handleForceRemoveFromCoco = (): void => {
+    if (!deleteTarget || deleteTarget.targets.length === 0 || deleting) {
+      return
+    }
+    deleteTarget.targets.forEach((item) => removeSessionLocallyFromCoco(item.session))
+    clearSelection()
+    closeDeleteDialog()
+  }
+
   return {
     contextMenu,
     closeContextMenu: () => setContextMenu(null),
@@ -311,6 +308,7 @@ export function useCocoSidebarSelection(params: {
     handleOpenRowContextMenu,
     requestDeleteSessions,
     handleConfirmDelete,
+    handleForceRemoveFromCoco,
     closeDeleteDialog,
     switchDeleteToArchive
   }

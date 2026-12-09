@@ -8,31 +8,49 @@ import {
   persistShellSnapshot as persistSnapshot,
   readPersistedState,
   sanitizePersistedCustomAgents,
+  sanitizePersistedHiddenVaultKeys,
   type CocoAgentEntry,
   type CocoChatMessage,
   type CocoCodexShellState,
   type CocoRecentSession
 } from './coco-codex-shell-types'
 import {
+  applyArchiveVaultSession,
   applyDeleteSession,
+  applyHideVaultSessions,
   applyOpenVaultSession,
+  filterVaultSessionsById,
+  pruneOrphanVaultMessages,
   sanitizePersistedSessions
 } from './coco-vault-session-actions'
 
 export * from './coco-codex-shell-types'
 
 const persisted = typeof window !== 'undefined' ? readPersistedState() : {}
-const initialMessages =
+const rawInitialMessages =
   persisted.messagesBySession && typeof persisted.messagesBySession === 'object'
     ? persisted.messagesBySession
     : {}
 const initialSessions = Array.isArray(persisted.recentSessions)
-  ? sanitizePersistedSessions(persisted.recentSessions, initialMessages)
+  ? sanitizePersistedSessions(persisted.recentSessions, rawInitialMessages)
   : []
+const initialMessages = pruneOrphanVaultMessages(initialSessions, rawInitialMessages)
+const initialHiddenVaultKeys = sanitizePersistedHiddenVaultKeys(persisted.hiddenVaultKeys)
+const initialActiveSessionId =
+  persisted.activeSessionId &&
+  (initialSessions.some((item) => item.id === persisted.activeSessionId) ||
+    !persisted.activeSessionId.startsWith('vault:'))
+    ? persisted.activeSessionId
+    : null
 const initialModels =
   persisted.selectedModelByAgent && typeof persisted.selectedModelByAgent === 'object'
     ? persisted.selectedModelByAgent
     : {}
+
+const persist = (fn: () => void, get: () => CocoCodexShellState): void => {
+  fn()
+  persistSnapshot(get())
+}
 
 export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => ({
   // 永久锁定纯净 Coco v2 外壳（彻底移除经典外壳单向死锁）
@@ -47,7 +65,8 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   activeAgentId: persisted.activeAgentId ?? 'claude',
   customAgents: sanitizePersistedCustomAgents(persisted.customAgents),
   recentSessions: initialSessions,
-  activeSessionId: persisted.activeSessionId ?? null,
+  hiddenVaultKeys: initialHiddenVaultKeys,
+  activeSessionId: initialActiveSessionId,
   activeDrawer: null,
   customAgentModalOpen: false,
   selectedModelByAgent: initialModels,
@@ -82,35 +101,24 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
         : [...s.attachedFiles, { ...file, path: cleanPath }]
     }))
   },
-  setShellEnabled: (_enabled) => {
-    set({ shellEnabled: true })
-    persistSnapshot(get())
-  },
-  toggleSidebarCollapsed: () => {
-    set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed }))
-    persistSnapshot(get())
-  },
-  setSidebarWidth: (width) => {
-    const next = clampCocoSidebarWidth(width)
-    set({ sidebarWidth: next })
-    persistSnapshot(get())
-  },
-  setActiveAgentId: (agentId) => {
-    set({ activeAgentId: agentId })
-    persistSnapshot(get())
-  },
-  setAgentModel: (agentId, modelId) => {
-    set((s) => ({ selectedModelByAgent: { ...s.selectedModelByAgent, [agentId]: modelId } }))
-    persistSnapshot(get())
-  },
-  setThinkingLevel: (level) => {
-    set({ thinkingLevel: level })
-    persistSnapshot(get())
-  },
-  togglePermissionMode: () => {
-    set((s) => ({ permissionMode: s.permissionMode === 'approve' ? 'auto' : 'approve' }))
-    persistSnapshot(get())
-  },
+  setShellEnabled: (_enabled) => persist(() => set({ shellEnabled: true }), get),
+  toggleSidebarCollapsed: () =>
+    persist(() => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })), get),
+  setSidebarWidth: (width) =>
+    persist(() => set({ sidebarWidth: clampCocoSidebarWidth(width) }), get),
+  setActiveAgentId: (agentId) => persist(() => set({ activeAgentId: agentId }), get),
+  setAgentModel: (agentId, modelId) =>
+    persist(
+      () =>
+        set((s) => ({ selectedModelByAgent: { ...s.selectedModelByAgent, [agentId]: modelId } })),
+      get
+    ),
+  setThinkingLevel: (level) => persist(() => set({ thinkingLevel: level }), get),
+  togglePermissionMode: () =>
+    persist(
+      () => set((s) => ({ permissionMode: s.permissionMode === 'approve' ? 'auto' : 'approve' })),
+      get
+    ),
 
   // 仅记录真实用户发送消息并确保会话存在，绝不伪造假助手回复、假步骤或假 Token 估算
   recordUserMessage: (content, context) => {
@@ -201,9 +209,34 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     return session
   },
   openVaultSession: (vaultSession, mappedAgentId) => {
+    set(() => applyOpenVaultSession(vaultSession, mappedAgentId))
+    persistSnapshot(get())
+  },
+  archiveVaultSession: (vaultSession, mappedAgentId, label) => {
     set((s) =>
-      applyOpenVaultSession(s.recentSessions, s.messagesBySession, vaultSession, mappedAgentId)
+      applyArchiveVaultSession(
+        s.recentSessions,
+        s.activeSessionId,
+        s.activeDrawer,
+        vaultSession,
+        mappedAgentId,
+        label
+      )
     )
+    persistSnapshot(get())
+  },
+  hideVaultSessions: (keys) => {
+    const next = applyHideVaultSessions(
+      get().hiddenVaultKeys,
+      get().vaultSessions,
+      get().activeSessionId,
+      get().activeDrawer,
+      keys
+    )
+    if (!next) {
+      return
+    }
+    set(next)
     persistSnapshot(get())
   },
   selectSession: (sessionId) => {
@@ -254,9 +287,7 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     persistSnapshot(get())
   },
   removeVaultSessionById: (vaultId) =>
-    set((s) => ({
-      vaultSessions: s.vaultSessions.filter((vs) => (vs.id || vs.sessionId) !== vaultId)
-    })),
+    set((s) => ({ vaultSessions: filterVaultSessionsById(s.vaultSessions, vaultId) })),
   bindSessionNativeTab: (sessionId, nativeTabId) => {
     set((s) => ({
       recentSessions: s.recentSessions.map((i) => (i.id === sessionId ? { ...i, nativeTabId } : i))

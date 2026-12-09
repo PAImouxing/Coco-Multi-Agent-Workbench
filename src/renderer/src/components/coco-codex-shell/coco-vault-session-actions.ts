@@ -1,10 +1,27 @@
-import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { isAiVaultDeletableAgent } from '../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import { adoptsCliConversations } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
-import { resumeAiVaultSessionInNewChat } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-launch'
+import type { AiVaultDeleteSessionResult } from '../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import type { CocoChatMessage, CocoRecentSession } from './coco-codex-shell-types'
 import type { SidebarSelectionScope } from './coco-sidebar-selection'
+import {
+  canDeleteVaultDiskHistory,
+  getVaultSessionIdentity,
+  getVaultSessionKey,
+  toRawVaultRecentSession,
+  vaultSessionTimestamp
+} from './coco-vault-session-display'
+
+export {
+  canDeleteVaultDiskHistory,
+  dedupeAndFilterVaultSessions,
+  filterVaultSessionsById,
+  formatVaultSessionDisplayTitle,
+  formatVaultSessionTooltip,
+  getRecentSessionVaultKeys,
+  getVaultSessionIdentity,
+  getVaultSessionKey,
+  isSyntheticVaultFilePath,
+  toRawVaultRecentSession
+} from './coco-vault-session-display'
 
 export type SidebarContextMenuState = {
   session: CocoRecentSession
@@ -25,35 +42,12 @@ export type SidebarDeleteTargetState = {
   scope: SidebarSelectionScope
 }
 
-export function getVaultSessionKey(session: AiVaultSession): string {
-  return `vault:${session.id || session.sessionId}`
-}
-
-export function toRawVaultRecentSession(
-  vs: AiVaultSession,
-  mappedAgentId: string,
-  label: string
-): CocoRecentSession {
-  return {
-    id: getVaultSessionKey(vs),
-    title: label,
-    agentId: mappedAgentId,
-    branch: vs.branch || undefined,
-    vaultSessionId: vs.id || vs.sessionId,
-    vaultAgent: vs.agent,
-    vaultFilePath: vs.filePath,
-    vaultExecutionHostId: vs.executionHostId,
-    resumeCommand: vs.resumeCommand || undefined,
-    updatedAt: Date.now()
-  }
-}
-
 export function buildVaultSessionMessages(
   session: AiVaultSession,
   mappedAgentId: string
 ): CocoChatMessage[] {
   const modelName = session.model?.trim() || session.agent
-  const baseTs = Date.parse(session.updatedAt || session.modifiedAt || '') || Date.now()
+  const baseTs = vaultSessionTimestamp(session) || Date.now()
   const preview = Array.isArray(session.previewMessages) ? session.previewMessages : []
   const mapped: CocoChatMessage[] = []
   for (let i = 0; i < preview.length; i += 1) {
@@ -93,6 +87,13 @@ export function buildVaultSessionMessages(
   ]
 }
 
+function isPreviewOnlyVaultMessages(msgs: readonly CocoChatMessage[] | undefined): boolean {
+  if (!Array.isArray(msgs) || msgs.length === 0) {
+    return true
+  }
+  return msgs.every((msg) => msg.id.startsWith('vault-msg-') || msg.id.startsWith('vault-summary-'))
+}
+
 export function sanitizePersistedSessions(
   sessions: readonly CocoRecentSession[],
   messagesBySession: Record<string, CocoChatMessage[]>
@@ -105,6 +106,16 @@ export function sanitizePersistedSessions(
       continue
     }
     const msgs = messagesBySession[item.id]
+    // 清理旧版本「点一下历史预览即复制进 recentSessions」遗留的只读条目，避免侧栏重复膨胀
+    if (
+      item.id.startsWith('vault:') &&
+      !item.archived &&
+      !item.nativeTabId &&
+      !item.ptyTabId &&
+      isPreviewOnlyVaultMessages(msgs)
+    ) {
+      continue
+    }
     const isEmpty = !Array.isArray(msgs) || msgs.length === 0
     if (isEmpty && !item.archived && !item.nativeTabId) {
       const emptyKey = `${item.agentId}::${item.title.trim()}`
@@ -119,51 +130,91 @@ export function sanitizePersistedSessions(
   return out
 }
 
+export function pruneOrphanVaultMessages(
+  sessions: readonly CocoRecentSession[],
+  messagesBySession: Record<string, CocoChatMessage[]>
+): Record<string, CocoChatMessage[]> {
+  const validIds = new Set(sessions.map((item) => item.id))
+  const next: Record<string, CocoChatMessage[]> = {}
+  for (const [id, msgs] of Object.entries(messagesBySession)) {
+    if (validIds.has(id) || !id.startsWith('vault:')) {
+      next[id] = msgs
+    }
+  }
+  return next
+}
+
+/** 仅切换至只读预览态，不把本机历史复制升格进 recentSessions。 */
 export function applyOpenVaultSession(
-  recentSessions: readonly CocoRecentSession[],
-  messagesBySession: Record<string, CocoChatMessage[]>,
   vaultSession: AiVaultSession,
   mappedAgentId: string
 ): {
-  recentSessions: CocoRecentSession[]
   activeSessionId: string
   activeAgentId: string
   activeSection: 'chat'
   activeDrawer: null
-  messagesBySession: Record<string, CocoChatMessage[]>
 } {
-  const id = getVaultSessionKey(vaultSession)
-  const label = vaultSession.title?.trim() || '历史会话'
-  const existing = recentSessions.some((item) => item.id === id)
-  const nextSessions = existing
-    ? recentSessions.map((item) =>
-        item.id === id ? { ...item, archived: false, updatedAt: Date.now() } : item
-      )
-    : [
-        {
-          id,
-          title: label,
-          agentId: mappedAgentId,
-          branch: vaultSession.branch || undefined,
-          vaultSessionId: vaultSession.sessionId || vaultSession.id,
-          vaultAgent: vaultSession.agent,
-          vaultFilePath: vaultSession.filePath,
-          vaultExecutionHostId: vaultSession.executionHostId,
-          resumeCommand: vaultSession.resumeCommand || undefined,
-          updatedAt: Date.now()
-        },
-        ...recentSessions
-      ].slice(0, 40)
-  const hasMsgs = (messagesBySession[id]?.length ?? 0) > 0
   return {
-    recentSessions: nextSessions,
-    activeSessionId: id,
+    activeSessionId: getVaultSessionKey(vaultSession),
     activeAgentId: mappedAgentId,
     activeSection: 'chat',
-    activeDrawer: null,
-    messagesBySession: hasMsgs
-      ? messagesBySession
-      : { ...messagesBySession, [id]: buildVaultSessionMessages(vaultSession, mappedAgentId) }
+    activeDrawer: null
+  }
+}
+
+export function applyArchiveVaultSession(
+  recentSessions: readonly CocoRecentSession[],
+  activeSessionId: string | null,
+  activeDrawer: 'diff' | 'terminal' | 'preview' | 'native-chat' | null,
+  vaultSession: AiVaultSession,
+  mappedAgentId: string,
+  label: string
+): {
+  recentSessions: CocoRecentSession[]
+  activeSessionId: string | null
+  activeDrawer: 'diff' | 'terminal' | 'preview' | 'native-chat' | null
+} {
+  const entry: CocoRecentSession = {
+    ...toRawVaultRecentSession(vaultSession, mappedAgentId, label),
+    archived: true
+  }
+  const exists = recentSessions.some((item) => item.id === entry.id)
+  const nextSessions = exists
+    ? recentSessions.map((item) => (item.id === entry.id ? { ...item, archived: true } : item))
+    : [entry, ...recentSessions].slice(0, 40)
+  return {
+    recentSessions: nextSessions,
+    activeSessionId: activeSessionId === entry.id ? null : activeSessionId,
+    activeDrawer: activeSessionId === entry.id ? null : activeDrawer
+  }
+}
+
+export function applyHideVaultSessions(
+  hiddenVaultKeys: readonly string[],
+  vaultSessions: readonly AiVaultSession[],
+  activeSessionId: string | null,
+  activeDrawer: 'diff' | 'terminal' | 'preview' | 'native-chat' | null,
+  keys: readonly string[]
+): {
+  hiddenVaultKeys: string[]
+  vaultSessions: AiVaultSession[]
+  activeSessionId: string | null
+  activeDrawer: 'diff' | 'terminal' | 'preview' | 'native-chat' | null
+} | null {
+  const cleanKeys = keys.map((k) => k.trim()).filter(Boolean)
+  if (cleanKeys.length === 0) {
+    return null
+  }
+  const merged = [...new Set([...cleanKeys, ...hiddenVaultKeys])].slice(0, 500)
+  const hiddenSet = new Set(merged)
+  const clearActive = Boolean(activeSessionId && hiddenSet.has(activeSessionId))
+  return {
+    hiddenVaultKeys: merged,
+    vaultSessions: vaultSessions.filter(
+      (vs) => !hiddenSet.has(getVaultSessionKey(vs)) && !hiddenSet.has(getVaultSessionIdentity(vs))
+    ),
+    activeSessionId: clearActive ? null : activeSessionId,
+    activeDrawer: clearActive ? null : activeDrawer
   }
 }
 
@@ -188,49 +239,58 @@ export function applyDeleteSession(
   }
 }
 
+export function formatVaultDeleteFailureReason(
+  res: Exclude<AiVaultDeleteSessionResult, { outcome: 'deleted' }>
+): string {
+  if (res.outcome === 'failed') {
+    if (/failed to delete session/i.test(res.error)) {
+      return 'Codex CLI 删除失败（可能被后台 codex 进程占用或文件已归档），可关闭相关进程重试或点下方「仅从 Coco 移除」'
+    }
+    return res.error || '删除本机历史失败'
+  }
+  switch (res.reason) {
+    case 'session-in-use':
+      return '该会话正被本机 CLI 占用，请关闭对应终端后重试，或点下方「仅从 Coco 移除」'
+    case 'path-outside-known-roots':
+      return '历史文件路径不在受管根目录内，无法删除原文件，可点下方「仅从 Coco 移除」'
+    case 'non-local-host':
+      return '非本机宿主会话不支持删盘，可点下方「仅从 Coco 移除」'
+    default:
+      return `底层拒绝删除（${res.reason}）`
+  }
+}
+
+export type VaultDeleteActionResult = {
+  ok: boolean
+  mode?: 'disk-and-coco' | 'coco-only'
+  error?: string
+}
+
 export async function deleteVaultHistoryIfSupported(target: {
   vaultAgent?: CocoRecentSession['vaultAgent']
   vaultSessionId?: string
   vaultFilePath?: string
   vaultExecutionHostId?: CocoRecentSession['vaultExecutionHostId']
-}): Promise<{ ok: boolean; error?: string }> {
-  if (!target.vaultAgent || !target.vaultFilePath) {
-    return { ok: true }
-  }
-  if (!isAiVaultDeletableAgent(target.vaultAgent)) {
-    return { ok: true }
+}): Promise<VaultDeleteActionResult> {
+  const { vaultAgent, vaultFilePath } = target
+  if (!vaultAgent || !vaultFilePath || !canDeleteVaultDiskHistory(target)) {
+    return { ok: true, mode: 'coco-only' }
   }
   try {
     const res = await window.api.aiVault.deleteSession({
-      agent: target.vaultAgent,
+      agent: vaultAgent,
       sessionId: target.vaultSessionId,
-      filePath: target.vaultFilePath,
+      filePath: vaultFilePath,
       executionHostId: target.vaultExecutionHostId
     })
     if (res.outcome === 'deleted') {
-      return { ok: true }
+      return { ok: true, mode: 'disk-and-coco' }
     }
-    return {
-      ok: false,
-      error: res.outcome === 'failed' ? res.error : `底层拒绝删除（${res.reason}）`
+    if (res.outcome === 'rejected' && res.reason === 'synthetic-path') {
+      return { ok: true, mode: 'coco-only' }
     }
+    return { ok: false, error: formatVaultDeleteFailureReason(res) }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : '删除本机历史失败' }
   }
-}
-
-export async function resumeVaultSessionInNativeChat(
-  vaultSession: AiVaultSession,
-  worktreeId: string
-): Promise<'structured' | 'terminal-only'> {
-  if (!adoptsCliConversations(vaultSession.agent)) {
-    return 'terminal-only'
-  }
-  await resumeAiVaultSessionInNewChat(
-    vaultSession,
-    vaultSession.agent,
-    worktreeId,
-    createNonSecureContextUuid()
-  )
-  return 'structured'
 }

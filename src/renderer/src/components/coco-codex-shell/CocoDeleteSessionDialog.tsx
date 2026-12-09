@@ -1,6 +1,10 @@
 import React from 'react'
 import { X } from 'lucide-react'
-import type { SidebarDeleteTargetItem } from './coco-vault-session-actions'
+import {
+  canDeleteVaultDiskHistory,
+  isSyntheticVaultFilePath,
+  type SidebarDeleteTargetItem
+} from './coco-vault-session-actions'
 import type { SidebarSelectionScope } from './coco-sidebar-selection'
 
 export function CocoDeleteSessionDialog(props: {
@@ -12,6 +16,7 @@ export function CocoDeleteSessionDialog(props: {
   onCancel: () => void
   onSwitchToArchive: () => void
   onConfirmDelete: () => void
+  onForceRemoveFromCoco?: () => void
 }): React.JSX.Element | null {
   const {
     open,
@@ -21,7 +26,8 @@ export function CocoDeleteSessionDialog(props: {
     errorMessage,
     onCancel,
     onSwitchToArchive,
-    onConfirmDelete
+    onConfirmDelete,
+    onForceRemoveFromCoco
   } = props
 
   if (!open || targets.length === 0) {
@@ -30,7 +36,12 @@ export function CocoDeleteSessionDialog(props: {
 
   const isBatch = targets.length > 1
   const single = targets[0]
-  const vaultCount = targets.filter((item) => Boolean(item.session.vaultFilePath)).length
+  const diskDeletableCount = targets.filter((item) =>
+    canDeleteVaultDiskHistory(item.session)
+  ).length
+  const syntheticCount = targets.filter((item) =>
+    isSyntheticVaultFilePath(item.session.vaultFilePath, item.session.vaultAgent)
+  ).length
   const previewNames = targets
     .slice(0, 3)
     .map((item) => `「${item.session.title}」`)
@@ -70,16 +81,33 @@ export function CocoDeleteSessionDialog(props: {
               ? `确认批量彻底删除 ${previewNames}${targets.length > 3 ? ` 等 ${targets.length} 条会话` : ` 共 ${targets.length} 条会话`} 吗？`
               : `确认彻底删除「${single.session.title}」（${single.agentName} 独立会话）吗？`}
           </p>
-          {isBatch && vaultCount > 0 ? (
+          {diskDeletableCount > 0 ? (
             <div className="coco-v2-delete-warning">
-              其中 <strong>{vaultCount} 条</strong>关联本机 CLI
-              历史记忆，将同步从磁盘彻底删除，操作不可恢复。
+              {isBatch ? (
+                <>
+                  其中 <strong>{diskDeletableCount} 条</strong>关联本机 CLI
+                  历史文件，将同步从磁盘删除，操作不可恢复
+                  {syntheticCount > 0
+                    ? `；另 ${syntheticCount} 条为内置索引记录，将仅从 Coco 侧栏永久移除`
+                    : ''}
+                  。
+                </>
+              ) : (
+                <>该会话关联本机 CLI 历史文件，将同步从磁盘彻底删除，操作不可恢复。</>
+              )}
+            </div>
+          ) : syntheticCount > 0 ? (
+            <div className="coco-v2-delete-note">
+              所选会话为内置索引记录，将从 Coco 侧栏永久移除（不会误删外部 CLI 原始文件）。
             </div>
           ) : null}
           <div className="coco-v2-delete-note">
             <div>
               • <strong>彻底删除</strong>：清空聊天记录、关闭绑定的独立 PTY 终端
-              {vaultCount > 0 ? '，并同步删除本机 CLI 历史记忆' : ''}，操作不可恢复。
+              {diskDeletableCount > 0
+                ? '，并同步删除本机 CLI 历史文件'
+                : '，并从 Coco 侧栏永久移除'}
+              ，操作不可恢复。
             </div>
             <div>
               • <strong>归档会话</strong>
@@ -102,7 +130,16 @@ export function CocoDeleteSessionDialog(props: {
           >
             取消
           </button>
-          {scope !== 'archived' ? (
+          {errorMessage && onForceRemoveFromCoco ? (
+            <button
+              type="button"
+              className="coco-v2-btn-secondary"
+              disabled={deleting}
+              onClick={onForceRemoveFromCoco}
+            >
+              仅从 Coco 移除
+            </button>
+          ) : scope !== 'archived' ? (
             <button
               type="button"
               className="coco-v2-btn-secondary"
@@ -118,7 +155,13 @@ export function CocoDeleteSessionDialog(props: {
             disabled={deleting}
             onClick={onConfirmDelete}
           >
-            {deleting ? '正在删除…' : isBatch ? `彻底删除 ${targets.length} 项` : '彻底删除'}
+            {deleting
+              ? '正在删除…'
+              : errorMessage
+                ? '重试删盘'
+                : isBatch
+                  ? `彻底删除 ${targets.length} 项`
+                  : '彻底删除'}
           </button>
         </div>
       </div>
