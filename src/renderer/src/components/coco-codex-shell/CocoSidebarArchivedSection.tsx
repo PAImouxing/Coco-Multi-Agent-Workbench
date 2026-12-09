@@ -10,6 +10,7 @@ export function CocoSidebarArchivedSection(props: {
   fallbackAgent: CocoAgentEntry
   onToggleShow: () => void
   onRowClick: (event: React.MouseEvent, sessionId: string) => void
+  onDeleteSelected: () => void
   onClearSelection: () => void
   onRestore: (sessionId: string) => void
   onContextMenu: (session: CocoRecentSession, x: number, y: number) => void
@@ -22,6 +23,7 @@ export function CocoSidebarArchivedSection(props: {
     fallbackAgent,
     onToggleShow,
     onRowClick,
+    onDeleteSelected,
     onClearSelection,
     onRestore,
     onContextMenu
@@ -44,14 +46,24 @@ export function CocoSidebarArchivedSection(props: {
           ) : null}
         </button>
         {selectedIds.size > 0 ? (
-          <button
-            type="button"
-            className="coco-v2-sel-pill"
-            title="点击或按 Esc 取消多选"
-            onClick={onClearSelection}
-          >
-            已选 {selectedIds.size} 项 ×
-          </button>
+          <span className="coco-v2-sel-actions">
+            <button
+              type="button"
+              className="coco-v2-sel-delete"
+              title={`删除已选 ${selectedIds.size} 项（快捷键 Delete / Backspace）`}
+              onClick={onDeleteSelected}
+            >
+              删除
+            </button>
+            <button
+              type="button"
+              className="coco-v2-sel-pill"
+              title="点击或按 Esc 取消多选"
+              onClick={onClearSelection}
+            >
+              已选 {selectedIds.size} ×
+            </button>
+          </span>
         ) : null}
       </div>
       {showArchived

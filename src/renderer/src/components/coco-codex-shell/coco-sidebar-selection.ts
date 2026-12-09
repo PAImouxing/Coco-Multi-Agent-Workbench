@@ -8,16 +8,19 @@ export type UseCocoSidebarSelectionParams = {
   visibleSessions: readonly CocoRecentSession[]
   archivedSessions: readonly CocoRecentSession[]
   topVaultSessions: readonly AiVaultSession[]
+  availableVaultSessions: readonly AiVaultSession[]
   recentSessions: readonly CocoRecentSession[]
   vaultSessions: readonly AiVaultSession[]
   activeSessionId: string | null
   agentMap: ReadonlyMap<string, CocoAgentEntry>
   fallbackAgent: CocoAgentEntry
   repoMenuOpen: boolean
+  hasExternalModalOpen: boolean
   menuRef: React.RefObject<HTMLDivElement | null>
   onCloseRepoMenu: () => void
   archiveVaultSession: (session: AiVaultSession, mappedAgentId: string, label: string) => void
   hideVaultSessions: (keys: readonly string[]) => void
+  setShowExternalVaultHistory: (show: boolean) => void
   archiveSession: (sessionId: string) => void
   restoreSession: (sessionId: string) => void
   deleteSession: (sessionId: string) => void
@@ -192,6 +195,35 @@ export async function executeBatchSessionDelete(
     }
   }
   return { succeededIds, failed }
+}
+
+export function shouldTriggerSidebarDeleteShortcut(
+  event: {
+    key: string
+    isComposing?: boolean
+    altKey?: boolean
+    ctrlKey?: boolean
+    metaKey?: boolean
+    targetTagName?: string | null
+    targetContentEditable?: boolean
+  },
+  selectedCount: number,
+  hasOpenModal: boolean
+): boolean {
+  if (selectedCount <= 0 || hasOpenModal || event.isComposing) {
+    return false
+  }
+  if (event.altKey || event.ctrlKey || event.metaKey) {
+    return false
+  }
+  if (event.key !== 'Delete' && event.key !== 'Backspace') {
+    return false
+  }
+  if (event.targetContentEditable) {
+    return false
+  }
+  const tag = event.targetTagName?.toUpperCase()
+  return tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT'
 }
 
 export function formatBatchDeleteError(summary: BatchDeleteSummary): string {

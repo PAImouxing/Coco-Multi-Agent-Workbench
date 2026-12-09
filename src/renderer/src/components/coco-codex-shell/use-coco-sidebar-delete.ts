@@ -2,10 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { useAppStore } from '@/store/index'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { CocoAgentEntry, CocoRecentSession } from './coco-codex-shell-store'
+import {
+  useCocoCodexShellStore,
+  type CocoAgentEntry,
+  type CocoRecentSession
+} from './coco-codex-shell-store'
 import {
   collectLinkedVaultKeysForRemoval,
   deleteVaultHistoryIfSupported,
+  filterAvailableVaultSessions,
   type SidebarDeleteTargetState
 } from './coco-vault-session-actions'
 import {
@@ -20,6 +25,7 @@ export function useCocoSidebarDelete(params: {
   agentMap: ReadonlyMap<string, CocoAgentEntry>
   fallbackAgent: CocoAgentEntry
   hideVaultSessions: (keys: readonly string[]) => void
+  setShowExternalVaultHistory: (show: boolean) => void
   deleteSession: (sessionId: string) => void
   removeVaultSessionById: (vaultId: string) => void
   handleArchiveSessions: (sessions: readonly CocoRecentSession[]) => void
@@ -31,6 +37,7 @@ export function useCocoSidebarDelete(params: {
     agentMap,
     fallbackAgent,
     hideVaultSessions,
+    setShowExternalVaultHistory,
     deleteSession,
     removeVaultSessionById,
     handleArchiveSessions,
@@ -63,19 +70,19 @@ export function useCocoSidebarDelete(params: {
     }
   }, [])
 
-  const requestDeleteSessions = (
-    sessions: readonly CocoRecentSession[],
-    scope: SidebarSelectionScope
-  ): void => {
-    setDeleteError(null)
-    setDeleteTarget({
-      scope,
-      targets: sessions.map((session) => ({
-        session,
-        agentName: (agentMap.get(session.agentId) ?? fallbackAgent).name
-      }))
-    })
-  }
+  const requestDeleteSessions = useCallback(
+    (sessions: readonly CocoRecentSession[], scope: SidebarSelectionScope): void => {
+      setDeleteError(null)
+      setDeleteTarget({
+        scope,
+        targets: sessions.map((session) => ({
+          session,
+          agentName: (agentMap.get(session.agentId) ?? fallbackAgent).name
+        }))
+      })
+    },
+    [agentMap, fallbackAgent]
+  )
 
   const removeSessionLocallyFromCoco = (session: CocoRecentSession): void => {
     const appState = useAppStore.getState()
@@ -120,14 +127,27 @@ export function useCocoSidebarDelete(params: {
       clearSelection()
       setDeleteTarget(null)
       const n = summary.succeededIds.length
+      const latestShell = useCocoCodexShellStore.getState()
+      const remainingExtCount = filterAvailableVaultSessions(
+        latestShell.vaultSessions,
+        latestShell.recentSessions,
+        latestShell.hiddenVaultKeys
+      ).length
+      if (allExternal && remainingExtCount === 0) {
+        setShowExternalVaultHistory(false)
+      }
       showFeedback(
         allExternal && !deleteDisk
-          ? n === 1
-            ? '已从 Coco 移除该外部历史（原始磁盘文件保留）'
-            : `已从 Coco 移除 ${n} 条外部历史（原始磁盘文件保留）`
-          : n === 1
-            ? '已删除对话'
-            : `已删除 ${n} 条对话`
+          ? remainingExtCount > 0
+            ? `已从 Coco 移除 ${n} 条外部历史（剩余 ${remainingExtCount} 条已补位，可点「清空」一键清完）`
+            : n === 1
+              ? '已从 Coco 移除该外部历史（原始磁盘文件保留）'
+              : `已从 Coco 清空 ${n} 条外部历史（原始磁盘文件保留）`
+          : allExternal && remainingExtCount > 0
+            ? `已删除 ${n} 条外部历史（剩余 ${remainingExtCount} 条已补位）`
+            : n === 1
+              ? '已删除对话'
+              : `已删除 ${n} 条对话`
       )
       return
     }
@@ -158,13 +178,25 @@ export function useCocoSidebarDelete(params: {
       return
     }
     const count = deleteTarget.targets.length
+    const allExternal = deleteTarget.targets.every((item) => item.session.id.startsWith('vault:'))
     deleteTarget.targets.forEach((item) => removeSessionLocallyFromCoco(item.session))
     clearSelection()
     closeDeleteDialog()
+    const latestShell = useCocoCodexShellStore.getState()
+    const remainingExtCount = filterAvailableVaultSessions(
+      latestShell.vaultSessions,
+      latestShell.recentSessions,
+      latestShell.hiddenVaultKeys
+    ).length
+    if (allExternal && remainingExtCount === 0) {
+      setShowExternalVaultHistory(false)
+    }
     showFeedback(
-      count === 1
-        ? '已从 Coco 移除该外部历史（原始磁盘文件保留）'
-        : `已从 Coco 移除 ${count} 条外部历史（原始磁盘文件保留）`
+      remainingExtCount > 0
+        ? `已从 Coco 移除 ${count} 条外部历史（剩余 ${remainingExtCount} 条已补位，可点「清空」一键清完）`
+        : count === 1
+          ? '已从 Coco 移除该外部历史（原始磁盘文件保留）'
+          : `已从 Coco 清空 ${count} 条外部历史（原始磁盘文件保留）`
     )
   }
 

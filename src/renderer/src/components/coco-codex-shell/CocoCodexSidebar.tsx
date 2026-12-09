@@ -38,6 +38,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   const openVaultSession = useCocoCodexShellStore((s) => s.openVaultSession)
   const archiveVaultSession = useCocoCodexShellStore((s) => s.archiveVaultSession)
   const hideVaultSessions = useCocoCodexShellStore((s) => s.hideVaultSessions)
+  const setShowExternalVaultHistory = useCocoCodexShellStore((s) => s.setShowExternalVaultHistory)
   const toggleExternalVaultHistory = useCocoCodexShellStore((s) => s.toggleExternalVaultHistory)
   const selectSession = useCocoCodexShellStore((s) => s.selectSession)
   const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
@@ -117,16 +118,19 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
     visibleSessions,
     archivedSessions,
     topVaultSessions,
+    availableVaultSessions,
     recentSessions,
     vaultSessions,
     activeSessionId,
     agentMap,
     fallbackAgent: allAgents[0],
     repoMenuOpen,
+    hasExternalModalOpen: Boolean(renameTarget || newTeamModalOpen),
     menuRef,
     onCloseRepoMenu: closeRepoMenu,
     archiveVaultSession,
     hideVaultSessions,
+    setShowExternalVaultHistory,
     archiveSession,
     restoreSession,
     deleteSession,
@@ -212,6 +216,8 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
                     : '已收起外部历史，仅展示 Coco 自身对话'
                 )
               }}
+              onClearAllExternalVault={sel.handleClearAllExternalVault}
+              onDeleteSelected={() => sel.handleDeleteSelected('recent')}
               onClearSelection={sel.clearSelection}
               onContextMenu={(session, x, y, isRawVault) =>
                 sel.handleOpenRowContextMenu(session, x, y, 'recent', isRawVault)
@@ -234,6 +240,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
                 })
               }}
               onRowClick={sel.handleArchivedRowClick}
+              onDeleteSelected={() => sel.handleDeleteSelected('archived')}
               onClearSelection={sel.clearSelection}
               onRestore={(id) => {
                 restoreSession(id)

@@ -194,6 +194,8 @@ export function applyArchiveVaultSession(
   }
 }
 
+export const MAX_HIDDEN_VAULT_KEYS = 5000
+
 export function applyHideVaultSessions(
   hiddenVaultKeys: readonly string[],
   vaultSessions: readonly AiVaultSession[],
@@ -210,7 +212,7 @@ export function applyHideVaultSessions(
   if (cleanKeys.length === 0) {
     return null
   }
-  const merged = [...new Set([...cleanKeys, ...hiddenVaultKeys])].slice(0, 1000)
+  const merged = [...new Set([...cleanKeys, ...hiddenVaultKeys])].slice(0, MAX_HIDDEN_VAULT_KEYS)
   const hiddenSet = new Set(merged)
   const clearActive = Boolean(activeSessionId && hiddenSet.has(activeSessionId))
   return {

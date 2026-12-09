@@ -1,49 +1,50 @@
 /* Coco v2 极简浅色工作台外壳样式（1:1 遵循 DESIGN.md，零裸色泄露到 TSX） */
 
 :root {
-  --coco-bg-shell: #f9f9fa;
+  --coco-bg-shell: #f1f1f4;
   --coco-bg-canvas: #ffffff;
-  --coco-bg-subtle: #f4f4f6;
-  --coco-bg-hover: #efefef;
-  --coco-bg-active: #ebebee;
-  --coco-text-primary: #141413;
-  --coco-text-secondary: #5c5c58;
-  --coco-text-muted: #8a8a85;
-  --coco-border-hairline: rgba(20, 20, 19, 0.06);
-  --coco-border-subtle: rgba(20, 20, 19, 0.11);
-  --coco-accent-blue: #2563eb;
-  --coco-accent-blue-hover: #1d4ed8;
-  --coco-accent-green: #16a34a;
+  --coco-bg-subtle: #f4f4f7;
+  --coco-bg-hover: #e7e7ec;
+  --coco-bg-active: #e0e0e7;
+  --coco-text-primary: #111113;
+  --coco-text-secondary: #4a4a52;
+  --coco-text-muted: #62626a;
+  --coco-border-hairline: rgba(20, 20, 24, 0.08);
+  --coco-border-subtle: rgba(20, 20, 24, 0.14);
+  --coco-accent-blue: #0068dc;
+  --coco-accent-blue-hover: #0054b4;
+  --coco-accent-green: #15803d;
   --coco-accent-claude: #d97757;
-  --coco-accent-gemini: #2563eb;
+  --coco-accent-gemini: #0068dc;
   --coco-tooltip-bg: #181817;
   --coco-tooltip-fg: #ffffff;
-  --coco-shadow-popover: 0 12px 32px rgba(20, 20, 19, 0.12), 0 1px 3px rgba(20, 20, 19, 0.06);
+  --coco-shadow-popover: 0 12px 32px rgba(17, 17, 19, 0.11), 0 1px 3px rgba(17, 17, 19, 0.05);
   --coco-shadow-card: none;
-  --coco-radius-canvas: 12px;
+  --coco-radius-canvas: 14px;
   --coco-radius-popover: 12px;
   --coco-radius-item: 8px;
+  --coco-ease-apple: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .coco-v2-shell {
   /* 在 Coco v2 外壳作用域内锁定纯净浅色中性变量，彻底隔绝旧版浅蓝/暗色主题渗透 */
   --background: #ffffff;
-  --foreground: #141413;
+  --foreground: #111113;
   --card: #ffffff;
-  --card-foreground: #141413;
+  --card-foreground: #111113;
   --popover: #ffffff;
-  --popover-foreground: #141413;
-  --secondary: #f5f5f5;
-  --secondary-foreground: #141413;
-  --muted: #f5f5f5;
-  --muted-foreground: #6b6b66;
-  --accent: #ececec;
-  --accent-foreground: #141413;
-  --border: rgba(20, 20, 19, 0.09);
-  --input: rgba(20, 20, 19, 0.12);
-  --bg-titlebar: #f9f9fa;
-  --sidebar: #f9f9fa;
-  --sidebar-foreground: #141413;
+  --popover-foreground: #111113;
+  --secondary: #f4f4f7;
+  --secondary-foreground: #111113;
+  --muted: #f4f4f7;
+  --muted-foreground: #62626a;
+  --accent: #e7e7ec;
+  --accent-foreground: #111113;
+  --border: rgba(20, 20, 24, 0.09);
+  --input: rgba(20, 20, 24, 0.14);
+  --bg-titlebar: #f1f1f4;
+  --sidebar: #f1f1f4;
+  --sidebar-foreground: #111113;
   display: flex;
   flex-direction: column;
   flex: 1 1 0%;
@@ -407,7 +408,10 @@
 }
 
 .coco-v2-list-item[data-active='true'] {
-  background-color: var(--coco-bg-active);
+  background-color: var(--coco-bg-canvas);
+  box-shadow:
+    0 1px 2px rgba(17, 17, 19, 0.06),
+    inset 0 0 0 1px rgba(20, 20, 24, 0.06);
   font-weight: 500;
 }
 
@@ -430,6 +434,33 @@
   box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.28);
 }
 
+.coco-v2-sel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.coco-v2-sel-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: none;
+  border-radius: 999px;
+  padding: 1px 7px;
+  background-color: rgba(220, 38, 38, 0.09);
+  color: #b91c1c;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease;
+}
+
+.coco-v2-sel-delete:hover {
+  background-color: rgba(220, 38, 38, 0.17);
+}
+
 .coco-v2-sel-pill {
   display: inline-flex;
   align-items: center;
@@ -437,22 +468,47 @@
   border: none;
   border-radius: 999px;
   padding: 1px 7px;
-  background-color: rgba(37, 99, 235, 0.09);
-  color: #2563eb;
+  background-color: rgba(0, 104, 220, 0.1);
+  color: var(--coco-accent-blue);
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
   transition: background-color 120ms ease;
 }
 
 .coco-v2-sel-pill:hover {
-  background-color: rgba(37, 99, 235, 0.16);
+  background-color: rgba(0, 104, 220, 0.17);
 }
 
 .coco-v2-section-right {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.coco-v2-ext-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: none;
+  border-radius: 999px;
+  padding: 1px 6px;
+  background-color: transparent;
+  color: var(--coco-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.coco-v2-ext-clear:hover {
+  background-color: rgba(220, 38, 38, 0.1);
+  color: #b91c1c;
 }
 
 .coco-v2-ext-toggle {
@@ -467,6 +523,7 @@
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
   transition:
     background-color 120ms ease,
     color 120ms ease;
@@ -478,12 +535,12 @@
 }
 
 .coco-v2-ext-toggle[data-active='true'] {
-  background-color: rgba(37, 99, 235, 0.085);
-  color: #2563eb;
+  background-color: rgba(0, 104, 220, 0.1);
+  color: var(--coco-accent-blue);
 }
 
 .coco-v2-ext-toggle[data-active='true']:hover {
-  background-color: rgba(37, 99, 235, 0.15);
+  background-color: rgba(0, 104, 220, 0.16);
 }
 
 .coco-v2-recent-empty {
@@ -668,17 +725,18 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border-top: 1px solid rgba(20, 20, 22, 0.055);
-  border-left: 1px solid rgba(20, 20, 22, 0.055);
+  border-top: 1px solid rgba(20, 20, 24, 0.09);
+  border-left: 1px solid rgba(20, 20, 24, 0.09);
   border-radius: var(--coco-radius-canvas) 0 0 0;
   background-color: var(--coco-bg-canvas);
-  box-shadow: none;
+  box-shadow: -2px -1px 12px rgba(17, 17, 19, 0.025);
 }
 
 .coco-v2-canvas-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   height: 44px;
   padding: 0 18px;
   border-bottom: none;
@@ -689,6 +747,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 1 1 auto;
   min-width: 0;
   -webkit-app-region: no-drag;
 }
@@ -706,6 +765,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
   padding: 2px 8px;
   border-radius: 9999px;
   background-color: var(--coco-bg-subtle);
@@ -719,6 +779,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
   -webkit-app-region: no-drag;
 }
 
@@ -726,6 +788,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  flex-shrink: 0;
   height: 28px;
   padding: 0 11px;
   border-radius: 9999px;
@@ -734,10 +797,11 @@
   color: var(--coco-text-primary);
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color 140ms ease,
-    border-color 140ms ease;
+    background-color 140ms var(--coco-ease-apple),
+    border-color 140ms var(--coco-ease-apple);
 }
 
 .coco-v2-pill-btn:hover {
@@ -1227,11 +1291,23 @@
   display: flex;
   flex-direction: column;
   padding: 12px 14px 10px;
-  border-radius: 18px;
+  border-radius: 16px;
   background-color: var(--coco-bg-canvas);
   border: 1px solid var(--coco-border-subtle);
-  box-shadow: 0 4px 18px rgba(20, 20, 19, 0.06);
+  box-shadow:
+    0 4px 18px rgba(17, 17, 19, 0.05),
+    0 1px 2px rgba(17, 17, 19, 0.04);
+  transition:
+    border-color 160ms var(--coco-ease-apple),
+    box-shadow 160ms var(--coco-ease-apple);
   z-index: 2;
+}
+
+.coco-v2-composer-card:focus-within {
+  border-color: var(--coco-accent-blue);
+  box-shadow:
+    0 6px 22px rgba(17, 17, 19, 0.07),
+    0 0 0 3px rgba(0, 104, 220, 0.1);
 }
 
 .coco-v2-composer-textarea {
@@ -2118,4 +2194,34 @@
   font-size: 12px;
   line-height: 1.55;
   color: var(--coco-text-secondary);
+}
+
+/* Apple HIG 无障碍底座：统一键盘聚焦环 + 减弱动效与高对比度系统偏好 */
+.coco-v2-shell button:focus-visible,
+.coco-v2-shell a:focus-visible,
+.coco-v2-shell input:focus-visible,
+.coco-v2-shell select:focus-visible,
+.coco-v2-shell [tabindex]:focus-visible {
+  outline: 2px solid var(--coco-accent-blue);
+  outline-offset: 2px;
+}
+
+.coco-v2-shell textarea.coco-v2-composer-textarea:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coco-v2-shell *,
+  .coco-v2-shell *::before,
+  .coco-v2-shell *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .coco-v2-shell {
+    --coco-border-hairline: rgba(20, 20, 24, 0.24);
+    --coco-border-subtle: rgba(20, 20, 24, 0.4);
+  }
 }

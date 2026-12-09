@@ -23,6 +23,8 @@ export function CocoSidebarRecentSection(props: {
   onActivateSession: (session: CocoRecentSession) => void
   onOpenVaultSession: (session: AiVaultSession, mappedAgentId: string) => void
   onToggleExternalVaultHistory: () => void
+  onClearAllExternalVault: () => void
+  onDeleteSelected: () => void
   onClearSelection: () => void
   onContextMenu: (session: CocoRecentSession, x: number, y: number, isRawVault?: boolean) => void
 }): React.JSX.Element {
@@ -39,6 +41,8 @@ export function CocoSidebarRecentSection(props: {
     onActivateSession,
     onOpenVaultSession,
     onToggleExternalVaultHistory,
+    onClearAllExternalVault,
+    onDeleteSelected,
     onClearSelection,
     onContextMenu
   } = props
@@ -50,16 +54,36 @@ export function CocoSidebarRecentSection(props: {
       <div className="coco-v2-section-label">
         <span>最近</span>
         {selectedIds.size > 0 ? (
-          <button
-            type="button"
-            className="coco-v2-sel-pill"
-            title="点击或按 Esc 取消多选"
-            onClick={onClearSelection}
-          >
-            已选 {selectedIds.size} 项 ×
-          </button>
+          <span className="coco-v2-sel-actions">
+            <button
+              type="button"
+              className="coco-v2-sel-delete"
+              title={`删除已选 ${selectedIds.size} 项（快捷键 Delete / Backspace）`}
+              onClick={onDeleteSelected}
+            >
+              删除
+            </button>
+            <button
+              type="button"
+              className="coco-v2-sel-pill"
+              title="点击或按 Esc 取消多选"
+              onClick={onClearSelection}
+            >
+              已选 {selectedIds.size} ×
+            </button>
+          </span>
         ) : (
           <span className="coco-v2-section-right">
+            {showExternalVaultHistory && externalVaultCount > 0 ? (
+              <button
+                type="button"
+                className="coco-v2-ext-clear"
+                title={`一键清空全部 ${externalVaultCount} 条本机扫描历史（可在弹窗中勾选同步删盘）`}
+                onClick={onClearAllExternalVault}
+              >
+                清空
+              </button>
+            ) : null}
             {externalVaultCount > 0 || showExternalVaultHistory ? (
               <button
                 type="button"

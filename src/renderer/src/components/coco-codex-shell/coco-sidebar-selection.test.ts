@@ -5,8 +5,11 @@ import {
   EMPTY_SIDEBAR_SELECTION,
   executeBatchSessionDelete,
   pruneSidebarSelection,
-  resolveSidebarContextTargets
+  resolveSidebarContextTargets,
+  shouldTriggerSidebarDeleteShortcut
 } from './coco-sidebar-selection'
+import { applyHideVaultSessions, MAX_HIDDEN_VAULT_KEYS } from './coco-vault-session-actions'
+import { sanitizePersistedHiddenVaultKeys } from './coco-codex-shell-persistence'
 import type { CocoRecentSession } from './coco-codex-shell-types'
 
 const makeSession = (id: string, title = id): CocoRecentSession => ({
@@ -156,5 +159,39 @@ describe('coco-sidebar-selection', () => {
     expect(summary.failed).toEqual([
       { id: 'b', title: 'Home 2', error: '底层拒绝删除（session-in-use）' }
     ])
+  })
+
+  it('triggers Delete/Backspace shortcut only when selection exists and no input or modal is active', () => {
+    expect(shouldTriggerSidebarDeleteShortcut({ key: 'Delete' }, 3, false)).toBe(true)
+    expect(shouldTriggerSidebarDeleteShortcut({ key: 'Backspace' }, 1, false)).toBe(true)
+    expect(shouldTriggerSidebarDeleteShortcut({ key: 'Delete' }, 0, false)).toBe(false)
+    expect(shouldTriggerSidebarDeleteShortcut({ key: 'Delete' }, 2, true)).toBe(false)
+    expect(
+      shouldTriggerSidebarDeleteShortcut({ key: 'Backspace', isComposing: true }, 2, false)
+    ).toBe(false)
+    expect(shouldTriggerSidebarDeleteShortcut({ key: 'Delete', ctrlKey: true }, 2, false)).toBe(
+      false
+    )
+    expect(
+      shouldTriggerSidebarDeleteShortcut({ key: 'Backspace', targetTagName: 'textarea' }, 2, false)
+    ).toBe(false)
+    expect(
+      shouldTriggerSidebarDeleteShortcut({ key: 'Delete', targetTagName: 'INPUT' }, 2, false)
+    ).toBe(false)
+    expect(
+      shouldTriggerSidebarDeleteShortcut(
+        { key: 'Delete', targetTagName: 'DIV', targetContentEditable: true },
+        2,
+        false
+      )
+    ).toBe(false)
+  })
+
+  it('retains up to MAX_HIDDEN_VAULT_KEYS (5000) when clearing large external histories', () => {
+    expect(MAX_HIDDEN_VAULT_KEYS).toBe(5000)
+    const keys = Array.from({ length: 1200 }, (_, i) => `vault:ext-${i}`)
+    const applied = applyHideVaultSessions([], [], null, null, keys)
+    expect(applied?.hiddenVaultKeys.length).toBe(1200)
+    expect(sanitizePersistedHiddenVaultKeys(keys).length).toBe(1200)
   })
 })

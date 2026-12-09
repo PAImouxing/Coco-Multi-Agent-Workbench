@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type React from 'react'
 import type { CocoRecentSession } from './coco-codex-shell-store'
 import { mapVaultAgentToCocoAgentId } from './coco-codex-quota-helper'
@@ -13,6 +13,7 @@ import {
   EMPTY_SIDEBAR_SELECTION,
   pruneSidebarSelection,
   resolveSidebarContextTargets,
+  shouldTriggerSidebarDeleteShortcut,
   type SidebarSelectionScope,
   type SidebarSelectionState,
   type UseCocoSidebarSelectionParams
@@ -23,16 +24,19 @@ export function useCocoSidebarSelection({
   visibleSessions,
   archivedSessions,
   topVaultSessions,
+  availableVaultSessions,
   recentSessions,
   vaultSessions,
   activeSessionId,
   agentMap,
   fallbackAgent,
   repoMenuOpen,
+  hasExternalModalOpen,
   menuRef,
   onCloseRepoMenu,
   archiveVaultSession,
   hideVaultSessions,
+  setShowExternalVaultHistory,
   archiveSession,
   restoreSession,
   deleteSession,
@@ -76,44 +80,6 @@ export function useCocoSidebarSelection({
     [prunedSelection]
   )
 
-  useEffect(() => {
-    if (!repoMenuOpen && !contextMenu && prunedSelection.selectedIds.length === 0) {
-      return
-    }
-    const onMouseDown = (event: MouseEvent): void => {
-      const target = event.target instanceof Element ? event.target : null
-      if (menuRef.current && target && !menuRef.current.contains(target)) {
-        onCloseRepoMenu()
-        setContextMenu(null)
-      }
-      if (
-        prunedSelection.selectedIds.length > 0 &&
-        target &&
-        !target.closest('.coco-v2-selectable-row') &&
-        !target.closest('.coco-v2-popover') &&
-        !target.closest('.coco-v2-modal-card') &&
-        !target.closest('.coco-v2-sel-pill')
-      ) {
-        setSelection(EMPTY_SIDEBAR_SELECTION)
-      }
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        onCloseRepoMenu()
-        setContextMenu(null)
-        if (prunedSelection.selectedIds.length > 0) {
-          setSelection(EMPTY_SIDEBAR_SELECTION)
-        }
-      }
-    }
-    window.addEventListener('mousedown', onMouseDown)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('mousedown', onMouseDown)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [repoMenuOpen, contextMenu, prunedSelection.selectedIds.length, menuRef, onCloseRepoMenu])
-
   const clearSelection = (): void => setSelection(EMPTY_SIDEBAR_SELECTION)
 
   const handleArchiveSingle = (session: CocoRecentSession): void => {
@@ -136,6 +102,132 @@ export function useCocoSidebarSelection({
     sessions.forEach((session) => restoreSession(session.id))
     clearSelection()
   }
+
+  const deleteFlow = useCocoSidebarDelete({
+    vaultSessions,
+    agentMap,
+    fallbackAgent,
+    hideVaultSessions,
+    setShowExternalVaultHistory,
+    deleteSession,
+    removeVaultSessionById,
+    handleArchiveSessions,
+    clearSelection,
+    setSelection
+  })
+
+  const { requestDeleteSessions } = deleteFlow
+
+  const resolveSelectedTargets = useCallback(
+    (scope: SidebarSelectionScope): CocoRecentSession[] => {
+      if (prunedSelection.scope !== scope || prunedSelection.selectedIds.length === 0) {
+        return []
+      }
+      const idSet = new Set(prunedSelection.selectedIds)
+      const ordered = scope === 'recent' ? orderedRecentSessions : archivedSessions
+      return ordered.filter((item) => idSet.has(item.id))
+    },
+    [prunedSelection, orderedRecentSessions, archivedSessions]
+  )
+
+  const handleDeleteSelected = (scope: SidebarSelectionScope): void => {
+    const targets = resolveSelectedTargets(scope)
+    if (targets.length === 0) {
+      return
+    }
+    setContextMenu(null)
+    requestDeleteSessions(targets, scope)
+  }
+
+  const handleClearAllExternalVault = (): void => {
+    if (availableVaultSessions.length === 0) {
+      return
+    }
+    const targets = availableVaultSessions.map((vs) => {
+      const mappedAgentId = mapVaultAgentToCocoAgentId(vs.agent)
+      const boundAgent = agentMap.get(mappedAgentId) ?? fallbackAgent
+      const label = formatVaultSessionDisplayTitle(vs, boundAgent.name)
+      return toRawVaultRecentSession(vs, mappedAgentId, label)
+    })
+    setContextMenu(null)
+    deleteFlow.requestDeleteSessions(targets, 'recent')
+  }
+
+  const hasAnyModalOpen = hasExternalModalOpen || Boolean(deleteFlow.deleteTarget)
+
+  useEffect(() => {
+    if (!repoMenuOpen && !contextMenu && prunedSelection.selectedIds.length === 0) {
+      return
+    }
+    const onMouseDown = (event: MouseEvent): void => {
+      const target = event.target instanceof Element ? event.target : null
+      if (menuRef.current && target && !menuRef.current.contains(target)) {
+        onCloseRepoMenu()
+        setContextMenu(null)
+      }
+      if (
+        prunedSelection.selectedIds.length > 0 &&
+        target &&
+        !target.closest('.coco-v2-selectable-row') &&
+        !target.closest('.coco-v2-popover') &&
+        !target.closest('.coco-v2-modal-card') &&
+        !target.closest('.coco-v2-sel-pill') &&
+        !target.closest('.coco-v2-sel-actions')
+      ) {
+        setSelection(EMPTY_SIDEBAR_SELECTION)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        onCloseRepoMenu()
+        setContextMenu(null)
+        if (prunedSelection.selectedIds.length > 0) {
+          setSelection(EMPTY_SIDEBAR_SELECTION)
+        }
+        return
+      }
+      const activeEl = document.activeElement
+      const targetEl = activeEl instanceof HTMLElement ? activeEl : null
+      if (
+        prunedSelection.scope &&
+        shouldTriggerSidebarDeleteShortcut(
+          {
+            key: event.key,
+            isComposing: event.isComposing,
+            altKey: event.altKey,
+            ctrlKey: event.ctrlKey,
+            metaKey: event.metaKey,
+            targetTagName: targetEl?.tagName ?? null,
+            targetContentEditable: targetEl?.isContentEditable ?? false
+          },
+          prunedSelection.selectedIds.length,
+          hasAnyModalOpen
+        )
+      ) {
+        const targets = resolveSelectedTargets(prunedSelection.scope)
+        if (targets.length > 0) {
+          event.preventDefault()
+          setContextMenu(null)
+          requestDeleteSessions(targets, prunedSelection.scope)
+        }
+      }
+    }
+    window.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [
+    repoMenuOpen,
+    contextMenu,
+    prunedSelection,
+    resolveSelectedTargets,
+    hasAnyModalOpen,
+    menuRef,
+    onCloseRepoMenu,
+    requestDeleteSessions
+  ])
 
   const handleRecentRowClick = (
     event: React.MouseEvent,
@@ -197,18 +289,6 @@ export function useCocoSidebarSelection({
     })
   }
 
-  const deleteFlow = useCocoSidebarDelete({
-    vaultSessions,
-    agentMap,
-    fallbackAgent,
-    hideVaultSessions,
-    deleteSession,
-    removeVaultSessionById,
-    handleArchiveSessions,
-    clearSelection,
-    setSelection
-  })
-
   return {
     contextMenu,
     closeContextMenu: () => setContextMenu(null),
@@ -217,6 +297,8 @@ export function useCocoSidebarSelection({
     recentSelectedSet,
     archivedSelectedSet,
     clearSelection,
+    handleDeleteSelected,
+    handleClearAllExternalVault,
     handleArchiveSessions,
     handleRestoreSessions,
     handleRecentRowClick,

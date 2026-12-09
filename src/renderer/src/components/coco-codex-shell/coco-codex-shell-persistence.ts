@@ -7,7 +7,11 @@ import {
   type CocoCodexShellState,
   type PersistedShellState
 } from './coco-codex-shell-types'
-import { pruneOrphanVaultMessages, sanitizePersistedSessions } from './coco-vault-session-actions'
+import {
+  MAX_HIDDEN_VAULT_KEYS,
+  pruneOrphanVaultMessages,
+  sanitizePersistedSessions
+} from './coco-vault-session-actions'
 
 const STORAGE_KEY = 'coco-codex-shell-v2'
 
@@ -62,7 +66,7 @@ export function sanitizePersistedHiddenVaultKeys(raw: unknown): string[] {
     }
     seen.add(clean)
     out.push(clean)
-    if (out.length >= 1000) {
+    if (out.length >= MAX_HIDDEN_VAULT_KEYS) {
       break
     }
   }
