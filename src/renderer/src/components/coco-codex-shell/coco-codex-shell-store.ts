@@ -2,50 +2,26 @@ import { create } from 'zustand'
 import {
   clampCocoSidebarWidth,
   DEFAULT_MODEL_SENTINEL,
-  DEFAULT_SIDEBAR_WIDTH,
   getAllCocoAgents,
   normalizeCustomBadge,
   persistShellSnapshot as persistSnapshot,
-  readPersistedState,
-  sanitizePersistedCustomAgents,
-  sanitizePersistedHiddenVaultKeys,
   type CocoAgentEntry,
   type CocoChatMessage,
   type CocoCodexShellState,
   type CocoRecentSession
 } from './coco-codex-shell-types'
+import { loadInitialShellSlice } from './coco-codex-shell-persistence'
 import {
   applyArchiveVaultSession,
   applyDeleteSession,
   applyHideVaultSessions,
   applyOpenVaultSession,
-  filterVaultSessionsById,
-  pruneOrphanVaultMessages,
-  sanitizePersistedSessions
+  filterVaultSessionsById
 } from './coco-vault-session-actions'
 
 export * from './coco-codex-shell-types'
 
-const persisted = typeof window !== 'undefined' ? readPersistedState() : {}
-const rawInitialMessages =
-  persisted.messagesBySession && typeof persisted.messagesBySession === 'object'
-    ? persisted.messagesBySession
-    : {}
-const initialSessions = Array.isArray(persisted.recentSessions)
-  ? sanitizePersistedSessions(persisted.recentSessions, rawInitialMessages)
-  : []
-const initialMessages = pruneOrphanVaultMessages(initialSessions, rawInitialMessages)
-const initialHiddenVaultKeys = sanitizePersistedHiddenVaultKeys(persisted.hiddenVaultKeys)
-const initialActiveSessionId =
-  persisted.activeSessionId &&
-  (initialSessions.some((item) => item.id === persisted.activeSessionId) ||
-    !persisted.activeSessionId.startsWith('vault:'))
-    ? persisted.activeSessionId
-    : null
-const initialModels =
-  persisted.selectedModelByAgent && typeof persisted.selectedModelByAgent === 'object'
-    ? persisted.selectedModelByAgent
-    : {}
+const initial = loadInitialShellSlice()
 
 const persist = (fn: () => void, get: () => CocoCodexShellState): void => {
   fn()
@@ -57,25 +33,9 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   shellEnabled: true,
   activeSection: 'chat',
   activeSettingsTab: 'network',
-  sidebarCollapsed: persisted.sidebarCollapsed ?? false,
-  sidebarWidth:
-    typeof persisted.sidebarWidth === 'number'
-      ? clampCocoSidebarWidth(persisted.sidebarWidth)
-      : DEFAULT_SIDEBAR_WIDTH,
-  activeAgentId: persisted.activeAgentId ?? 'claude',
-  customAgents: sanitizePersistedCustomAgents(persisted.customAgents),
-  recentSessions: initialSessions,
-  hiddenVaultKeys: initialHiddenVaultKeys,
-  activeSessionId: initialActiveSessionId,
+  ...initial,
   activeDrawer: null,
   customAgentModalOpen: false,
-  selectedModelByAgent: initialModels,
-  thinkingLevel:
-    persisted.thinkingLevel === '低' || persisted.thinkingLevel === '高'
-      ? persisted.thinkingLevel
-      : '中',
-  permissionMode: persisted.permissionMode === 'auto' ? 'auto' : 'approve',
-  messagesBySession: initialMessages,
   vaultSessions: [],
   attachedFiles: [],
 
@@ -239,6 +199,10 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     set(next)
     persistSnapshot(get())
   },
+  setShowExternalVaultHistory: (show) =>
+    persist(() => set({ showExternalVaultHistory: show }), get),
+  toggleExternalVaultHistory: () =>
+    persist(() => set((s) => ({ showExternalVaultHistory: !s.showExternalVaultHistory })), get),
   selectSession: (sessionId) => {
     const found = get().recentSessions.find((item) => item.id === sessionId)
     set((s) => ({
@@ -253,59 +217,79 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     if (!clean) {
       return
     }
-    set((s) => ({
-      recentSessions: s.recentSessions.map((i) => (i.id === sessionId ? { ...i, title: clean } : i))
-    }))
-    persistSnapshot(get())
+    persist(
+      () =>
+        set((s) => ({
+          recentSessions: s.recentSessions.map((i) =>
+            i.id === sessionId ? { ...i, title: clean } : i
+          )
+        })),
+      get
+    )
   },
-  archiveSession: (sessionId) => {
-    set((s) => ({
-      recentSessions: s.recentSessions.map((i) =>
-        i.id === sessionId ? { ...i, archived: true } : i
-      ),
-      activeSessionId: s.activeSessionId === sessionId ? null : s.activeSessionId,
-      activeDrawer: s.activeSessionId === sessionId ? null : s.activeDrawer
-    }))
-    persistSnapshot(get())
-  },
+  archiveSession: (sessionId) =>
+    persist(
+      () =>
+        set((s) => ({
+          recentSessions: s.recentSessions.map((i) =>
+            i.id === sessionId ? { ...i, archived: true } : i
+          ),
+          activeSessionId: s.activeSessionId === sessionId ? null : s.activeSessionId,
+          activeDrawer: s.activeSessionId === sessionId ? null : s.activeDrawer
+        })),
+      get
+    ),
   restoreSession: (sessionId) => {
     const found = get().recentSessions.find((item) => item.id === sessionId)
-    set((s) => ({
-      recentSessions: s.recentSessions.map((i) =>
-        i.id === sessionId ? { ...i, archived: false, updatedAt: Date.now() } : i
-      ),
-      activeSessionId: sessionId,
-      activeAgentId: found ? found.agentId : s.activeAgentId,
-      activeSection: 'chat'
-    }))
-    persistSnapshot(get())
-  },
-  deleteSession: (sessionId) => {
-    set((s) =>
-      applyDeleteSession(s.recentSessions, s.messagesBySession, s.activeSessionId, sessionId)
+    persist(
+      () =>
+        set((s) => ({
+          recentSessions: s.recentSessions.map((i) =>
+            i.id === sessionId ? { ...i, archived: false, updatedAt: Date.now() } : i
+          ),
+          activeSessionId: sessionId,
+          activeAgentId: found ? found.agentId : s.activeAgentId,
+          activeSection: 'chat'
+        })),
+      get
     )
-    persistSnapshot(get())
   },
+  deleteSession: (sessionId) =>
+    persist(
+      () =>
+        set((s) =>
+          applyDeleteSession(s.recentSessions, s.messagesBySession, s.activeSessionId, sessionId)
+        ),
+      get
+    ),
   removeVaultSessionById: (vaultId) =>
     set((s) => ({ vaultSessions: filterVaultSessionsById(s.vaultSessions, vaultId) })),
-  bindSessionNativeTab: (sessionId, nativeTabId) => {
-    set((s) => ({
-      recentSessions: s.recentSessions.map((i) => (i.id === sessionId ? { ...i, nativeTabId } : i))
-    }))
-    persistSnapshot(get())
-  },
-  bindSessionPtyTab: (sessionId, ptyTabId) => {
-    set((s) => ({
-      recentSessions: s.recentSessions.map((i) => (i.id === sessionId ? { ...i, ptyTabId } : i))
-    }))
-    persistSnapshot(get())
-  },
-  markSessionPtyStarted: (sessionId) => {
-    set((s) => ({
-      recentSessions: s.recentSessions.map((i) =>
-        i.id === sessionId ? { ...i, ptyStarted: true } : i
-      )
-    }))
-    persistSnapshot(get())
-  }
+  bindSessionNativeTab: (sessionId, nativeTabId) =>
+    persist(
+      () =>
+        set((s) => ({
+          recentSessions: s.recentSessions.map((i) =>
+            i.id === sessionId ? { ...i, nativeTabId } : i
+          )
+        })),
+      get
+    ),
+  bindSessionPtyTab: (sessionId, ptyTabId) =>
+    persist(
+      () =>
+        set((s) => ({
+          recentSessions: s.recentSessions.map((i) => (i.id === sessionId ? { ...i, ptyTabId } : i))
+        })),
+      get
+    ),
+  markSessionPtyStarted: (sessionId) =>
+    persist(
+      () =>
+        set((s) => ({
+          recentSessions: s.recentSessions.map((i) =>
+            i.id === sessionId ? { ...i, ptyStarted: true } : i
+          )
+        })),
+      get
+    )
 }))

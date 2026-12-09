@@ -8,7 +8,7 @@ import {
   useCocoCodexShellStore,
   type CocoRecentSession
 } from './coco-codex-shell-store'
-import { dedupeAndFilterVaultSessions } from './coco-vault-session-actions'
+import { filterAvailableVaultSessions } from './coco-vault-session-actions'
 import { useCocoSidebarSelection } from './use-coco-sidebar-selection'
 import { CocoSidebarPopovers } from './CocoSidebarPopovers'
 import { CocoSidebarArchivedSection } from './CocoSidebarArchivedSection'
@@ -32,11 +32,13 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   const removeCustomAgent = useCocoCodexShellStore((s) => s.removeCustomAgent)
   const recentSessions = useCocoCodexShellStore((s) => s.recentSessions)
   const hiddenVaultKeys = useCocoCodexShellStore((s) => s.hiddenVaultKeys)
+  const showExternalVaultHistory = useCocoCodexShellStore((s) => s.showExternalVaultHistory)
   const vaultSessions = useCocoCodexShellStore((s) => s.vaultSessions)
   const activeSessionId = useCocoCodexShellStore((s) => s.activeSessionId)
   const openVaultSession = useCocoCodexShellStore((s) => s.openVaultSession)
   const archiveVaultSession = useCocoCodexShellStore((s) => s.archiveVaultSession)
   const hideVaultSessions = useCocoCodexShellStore((s) => s.hideVaultSessions)
+  const toggleExternalVaultHistory = useCocoCodexShellStore((s) => s.toggleExternalVaultHistory)
   const selectSession = useCocoCodexShellStore((s) => s.selectSession)
   const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
   const renameSession = useCocoCodexShellStore((s) => s.renameSession)
@@ -90,9 +92,13 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
     () => recentSessions.filter((item) => item.archived),
     [recentSessions]
   )
-  const topVaultSessions = useMemo(
-    () => dedupeAndFilterVaultSessions(vaultSessions, recentSessions, hiddenVaultKeys, 8),
+  const availableVaultSessions = useMemo(
+    () => filterAvailableVaultSessions(vaultSessions, recentSessions, hiddenVaultKeys),
     [vaultSessions, recentSessions, hiddenVaultKeys]
+  )
+  const topVaultSessions = useMemo(
+    () => (showExternalVaultHistory ? availableVaultSessions.slice(0, 8) : []),
+    [showExternalVaultHistory, availableVaultSessions]
   )
   const allWorktrees = useMemo(
     () =>
@@ -185,6 +191,8 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
             <CocoSidebarRecentSection
               visibleSessions={visibleSessions}
               topVaultSessions={topVaultSessions}
+              showExternalVaultHistory={showExternalVaultHistory}
+              externalVaultCount={availableVaultSessions.length}
               activeSessionId={activeSessionId}
               selectedIds={sel.recentSelectedSet}
               agentMap={agentMap}
@@ -192,6 +200,18 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
               onRowClick={sel.handleRecentRowClick}
               onActivateSession={handleActivateSessionRow}
               onOpenVaultSession={openVaultSession}
+              onToggleExternalVaultHistory={() => {
+                const next = !showExternalVaultHistory
+                if (!next && sel.selectionScope === 'recent') {
+                  sel.clearSelection()
+                }
+                toggleExternalVaultHistory()
+                sel.showFeedback(
+                  next
+                    ? '已按需展开本机外部历史（删除默认仅从 Coco 移除）'
+                    : '已收起外部历史，仅展示 Coco 自身对话'
+                )
+              }}
               onClearSelection={sel.clearSelection}
               onContextMenu={(session, x, y, isRawVault) =>
                 sel.handleOpenRowContextMenu(session, x, y, 'recent', isRawVault)
@@ -291,7 +311,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
         onRestoreSessions={sel.handleRestoreSessions}
         onRequestDelete={sel.requestDeleteSessions}
         onCancelDelete={sel.closeDeleteDialog}
-        onConfirmDelete={() => void sel.handleConfirmDelete()}
+        onConfirmDelete={(options) => void sel.handleConfirmDelete(options)}
         onForceRemoveFromCoco={sel.handleForceRemoveFromCoco}
         onSwitchDeleteToArchive={sel.switchDeleteToArchive}
         onCancelRename={() => setRenameTarget(null)}
@@ -313,6 +333,11 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
           )
         }}
       />
+      {sel.feedbackNotice ? (
+        <div className="coco-v2-toast" role="status" aria-live="polite">
+          {sel.feedbackNotice}
+        </div>
+      ) : null}
     </aside>
   )
 }

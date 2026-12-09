@@ -1,13 +1,21 @@
-import type {
-  AiVaultAgent,
-  AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import {
-  isAiVaultDatabaseRowAgent,
-  isAiVaultDeletableAgent,
-  isAiVaultSyntheticSessionPath
-} from '../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import type { CocoRecentSession } from './coco-codex-shell-types'
+import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+
+export {
+  canDeleteVaultDiskHistory,
+  collectLinkedVaultKeysForRemoval,
+  dedupeAndFilterVaultSessions,
+  extractOrcaJournalId,
+  filterAvailableVaultSessions,
+  filterVaultSessionsById,
+  getRecentSessionVaultKeys,
+  getVaultSessionIdentity,
+  getVaultSessionKey,
+  getVaultSessionMatchKeys,
+  isProtectedExternalIdeVaultPath,
+  isSyntheticVaultFilePath,
+  toRawVaultRecentSession,
+  vaultSessionTimestamp
+} from './coco-vault-session-identity'
 
 const GENERIC_VAULT_TITLES = new Set([
   'home',
@@ -91,66 +99,6 @@ function formatCompactSessionTime(
   return `${mm}-${dd} ${hh}:${mi}`
 }
 
-export function vaultSessionTimestamp(
-  session: Pick<AiVaultSession, 'updatedAt' | 'modifiedAt'>
-): number {
-  return Date.parse(session.updatedAt || session.modifiedAt || '') || 0
-}
-
-export function getVaultSessionKey(session: Pick<AiVaultSession, 'id' | 'sessionId'>): string {
-  return `vault:${session.id || session.sessionId}`
-}
-
-export function getVaultSessionIdentity(
-  session: Pick<AiVaultSession, 'agent' | 'id' | 'sessionId'>
-): string {
-  const sid = session.sessionId?.trim().toLowerCase()
-  if (sid) {
-    return `${session.agent}:${sid}`
-  }
-  return getVaultSessionKey(session)
-}
-
-export function getRecentSessionVaultKeys(
-  session: Pick<CocoRecentSession, 'id' | 'vaultAgent' | 'vaultSessionId'>
-): string[] {
-  const keys = new Set<string>()
-  if (session.id.startsWith('vault:')) {
-    keys.add(session.id)
-  }
-  const sid = session.vaultSessionId?.trim()
-  if (sid) {
-    keys.add(`vault:${sid}`)
-    if (session.vaultAgent) {
-      keys.add(`${session.vaultAgent}:${sid.toLowerCase()}`)
-    }
-  }
-  return [...keys]
-}
-
-export function isSyntheticVaultFilePath(
-  filePath: string | undefined,
-  agent?: AiVaultAgent
-): boolean {
-  if (!filePath || !isAiVaultSyntheticSessionPath(filePath)) {
-    return false
-  }
-  return !agent || !isAiVaultDatabaseRowAgent(agent)
-}
-
-export function canDeleteVaultDiskHistory(target: {
-  vaultAgent?: CocoRecentSession['vaultAgent']
-  vaultFilePath?: string
-}): boolean {
-  if (!target.vaultAgent || !target.vaultFilePath) {
-    return false
-  }
-  if (!isAiVaultDeletableAgent(target.vaultAgent)) {
-    return false
-  }
-  return !isSyntheticVaultFilePath(target.vaultFilePath, target.vaultAgent)
-}
-
 export function formatVaultSessionDisplayTitle(
   session: AiVaultSession,
   fallbackAgentName: string
@@ -199,96 +147,4 @@ export function formatVaultSessionTooltip(
     lines.push(`更新：${timeText}`)
   }
   return lines.join('\n')
-}
-
-/**
- * 过滤已隐藏/已存在于 recentSessions 的记录，并按 (agent, sessionId) 去重。
- * 同一个会话同时存在真实磁盘 rollout 与 #orca-journal 合成路径时，优先保留真实文件。
- */
-export function dedupeAndFilterVaultSessions(
-  vaultSessions: readonly AiVaultSession[],
-  recentSessions: readonly CocoRecentSession[],
-  hiddenVaultKeys: readonly string[],
-  limit = 8
-): AiVaultSession[] {
-  const hiddenSet = new Set(hiddenVaultKeys)
-  const existingKeys = new Set<string>()
-  for (const item of recentSessions) {
-    existingKeys.add(item.id)
-    for (const key of getRecentSessionVaultKeys(item)) {
-      existingKeys.add(key)
-    }
-  }
-
-  const chosenByIdentity = new Map<string, { session: AiVaultSession; firstIndex: number }>()
-  for (let i = 0; i < vaultSessions.length; i += 1) {
-    const vs = vaultSessions[i]
-    const vaultKey = getVaultSessionKey(vs)
-    const identity = getVaultSessionIdentity(vs)
-    if (
-      hiddenSet.has(vaultKey) ||
-      hiddenSet.has(identity) ||
-      existingKeys.has(vaultKey) ||
-      existingKeys.has(identity)
-    ) {
-      continue
-    }
-
-    const prev = chosenByIdentity.get(identity)
-    if (!prev) {
-      chosenByIdentity.set(identity, { session: vs, firstIndex: i })
-      continue
-    }
-
-    const prevSynthetic = isSyntheticVaultFilePath(prev.session.filePath, prev.session.agent)
-    const nextSynthetic = isSyntheticVaultFilePath(vs.filePath, vs.agent)
-    const preferNext =
-      (prevSynthetic && !nextSynthetic) ||
-      (prevSynthetic === nextSynthetic &&
-        vaultSessionTimestamp(vs) > vaultSessionTimestamp(prev.session))
-    if (preferNext) {
-      chosenByIdentity.set(identity, { session: vs, firstIndex: prev.firstIndex })
-    }
-  }
-
-  return [...chosenByIdentity.values()]
-    .sort((a, b) => a.firstIndex - b.firstIndex)
-    .slice(0, limit)
-    .map((entry) => entry.session)
-}
-
-export function toRawVaultRecentSession(
-  vs: AiVaultSession,
-  mappedAgentId: string,
-  label: string
-): CocoRecentSession {
-  return {
-    id: getVaultSessionKey(vs),
-    title: label,
-    agentId: mappedAgentId,
-    branch: vs.branch || undefined,
-    vaultSessionId: vs.sessionId || vs.id,
-    vaultAgent: vs.agent,
-    vaultFilePath: vs.filePath,
-    vaultExecutionHostId: vs.executionHostId,
-    resumeCommand: vs.resumeCommand || undefined,
-    updatedAt: vaultSessionTimestamp(vs) || Date.now()
-  }
-}
-
-export function filterVaultSessionsById(
-  vaultSessions: readonly AiVaultSession[],
-  vaultId: string
-): AiVaultSession[] {
-  const clean = vaultId.trim()
-  if (!clean) {
-    return [...vaultSessions]
-  }
-  return vaultSessions.filter(
-    (vs) =>
-      vs.id !== clean &&
-      vs.sessionId !== clean &&
-      getVaultSessionKey(vs) !== clean &&
-      getVaultSessionIdentity(vs) !== clean
-  )
 }

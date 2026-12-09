@@ -13,6 +13,8 @@ import { CocoAgentIcon } from './CocoAgentIcons'
 export function CocoSidebarRecentSection(props: {
   visibleSessions: CocoRecentSession[]
   topVaultSessions: AiVaultSession[]
+  showExternalVaultHistory: boolean
+  externalVaultCount: number
   activeSessionId: string | null
   selectedIds: ReadonlySet<string>
   agentMap: Map<string, CocoAgentEntry>
@@ -20,12 +22,15 @@ export function CocoSidebarRecentSection(props: {
   onRowClick: (event: React.MouseEvent, sessionId: string, openDefault: () => void) => void
   onActivateSession: (session: CocoRecentSession) => void
   onOpenVaultSession: (session: AiVaultSession, mappedAgentId: string) => void
+  onToggleExternalVaultHistory: () => void
   onClearSelection: () => void
   onContextMenu: (session: CocoRecentSession, x: number, y: number, isRawVault?: boolean) => void
 }): React.JSX.Element {
   const {
     visibleSessions,
     topVaultSessions,
+    showExternalVaultHistory,
+    externalVaultCount,
     activeSessionId,
     selectedIds,
     agentMap,
@@ -33,9 +38,12 @@ export function CocoSidebarRecentSection(props: {
     onRowClick,
     onActivateSession,
     onOpenVaultSession,
+    onToggleExternalVaultHistory,
     onClearSelection,
     onContextMenu
   } = props
+
+  const totalDisplayed = visibleSessions.length + topVaultSessions.length
 
   return (
     <>
@@ -51,9 +59,41 @@ export function CocoSidebarRecentSection(props: {
             已选 {selectedIds.size} 项 ×
           </button>
         ) : (
-          <span>{visibleSessions.length + topVaultSessions.length}</span>
+          <span className="coco-v2-section-right">
+            {externalVaultCount > 0 || showExternalVaultHistory ? (
+              <button
+                type="button"
+                className="coco-v2-ext-toggle"
+                data-active={showExternalVaultHistory ? 'true' : 'false'}
+                title={
+                  showExternalVaultHistory
+                    ? '收起本机外部 CLI/IDE 历史，仅显示 Coco 自身对话'
+                    : `按需展开本机扫描到的 ${externalVaultCount} 条外部历史`
+                }
+                onClick={onToggleExternalVaultHistory}
+              >
+                {showExternalVaultHistory ? '隐藏本机' : `本机 ${externalVaultCount}`}
+              </button>
+            ) : null}
+            <span>{totalDisplayed}</span>
+          </span>
         )}
       </div>
+
+      {totalDisplayed === 0 ? (
+        <div className="coco-v2-recent-empty">
+          <span>暂无对话</span>
+          {externalVaultCount > 0 && !showExternalVaultHistory ? (
+            <button
+              type="button"
+              className="coco-v2-recent-empty-link"
+              onClick={onToggleExternalVaultHistory}
+            >
+              查看本机历史
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {visibleSessions.map((session) => {
         const boundAgent = agentMap.get(session.agentId) ?? fallbackAgent

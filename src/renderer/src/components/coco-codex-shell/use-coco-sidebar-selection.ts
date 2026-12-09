@@ -1,28 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
 import type React from 'react'
-import { useAppStore } from '@/store/index'
 import type { CocoRecentSession } from './coco-codex-shell-store'
 import { mapVaultAgentToCocoAgentId } from './coco-codex-quota-helper'
 import {
-  deleteVaultHistoryIfSupported,
   formatVaultSessionDisplayTitle,
-  getRecentSessionVaultKeys,
   getVaultSessionKey,
   toRawVaultRecentSession,
-  type SidebarContextMenuState,
-  type SidebarDeleteTargetState
+  type SidebarContextMenuState
 } from './coco-vault-session-actions'
 import {
   applySidebarRowClickSelection,
   EMPTY_SIDEBAR_SELECTION,
-  executeBatchSessionDelete,
-  formatBatchDeleteError,
   pruneSidebarSelection,
   resolveSidebarContextTargets,
   type SidebarSelectionScope,
   type SidebarSelectionState,
   type UseCocoSidebarSelectionParams
 } from './coco-sidebar-selection'
+import { useCocoSidebarDelete } from './use-coco-sidebar-delete'
 
 export function useCocoSidebarSelection({
   visibleSessions,
@@ -44,9 +39,6 @@ export function useCocoSidebarSelection({
   removeVaultSessionById
 }: UseCocoSidebarSelectionParams) {
   const [contextMenu, setContextMenu] = useState<SidebarContextMenuState | null>(null)
-  const [deleteTarget, setDeleteTarget] = useState<SidebarDeleteTargetState | null>(null)
-  const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [selection, setSelection] = useState<SidebarSelectionState>(EMPTY_SIDEBAR_SELECTION)
 
   const orderedRecentSessions = useMemo<CocoRecentSession[]>(() => {
@@ -205,98 +197,22 @@ export function useCocoSidebarSelection({
     })
   }
 
-  const requestDeleteSessions = (
-    sessions: readonly CocoRecentSession[],
-    scope: SidebarSelectionScope
-  ): void => {
-    setDeleteError(null)
-    setDeleteTarget({
-      scope,
-      targets: sessions.map((session) => ({
-        session,
-        agentName: (agentMap.get(session.agentId) ?? fallbackAgent).name
-      }))
-    })
-  }
-
-  const removeSessionLocallyFromCoco = (session: CocoRecentSession): void => {
-    const appState = useAppStore.getState()
-    if (session.nativeTabId) {
-      appState.closeUnifiedTab(session.nativeTabId, { preserveWorktreeSelection: true })
-    }
-    if (session.ptyTabId) {
-      appState.closeTab(session.ptyTabId)
-    }
-    const vaultKeys = getRecentSessionVaultKeys(session)
-    if (vaultKeys.length > 0) {
-      hideVaultSessions(vaultKeys)
-    }
-    if (session.vaultSessionId) {
-      removeVaultSessionById(session.vaultSessionId)
-    }
-    deleteSession(session.id)
-  }
-
-  const handleConfirmDelete = async (): Promise<void> => {
-    if (!deleteTarget || deleteTarget.targets.length === 0 || deleting) {
-      return
-    }
-    setDeleting(true)
-    setDeleteError(null)
-    const summary = await executeBatchSessionDelete(
-      deleteTarget.targets.map((item) => item.session),
-      async (session) => {
-        const vaultRes = await deleteVaultHistoryIfSupported(session)
-        if (!vaultRes.ok) {
-          return { ok: false, error: vaultRes.error ?? '删除本机历史失败' }
-        }
-        removeSessionLocallyFromCoco(session)
-        return { ok: true }
-      }
-    )
-    setDeleting(false)
-    if (summary.failed.length === 0) {
-      clearSelection()
-      setDeleteTarget(null)
-      return
-    }
-    const failedIds = new Set(summary.failed.map((f) => f.id))
-    const remainingTargets = deleteTarget.targets.filter((item) => failedIds.has(item.session.id))
-    setDeleteTarget({ ...deleteTarget, targets: remainingTargets })
-    setDeleteError(formatBatchDeleteError(summary))
-    setSelection((prev) => ({
-      ...prev,
-      selectedIds: prev.selectedIds.filter((id) => failedIds.has(id))
-    }))
-  }
-
-  const closeDeleteDialog = (): void => {
-    setDeleteTarget(null)
-    setDeleteError(null)
-  }
-
-  const switchDeleteToArchive = (): void => {
-    if (deleteTarget) {
-      handleArchiveSessions(deleteTarget.targets.map((item) => item.session))
-    }
-    closeDeleteDialog()
-  }
-
-  const handleForceRemoveFromCoco = (): void => {
-    if (!deleteTarget || deleteTarget.targets.length === 0 || deleting) {
-      return
-    }
-    deleteTarget.targets.forEach((item) => removeSessionLocallyFromCoco(item.session))
-    clearSelection()
-    closeDeleteDialog()
-  }
+  const deleteFlow = useCocoSidebarDelete({
+    vaultSessions,
+    agentMap,
+    fallbackAgent,
+    hideVaultSessions,
+    deleteSession,
+    removeVaultSessionById,
+    handleArchiveSessions,
+    clearSelection,
+    setSelection
+  })
 
   return {
     contextMenu,
     closeContextMenu: () => setContextMenu(null),
-    deleteTarget,
-    deleting,
-    deleteError,
+    ...deleteFlow,
     selectionScope: prunedSelection.scope,
     recentSelectedSet,
     archivedSelectedSet,
@@ -305,11 +221,6 @@ export function useCocoSidebarSelection({
     handleRestoreSessions,
     handleRecentRowClick,
     handleArchivedRowClick,
-    handleOpenRowContextMenu,
-    requestDeleteSessions,
-    handleConfirmDelete,
-    handleForceRemoveFromCoco,
-    closeDeleteDialog,
-    switchDeleteToArchive
+    handleOpenRowContextMenu
   }
 }

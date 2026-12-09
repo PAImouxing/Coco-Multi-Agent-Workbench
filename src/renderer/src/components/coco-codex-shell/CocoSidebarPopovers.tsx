@@ -31,7 +31,7 @@ export function CocoSidebarPopovers(props: {
   onRestoreSessions: (sessions: readonly CocoRecentSession[]) => void
   onRequestDelete: (sessions: readonly CocoRecentSession[], scope: SidebarSelectionScope) => void
   onCancelDelete: () => void
-  onConfirmDelete: () => void
+  onConfirmDelete: (options?: { deleteDisk?: boolean }) => void
   onForceRemoveFromCoco: () => void
   onSwitchDeleteToArchive: () => void
   onCancelRename: () => void

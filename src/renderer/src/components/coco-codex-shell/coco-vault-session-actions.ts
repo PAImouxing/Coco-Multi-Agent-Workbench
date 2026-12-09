@@ -4,21 +4,26 @@ import type { CocoChatMessage, CocoRecentSession } from './coco-codex-shell-type
 import type { SidebarSelectionScope } from './coco-sidebar-selection'
 import {
   canDeleteVaultDiskHistory,
-  getVaultSessionIdentity,
   getVaultSessionKey,
+  getVaultSessionMatchKeys,
   toRawVaultRecentSession,
   vaultSessionTimestamp
 } from './coco-vault-session-display'
 
 export {
   canDeleteVaultDiskHistory,
+  collectLinkedVaultKeysForRemoval,
   dedupeAndFilterVaultSessions,
+  extractOrcaJournalId,
+  filterAvailableVaultSessions,
   filterVaultSessionsById,
   formatVaultSessionDisplayTitle,
   formatVaultSessionTooltip,
   getRecentSessionVaultKeys,
   getVaultSessionIdentity,
   getVaultSessionKey,
+  getVaultSessionMatchKeys,
+  isProtectedExternalIdeVaultPath,
   isSyntheticVaultFilePath,
   toRawVaultRecentSession
 } from './coco-vault-session-display'
@@ -205,13 +210,13 @@ export function applyHideVaultSessions(
   if (cleanKeys.length === 0) {
     return null
   }
-  const merged = [...new Set([...cleanKeys, ...hiddenVaultKeys])].slice(0, 500)
+  const merged = [...new Set([...cleanKeys, ...hiddenVaultKeys])].slice(0, 1000)
   const hiddenSet = new Set(merged)
   const clearActive = Boolean(activeSessionId && hiddenSet.has(activeSessionId))
   return {
     hiddenVaultKeys: merged,
     vaultSessions: vaultSessions.filter(
-      (vs) => !hiddenSet.has(getVaultSessionKey(vs)) && !hiddenSet.has(getVaultSessionIdentity(vs))
+      (vs) => !getVaultSessionMatchKeys(vs).some((key) => hiddenSet.has(key))
     ),
     activeSessionId: clearActive ? null : activeSessionId,
     activeDrawer: clearActive ? null : activeDrawer
@@ -266,12 +271,19 @@ export type VaultDeleteActionResult = {
   error?: string
 }
 
-export async function deleteVaultHistoryIfSupported(target: {
-  vaultAgent?: CocoRecentSession['vaultAgent']
-  vaultSessionId?: string
-  vaultFilePath?: string
-  vaultExecutionHostId?: CocoRecentSession['vaultExecutionHostId']
-}): Promise<VaultDeleteActionResult> {
+export async function deleteVaultHistoryIfSupported(
+  target: {
+    vaultAgent?: CocoRecentSession['vaultAgent']
+    vaultSessionId?: string
+    vaultFilePath?: string
+    vaultExecutionHostId?: CocoRecentSession['vaultExecutionHostId']
+  },
+  options?: { deleteDisk?: boolean }
+): Promise<VaultDeleteActionResult> {
+  // 方案 A 默认安全模式：外部历史默认仅从 Coco 侧栏永久移除，仅在用户显式勾选删盘时才调用底层删盘 IPC
+  if (options?.deleteDisk !== true) {
+    return { ok: true, mode: 'coco-only' }
+  }
   const { vaultAgent, vaultFilePath } = target
   if (!vaultAgent || !vaultFilePath || !canDeleteVaultDiskHistory(target)) {
     return { ok: true, mode: 'coco-only' }

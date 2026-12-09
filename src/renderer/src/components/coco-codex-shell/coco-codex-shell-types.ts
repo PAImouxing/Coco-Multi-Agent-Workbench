@@ -65,6 +65,7 @@ export type CocoRecentSession = {
   ptyTabId?: string
   ptyStarted?: boolean
   vaultSessionId?: string
+  vaultStructuredSessionId?: string
   vaultAgent?: AiVaultAgent
   vaultFilePath?: string
   vaultExecutionHostId?: ExecutionHostId
@@ -81,6 +82,7 @@ export type PersistedShellState = {
   customAgents: CocoAgentEntry[]
   recentSessions: CocoRecentSession[]
   hiddenVaultKeys?: string[]
+  showExternalVaultHistory?: boolean
   activeSessionId: string | null
   messagesBySession: Record<string, CocoChatMessage[]>
   selectedModelByAgent: Record<string, string>
@@ -98,6 +100,7 @@ export type CocoCodexShellState = {
   customAgents: CocoAgentEntry[]
   recentSessions: CocoRecentSession[]
   hiddenVaultKeys: string[]
+  showExternalVaultHistory: boolean
   activeSessionId: string | null
   activeDrawer: CocoDrawerKind
   customAgentModalOpen: boolean
@@ -139,6 +142,8 @@ export type CocoCodexShellState = {
   openVaultSession: (session: AiVaultSession, mappedAgentId: string) => void
   archiveVaultSession: (session: AiVaultSession, mappedAgentId: string, label: string) => void
   hideVaultSessions: (keys: readonly string[]) => void
+  setShowExternalVaultHistory: (show: boolean) => void
+  toggleExternalVaultHistory: () => void
   selectSession: (sessionId: string) => void
   renameSession: (sessionId: string, title: string) => void
   archiveSession: (sessionId: string) => void
@@ -152,8 +157,6 @@ export type CocoCodexShellState = {
   toggleDrawer: (drawer: Exclude<CocoDrawerKind, null>) => void
   setCustomAgentModalOpen: (open: boolean) => void
 }
-
-const STORAGE_KEY = 'coco-codex-shell-v2'
 
 export const BUILTIN_COCO_AGENTS: CocoAgentEntry[] = [
   {
@@ -194,127 +197,16 @@ export const BUILTIN_COCO_AGENTS: CocoAgentEntry[] = [
   }
 ]
 
-function sanitizeCustomAgent(raw: unknown): CocoAgentEntry | null {
-  if (!raw || typeof raw !== 'object') {
-    return null
-  }
-  const entry = new Map<string, unknown>(Object.entries(raw))
-  const id = typeof entry.get('id') === 'string' ? String(entry.get('id')).trim() : ''
-  const name = typeof entry.get('name') === 'string' ? String(entry.get('name')).trim() : ''
-  if (!id || !name) {
-    return null
-  }
-  const rawKind = entry.get('kind')
-  const kind: CocoAgentKind = rawKind === 'web' ? 'web' : 'cli'
-  const commandOrUrl =
-    typeof entry.get('commandOrUrl') === 'string' ? String(entry.get('commandOrUrl')).trim() : ''
-  const badgeText =
-    typeof entry.get('badgeText') === 'string' ? String(entry.get('badgeText')).trim() : undefined
-  return {
-    id,
-    name,
-    kind,
-    iconKind: 'custom',
-    badgeText,
-    commandOrUrl: commandOrUrl || undefined,
-    builtIn: false,
-    defaultModel: DEFAULT_MODEL_SENTINEL
-  }
-}
-
-export function sanitizePersistedCustomAgents(raw: unknown): CocoAgentEntry[] {
-  if (!Array.isArray(raw)) {
-    return []
-  }
-  return raw.map(sanitizeCustomAgent).filter((item): item is CocoAgentEntry => item !== null)
-}
-
-export function sanitizePersistedHiddenVaultKeys(raw: unknown): string[] {
-  if (!Array.isArray(raw)) {
-    return []
-  }
-  const seen = new Set<string>()
-  const out: string[] = []
-  for (const item of raw) {
-    if (typeof item !== 'string') {
-      continue
-    }
-    const clean = item.trim()
-    if (!clean || seen.has(clean)) {
-      continue
-    }
-    seen.add(clean)
-    out.push(clean)
-    if (out.length >= 500) {
-      break
-    }
-  }
-  return out
-}
-
-export function readPersistedState(): Partial<PersistedShellState> {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) {
-      return {}
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: JSON.parse output is guarded as non-null object and each field is validated at store init
-    const parsed = JSON.parse(raw) as Partial<PersistedShellState>
-    return parsed && typeof parsed === 'object' ? parsed : {}
-  } catch {
-    return {}
-  }
-}
-
-export function writePersistedState(state: PersistedShellState): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
-  } catch {
-    // localStorage 不可用时静默降级
-  }
-}
-
-export function normalizeCustomBadge(name: string, badgeInput?: string): string {
-  const trimmed = (badgeInput ?? '').trim()
-  if (trimmed.length > 0) {
-    return Array.from(trimmed).slice(0, 2).join('')
-  }
-  const fallback = name.trim()
-  return fallback.length > 0 ? Array.from(fallback).slice(0, 1).join('').toUpperCase() : 'A'
-}
-
 export function getAllCocoAgents(customAgents: readonly CocoAgentEntry[]): CocoAgentEntry[] {
   return [...BUILTIN_COCO_AGENTS, ...customAgents]
 }
 
-export function persistShellSnapshot(state: CocoCodexShellState): void {
-  writePersistedState({
-    shellEnabled: state.shellEnabled,
-    sidebarCollapsed: state.sidebarCollapsed,
-    sidebarWidth: state.sidebarWidth,
-    activeAgentId: state.activeAgentId,
-    customAgents: state.customAgents,
-    recentSessions: state.recentSessions,
-    hiddenVaultKeys: state.hiddenVaultKeys,
-    activeSessionId: state.activeSessionId,
-    messagesBySession: state.messagesBySession,
-    selectedModelByAgent: state.selectedModelByAgent,
-    thinkingLevel: state.thinkingLevel,
-    permissionMode: state.permissionMode
-  })
-}
-
-export function buildSafeCliCommand(agent: CocoAgentEntry, prompt: string): string {
-  const escaped = prompt.replace(/"/g, '\\"').replace(/\r?\n/g, ' ')
-  if (agent.id === 'claude') {
-    return `claude "${escaped}"`
-  }
-  if (agent.id === 'codex') {
-    return `codex "${escaped}"`
-  }
-  if (agent.id === 'antigravity') {
-    return `agy -p "${escaped}"`
-  }
-  const base = agent.commandOrUrl?.trim() || agent.name
-  return `${base} "${escaped}"`
-}
+export {
+  buildSafeCliCommand,
+  normalizeCustomBadge,
+  persistShellSnapshot,
+  readPersistedState,
+  sanitizePersistedCustomAgents,
+  sanitizePersistedHiddenVaultKeys,
+  writePersistedState
+} from './coco-codex-shell-persistence'
