@@ -93,6 +93,8 @@ export function CocoAutomationsView(): React.JSX.Element {
       preset: tpl?.preset ?? 'daily',
       time: tpl?.time ?? '09:00',
       dayOfWeek: tpl?.dayOfWeek ?? 1,
+      maxTurns: 8,
+      maxConsecutiveFailures: 3,
       tosApiKeyConfirmed: false
     })
   }

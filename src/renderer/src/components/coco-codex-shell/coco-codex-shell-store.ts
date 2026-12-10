@@ -33,6 +33,7 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   shellEnabled: true,
   activeSection: 'chat',
   activeSettingsTab: 'network',
+  selectedTeamMemberId: null,
   ...initial,
   activeDrawer: null,
   customAgentModalOpen: false,
@@ -49,6 +50,7 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   setCustomAgentModalOpen: (open) => set({ customAgentModalOpen: open }),
   setActiveSection: (section) => set({ activeSection: section }),
   setActiveSettingsTab: (tab) => set({ activeSettingsTab: tab }),
+  setSelectedTeamMemberId: (memberId) => set({ selectedTeamMemberId: memberId }),
 
   addAttachedFile: (file) => {
     const cleanPath = file.path.trim()

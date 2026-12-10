@@ -19,6 +19,8 @@ export type CocoAutomationCreateModalState = {
   preset: CocoAutomationPreset
   time: string
   dayOfWeek: number
+  maxTurns: number
+  maxConsecutiveFailures: number
   tosApiKeyConfirmed: boolean
 }
 
@@ -233,6 +235,45 @@ export function CocoAutomationCreateDialog(props: {
             value={draft.prompt}
             onChange={(event) => onChange({ ...draft, prompt: event.target.value })}
           />
+        </div>
+
+        <div className="coco-v2-field">
+          <span className="coco-v2-field-label">
+            主进程安全硬熔断（调度前强制校验官方 API Key 并防止无人值守死循环）
+          </span>
+          <div className="coco-v2-field-row">
+            <label className="coco-v2-field-label" htmlFor="coco-auto-max-turns">
+              单次轮数上限
+              <input
+                id="coco-auto-max-turns"
+                type="number"
+                min={1}
+                max={30}
+                className="coco-v2-input"
+                value={draft.maxTurns}
+                onChange={(event) =>
+                  onChange({ ...draft, maxTurns: Number(event.target.value) || 8 })
+                }
+              />
+            </label>
+            <label className="coco-v2-field-label" htmlFor="coco-auto-max-failures">
+              连败熔断阈值（次）
+              <input
+                id="coco-auto-max-failures"
+                type="number"
+                min={1}
+                max={10}
+                className="coco-v2-input"
+                value={draft.maxConsecutiveFailures}
+                onChange={(event) =>
+                  onChange({
+                    ...draft,
+                    maxConsecutiveFailures: Number(event.target.value) || 3
+                  })
+                }
+              />
+            </label>
+          </div>
         </div>
 
         <label className="coco-v2-tos-box">

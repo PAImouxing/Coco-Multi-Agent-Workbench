@@ -20,7 +20,7 @@ type AvatarTab = 'pixel' | 'ai' | 'upload'
 
 const CUSTOM_TAG_SENTINEL = '__custom__'
 
-async function cropImageFileToWebpDataUrl(file: File): Promise<string> {
+export async function cropImageFileToWebpDataUrl(file: File): Promise<string> {
   const rawDataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result || ''))

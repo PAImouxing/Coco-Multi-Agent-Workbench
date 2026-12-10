@@ -56,6 +56,8 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   const deleteSession = useCocoCodexShellStore((s) => s.deleteSession)
   const removeVaultSessionById = useCocoCodexShellStore((s) => s.removeVaultSessionById)
   const setCustomAgentModalOpen = useCocoCodexShellStore((s) => s.setCustomAgentModalOpen)
+  const selectedTeamMemberId = useCocoCodexShellStore((s) => s.selectedTeamMemberId)
+  const setSelectedTeamMemberId = useCocoCodexShellStore((s) => s.setSelectedTeamMemberId)
 
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
@@ -201,6 +203,16 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
     setRepoMenuOpen(false)
   }
 
+  const selectTeamTarget = (groupId: string, memberId: string | null): void => {
+    setSelectedTeamMemberId(memberId)
+    if (teamWorkspace.activeGroupId !== groupId) {
+      void updateSettings({ multiModelTeamWorkspace: { ...teamWorkspace, activeGroupId: groupId } })
+    }
+    if (activeSection !== 'team') {
+      setActiveSection('team')
+    }
+  }
+
   return (
     <aside className="coco-v2-sidebar" aria-label="二级侧栏" style={{ width: `${sidebarWidth}px` }}>
       <div className="coco-v2-sidebar-header">
@@ -298,15 +310,10 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
         {activeSection === 'team' || activeSection === 'automations' ? (
           <CocoSidebarTeamSection
             workspace={teamWorkspace}
+            selectedMemberId={activeSection === 'team' ? selectedTeamMemberId : null}
             onOpenNewTeamModal={() => setNewTeamModalOpen(true)}
-            onSelectGroup={(groupId) => {
-              void updateSettings({
-                multiModelTeamWorkspace: { ...teamWorkspace, activeGroupId: groupId }
-              })
-              if (activeSection !== 'team') {
-                setActiveSection('team')
-              }
-            }}
+            onSelectGroup={(groupId) => selectTeamTarget(groupId, null)}
+            onSelectMember={(groupId, memberId) => selectTeamTarget(groupId, memberId)}
             onOpenAddBotModal={(group) => setAddBotTargetGroup(group)}
           />
         ) : null}

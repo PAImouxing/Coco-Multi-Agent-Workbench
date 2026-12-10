@@ -1,10 +1,9 @@
 import React from 'react'
-import { GitCompare, MessageSquareText, Sparkles, Terminal as TerminalIcon } from 'lucide-react'
+import { GitCompare, MessageSquareText, Terminal as TerminalIcon } from 'lucide-react'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import type { CocoAgentEntry, CocoChatMessage } from './coco-codex-shell-store'
 
 export function CocoChatMessagesList(props: {
-  projectName: string
   messages: readonly CocoChatMessage[]
   agentMap: ReadonlyMap<string, CocoAgentEntry>
   fallbackAgent: CocoAgentEntry
@@ -15,7 +14,6 @@ export function CocoChatMessagesList(props: {
   onToggleDiff: () => void
 }): React.JSX.Element {
   const {
-    projectName,
     messages,
     agentMap,
     fallbackAgent,
@@ -30,11 +28,9 @@ export function CocoChatMessagesList(props: {
     return (
       <section className="coco-v2-welcome" aria-label="欢迎画布">
         <div className="coco-v2-welcome-mark">
-          <Sparkles size={20} strokeWidth={1.75} />
+          <CocoAgentIcon agent={fallbackAgent} size={22} />
         </div>
-        <h1 className="coco-v2-welcome-heading">
-          你想让我们在 <span className="coco-v2-welcome-project">{projectName}</span> 中构建什么？
-        </h1>
+        <h1 className="coco-v2-welcome-heading">你想让我们在 {fallbackAgent.name} 中构建什么？</h1>
       </section>
     )
   }

@@ -90,10 +90,13 @@ export type PersistedShellState = {
   permissionMode: CocoPermissionMode
 }
 
+export const COCO_TEAM_COMMANDER_FALLBACK_ID = '__commander__'
+
 export type CocoCodexShellState = {
   shellEnabled: boolean
   activeSection: CocoShellSection
   activeSettingsTab: CocoSettingsTabId
+  selectedTeamMemberId: string | null
   sidebarCollapsed: boolean
   sidebarWidth: number
   activeAgentId: string
@@ -117,6 +120,7 @@ export type CocoCodexShellState = {
   setShellEnabled: (enabled: boolean) => void
   setActiveSection: (section: CocoShellSection) => void
   setActiveSettingsTab: (tab: CocoSettingsTabId) => void
+  setSelectedTeamMemberId: (memberId: string | null) => void
   toggleSidebarCollapsed: () => void
   setSidebarWidth: (width: number) => void
   setActiveAgentId: (agentId: string) => void

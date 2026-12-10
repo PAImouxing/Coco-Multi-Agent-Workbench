@@ -2188,6 +2188,10 @@
   border-radius: 3px;
 }
 
+.dark .coco-v2-agent-icon-mono {
+  filter: invert(1);
+}
+
 .coco-v2-bot-avatar {
   display: inline-flex;
   align-items: center;
@@ -2800,6 +2804,467 @@
   font-size: 12px;
   line-height: 1.55;
   color: var(--coco-text-secondary);
+}
+
+/* 多模型协同：主群设置 + 右侧群员设置抽屉（方案 B） */
+.coco-v2-team-workspace-layout {
+  position: relative;
+  display: flex;
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.coco-v2-member-drawer {
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  max-width: calc(100% - 32px);
+  flex-shrink: 0;
+  background-color: var(--coco-bg-canvas);
+  border-left: 1px solid var(--coco-border-hairline);
+  min-height: 0;
+}
+
+.coco-v2-member-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--coco-border-hairline);
+}
+
+.coco-v2-member-drawer-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.coco-v2-member-drawer-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.coco-v2-member-drawer-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--coco-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.coco-v2-member-drawer-sub {
+  font-size: 11.5px;
+  color: var(--coco-text-muted);
+}
+
+.coco-v2-member-drawer-sync-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: 12px;
+  color: var(--coco-text-secondary);
+  background-color: var(--coco-bg-subtle);
+  border-bottom: 1px solid var(--coco-border-hairline);
+}
+
+.coco-v2-member-drawer-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
+.coco-v2-member-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  flex: 1 1 0%;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.coco-v2-member-drawer-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.coco-v2-link-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--coco-accent-blue);
+  cursor: pointer;
+}
+
+.coco-v2-link-btn:hover {
+  text-decoration: underline;
+}
+
+.coco-v2-member-drawer-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--coco-text-primary);
+  cursor: pointer;
+}
+
+.coco-v2-member-drawer-guard {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background-color: var(--coco-bg-subtle);
+  color: var(--coco-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.coco-v2-member-drawer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--coco-border-hairline);
+  background-color: var(--coco-bg-canvas);
+}
+
+.coco-v2-btn-danger-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--coco-danger, #dc2626);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.coco-v2-btn-danger-ghost:hover {
+  background-color: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.2);
+}
+
+.coco-v2-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 群主画布全成员卡片区（P1.5） */
+.coco-v2-team-roster {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--coco-border-hairline);
+}
+
+.coco-v2-team-roster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--coco-text-secondary);
+}
+
+.coco-v2-team-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+  gap: 8px;
+}
+
+.coco-v2-team-roster-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--coco-border-hairline);
+  background-color: var(--coco-bg-subtle);
+  color: var(--coco-text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.coco-v2-team-roster-chip:hover {
+  border-color: var(--coco-border-subtle);
+  background-color: var(--coco-bg-canvas);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+.coco-v2-team-roster-chip[data-active='true'] {
+  border-color: var(--coco-accent-blue);
+  background-color: var(--coco-bg-canvas);
+}
+
+.coco-v2-team-roster-chip-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 0%;
+}
+
+.coco-v2-team-roster-chip-name {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--coco-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.coco-v2-team-roster-chip-meta {
+  font-size: 11px;
+  color: var(--coco-text-muted);
+}
+
+.coco-v2-team-roster-chip-icon {
+  color: var(--coco-text-muted);
+  flex-shrink: 0;
+}
+
+/* 主对话输入框 / 技能快捷补全菜单（P1） */
+.coco-v2-composer-card {
+  position: relative;
+}
+
+.coco-v2-slash-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  max-height: 248px;
+  overflow-y: auto;
+  border-radius: 12px;
+  border: 1px solid var(--coco-border-subtle);
+  background-color: var(--coco-bg-canvas);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+}
+
+.coco-v2-slash-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 6px;
+  font-size: 11px;
+  color: var(--coco-text-muted);
+}
+
+.coco-v2-slash-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--coco-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.coco-v2-slash-item[data-active='true'],
+.coco-v2-slash-item:hover {
+  background-color: var(--coco-bg-subtle);
+}
+
+.coco-v2-slash-item-cmd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--coco-accent-blue);
+  flex-shrink: 0;
+}
+
+.coco-v2-slash-item-desc {
+  font-size: 12px;
+  color: var(--coco-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 全局 Ctrl+K 命令面板（P2） */
+.coco-v2-palette-backdrop {
+  align-items: flex-start;
+  padding-top: min(14vh, 110px);
+}
+
+.coco-v2-palette-modal {
+  display: flex;
+  flex-direction: column;
+  width: 560px;
+  max-width: calc(100vw - 32px);
+  max-height: min(68vh, 520px);
+  border-radius: 14px;
+  border: 1px solid var(--coco-border-subtle);
+  background-color: var(--coco-bg-canvas);
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.18);
+  overflow: hidden;
+}
+
+.coco-v2-palette-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--coco-border-hairline);
+}
+
+.coco-v2-palette-search-icon {
+  color: var(--coco-text-muted);
+  flex-shrink: 0;
+}
+
+.coco-v2-palette-input {
+  flex: 1 1 0%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--coco-text-primary);
+  font-size: 14px;
+}
+
+.coco-v2-palette-input::placeholder {
+  color: var(--coco-text-muted);
+}
+
+.coco-v2-kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid var(--coco-border-hairline);
+  background-color: var(--coco-bg-subtle);
+  color: var(--coco-text-muted);
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.coco-v2-palette-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  overflow-y: auto;
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
+.coco-v2-palette-group {
+  padding: 6px 8px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--coco-text-muted);
+}
+
+.coco-v2-palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--coco-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.coco-v2-palette-item[data-active='true'],
+.coco-v2-palette-item:hover {
+  background-color: var(--coco-bg-subtle);
+}
+
+.coco-v2-palette-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--coco-text-secondary);
+  flex-shrink: 0;
+}
+
+.coco-v2-palette-item-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--coco-text-primary);
+  white-space: nowrap;
+}
+
+.coco-v2-palette-item-sub {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--coco-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+.coco-v2-palette-empty {
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--coco-text-muted);
+}
+
+.coco-v2-palette-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-top: 1px solid var(--coco-border-hairline);
+  background-color: var(--coco-bg-subtle);
+  font-size: 11px;
+  color: var(--coco-text-muted);
 }
 
 /* Apple HIG 无障碍底座：统一键盘聚焦环 + 减弱动效与高对比度系统偏好 */

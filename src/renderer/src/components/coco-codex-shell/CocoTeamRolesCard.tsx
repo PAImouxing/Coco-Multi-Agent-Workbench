@@ -1,22 +1,38 @@
 import React from 'react'
-import { Check, ChevronDown, Loader2 } from 'lucide-react'
+import { Check, ChevronDown, Loader2, SlidersHorizontal } from 'lucide-react'
 import type {
   MultiModelTeamGroup,
+  TeamBotEmployee,
   TeamCoreRole
 } from '../../../../shared/orchestration/multi-model-team-groups'
 import { formatTeamRoleMeta } from './coco-team-room-helper'
 import { CocoAgentIconById } from './CocoAgentIcons'
+import { CocoBotAvatar } from './CocoBotAvatar'
 
 export function CocoTeamRolesCard(props: {
   group: MultiModelTeamGroup
+  members: readonly TeamBotEmployee[]
+  selectedMemberId: string | null
   isSynced: boolean
   isDirty: boolean
   busy: boolean
   agentLabelMap: ReadonlyMap<string, string>
   onSync: () => void
   onOpenRolePicker: (role: TeamCoreRole, anchor: HTMLElement) => void
+  onSelectMember: (memberId: string) => void
 }): React.JSX.Element {
-  const { group, isSynced, isDirty, busy, agentLabelMap, onSync, onOpenRolePicker } = props
+  const {
+    group,
+    members,
+    selectedMemberId,
+    isSynced,
+    isDirty,
+    busy,
+    agentLabelMap,
+    onSync,
+    onOpenRolePicker,
+    onSelectMember
+  } = props
   const roleCards: {
     key: TeamCoreRole
     title: string
@@ -93,6 +109,54 @@ export function CocoTeamRolesCard(props: {
             </button>
           ))}
         </div>
+
+        {members.length > 0 ? (
+          <div className="coco-v2-team-roster">
+            <div className="coco-v2-team-roster-head">
+              <span>全部群员与扩展专家（{members.length}）</span>
+              <span className="coco-v2-item-meta">点击任意成员打开右侧群员设置</span>
+            </div>
+            <div className="coco-v2-team-roster-grid">
+              {members.map((member) => {
+                const active = selectedMemberId === member.id
+                const roleLabel =
+                  member.roleTag?.trim() ||
+                  (member.coreRole === 'commander'
+                    ? '总管'
+                    : member.coreRole === 'advisor'
+                      ? '军师'
+                      : member.coreRole === 'executor'
+                        ? '执行'
+                        : member.roleTitle || '成员')
+                return (
+                  <button
+                    key={member.id}
+                    type="button"
+                    className="coco-v2-team-roster-chip"
+                    data-active={active ? 'true' : 'false'}
+                    onClick={() => onSelectMember(member.id)}
+                  >
+                    <CocoBotAvatar
+                      avatar={member.avatar}
+                      agentId={member.agentId}
+                      name={member.name}
+                      size={18}
+                    />
+                    <span className="coco-v2-team-roster-chip-main">
+                      <span className="coco-v2-team-roster-chip-name">
+                        {member.name.split(' · ')[0]}
+                      </span>
+                      <span className="coco-v2-team-roster-chip-meta">
+                        {roleLabel} · {member.readOnly ? '只读' : '可写'}
+                      </span>
+                    </span>
+                    <SlidersHorizontal size={12} className="coco-v2-team-roster-chip-icon" />
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        ) : null}
       </div>
     </section>
   )

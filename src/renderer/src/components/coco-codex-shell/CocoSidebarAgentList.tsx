@@ -1,7 +1,9 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import { Plus, X } from 'lucide-react'
+import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import type { CocoAgentEntry } from './coco-codex-shell-store'
+import { resolveTuiAgentForCocoEntry } from './coco-native-chat-launcher'
 
 export function CocoSidebarAgentList(props: {
   allAgents: readonly CocoAgentEntry[]
@@ -11,6 +13,11 @@ export function CocoSidebarAgentList(props: {
   onRemoveCustomAgent: (agentId: string) => void
 }): React.JSX.Element {
   const { allAgents, activeAgentId, onOpenCustomAgent, onSelectAgent, onRemoveCustomAgent } = props
+  const { detectedIds } = useDetectedAgents({ kind: 'local' })
+  const installedSet = useMemo(
+    () => (detectedIds ? new Set<string>(detectedIds) : null),
+    [detectedIds]
+  )
 
   return (
     <>
@@ -26,6 +33,17 @@ export function CocoSidebarAgentList(props: {
 
       {allAgents.map((agent) => {
         const isSelected = agent.id === activeAgentId
+        const tuiId = agent.kind === 'cli' ? resolveTuiAgentForCocoEntry(agent) : null
+        const cliHealthKnown = Boolean(installedSet && tuiId)
+        const cliInstalled = cliHealthKnown && tuiId ? installedSet!.has(tuiId) : null
+        const statusTitle =
+          agent.kind === 'web'
+            ? '网页端 · 人工访问'
+            : cliInstalled === true
+              ? '本机 CLI 已就绪'
+              : cliInstalled === false
+                ? '本机未检测到该 CLI'
+                : '本机 CLI'
         return (
           <div
             key={agent.id}
@@ -33,6 +51,7 @@ export function CocoSidebarAgentList(props: {
             data-active={isSelected ? 'true' : 'false'}
             role="button"
             tabIndex={0}
+            title={statusTitle}
             onClick={() => onSelectAgent(agent.id)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -59,9 +78,15 @@ export function CocoSidebarAgentList(props: {
                 <X size={12} />
               </button>
             ) : isSelected ? (
-              <span className="coco-v2-status-dot" aria-label="当前代理" />
+              <span
+                className="coco-v2-status-dot"
+                data-ready={cliInstalled === false ? 'false' : 'true'}
+                aria-label={statusTitle}
+              />
             ) : (
-              <span className="coco-v2-item-meta">{agent.kind === 'web' ? '网页端' : 'CLI'}</span>
+              <span className="coco-v2-item-meta">
+                {agent.kind === 'web' ? '网页端' : cliInstalled === false ? '未安装' : 'CLI'}
+              </span>
             )}
           </div>
         )

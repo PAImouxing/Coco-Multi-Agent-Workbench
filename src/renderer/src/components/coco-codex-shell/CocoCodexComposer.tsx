@@ -22,7 +22,7 @@ import {
   type CocoAgentEntry,
   type CocoRecentSession
 } from './coco-codex-shell-store'
-import { resolveCocoAgentQuota, sumVaultTokensForAgent } from './coco-codex-quota-helper'
+import { buildComposerUsageMetrics, resolveCocoAgentQuota } from './coco-codex-quota-helper'
 import {
   formatPromptWithAttachments,
   resolveAttachedFileEntry,
@@ -30,18 +30,14 @@ import {
 } from './coco-native-chat-launcher'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import { CocoComposerMenus, type ComposerDropdownKind } from './CocoComposerMenus'
+import {
+  CocoSlashSkillMenu,
+  filterSlashSkills,
+  handleSlashMenuKeyDown,
+  useInstalledSlashSkills
+} from './CocoSlashSkillMenu'
 
 type DropdownKind = ComposerDropdownKind
-
-function formatCompactTokens(value: number): string {
-  if (value >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(1)}M`
-  }
-  if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(1)}K`
-  }
-  return `${value}`
-}
 
 export function CocoCodexComposer(props: {
   projectName: string
@@ -92,8 +88,15 @@ export function CocoCodexComposer(props: {
   const [draft, setDraft] = useState('')
   const [openMenu, setOpenMenu] = useState<DropdownKind>(null)
   const [menuPos, setMenuPos] = useState<{ left: number; bottom: number }>({ left: 0, bottom: 0 })
+  const installedSkills = useInstalledSlashSkills()
+  const [slashIndex, setSlashIndex] = useState(0)
+  const [slashDismissed, setSlashDismissed] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const matchedSlashSkills = useMemo(
+    () => filterSlashSkills(installedSkills, draft, slashDismissed),
+    [installedSkills, draft, slashDismissed]
+  )
 
   const allAgents = useMemo(() => getAllCocoAgents(customAgents), [customAgents])
   const currentAgent = useMemo(
@@ -140,31 +143,17 @@ export function CocoCodexComposer(props: {
   )
 
   // 仅呈现本机可核验的真实 Token 与真实额度，零前端编造估算
-  const metrics = useMemo(() => {
-    const vaultTotal = sumVaultTokensForAgent(vaultSessions, currentAgent.id)
-    let totalTok = vaultTotal
-    let cacheRateText = vaultTotal > 0 ? '本机实测' : '暂无历史统计'
-    if (currentAgent.id === 'claude' && claudeSummary) {
-      totalTok = Math.max(totalTok, claudeSummary.inputTokens + claudeSummary.outputTokens)
-      const totalIn = claudeSummary.inputTokens + claudeSummary.cacheReadTokens
-      if (totalIn > 0) {
-        const hit = Math.round((claudeSummary.cacheReadTokens / totalIn) * 1000) / 10
-        cacheRateText = `缓存 ${hit}%`
-      }
-    } else if (currentAgent.id === 'codex' && codexSummary) {
-      totalTok = Math.max(totalTok, codexSummary.totalTokens)
-      const totalIn = codexSummary.inputTokens + codexSummary.cachedInputTokens
-      if (totalIn > 0) {
-        const hit = Math.round((codexSummary.cachedInputTokens / totalIn) * 1000) / 10
-        cacheRateText = `缓存 ${hit}%`
-      }
-    }
-    return {
-      tokenLabel:
-        totalTok > 0 ? `${formatCompactTokens(totalTok)} tok · ${cacheRateText}` : cacheRateText,
-      limitLabel: quotaSnapshot.shortBarText
-    }
-  }, [currentAgent.id, vaultSessions, claudeSummary, codexSummary, quotaSnapshot.shortBarText])
+  const metrics = useMemo(
+    () =>
+      buildComposerUsageMetrics({
+        agentId: currentAgent.id,
+        vaultSessions,
+        claudeSummary,
+        codexSummary,
+        shortBarText: quotaSnapshot.shortBarText
+      }),
+    [currentAgent.id, vaultSessions, claudeSummary, codexSummary, quotaSnapshot.shortBarText]
+  )
 
   useEffect(() => {
     if (!openMenu) {
@@ -275,14 +264,44 @@ export function CocoCodexComposer(props: {
             </div>
           ) : null}
 
+          <CocoSlashSkillMenu
+            skills={matchedSlashSkills}
+            activeIndex={slashIndex}
+            onHoverIndex={setSlashIndex}
+            onPickSkill={(skill) => {
+              setDraft(`/${skill.name} `)
+              setSlashDismissed(false)
+              setSlashIndex(0)
+            }}
+          />
+
           <textarea
             className="coco-v2-composer-textarea"
             rows={2}
-            placeholder="随心输入，Enter 发送至原生结构化对话，Shift + Enter 换行"
+            placeholder="随心输入，输入 / 唤出本机技能，Enter 发送，Shift + Enter 换行"
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setDraft(e.target.value)
+              setSlashDismissed(false)
+              setSlashIndex(0)
+            }}
             onKeyDown={(e) => {
               if (isImeOwnedKeyboardEvent(e)) {
+                return
+              }
+              if (
+                handleSlashMenuKeyDown({
+                  event: e,
+                  skills: matchedSlashSkills,
+                  activeIndex: slashIndex,
+                  setActiveIndex: setSlashIndex,
+                  onPickSkill: (skill) => {
+                    setDraft(`/${skill.name} `)
+                    setSlashIndex(0)
+                  },
+                  onDismiss: () => setSlashDismissed(true)
+                })
+              ) {
                 return
               }
               if (e.key === 'Enter' && !e.shiftKey) {

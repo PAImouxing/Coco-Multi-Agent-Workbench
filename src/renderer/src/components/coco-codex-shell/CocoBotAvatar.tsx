@@ -1,6 +1,6 @@
 import React from 'react'
 import type { TeamBotAvatar } from '../../../../shared/orchestration/multi-model-team-groups'
-import { AGENT_FAVICON_ASSETS } from '@/components/agent/icons/agent-favicon-assets'
+import { COCO_AGENT_ICON_URLS } from './coco-agent-icon-assets'
 import { PIXEL_BOT_PRESETS, type PixelBotPreset } from './bot-role-presets'
 import { CocoAgentIconById } from './CocoAgentIcons'
 
@@ -17,7 +17,7 @@ const BUILTIN_VECTOR_AI_AVATARS: readonly AiAvatarCatalogItem[] = [
   { id: 'gemini', label: 'Gemini' }
 ]
 
-const REPO_FAVICON_AI_AVATARS: readonly AiAvatarCatalogItem[] = Object.entries(AGENT_FAVICON_ASSETS)
+const REPO_FAVICON_AI_AVATARS: readonly AiAvatarCatalogItem[] = Object.entries(COCO_AGENT_ICON_URLS)
   .filter(([id, url]) => Boolean(url) && id !== 'antigravity')
   .map(([id, url]) => ({
     id,

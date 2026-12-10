@@ -1,3 +1,10 @@
+import {
+  buildGuardedExtraAgentArgs,
+  DEFAULT_COCO_AUTOMATION_MAX_FAILURES,
+  DEFAULT_COCO_AUTOMATION_MAX_TURNS,
+  normalizeCocoAutomationMaxFailures,
+  normalizeCocoAutomationMaxTurns
+} from '../../../../shared/automations/coco-automation-guard'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   Automation,
@@ -102,6 +109,8 @@ export type CocoAutomationDraftInput = {
   timezone?: string
   enableImmediately: boolean
   tosApiKeyConfirmed: boolean
+  maxTurns?: number
+  maxConsecutiveFailures?: number
   now?: number
 }
 
@@ -220,10 +229,22 @@ export function buildCocoAutomationCreateInput(
   const timezone =
     draft.timezone?.trim() || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
+  const safeMaxTurns = normalizeCocoAutomationMaxTurns(
+    draft.maxTurns ?? DEFAULT_COCO_AUTOMATION_MAX_TURNS
+  )
+  const safeMaxFailures = normalizeCocoAutomationMaxFailures(
+    draft.maxConsecutiveFailures ?? DEFAULT_COCO_AUTOMATION_MAX_FAILURES
+  )
+  const guardedArgs = buildGuardedExtraAgentArgs({
+    agentId: draft.agentId,
+    maxTurns: safeMaxTurns
+  })
+
   return {
     name,
     prompt,
     agentId: draft.agentId,
+    ...(guardedArgs ? { extraAgentArgs: guardedArgs } : {}),
     projectId: repoId,
     workspaceMode: draft.workspaceMode,
     workspaceId: draft.workspaceMode === 'existing' ? draft.workspaceId?.trim() || null : null,
@@ -232,7 +253,12 @@ export function buildCocoAutomationCreateInput(
     rrule,
     dtstart: draft.now ?? Date.now(),
     enabled: draft.enableImmediately && draft.tosApiKeyConfirmed,
-    missedRunGraceMinutes: 720
+    missedRunGraceMinutes: 720,
+    cocoGuard: {
+      requireApiKey: true,
+      maxTurns: safeMaxTurns,
+      maxConsecutiveFailures: safeMaxFailures
+    }
   }
 }
 

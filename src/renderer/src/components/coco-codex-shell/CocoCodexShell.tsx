@@ -11,6 +11,7 @@ import { CocoWindowTitlebar } from './CocoWindowTitlebar'
 import { CocoCodexComposer } from './CocoCodexComposer'
 import { CocoChatMessagesList } from './CocoChatMessagesList'
 import { CocoShellTopbar } from './CocoShellTopbar'
+import { CocoCommandPalette } from './CocoCommandPalette'
 import { getAllCocoAgents, useCocoCodexShellStore } from './coco-codex-shell-store'
 import { mapVaultAgentToCocoAgentId } from './coco-codex-quota-helper'
 import {
@@ -279,7 +280,6 @@ export function CocoCodexShell(props: {
                   ) : (
                     <div className="coco-v2-chat-stage">
                       <CocoChatMessagesList
-                        projectName={activeContext.projectName}
                         messages={currentMessages}
                         agentMap={agentMap}
                         fallbackAgent={currentAgent}
@@ -349,6 +349,7 @@ export function CocoCodexShell(props: {
           <CocoCustomAgentDialog />
         </Suspense>
       ) : null}
+      <CocoCommandPalette />
     </div>
   )
 }

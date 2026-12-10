@@ -7,6 +7,7 @@ import type {
 } from '../../../../shared/orchestration/multi-model-team-groups'
 import { CocoAgentIconById } from './CocoAgentIcons'
 import { CocoBotAvatar } from './CocoBotAvatar'
+import { COCO_TEAM_COMMANDER_FALLBACK_ID } from './coco-codex-shell-types'
 
 function resolveMemberShortTag(emp: TeamBotEmployee): string {
   if (emp.roleTag?.trim()) {
@@ -26,11 +27,20 @@ function resolveMemberShortTag(emp: TeamBotEmployee): string {
 
 export function CocoSidebarTeamSection(props: {
   workspace: MultiModelTeamWorkspaceState
+  selectedMemberId: string | null
   onOpenNewTeamModal: () => void
   onSelectGroup: (groupId: string) => void
+  onSelectMember: (groupId: string, memberId: string) => void
   onOpenAddBotModal: (group: MultiModelTeamGroup) => void
 }): React.JSX.Element {
-  const { workspace, onOpenNewTeamModal, onSelectGroup, onOpenAddBotModal } = props
+  const {
+    workspace,
+    selectedMemberId,
+    onOpenNewTeamModal,
+    onSelectGroup,
+    onSelectMember,
+    onOpenAddBotModal
+  } = props
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(() =>
     workspace.activeGroupId ? { [workspace.activeGroupId]: true } : {}
   )
@@ -69,15 +79,18 @@ export function CocoSidebarTeamSection(props: {
           const members = group.memberEmployeeIds
             .map((id) => employeeMap.get(id))
             .filter((item): item is TeamBotEmployee => Boolean(item))
+          const commanderMember = members.find((item) => item.coreRole === 'commander') ?? null
+          const commanderTargetId = commanderMember?.id ?? COCO_TEAM_COMMANDER_FALLBACK_ID
           const nonCommanderMembers = members.filter((item) => item.coreRole !== 'commander')
 
           return (
             <div key={group.id} className="coco-v2-bot-tree-group">
               <div
                 className="coco-v2-bot-tree-head"
-                data-active={isSelected ? 'true' : 'false'}
+                data-active={isSelected && !selectedMemberId ? 'true' : 'false'}
                 role="button"
                 tabIndex={0}
+                title="点击查看或修改群设置"
                 onClick={() => {
                   onSelectGroup(group.id)
                   setExpandedIds((prev) => ({ ...prev, [group.id]: true }))
@@ -114,12 +127,27 @@ export function CocoSidebarTeamSection(props: {
                   <button
                     type="button"
                     className="coco-v2-bot-tree-member"
-                    data-active={isSelected ? 'true' : 'false'}
-                    title="总协调主管：自动拆解任务与调度群内成员"
-                    onClick={() => onSelectGroup(group.id)}
+                    data-active={
+                      isSelected && selectedMemberId === commanderTargetId ? 'true' : 'false'
+                    }
+                    title="总协调主管：点击打开群员设置"
+                    onClick={() => onSelectMember(group.id, commanderTargetId)}
                   >
-                    <CocoAgentIconById agentId={group.commanderAgent} size={14} />
-                    <span className="coco-v2-bot-tree-member-name">{group.commanderAgent}</span>
+                    {commanderMember ? (
+                      <CocoBotAvatar
+                        avatar={commanderMember.avatar}
+                        agentId={commanderMember.agentId}
+                        name={commanderMember.name}
+                        size={15}
+                      />
+                    ) : (
+                      <CocoAgentIconById agentId={group.commanderAgent} size={14} />
+                    )}
+                    <span className="coco-v2-bot-tree-member-name">
+                      {commanderMember
+                        ? commanderMember.name.split(' · ')[0]
+                        : group.commanderAgent}
+                    </span>
                     <span className="coco-v2-bot-tree-member-tag">总管</span>
                   </button>
 
@@ -128,8 +156,9 @@ export function CocoSidebarTeamSection(props: {
                       key={member.id}
                       type="button"
                       className="coco-v2-bot-tree-member"
-                      title={`${member.name} — ${member.roleTitle}`}
-                      onClick={() => onSelectGroup(group.id)}
+                      data-active={isSelected && selectedMemberId === member.id ? 'true' : 'false'}
+                      title={`${member.name} — ${member.roleTitle}（点击打开群员设置）`}
+                      onClick={() => onSelectMember(group.id, member.id)}
                     >
                       <CocoBotAvatar
                         avatar={member.avatar}

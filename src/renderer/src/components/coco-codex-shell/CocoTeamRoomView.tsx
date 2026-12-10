@@ -8,10 +8,12 @@ import { launchTeamGroupFromApp } from '@/components/team-preset/teamGroupLaunch
 import { openOrSyncTeamGroupNativeRoom } from '@/components/team-preset/teamGroupNativeRoomActions'
 import { TeamGroupCreateDialog } from '@/components/team-preset/TeamGroupCreateDialog'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
+import { COCO_TEAM_COMMANDER_FALLBACK_ID } from './coco-codex-shell-types'
 import { matchGroupRepoAndWorktrees } from './coco-team-room-helper'
 import { CocoTeamRolesCard } from './CocoTeamRolesCard'
 import { CocoTeamMemoryCard } from './CocoTeamMemoryCard'
 import { CocoTeamWorktreesCard } from './CocoTeamWorktreesCard'
+import { CocoTeamMemberDrawer } from './CocoTeamMemberDrawer'
 
 const MultiModelTeamPage = lazy(() => import('@/components/team-preset/MultiModelTeamPage'))
 
@@ -23,6 +25,8 @@ export function CocoTeamRoomView(props: {
   const team = useMultiModelTeamWorkspace()
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
   const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
+  const selectedTeamMemberId = useCocoCodexShellStore((s) => s.selectedTeamMemberId)
+  const setSelectedTeamMemberId = useCocoCodexShellStore((s) => s.setSelectedTeamMemberId)
 
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
@@ -74,6 +78,33 @@ export function CocoTeamRoomView(props: {
     () => new Map(team.agentOptions.map((opt) => [opt.id, opt.label])),
     [team.agentOptions]
   )
+
+  const activeCommanderMember = useMemo(
+    () => team.inGroupEmployees.find((item) => item.coreRole === 'commander') ?? null,
+    [team.inGroupEmployees]
+  )
+
+  const drawerTarget = useMemo(() => {
+    if (!activeGroup || !selectedTeamMemberId) {
+      return null
+    }
+    if (selectedTeamMemberId === COCO_TEAM_COMMANDER_FALLBACK_ID) {
+      return {
+        key: `${activeGroup.id}:${activeCommanderMember?.id ?? COCO_TEAM_COMMANDER_FALLBACK_ID}`,
+        member: activeCommanderMember,
+        isCommanderFallback: !activeCommanderMember
+      }
+    }
+    const found = team.inGroupEmployees.find((item) => item.id === selectedTeamMemberId) ?? null
+    if (!found) {
+      return null
+    }
+    return {
+      key: `${activeGroup.id}:${found.id}`,
+      member: found,
+      isCommanderFallback: false
+    }
+  }, [activeCommanderMember, activeGroup, selectedTeamMemberId, team.inGroupEmployees])
 
   const openRolePicker = (role: TeamCoreRole, target: HTMLElement): void => {
     if (roleMenu?.role === role) {
@@ -212,147 +243,178 @@ export function CocoTeamRoomView(props: {
   }
 
   return (
-    <div className="coco-v2-page-scroll">
-      <div className="coco-v2-page-inner">
-        <div className="coco-v2-page-header">
-          <div>
-            <div className="coco-v2-auto-title-row">
-              <h1 className="coco-v2-page-title">{activeGroup.name}</h1>
-              <span
-                className={`coco-v2-tag ${
-                  isSynced && !team.isActiveGroupDirty ? 'coco-v2-tag-success' : 'coco-v2-tag-warn'
-                }`}
-              >
-                {isSynced && !team.isActiveGroupDirty
-                  ? `已同步 /${activeGroup.skillId}`
-                  : '有未同步变更'}
-              </span>
+    <div className="coco-v2-team-workspace-layout">
+      <div className="coco-v2-page-scroll">
+        <div className="coco-v2-page-inner">
+          <div className="coco-v2-page-header">
+            <div>
+              <div className="coco-v2-auto-title-row">
+                <h1 className="coco-v2-page-title">{activeGroup.name}</h1>
+                <span
+                  className={`coco-v2-tag ${
+                    isSynced && !team.isActiveGroupDirty
+                      ? 'coco-v2-tag-success'
+                      : 'coco-v2-tag-warn'
+                  }`}
+                >
+                  {isSynced && !team.isActiveGroupDirty
+                    ? `已同步 /${activeGroup.skillId}`
+                    : '有未同步变更'}
+                </span>
+              </div>
+              <div className="coco-v2-auto-meta-row">
+                <button
+                  type="button"
+                  className="coco-v2-tag"
+                  title={activeGroup.projectDir || '点击绑定项目目录'}
+                  onClick={() => void handlePickProjectDir()}
+                >
+                  <FolderOpen size={11} />
+                  <span>{activeGroup.projectDir || '未绑定项目目录（点击选择）'}</span>
+                </button>
+                <span>成员数：{team.inGroupEmployees.length}</span>
+              </div>
             </div>
-            <div className="coco-v2-auto-meta-row">
+
+            <div className="coco-v2-canvas-actions">
               <button
                 type="button"
-                className="coco-v2-tag"
-                title={activeGroup.projectDir || '点击绑定项目目录'}
-                onClick={() => void handlePickProjectDir()}
+                className="coco-v2-btn-secondary"
+                disabled={team.busy}
+                onClick={() =>
+                  void openOrSyncTeamGroupNativeRoom({
+                    workspace: team.workspace,
+                    groupId: activeGroup.id,
+                    isSynced,
+                    isDirty: team.isActiveGroupDirty,
+                    memoryDir: team.memoryPaths?.memoryDir,
+                    syncGroupSkill: team.handleApplyAndSync,
+                    persistWorkspace: team.persistWorkspace
+                  })
+                }
               >
-                <FolderOpen size={11} />
-                <span>{activeGroup.projectDir || '未绑定项目目录（点击选择）'}</span>
+                <MessagesSquare size={14} />
+                <span>原生群聊</span>
               </button>
-              <span>成员数：{team.inGroupEmployees.length}</span>
+              <button
+                type="button"
+                className="coco-v2-btn-secondary"
+                onClick={() => setShowNativeManager(true)}
+              >
+                <SlidersHorizontal size={14} />
+                <span>完整群管理</span>
+              </button>
+              <button
+                type="button"
+                className="coco-v2-btn-primary"
+                disabled={team.busy}
+                onClick={() =>
+                  void launchTeamGroupFromApp({
+                    group: activeGroup,
+                    isSynced,
+                    isDirty: team.isActiveGroupDirty,
+                    detectedAgentIds: team.detectedIds,
+                    memoryDir: team.memoryPaths?.memoryDir,
+                    syncGroup: team.handleApplyAndSync,
+                    onOpenHealthCenter: () => useAppStore.getState().openHealthPage()
+                  })
+                }
+              >
+                <Rocket size={14} />
+                <span>启动总指挥协作</span>
+              </button>
             </div>
           </div>
 
-          <div className="coco-v2-canvas-actions">
-            <button
-              type="button"
-              className="coco-v2-btn-secondary"
-              disabled={team.busy}
-              onClick={() =>
-                void openOrSyncTeamGroupNativeRoom({
-                  workspace: team.workspace,
-                  groupId: activeGroup.id,
-                  isSynced,
-                  isDirty: team.isActiveGroupDirty,
-                  memoryDir: team.memoryPaths?.memoryDir,
-                  syncGroupSkill: team.handleApplyAndSync,
-                  persistWorkspace: team.persistWorkspace
-                })
-              }
-            >
-              <MessagesSquare size={14} />
-              <span>原生群聊</span>
-            </button>
-            <button
-              type="button"
-              className="coco-v2-btn-secondary"
-              onClick={() => setShowNativeManager(true)}
-            >
-              <SlidersHorizontal size={14} />
-              <span>完整群管理</span>
-            </button>
-            <button
-              type="button"
-              className="coco-v2-btn-primary"
-              disabled={team.busy}
-              onClick={() =>
-                void launchTeamGroupFromApp({
-                  group: activeGroup,
-                  isSynced,
-                  isDirty: team.isActiveGroupDirty,
-                  detectedAgentIds: team.detectedIds,
-                  memoryDir: team.memoryPaths?.memoryDir,
-                  syncGroup: team.handleApplyAndSync,
-                  onOpenHealthCenter: () => useAppStore.getState().openHealthPage()
-                })
-              }
-            >
-              <Rocket size={14} />
-              <span>启动总指挥协作</span>
-            </button>
-          </div>
+          <CocoTeamRolesCard
+            group={activeGroup}
+            members={team.inGroupEmployees}
+            selectedMemberId={selectedTeamMemberId}
+            isSynced={isSynced}
+            isDirty={team.isActiveGroupDirty}
+            busy={team.busy}
+            agentLabelMap={agentLabelMap}
+            onSync={() => void team.handleApplyAndSync()}
+            onOpenRolePicker={openRolePicker}
+            onSelectMember={(memberId) => setSelectedTeamMemberId(memberId)}
+          />
+
+          <CocoTeamMemoryCard
+            group={activeGroup}
+            isolateWithinProject={team.isolateWithinProject}
+            memoryPaths={team.memoryPaths}
+            onMemoryPathsChange={team.setMemoryPaths}
+            onSkillSyncedChange={team.setActiveGroupSkillSynced}
+          />
+
+          <CocoTeamWorktreesCard
+            matched={matchedWorktrees}
+            activeWorktreeId={activeWorktreeId}
+            onCreateWorktree={() => openModal('create-worktree')}
+            onImportRepo={() => openModal('add-repo')}
+            onWorktreeAction={handleWorktreeAction}
+          />
         </div>
 
-        <CocoTeamRolesCard
-          group={activeGroup}
-          isSynced={isSynced}
-          isDirty={team.isActiveGroupDirty}
-          busy={team.busy}
-          agentLabelMap={agentLabelMap}
-          onSync={() => void team.handleApplyAndSync()}
-          onOpenRolePicker={openRolePicker}
-        />
+        {roleMenu ? (
+          <div
+            ref={menuRef}
+            className="coco-v2-popover"
+            style={{ left: roleMenu.left, top: roleMenu.top, minWidth: 224 }}
+            role="menu"
+          >
+            <div className="coco-v2-popover-title">指派宿主真实代理</div>
+            {team.agentOptions.map((option) => {
+              const selected = currentRoleAgentId(roleMenu.role) === option.id
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  className="coco-v2-popover-btn"
+                  onClick={() => {
+                    team.handleSelectCoreRoleAgent(roleMenu.role, option.id)
+                    setRoleMenu(null)
+                  }}
+                >
+                  <span className="coco-v2-item-title">{option.label}</span>
+                  {selected ? <Check size={14} /> : null}
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
 
-        <CocoTeamMemoryCard
-          group={activeGroup}
-          isolateWithinProject={team.isolateWithinProject}
-          memoryPaths={team.memoryPaths}
-          onMemoryPathsChange={team.setMemoryPaths}
-          onSkillSyncedChange={team.setActiveGroupSkillSynced}
-        />
-
-        <CocoTeamWorktreesCard
-          matched={matchedWorktrees}
-          activeWorktreeId={activeWorktreeId}
-          onCreateWorktree={() => openModal('create-worktree')}
-          onImportRepo={() => openModal('add-repo')}
-          onWorktreeAction={handleWorktreeAction}
+        <TeamGroupCreateDialog
+          open={createGroupOpen}
+          onOpenChange={setCreateGroupOpen}
+          agentOptions={team.agentOptions}
+          onCreate={team.handleCreateGroup}
         />
       </div>
 
-      {roleMenu ? (
-        <div
-          ref={menuRef}
-          className="coco-v2-popover"
-          style={{ left: roleMenu.left, top: roleMenu.top, minWidth: 224 }}
-          role="menu"
-        >
-          <div className="coco-v2-popover-title">指派宿主真实代理</div>
-          {team.agentOptions.map((option) => {
-            const selected = currentRoleAgentId(roleMenu.role) === option.id
-            return (
-              <button
-                key={option.id}
-                type="button"
-                className="coco-v2-popover-btn"
-                onClick={() => {
-                  team.handleSelectCoreRoleAgent(roleMenu.role, option.id)
-                  setRoleMenu(null)
-                }}
-              >
-                <span className="coco-v2-item-title">{option.label}</span>
-                {selected ? <Check size={14} /> : null}
-              </button>
-            )
-          })}
-        </div>
+      {drawerTarget ? (
+        <CocoTeamMemberDrawer
+          key={drawerTarget.key}
+          group={activeGroup}
+          member={drawerTarget.member}
+          isCommanderFallback={drawerTarget.isCommanderFallback}
+          agentOptions={team.agentOptions}
+          isDirty={team.isActiveGroupDirty}
+          busy={team.busy}
+          onClose={() => setSelectedTeamMemberId(null)}
+          onSave={(payload) => {
+            team.handleSaveEmployee(payload)
+            if (drawerTarget.isCommanderFallback) {
+              team.handleSelectCoreRoleAgent('commander', payload.agentId)
+            }
+          }}
+          onRemoveFromGroup={(employeeId) => {
+            team.handleToggleEmployeeInGroup(employeeId, false)
+            setSelectedTeamMemberId(null)
+          }}
+          onSyncGroup={() => void team.handleApplyAndSync()}
+        />
       ) : null}
-
-      <TeamGroupCreateDialog
-        open={createGroupOpen}
-        onOpenChange={setCreateGroupOpen}
-        agentOptions={team.agentOptions}
-        onCreate={team.handleCreateGroup}
-      />
     </div>
   )
 }

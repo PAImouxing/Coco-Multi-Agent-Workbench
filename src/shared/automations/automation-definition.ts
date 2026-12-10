@@ -9,6 +9,7 @@ import type {
 import type { AutomationEventTrigger } from '../automation-event-triggers'
 import type { AutomationBotTarget } from '../automation-bot-target'
 import type { AutomationOnce } from '../automation-once'
+import type { CocoAutomationGuardConfig } from './coco-automation-guard'
 
 export type {
   AutomationBotResultsTo,
@@ -102,6 +103,8 @@ export type Automation = {
   createdAt: number
   updatedAt: number
   createdBy?: AutomationCreator
+  /** Coco 安全硬熔断配置：主进程调度前校验官方 API Key、轮数上限与连续失败熔断。 */
+  cocoGuard?: CocoAutomationGuardConfig
 }
 
 export type AutomationCreateInput = {
@@ -135,6 +138,7 @@ export type AutomationCreateInput = {
   enabled?: boolean
   missedRunGraceMinutes?: number
   createdBy?: AutomationCreator
+  cocoGuard?: CocoAutomationGuardConfig
 }
 
 export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPatch } & Partial<
@@ -164,5 +168,6 @@ export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPa
     | 'enabled'
     | 'missedRunGraceMinutes'
     | 'createdBy'
+    | 'cocoGuard'
   >
 >

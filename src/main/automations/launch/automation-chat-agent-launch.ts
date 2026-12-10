@@ -17,6 +17,7 @@ import {
 import { automationRunOperationId, AUTOMATION_AGENT_CALLER } from './automation-run-operation'
 import { createAutomationDispatchToken } from '../ownership/dispatch-tokens'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { evaluateCocoAutomationLaunchGuard } from '../../../shared/automations/coco-automation-guard'
 
 export type AutomationChatAgentLaunch = AutomationLaunch & {
   terminalHandle: string | null
@@ -60,6 +61,16 @@ async function launchChat(
   request: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch> {
   const { automation, run, target, gate } = request
+  const guardResult = evaluateCocoAutomationLaunchGuard({
+    agentId: automation.agentId,
+    guard: automation.cocoGuard,
+    recentRuns: request.runs,
+    currentRunId: run.id,
+    env: process.env
+  })
+  if (!guardResult.allowed) {
+    throw new AutomationRunLaunchError(guardResult.message)
+  }
   let published: AutomationChatAgentLaunch | undefined
   if (automation.reuseSession && automation.workspaceId) {
     const reused = await reuseAutomationChat(runtime, request)

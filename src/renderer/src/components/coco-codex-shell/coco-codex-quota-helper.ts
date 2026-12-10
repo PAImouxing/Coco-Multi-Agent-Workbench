@@ -179,3 +179,46 @@ export function sumVaultTokensForAgent(
   }
   return total
 }
+
+export function formatCompactTokens(value: number): string {
+  if (value >= 1_000_000) {
+    return `${(value / 1_000_000).toFixed(1)}M`
+  }
+  if (value >= 1_000) {
+    return `${(value / 1_000).toFixed(1)}K`
+  }
+  return `${value}`
+}
+
+export function buildComposerUsageMetrics(params: {
+  agentId: string
+  vaultSessions: readonly AiVaultSession[]
+  claudeSummary?: { inputTokens: number; outputTokens: number; cacheReadTokens: number } | null
+  codexSummary?: { totalTokens: number; inputTokens: number; cachedInputTokens: number } | null
+  shortBarText: string
+}): { tokenLabel: string; limitLabel: string } {
+  const { agentId, vaultSessions, claudeSummary, codexSummary, shortBarText } = params
+  const vaultTotal = sumVaultTokensForAgent(vaultSessions, agentId)
+  let totalTok = vaultTotal
+  let cacheRateText = vaultTotal > 0 ? '本机实测' : '暂无历史统计'
+  if (agentId === 'claude' && claudeSummary) {
+    totalTok = Math.max(totalTok, claudeSummary.inputTokens + claudeSummary.outputTokens)
+    const totalIn = claudeSummary.inputTokens + claudeSummary.cacheReadTokens
+    if (totalIn > 0) {
+      const hit = Math.round((claudeSummary.cacheReadTokens / totalIn) * 1000) / 10
+      cacheRateText = `缓存 ${hit}%`
+    }
+  } else if (agentId === 'codex' && codexSummary) {
+    totalTok = Math.max(totalTok, codexSummary.totalTokens)
+    const totalIn = codexSummary.inputTokens + codexSummary.cachedInputTokens
+    if (totalIn > 0) {
+      const hit = Math.round((codexSummary.cachedInputTokens / totalIn) * 1000) / 10
+      cacheRateText = `缓存 ${hit}%`
+    }
+  }
+  return {
+    tokenLabel:
+      totalTok > 0 ? `${formatCompactTokens(totalTok)} tok · ${cacheRateText}` : cacheRateText,
+    limitLabel: shortBarText
+  }
+}
