@@ -2,6 +2,14 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.2.11 (2026-12-10)
+
+- **定稿原型全量封装进 Coco 客户端（直连宿主真实能力、零假回复）**：
+  - **主视觉与代理图标光学统一**：落盘 LobeHub `3px` 微托白工艺 + Cherry Studio 95% 中性克制语义变量（完整支持亮/暗双色无漏白）+ 4 子页卡片静息零阴影仅 `1px` 细线（Hover 浮影）；代理图标替换为正版 Anthropic Claude SVG、正版 OpenAI 六叶结 SVG 与仓库 `antigravity.png` 并统一光学尺寸；
+  - **左轨收敛为 3 入口 + 底栏定时总控**：左轨精简为「主页 / 多 Bot 协同 / 自定义」，定时任务收口至左栏底「定时运行中」全局总控条（直连本机 `listAutomationsForTarget` 真实计数并兼容旧路由态）；
+  - **多 Bot 树形协同 + 540px 添加 Bot 弹窗**：左侧树形群组展开总协调主管与成员，新增 540px `CocoAddTeamBotModal`（5 列 20 款纯矢量像素 Bot + 仓库全部内置 AI 图标带搜索 + `128×128` 居中裁剪 WebP 上传 ≤ 12 KB；13 岗位预填含 `【红线】`、`【输出】`、只读权限联动与防越权死循环条款，配 `bot-role-presets.test.ts` 门禁单测）；
+  - **自定义与设置**：自定义中心移除重复 Tab 重构为 Raycast 语义分组列表；设置页收敛为 `760px` 无框定宽行。
+
 ## v1.2.6 (2026-12-08)
 
 - **全栈 Tier 1 + Tier 2 极限瘦身与性能重构（同口径真机实测）**：

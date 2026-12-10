@@ -13,11 +13,18 @@ import { cleanOptionalText } from './team-group-model-options'
 export type TeamBotEmployeeSource = 'custom' | 'coco-bot'
 export type TeamCoreRole = 'commander' | 'advisor' | 'executor'
 export type TeamGroupChatReplyMode = 'commander' | 'mentions' | 'all'
+export type TeamBotAvatarKind = 'pixel' | 'ai' | 'upload'
+
+export type TeamBotAvatar = {
+  kind: TeamBotAvatarKind
+  value: string
+}
 
 export type TeamBotEmployee = {
   id: string
   name: string
   roleTitle: string
+  roleTag?: string
   agentId: string
   modelId?: string
   effort?: string
@@ -25,6 +32,7 @@ export type TeamBotEmployee = {
   duties: string
   customRules: string
   source: TeamBotEmployeeSource
+  avatar?: TeamBotAvatar
   nativeBotId?: string
   managedNativeBotId?: string
   ownerGroupId?: string
@@ -77,12 +85,14 @@ export type MultiModelTeamWorkspaceState = {
 export type CustomGroupMemberDraft = {
   name: string
   roleTitle?: string
+  roleTag?: string
   agentId: string
   modelId?: string
   effort?: string
   readOnly?: boolean
   duties?: string
   customRules?: string
+  avatar?: TeamBotAvatar
 }
 
 export type CreateTeamGroupInput = {

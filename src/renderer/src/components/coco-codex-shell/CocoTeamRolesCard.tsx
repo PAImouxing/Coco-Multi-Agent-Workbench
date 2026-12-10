@@ -5,6 +5,7 @@ import type {
   TeamCoreRole
 } from '../../../../shared/orchestration/multi-model-team-groups'
 import { formatTeamRoleMeta } from './coco-team-room-helper'
+import { CocoAgentIconById } from './CocoAgentIcons'
 
 export function CocoTeamRolesCard(props: {
   group: MultiModelTeamGroup
@@ -82,7 +83,10 @@ export function CocoTeamRolesCard(props: {
                 <span className="coco-v2-tag">{item.badge}</span>
               </div>
               <div className="coco-v2-role-slot-agent">
-                <span>{agentLabelMap.get(item.agentId) ?? item.agentId}</span>
+                <span className="coco-v2-item-main">
+                  <CocoAgentIconById agentId={item.agentId} size={14} />
+                  <span>{agentLabelMap.get(item.agentId) ?? item.agentId}</span>
+                </span>
                 <ChevronDown size={13} />
               </div>
               <div className="coco-v2-role-slot-meta">{item.meta}</div>

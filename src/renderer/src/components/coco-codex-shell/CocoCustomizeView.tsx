@@ -21,8 +21,6 @@ import { CocoCustomizeTabPanels } from './CocoCustomizeTabPanels'
 const PluginsPage = lazy(() => import('@/components/plugins/PluginsPage'))
 const SkillsPage = lazy(() => import('@/components/skills/SkillsPage'))
 
-type CustomizeTab = 'plugins' | 'skills' | 'bots'
-
 export function CocoCustomizeView(): React.JSX.Element {
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
   const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
@@ -30,7 +28,6 @@ export function CocoCustomizeView(): React.JSX.Element {
   const botsEnabled = useBotsEnabled()
   const rawBots = useBots(botsEnabled)
 
-  const [tab, setTab] = useState<CustomizeTab>('plugins')
   const [nativeView, setNativeView] = useState<'plugins' | 'skills' | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
@@ -177,7 +174,7 @@ export function CocoCustomizeView(): React.JSX.Element {
           <div>
             <h1 className="coco-v2-page-title">自定义</h1>
             <p className="coco-v2-page-subtitle">
-              管理本机真实已安装的插件（MCP / CLI）、托管技能（Skills）与工作伙伴（Orca Bots）
+              Raycast 语义列表统一管理本机插件（MCP / CLI）、托管技能（Skills）与工作伙伴
             </p>
           </div>
           <div className="coco-v2-canvas-actions">
@@ -190,82 +187,43 @@ export function CocoCustomizeView(): React.JSX.Element {
               <RefreshCw size={14} />
               <span>刷新</span>
             </button>
-            {tab === 'plugins' ? (
-              <button
-                type="button"
-                className="coco-v2-btn-primary"
-                onClick={() => setNativeView('plugins')}
-              >
-                打开原生插件市场
-              </button>
-            ) : null}
-            {tab === 'skills' ? (
-              <button
-                type="button"
-                className="coco-v2-btn-primary"
-                onClick={() => setNativeView('skills')}
-              >
-                打开原生技能管理
-              </button>
-            ) : null}
-            {tab === 'bots' ? (
-              <button
-                type="button"
-                className="coco-v2-btn-primary"
-                disabled={!botsEnabled}
-                onClick={() => setNewBotOpen(true)}
-              >
-                <Plus size={14} />
-                <span>新建工作伙伴</span>
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className="coco-v2-btn-secondary"
+              onClick={() => setNativeView('plugins')}
+            >
+              插件市场
+            </button>
+            <button
+              type="button"
+              className="coco-v2-btn-secondary"
+              onClick={() => setNativeView('skills')}
+            >
+              技能管理
+            </button>
+            <button
+              type="button"
+              className="coco-v2-btn-primary"
+              disabled={!botsEnabled}
+              onClick={() => setNewBotOpen(true)}
+            >
+              <Plus size={14} />
+              <span>新建工作伙伴</span>
+            </button>
           </div>
         </div>
 
-        <div className="coco-v2-card-foot">
-          <div className="coco-v2-tab-strip" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              className="coco-v2-tab-btn"
-              data-active={tab === 'plugins' ? 'true' : 'false'}
-              onClick={() => setTab('plugins')}
-            >
-              插件 ({plugins.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className="coco-v2-tab-btn"
-              data-active={tab === 'skills' ? 'true' : 'false'}
-              onClick={() => setTab('skills')}
-            >
-              技能 ({skills.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className="coco-v2-tab-btn"
-              data-active={tab === 'bots' ? 'true' : 'false'}
-              onClick={() => setTab('bots')}
-            >
-              工作伙伴 ({botRows.length})
-            </button>
-          </div>
-
-          <input
-            className="coco-v2-input"
-            value={searchKeyword}
-            onChange={(event) => setSearchKeyword(event.target.value)}
-            placeholder="筛选当前列表..."
-            aria-label="筛选自定义列表"
-          />
-        </div>
+        <input
+          className="coco-v2-input"
+          value={searchKeyword}
+          onChange={(event) => setSearchKeyword(event.target.value)}
+          placeholder="搜索全部插件、技能与工作伙伴..."
+          aria-label="筛选自定义列表"
+        />
 
         {loadError ? <div className="coco-v2-error-bar">{loadError}</div> : null}
 
         <CocoCustomizeTabPanels
-          tab={tab}
           loading={loading}
           botsEnabled={botsEnabled}
           searchKeyword={searchKeyword}

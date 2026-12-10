@@ -1,8 +1,16 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
-import { normalizeMultiModelTeamWorkspace } from '../../../../shared/orchestration/multi-model-team-groups'
+import { toast } from 'sonner'
+import {
+  normalizeMultiModelTeamWorkspace,
+  type MultiModelTeamGroup
+} from '../../../../shared/orchestration/multi-model-team-groups'
+import { listAutomationsForTarget } from '@/components/automations/hosts/automation-host-client'
 import { useAppStore } from '@/store/index'
-import { createGroupAndInitMemory } from '@/components/team-preset/teamGroupWorkspaceMutations'
+import {
+  appendEmployeeToGroup,
+  createGroupAndInitMemory
+} from '@/components/team-preset/teamGroupWorkspaceMutations'
 import {
   getAllCocoAgents,
   useCocoCodexShellStore,
@@ -10,6 +18,7 @@ import {
 } from './coco-codex-shell-store'
 import { filterAvailableVaultSessions } from './coco-vault-session-actions'
 import { useCocoSidebarSelection } from './use-coco-sidebar-selection'
+import { CocoAddTeamBotModal } from './CocoAddTeamBotModal'
 import { CocoSidebarPopovers } from './CocoSidebarPopovers'
 import { CocoSidebarArchivedSection } from './CocoSidebarArchivedSection'
 import { CocoSidebarAgentList } from './CocoSidebarAgentList'
@@ -66,8 +75,34 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   const [showArchived, setShowArchived] = useState(false)
   const [renameTarget, setRenameTarget] = useState<CocoRecentSession | null>(null)
   const [newTeamModalOpen, setNewTeamModalOpen] = useState(false)
+  const [addBotTargetGroup, setAddBotTargetGroup] = useState<MultiModelTeamGroup | null>(null)
+  const [automationSummary, setAutomationSummary] = useState<{ enabled: number; total: number }>({
+    enabled: 0,
+    total: 0
+  })
   const menuRef = useRef<HTMLDivElement | null>(null)
   const closeRepoMenu = useCallback(() => setRepoMenuOpen(false), [])
+
+  useEffect(() => {
+    if (activeSection !== 'team' && activeSection !== 'automations') {
+      return
+    }
+    let cancelled = false
+    void listAutomationsForTarget({ kind: 'local' })
+      .then((items) => {
+        if (cancelled) {
+          return
+        }
+        const enabled = items.filter((item) => item.enabled).length
+        setAutomationSummary({ enabled, total: items.length })
+      })
+      .catch(() => {
+        // 读取本机定时任务失败时保持现有计数
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeSection])
 
   const allAgents = useMemo(() => getAllCocoAgents(customAgents), [customAgents])
   const agentMap = useMemo(() => new Map(allAgents.map((a) => [a.id, a])), [allAgents])
@@ -124,7 +159,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
     agentMap,
     fallbackAgent: allAgents[0],
     repoMenuOpen,
-    hasExternalModalOpen: Boolean(renameTarget || newTeamModalOpen),
+    hasExternalModalOpen: Boolean(renameTarget || newTeamModalOpen || addBotTargetGroup),
     menuRef,
     onCloseRepoMenu: closeRepoMenu,
     archiveVaultSession,
@@ -260,15 +295,19 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
           </>
         ) : null}
 
-        {activeSection === 'team' ? (
+        {activeSection === 'team' || activeSection === 'automations' ? (
           <CocoSidebarTeamSection
             workspace={teamWorkspace}
             onOpenNewTeamModal={() => setNewTeamModalOpen(true)}
-            onSelectGroup={(groupId) =>
+            onSelectGroup={(groupId) => {
               void updateSettings({
                 multiModelTeamWorkspace: { ...teamWorkspace, activeGroupId: groupId }
               })
-            }
+              if (activeSection !== 'team') {
+                setActiveSection('team')
+              }
+            }}
+            onOpenAddBotModal={(group) => setAddBotTargetGroup(group)}
           />
         ) : null}
 
@@ -279,14 +318,49 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
           />
         ) : null}
 
-        {activeSection === 'automations' || activeSection === 'customize' ? (
+        {activeSection === 'customize' ? (
           <div className="coco-v2-popover-note">
-            {activeSection === 'automations'
-              ? '定时任务合规提示：无人值守任务仅允许使用官方 API Key，严禁使用消费级订阅 OAuth。'
-              : '自定义中心：管理本机插件（MCP / CLI）、技能（Skills）与工作伙伴。'}
+            自定义中心：管理本机插件（MCP / CLI）、技能（Skills）与工作伙伴。
           </div>
         ) : null}
       </div>
+
+      {activeSection === 'team' || activeSection === 'automations' ? (
+        <div className="coco-v2-sidebar-footer">
+          <button
+            type="button"
+            className="coco-v2-sched-footer-btn"
+            data-active={activeSection === 'automations' ? 'true' : 'false'}
+            onClick={() => setActiveSection('automations')}
+            title="全局定时任务总控（仅允许官方 API Key）"
+          >
+            <span className="coco-v2-sched-footer-left">
+              <span
+                className="coco-v2-status-dot"
+                data-ready={automationSummary.enabled > 0 ? 'true' : 'false'}
+              />
+              <span>定时运行中</span>
+            </span>
+            <span className="coco-v2-sched-footer-count">
+              {automationSummary.enabled}/{automationSummary.total}
+            </span>
+          </button>
+        </div>
+      ) : null}
+
+      {addBotTargetGroup ? (
+        <CocoAddTeamBotModal
+          group={addBotTargetGroup}
+          existingCount={addBotTargetGroup.memberEmployeeIds.length}
+          onClose={() => setAddBotTargetGroup(null)}
+          onSubmit={(employee) => {
+            const nextWs = appendEmployeeToGroup(teamWorkspace, addBotTargetGroup.id, employee)
+            void updateSettings({ multiModelTeamWorkspace: nextWs })
+            setAddBotTargetGroup(null)
+            toast.success(`已将「${employee.name}」加入群组「${addBotTargetGroup.name}」`)
+          }}
+        />
+      ) : null}
 
       <CocoSidebarPopovers
         menuRef={menuRef}

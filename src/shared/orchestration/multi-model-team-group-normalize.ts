@@ -5,23 +5,50 @@ import {
   makeShortToken,
   type MultiModelTeamGroup,
   type MultiModelTeamWorkspaceState,
+  type TeamBotAvatar,
   type TeamBotEmployee,
   type TeamGroupRules
 } from './multi-model-team-groups'
 
+const MAX_UPLOAD_AVATAR_DATA_URL_LEN = 18_000
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function normalizeTeamBotAvatar(raw: unknown): TeamBotAvatar | undefined {
+  if (!isRecord(raw) || typeof raw.value !== 'string') {
+    return undefined
+  }
+  const value = raw.value.trim()
+  if (!value) {
+    return undefined
+  }
+  if (raw.kind === 'pixel' || raw.kind === 'ai') {
+    return value.length <= 64 ? { kind: raw.kind, value } : undefined
+  }
+  if (raw.kind === 'upload') {
+    if (!/^data:image\/(webp|png|jpeg);base64,/i.test(value)) {
+      return undefined
+    }
+    return value.length <= MAX_UPLOAD_AVATAR_DATA_URL_LEN ? { kind: 'upload', value } : undefined
+  }
+  return undefined
 }
 
 function normalizeEmployee(raw: unknown): TeamBotEmployee | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id.trim()) {
     return null
   }
+  const avatar = normalizeTeamBotAvatar(raw.avatar)
   return {
     id: raw.id.trim(),
     name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : '未命名员工',
     roleTitle:
       typeof raw.roleTitle === 'string' && raw.roleTitle.trim() ? raw.roleTitle.trim() : '协作成员',
+    ...(typeof raw.roleTag === 'string' && raw.roleTag.trim()
+      ? { roleTag: raw.roleTag.trim().slice(0, 12) }
+      : {}),
     agentId:
       typeof raw.agentId === 'string' && raw.agentId.trim() ? raw.agentId.trim() : 'antigravity',
     ...(typeof raw.modelId === 'string' && raw.modelId.trim()
@@ -32,8 +59,12 @@ function normalizeEmployee(raw: unknown): TeamBotEmployee | null {
     duties: typeof raw.duties === 'string' ? raw.duties : '',
     customRules: typeof raw.customRules === 'string' ? raw.customRules : '',
     source: raw.source === 'coco-bot' ? 'coco-bot' : 'custom',
+    ...(avatar ? { avatar } : {}),
     ...(typeof raw.nativeBotId === 'string' && raw.nativeBotId.trim()
       ? { nativeBotId: raw.nativeBotId.trim() }
+      : {}),
+    ...(typeof raw.managedNativeBotId === 'string' && raw.managedNativeBotId.trim()
+      ? { managedNativeBotId: raw.managedNativeBotId.trim() }
       : {}),
     ...(typeof raw.ownerGroupId === 'string' && raw.ownerGroupId.trim()
       ? { ownerGroupId: raw.ownerGroupId.trim() }
