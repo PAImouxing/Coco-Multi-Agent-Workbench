@@ -209,8 +209,9 @@ export function CocoCodexShell(props: {
     setActiveSection
   ])
 
+  // 只要画布仍处于无消息的空白欢迎态（含刚新建但未发消息的空会话），顶栏即保持纯净
   const isWelcomeEmpty =
-    activeSection === 'chat' && !activeSessionId && currentMessages.length === 0
+    activeSection === 'chat' && !showNativeWorkbench && currentMessages.length === 0
 
   return (
     <div
@@ -294,6 +295,7 @@ export function CocoCodexShell(props: {
                         worktreeId={activeWorktreeId ?? undefined}
                         onOpenTerminal={() => execution.handleOpenTerminal(true)}
                         onOpenDiff={execution.handleToggleDiff}
+                        onOpenPreview={() => execution.handleOpenPreview(undefined, true)}
                         onExecuteAgentPrompt={execution.handleExecuteAgentPrompt}
                       />
                     </div>

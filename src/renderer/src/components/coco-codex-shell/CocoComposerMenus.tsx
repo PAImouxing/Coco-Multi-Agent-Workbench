@@ -36,6 +36,7 @@ export function CocoComposerMenus(props: {
   onSelectThinking: (level: CocoThinkingLevel) => void
   onOpenTerminal: () => void
   onOpenDiff: () => void
+  onOpenPreview: () => void
 }): React.JSX.Element | null {
   const {
     openMenu,
@@ -56,7 +57,8 @@ export function CocoComposerMenus(props: {
     onSelectModel,
     onSelectThinking,
     onOpenTerminal,
-    onOpenDiff
+    onOpenDiff,
+    onOpenPreview
   } = props
 
   if (openMenu === 'project') {
@@ -244,6 +246,16 @@ export function CocoComposerMenus(props: {
           }}
         >
           <span>查看 Git Diff 与变更</span>
+        </button>
+        <button
+          type="button"
+          className="coco-v2-popover-btn"
+          onClick={() => {
+            onClose()
+            onOpenPreview()
+          }}
+        >
+          <span>打开内置网页预览</span>
         </button>
       </div>
     )

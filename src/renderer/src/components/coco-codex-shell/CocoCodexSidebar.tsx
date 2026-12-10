@@ -15,7 +15,6 @@ import { CocoSidebarArchivedSection } from './CocoSidebarArchivedSection'
 import { CocoSidebarAgentList } from './CocoSidebarAgentList'
 import { CocoSidebarRecentSection } from './CocoSidebarRecentSection'
 import { CocoSidebarSettingsSection } from './CocoSidebarSettingsSection'
-import { CocoSidebarWorktreeList } from './CocoSidebarWorktreeList'
 import { CocoSidebarTeamSection } from './CocoSidebarTeamSection'
 
 export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.JSX.Element | null {
@@ -257,13 +256,6 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
               onContextMenu={(session, x, y) =>
                 sel.handleOpenRowContextMenu(session, x, y, 'archived')
               }
-            />
-
-            <CocoSidebarWorktreeList
-              worktrees={allWorktrees}
-              activeSessionId={activeSessionId}
-              activeWorktreeId={activeWorktreeId}
-              onSelectWorktree={handleSelectWorktree}
             />
           </>
         ) : null}

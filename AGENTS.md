@@ -4,6 +4,7 @@
 - **开发态隔离**：启动必带 `--user-data-dir="D:\软件\coco\.coco-dev-profile"` 与 `ORCA_BACKGROUND_LAUNCH=1`，禁抢焦点（`show()`/`bringToFront()`/`app.focus()`）。
 - **2026 三厂防封 ToS**：禁提取/转发消费订阅 OAuth Token 或 Cookie 做反代；订阅模式仅本机原样拉起未修改官方 CLI（`claude`/`codex`/`agy -p` 或官方 `stdio`/ACP/真 PTY）；定时任务必走官方 API Key；禁后台高频轮询私有额度；网页端仅内置浏览器人工访问。
 - **原型先行**：改 UI/功能必先改 `D:\软件\豆包\下载\Coco\coco-t3-prototype.html` 预览确认，拍板后再封装客户端。
+- **60% 会话迁移**：原子阶段收尾后自检上下文（读真实指标或按会话体积估算，禁编造百分比）；达 **≥ 60%** 禁中途硬断，先完成标准收口（更 `STATE_LOG`/`HANDOFF.md` + 记忆自检），文首标依据提示开新窗，文末附交接指令。
 
 ## 本类目质量与验真红线
 

@@ -53,6 +53,11 @@ export function CocoShellTopbar(props: {
             ? '自定义（插件 / 技能 / 工作伙伴）'
             : `设置 / ${getCocoSettingsTabMeta(activeSettingsTab).name}`
 
+  // 空白欢迎页且未开启抽屉时隐藏右上角工程按钮，保持首屏纯净；进入对话或手动唤出抽屉后展示
+  const showCanvasActions =
+    activeSection === 'team' ||
+    (activeSection === 'chat' && (!isWelcomeEmpty || Boolean(activeDrawer)))
+
   return (
     <header className="coco-v2-canvas-topbar">
       <div className="coco-v2-canvas-title-group">
@@ -80,7 +85,7 @@ export function CocoShellTopbar(props: {
         ) : null}
       </div>
 
-      {activeSection === 'chat' || activeSection === 'team' ? (
+      {showCanvasActions ? (
         <div className="coco-v2-canvas-actions">
           {activeSection === 'chat' && activeDrawer !== 'native-chat' && hasBoundNativeTab ? (
             <button type="button" className="coco-v2-pill-btn" onClick={onReturnToNativeChat}>

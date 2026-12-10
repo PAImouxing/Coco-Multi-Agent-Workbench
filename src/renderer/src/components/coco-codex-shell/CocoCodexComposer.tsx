@@ -49,14 +49,22 @@ export function CocoCodexComposer(props: {
   worktreeId?: string
   onOpenTerminal: () => void
   onOpenDiff: () => void
+  onOpenPreview: () => void
   onExecuteAgentPrompt: (
     agent: CocoAgentEntry,
     prompt: string,
     session: CocoRecentSession | null
   ) => void
 }): React.JSX.Element {
-  const { projectName, branchName, worktreeId, onOpenTerminal, onOpenDiff, onExecuteAgentPrompt } =
-    props
+  const {
+    projectName,
+    branchName,
+    worktreeId,
+    onOpenTerminal,
+    onOpenDiff,
+    onOpenPreview,
+    onExecuteAgentPrompt
+  } = props
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
@@ -394,6 +402,7 @@ export function CocoCodexComposer(props: {
         onSelectThinking={setThinkingLevel}
         onOpenTerminal={onOpenTerminal}
         onOpenDiff={onOpenDiff}
+        onOpenPreview={onOpenPreview}
       />
     </div>
   )
