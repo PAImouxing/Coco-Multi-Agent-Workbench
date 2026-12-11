@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { Check, Folder, FolderPlus } from 'lucide-react'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import {
@@ -8,6 +8,38 @@ import {
 } from './coco-codex-shell-store'
 
 export type ComposerDropdownKind = 'agent' | 'model' | 'thinking' | 'trayMore' | 'project' | null
+
+export function useComposerMenuDismiss(
+  openMenu: ComposerDropdownKind,
+  menuRef: React.RefObject<HTMLDivElement | null>,
+  onClose: () => void
+): void {
+  useEffect(() => {
+    if (!openMenu) {
+      return
+    }
+    const onDown = (event: MouseEvent): void => {
+      if (
+        menuRef.current &&
+        event.target instanceof Node &&
+        !menuRef.current.contains(event.target)
+      ) {
+        onClose()
+      }
+    }
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        onClose()
+      }
+    }
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [openMenu, menuRef, onClose])
+}
 
 export type ComposerModelOption = {
   id: string
