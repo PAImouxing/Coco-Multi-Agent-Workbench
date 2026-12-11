@@ -1,15 +1,15 @@
 # Coco 热交接卡（开局唯一必读，硬上限 ≤ 4 KB）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-11` | 基线：`v1.4` | 状态：`#91`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-11` | 基线：`v1.4` | 状态：`#92`
 
 ## 1. 当前状态快照
 
-- **版本与提交**：`v1.2.16` 已发布（仓库整理 `0b49b1ef979`，功能提交 **`8bfdd960af9`**，均已推 `coco/main`）；本机 `C:\Users\amd\AppData\Local\Programs\coco\Coco.exe` 已静默装机 `1.2.16`（安装包 `161,091,393 B`，未碰 Orca）；`PAImouxing/Coco-Releases` `v1.2.16`（`Latest`）3 资产 SHA256 一致；`app.asar` 零泄漏；旧动态壁纸仍在 `git stash`。
-- **最新能力（`v1.2.15`–`v1.2.16` / `#90`–`#91`）**：
-  - **仓库与门面**：清理上游失效工作流与 ~25 MB 过时文档，新增 `Coco Verify` 合规/断链 CI（绿勾），重写中英 README 与 `.github/` 政策，关闭模板仓库并移除主仓过时 `v1.0.0` Release。
-  - **额度与全站体检清零**：统一可点击 `5h 剩 XX% · 周 剩 XX% ⌄` 胶囊与共享全量分池详情（解除 4 池截断、`5h/周/月` 轻汉化、`resetsAt` 倒计时与进度条）；打通离线 Claude/Codex 统计并去无历史噪音；补齐 8 处暗色穿帮与统一侧栏代理状态；解除项目(10)/外部历史(8)静默截断并清理工程黑话。
-  - **验真**：`oxfmt`/`oxlint`/设计系统 0 错 0 警、5 TS 工程 0 错、Vitest 10 套 58/58 全绿、亮/暗多页只读实拍核验。
-- **后续方向**：按用户 `v1.2.16` 体验反馈继续迭代；推 `coco/main` 用 `git -c remote.coco.proxy= push coco main`。
+- **版本与提交**：`v1.2.17` 已发布（原位对话/双 Tab `40db7b23a30`，上下文瘦身 **`216e776f9e3`**，均推 `coco/main`）；本机已重置 `%APPDATA%\Coco`/`%LOCALAPPDATA%\Coco`/`coco-updater`（未碰 Orca）并静默装机 `1.2.17.0`（`161,098,816 B`）；`PAImouxing/Coco-Releases` `v1.2.17`（`Latest`）3 资产 SHA256 一致；旧动态壁纸仍在 `git stash`。
+- **最新能力（`v1.2.16`–`v1.2.17` / `#91`–`#92`）**：
+  - **原位对话**：Antigravity/Claude/Codex 经 `CocoEmbeddedNativeChat` 原位留在 Coco 画布承载流式回复与审批卡，取消跳多标签工作台；唯一胶囊输入框接管续发、停止、中途同步与实时上下文。
+  - **双 Tab 浮层与上下文瘦身**：底栏补「上下文」胶囊，与时钟共用 `额度 | 上下文与统计`（TTL、临期提醒、交接简报、底座说明、分项、一键 `/compact` 及可选 `agy-dart` 节省/护栏）；Claude Code 默认 `ENABLE_TOOL_SEARCH=auto`，精简 `nativeChatVisualsSection`。
+  - **验真**：`oxfmt`/`oxlint`/设计系统 0 错 0 警、5 TS 工程 0 错、Vitest 11 套 64/64 全绿、亮/暗只读实拍 0 穿帮。
+- **后续方向**：按用户重置后 `v1.2.17` 体验反馈继续迭代；推 `coco/main` 用 `git -c remote.coco.proxy= push coco main`。
 
 ## 2. 本项目核心红线（详见 `AGENTS.md`）
 
@@ -25,11 +25,11 @@
 
 - **质检与合规**：`.\node_modules\.bin\oxlint.cmd -c config/oxlint-design-system.json <files>`；`node config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs`；`.\node_modules\.bin\vitest.cmd run --maxWorkers=1 -c config/vitest.config.ts src/renderer/src/components/coco-codex-shell/ src/shared/automations/coco-automation-guard.test.ts`；`node config/scripts/compliance/coco-compliance-check.mjs --online`
 - **记忆自检**：`node .project-memory/compact-memory.mjs --check --strict`
-- **打包装机**：导入 `vcvars64.bat` 与 `pnpm.cmd` shim 后 `pnpm run build:win`；仅停 `*\Programs\coco\Coco.exe` 后 `dist\coco-windows-setup.exe /S`。
+- **打包装机**：导入 `vcvars64.bat` 与 `pnpm.cmd` shim 后 `pnpm run build:win`；仅停 `*\Programs\coco\*` 后 `dist\coco-windows-setup.exe /S`。
 
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先阅读 D:\软件\coco\HANDOFF.md（勿全量预载历史归档），首行注明「已核验 HANDOFF（Coco #91）」，严格遵守防封 ToS 红线、严禁用 Coco 客户端向任何真实代理发对话测试、干净 Windows 发行版视角及全局双栏卡口（【挑刺与盲区】+【配套补齐】）。
-当前进度：Coco v1.2.16 已发布（仓库整理 0b49b1ef979，功能提交 8bfdd960af9，均已推 coco/main，PAImouxing/Coco-Releases Latest 3 资产 SHA256 一致，本机已静默装机 1.2.16），含仓库瘦身与 Coco Verify CI、统一可点击 5h/周额度与全量分池倒计时浮层、离线统计打通与去噪、8 处暗色穿帮清零、代理状态统一及截断/黑话修复。待按用户 v1.2.16 体验反馈继续迭代。
+请先阅读 D:\软件\coco\HANDOFF.md（勿全量预载历史归档），首行注明「已核验 HANDOFF（Coco #92）」，严格遵守防封 ToS 红线、严禁用 Coco 客户端向任何真实代理发对话测试、干净 Windows 发行版视角及全局双栏卡口（【挑刺与盲区】+【配套补齐】）。
+当前进度：Coco v1.2.17 已发布（功能提交 40db7b23a30 + 216e776f9e3，均已推 coco/main，PAImouxing/Coco-Releases Latest 3 资产 SHA256 一致，本机已重置 Coco 数据并静默装机 1.2.17.0），含一镜到底原位结构化对话、唯一底部胶囊输入框接管续发/停止/中途同步/实时上下文、统一「额度 | 上下文与统计」双 Tab 浮层、Claude Code 默认 ENABLE_TOOL_SEARCH=auto 与一键 /compact。待按用户 v1.2.17 体验反馈继续迭代。
 ```
