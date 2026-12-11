@@ -1,18 +1,30 @@
 import React, { useEffect, useState } from 'react'
-import { mapRealSkills, type RealSkillRow } from './coco-customize-helper'
+import {
+  mapDiscoveredSkills,
+  mapRealSkills,
+  mergeRealSkills,
+  type RealSkillRow
+} from './coco-customize-helper'
 
 export function useInstalledSlashSkills(): readonly RealSkillRow[] {
   const [skills, setSkills] = useState<RealSkillRow[]>([])
   useEffect(() => {
     let active = true
-    window.api.skills
-      .listManagedInstalls()
-      .then((res) => {
-        if (active && res?.status === 'ok') {
-          setSkills(mapRealSkills(res.value))
-        }
-      })
-      .catch(() => undefined)
+    void Promise.allSettled([
+      window.api.skills.discover(),
+      window.api.skills.listManagedInstalls()
+    ]).then(([discoveredRes, managedRes]) => {
+      if (!active) {
+        return
+      }
+      const discovered =
+        discoveredRes.status === 'fulfilled' ? mapDiscoveredSkills(discoveredRes.value) : []
+      const managed =
+        managedRes.status === 'fulfilled' && managedRes.value?.status === 'ok'
+          ? mapRealSkills(managedRes.value.value)
+          : []
+      setSkills(mergeRealSkills(discovered, managed))
+    })
     return () => {
       active = false
     }

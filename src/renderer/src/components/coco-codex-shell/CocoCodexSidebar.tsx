@@ -23,6 +23,7 @@ import { CocoSidebarPopovers } from './CocoSidebarPopovers'
 import { CocoSidebarArchivedSection } from './CocoSidebarArchivedSection'
 import { CocoSidebarAgentList } from './CocoSidebarAgentList'
 import { CocoSidebarRecentSection } from './CocoSidebarRecentSection'
+import { CocoSidebarCustomizeSection } from './CocoSidebarCustomizeSection'
 import { CocoSidebarSettingsSection } from './CocoSidebarSettingsSection'
 import { CocoSidebarTeamSection } from './CocoSidebarTeamSection'
 
@@ -325,11 +326,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
           />
         ) : null}
 
-        {activeSection === 'customize' ? (
-          <div className="coco-v2-popover-note">
-            自定义中心：管理本机插件（MCP / CLI）、技能（Skills）与工作伙伴。
-          </div>
-        ) : null}
+        {activeSection === 'customize' ? <CocoSidebarCustomizeSection /> : null}
       </div>
 
       {activeSection === 'team' || activeSection === 'automations' ? (

@@ -51,6 +51,7 @@ export function CocoCodexShell(props: {
 }): React.JSX.Element {
   const { layout } = props
   const activeSection = useCocoCodexShellStore((s) => s.activeSection)
+  const activeCustomizeTab = useCocoCodexShellStore((s) => s.activeCustomizeTab)
   const activeSettingsTab = useCocoCodexShellStore((s) => s.activeSettingsTab)
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
   const sidebarCollapsed = useCocoCodexShellStore((s) => s.sidebarCollapsed)
@@ -243,6 +244,7 @@ export function CocoCodexShell(props: {
           <main className="coco-v2-canvas">
             <CocoShellTopbar
               activeSection={activeSection}
+              activeCustomizeTab={activeCustomizeTab}
               activeSettingsTab={activeSettingsTab}
               isWelcomeEmpty={isWelcomeEmpty}
               title={activeContext.title}

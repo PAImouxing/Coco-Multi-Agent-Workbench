@@ -32,6 +32,7 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   // 永久锁定纯净 Coco v2 外壳（彻底移除经典外壳单向死锁）
   shellEnabled: true,
   activeSection: 'chat',
+  activeCustomizeTab: 'skills',
   activeSettingsTab: 'network',
   selectedTeamMemberId: null,
   ...initial,
@@ -49,6 +50,7 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     set((s) => ({ activeDrawer: s.activeDrawer === drawer ? null : drawer })),
   setCustomAgentModalOpen: (open) => set({ customAgentModalOpen: open }),
   setActiveSection: (section) => set({ activeSection: section }),
+  setActiveCustomizeTab: (tab) => set({ activeCustomizeTab: tab }),
   setActiveSettingsTab: (tab) => set({ activeSettingsTab: tab }),
   setSelectedTeamMemberId: (memberId) => set({ selectedTeamMemberId: memberId }),
 

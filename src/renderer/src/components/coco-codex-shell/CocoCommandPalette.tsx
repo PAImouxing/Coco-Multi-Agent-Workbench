@@ -1,5 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Blocks, Clock, Home, MessageSquarePlus, Plus, Search, Settings, Users } from 'lucide-react'
+import {
+  Blocks,
+  Clock,
+  Home,
+  MessageSquarePlus,
+  Plus,
+  Search,
+  Settings,
+  Sparkles,
+  Users
+} from 'lucide-react'
 import { normalizeMultiModelTeamWorkspace } from '../../../../shared/orchestration/multi-model-team-groups'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store/index'
@@ -25,6 +35,7 @@ export function CocoCommandPalette(): React.JSX.Element | null {
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
   const recentSessions = useCocoCodexShellStore((s) => s.recentSessions)
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
+  const setActiveCustomizeTab = useCocoCodexShellStore((s) => s.setActiveCustomizeTab)
   const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const setSelectedTeamMemberId = useCocoCodexShellStore((s) => s.setSelectedTeamMemberId)
@@ -116,13 +127,28 @@ export function CocoCommandPalette(): React.JSX.Element | null {
         run: () => setActiveSection('automations')
       },
       {
-        id: 'nav:customize',
+        id: 'nav:customize-skills',
         group: '导航与动作',
-        title: '前往自定义中心',
-        subtitle: '管理本机插件（MCP / CLI）、技能与工作伙伴',
-        keywords: 'customize plugin mcp skill 自定义 插件 技能',
+        title: '自定义 · 技能（Skills）',
+        subtitle: '查看本机代理目录扫描技能与宿主托管技能',
+        keywords: 'customize skill skills 自定义 技能 托管',
+        icon: <Sparkles size={14} />,
+        run: () => {
+          setActiveCustomizeTab('skills')
+          setActiveSection('customize')
+        }
+      },
+      {
+        id: 'nav:customize-plugins',
+        group: '导航与动作',
+        title: '自定义 · 插件与主题',
+        subtitle: '管理本机已安装的宿主插件与配色主题扩展',
+        keywords: 'customize plugin theme 自定义 插件 主题',
         icon: <Blocks size={14} />,
-        run: () => setActiveSection('customize')
+        run: () => {
+          setActiveCustomizeTab('plugins')
+          setActiveSection('customize')
+        }
       },
       {
         id: 'nav:settings',
@@ -198,6 +224,7 @@ export function CocoCommandPalette(): React.JSX.Element | null {
     recentSessions,
     selectSession,
     setActiveAgentId,
+    setActiveCustomizeTab,
     setActiveDrawer,
     setActiveSection,
     setCustomAgentModalOpen,

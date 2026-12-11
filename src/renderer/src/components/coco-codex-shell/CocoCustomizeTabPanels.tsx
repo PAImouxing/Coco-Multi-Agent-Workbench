@@ -1,121 +1,142 @@
 import React from 'react'
-import { Bot, Blocks, Sparkles } from 'lucide-react'
-import type { RealBotRow, RealPluginRow, RealSkillRow } from './coco-customize-helper'
+import { Blocks, Sparkles } from 'lucide-react'
+import type { CocoCustomizeTabId } from './coco-codex-shell-types'
+import type { RealPluginRow, RealSkillRow } from './coco-customize-helper'
+
+export type SkillSourceFilter = 'all' | 'discovered' | 'managed'
 
 export function CocoCustomizeTabPanels(props: {
+  activeTab: CocoCustomizeTabId
   loading: boolean
-  botsEnabled: boolean
   searchKeyword: string
   busyKey: string | null
+  skillFilter: SkillSourceFilter
+  skillCounts: { all: number; discovered: number; managed: number }
   plugins: readonly RealPluginRow[]
   skills: readonly RealSkillRow[]
-  bots: readonly RealBotRow[]
+  onChangeSkillFilter: (filter: SkillSourceFilter) => void
   onTogglePlugin: (row: RealPluginRow) => void
-  onOpenBot: (row: RealBotRow) => void
-  onOpenNativePlugins: () => void
   onOpenNativeSkills: () => void
-  onOpenNewBot: () => void
-  onOpenSettings: () => void
 }): React.JSX.Element {
   const {
+    activeTab,
     loading,
-    botsEnabled,
     searchKeyword,
     busyKey,
+    skillFilter,
+    skillCounts,
     plugins,
     skills,
-    bots,
+    onChangeSkillFilter,
     onTogglePlugin,
-    onOpenBot,
-    onOpenNativePlugins,
-    onOpenNativeSkills,
-    onOpenNewBot,
-    onOpenSettings
+    onOpenNativeSkills
   } = props
   const hasSearch = searchKeyword.trim().length > 0
 
   if (loading) {
     return (
       <div className="coco-v2-empty-card">
-        <p className="coco-v2-empty-desc">正在读取本机插件、技能与工作伙伴...</p>
+        <p className="coco-v2-empty-desc">
+          {activeTab === 'skills'
+            ? '正在扫描本机代理目录与托管技能...'
+            : '正在读取本机插件与主题扩展...'}
+        </p>
+      </div>
+    )
+  }
+
+  if (activeTab === 'plugins') {
+    if (plugins.length === 0) {
+      return (
+        <div className="coco-v2-empty-card">
+          <p className="coco-v2-empty-desc">
+            {hasSearch
+              ? '未找到匹配的插件或主题。'
+              : '本机暂未安装宿主插件或主题扩展，可前往原生插件市场安装。'}
+          </p>
+        </div>
+      )
+    }
+
+    return (
+      <div className="coco-v2-raycast-list">
+        {plugins.map((item) => (
+          <div key={item.pluginKey} className="coco-v2-raycast-row">
+            <div className="coco-v2-raycast-main">
+              <span className="coco-v2-sem-icon" aria-hidden="true">
+                <Blocks size={16} strokeWidth={1.75} />
+              </span>
+              <div className="coco-v2-raycast-text">
+                <div className="coco-v2-raycast-title-line">
+                  <span className="coco-v2-raycast-title">{item.name}</span>
+                  <span className="coco-v2-tag" title={item.pluginKey}>
+                    {item.pluginKey}
+                  </span>
+                </div>
+                <div className="coco-v2-raycast-desc">{item.description}</div>
+              </div>
+            </div>
+            <div className="coco-v2-raycast-actions">
+              <button
+                type="button"
+                className="coco-v2-switch-pill"
+                data-enabled={item.enabled ? 'true' : 'false'}
+                disabled={busyKey === item.pluginKey}
+                onClick={() => onTogglePlugin(item)}
+              >
+                {item.enabled ? '已启用' : '已停用'}
+              </button>
+            </div>
+          </div>
+        ))}
       </div>
     )
   }
 
   return (
     <div>
-      {/* 分区 1：插件 */}
-      <div className="coco-v2-customize-section-head">
-        <span className="coco-v2-customize-section-title">
-          插件 · MCP / CLI（{plugins.length}）
-        </span>
+      <div className="coco-v2-filter-pills" role="tablist" aria-label="技能来源筛选">
         <button
           type="button"
-          className="coco-v2-btn-secondary coco-v2-btn-compact"
-          onClick={onOpenNativePlugins}
+          role="tab"
+          aria-selected={skillFilter === 'all'}
+          className="coco-v2-filter-pill"
+          data-active={skillFilter === 'all' ? 'true' : 'false'}
+          onClick={() => onChangeSkillFilter('all')}
         >
-          打开原生插件市场
+          <span>全部技能</span>
+          <span className="coco-v2-filter-pill-count">{skillCounts.all}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={skillFilter === 'discovered'}
+          className="coco-v2-filter-pill"
+          data-active={skillFilter === 'discovered' ? 'true' : 'false'}
+          onClick={() => onChangeSkillFilter('discovered')}
+        >
+          <span>本机发现</span>
+          <span className="coco-v2-filter-pill-count">{skillCounts.discovered}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={skillFilter === 'managed'}
+          className="coco-v2-filter-pill"
+          data-active={skillFilter === 'managed' ? 'true' : 'false'}
+          onClick={() => onChangeSkillFilter('managed')}
+        >
+          <span>托管安装</span>
+          <span className="coco-v2-filter-pill-count">{skillCounts.managed}</span>
         </button>
       </div>
-      {plugins.length === 0 ? (
-        <div className="coco-v2-empty-card">
-          <p className="coco-v2-empty-desc">
-            {hasSearch ? '未找到匹配的插件。' : '本机暂未安装扩展插件，可前往原生插件市场安装。'}
-          </p>
-        </div>
-      ) : (
-        <div className="coco-v2-raycast-list">
-          {plugins.map((item) => (
-            <div key={item.pluginKey} className="coco-v2-raycast-row">
-              <div className="coco-v2-raycast-main">
-                <span className="coco-v2-sem-icon" aria-hidden="true">
-                  <Blocks size={16} strokeWidth={1.75} />
-                </span>
-                <div className="coco-v2-raycast-text">
-                  <div className="coco-v2-raycast-title-line">
-                    <span className="coco-v2-raycast-title">{item.name}</span>
-                    <span className="coco-v2-tag" title={item.pluginKey}>
-                      {item.pluginKey}
-                    </span>
-                  </div>
-                  <div className="coco-v2-raycast-desc">{item.description}</div>
-                </div>
-              </div>
-              <div className="coco-v2-raycast-actions">
-                <button
-                  type="button"
-                  className="coco-v2-switch-pill"
-                  data-enabled={item.enabled ? 'true' : 'false'}
-                  disabled={busyKey === item.pluginKey}
-                  onClick={() => onTogglePlugin(item)}
-                >
-                  {item.enabled ? '已启用' : '已停用'}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
 
-      {/* 分区 2：托管技能 */}
-      <div className="coco-v2-customize-section-head">
-        <span className="coco-v2-customize-section-title">
-          托管技能 · Skills（{skills.length}）
-        </span>
-        <button
-          type="button"
-          className="coco-v2-btn-secondary coco-v2-btn-compact"
-          onClick={onOpenNativeSkills}
-        >
-          打开原生技能管理
-        </button>
-      </div>
       {skills.length === 0 ? (
         <div className="coco-v2-empty-card">
           <p className="coco-v2-empty-desc">
             {hasSearch
               ? '未找到匹配的技能。'
-              : '暂未发现本机托管技能，或可由多模型协同群自动同步。'}
+              : '暂未发现本机或托管技能，可前往原生技能管理安装或由多 Bot 协同群同步。'}
           </p>
         </div>
       ) : (
@@ -143,70 +164,6 @@ export function CocoCustomizeTabPanels(props: {
                   onClick={onOpenNativeSkills}
                 >
                   管理
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* 分区 3：工作伙伴 */}
-      <div className="coco-v2-customize-section-head">
-        <span className="coco-v2-customize-section-title">工作伙伴 · Bots（{bots.length}）</span>
-        {botsEnabled ? (
-          <button
-            type="button"
-            className="coco-v2-btn-secondary coco-v2-btn-compact"
-            onClick={onOpenNewBot}
-          >
-            新建工作伙伴
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="coco-v2-btn-secondary coco-v2-btn-compact"
-            onClick={onOpenSettings}
-          >
-            前往设置启用
-          </button>
-        )}
-      </div>
-      {!botsEnabled ? (
-        <div className="coco-v2-empty-card">
-          <p className="coco-v2-empty-desc">
-            工作伙伴功能已在宿主设置中关闭，前往设置启用 Bots 后即可在此统一管理与直达会话。
-          </p>
-        </div>
-      ) : bots.length === 0 ? (
-        <div className="coco-v2-empty-card">
-          <p className="coco-v2-empty-desc">
-            {hasSearch ? '未找到匹配的工作伙伴。' : '当前暂无工作伙伴，点击右上按钮新建。'}
-          </p>
-        </div>
-      ) : (
-        <div className="coco-v2-raycast-list">
-          {bots.map((item) => (
-            <div key={item.id} className="coco-v2-raycast-row">
-              <div className="coco-v2-raycast-main">
-                <span className="coco-v2-sem-icon" aria-hidden="true">
-                  <Bot size={16} strokeWidth={1.75} />
-                </span>
-                <div className="coco-v2-raycast-text">
-                  <div className="coco-v2-raycast-title-line">
-                    <span className="coco-v2-raycast-title">{item.name}</span>
-                    <span className="coco-v2-tag">{item.modelLabel}</span>
-                  </div>
-                  <div className="coco-v2-raycast-desc">{item.folder}</div>
-                </div>
-              </div>
-              <div className="coco-v2-raycast-actions">
-                <button
-                  type="button"
-                  className="coco-v2-btn-secondary coco-v2-btn-compact"
-                  disabled={busyKey === item.id}
-                  onClick={() => onOpenBot(item)}
-                >
-                  打开主页
                 </button>
               </div>
             </div>

@@ -6,11 +6,12 @@ import {
   MessageSquareText,
   Terminal as TerminalIcon
 } from 'lucide-react'
-import type { CocoDrawerKind, CocoShellSection } from './coco-codex-shell-store'
+import type { CocoCustomizeTabId, CocoDrawerKind, CocoShellSection } from './coco-codex-shell-store'
 import { getCocoSettingsTabMeta, type CocoSettingsTabId } from './coco-settings-helper'
 
 export function CocoShellTopbar(props: {
   activeSection: CocoShellSection
+  activeCustomizeTab: CocoCustomizeTabId
   activeSettingsTab: CocoSettingsTabId
   isWelcomeEmpty: boolean
   title: string
@@ -27,6 +28,7 @@ export function CocoShellTopbar(props: {
 }): React.JSX.Element {
   const {
     activeSection,
+    activeCustomizeTab,
     activeSettingsTab,
     isWelcomeEmpty,
     title,
@@ -50,7 +52,9 @@ export function CocoShellTopbar(props: {
         : activeSection === 'automations'
           ? '定时任务'
           : activeSection === 'customize'
-            ? '自定义（插件 / 技能 / 工作伙伴）'
+            ? activeCustomizeTab === 'skills'
+              ? '自定义 / 技能'
+              : '自定义 / 插件与主题'
             : `设置 / ${getCocoSettingsTabMeta(activeSettingsTab).name}`
 
   // 空白欢迎页且未开启抽屉时隐藏右上角工程按钮，保持首屏纯净；进入对话或手动唤出抽屉后展示

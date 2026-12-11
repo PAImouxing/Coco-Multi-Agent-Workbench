@@ -23,6 +23,7 @@ export function clampCocoSidebarWidth(width: number, viewportWidth?: number): nu
 }
 
 export type CocoShellSection = 'chat' | 'team' | 'automations' | 'customize' | 'settings'
+export type CocoCustomizeTabId = 'skills' | 'plugins'
 export type CocoAgentKind = 'cli' | 'web'
 export type CocoAgentIconKind = 'claude' | 'codex' | 'antigravity' | 'gemini' | 'custom'
 export type CocoDrawerKind = 'diff' | 'terminal' | 'preview' | 'native-chat' | null
@@ -95,6 +96,7 @@ export const COCO_TEAM_COMMANDER_FALLBACK_ID = '__commander__'
 export type CocoCodexShellState = {
   shellEnabled: boolean
   activeSection: CocoShellSection
+  activeCustomizeTab: CocoCustomizeTabId
   activeSettingsTab: CocoSettingsTabId
   selectedTeamMemberId: string | null
   sidebarCollapsed: boolean
@@ -119,6 +121,7 @@ export type CocoCodexShellState = {
   clearAttachedFiles: () => void
   setShellEnabled: (enabled: boolean) => void
   setActiveSection: (section: CocoShellSection) => void
+  setActiveCustomizeTab: (tab: CocoCustomizeTabId) => void
   setActiveSettingsTab: (tab: CocoSettingsTabId) => void
   setSelectedTeamMemberId: (memberId: string | null) => void
   toggleSidebarCollapsed: () => void

@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   filterByKeyword,
+  mapDiscoveredSkills,
   mapRealBots,
   mapRealPlugins,
-  mapRealSkills
+  mapRealSkills,
+  mergeRealSkills
 } from './coco-customize-helper'
 
 function makeBot(id: string, name: string, agent: Bot['agent'], model?: string): Bot {
@@ -91,5 +93,74 @@ describe('coco stage 3 customize real backend mapper', () => {
     expect(filterByKeyword(plugins, 'pr')).toHaveLength(1)
     expect(filterByKeyword(plugins, 'sqlite')[0]?.pluginKey).toBe('p2')
     expect(filterByKeyword(plugins, '   ')).toHaveLength(2)
+  })
+
+  it('maps locally discovered skills and merges with managed skills without duplicates', () => {
+    expect(mapDiscoveredSkills(null)).toEqual([])
+    expect(mapDiscoveredSkills({ skills: [{ name: '   ' }] })).toEqual([])
+
+    const discovered = mapDiscoveredSkills({
+      skills: [
+        {
+          id: 'home:impeccable',
+          name: 'impeccable',
+          description: 'Frontend UI audit & polish',
+          sourceKind: 'home',
+          sourceLabel: '本机 · .gemini'
+        },
+        {
+          id: 'repo:coco-team-default',
+          name: 'coco-team-default',
+          description: null,
+          sourceKind: 'repo',
+          sourceLabel: '',
+          directoryPath: 'D:/软件/coco/.agents/skills/coco-team-default'
+        }
+      ]
+    })
+    expect(discovered).toHaveLength(2)
+    expect(discovered[0]).toMatchObject({
+      name: 'impeccable',
+      sourceKind: 'discovered',
+      scopeLabel: '本机 · .gemini',
+      stateLabel: '已发现',
+      description: 'Frontend UI audit & polish'
+    })
+    expect(discovered[1]).toMatchObject({
+      name: 'coco-team-default',
+      sourceKind: 'discovered',
+      scopeLabel: '项目仓库'
+    })
+
+    const managed = mapRealSkills([
+      {
+        packageId: 'impeccable',
+        name: 'impeccable',
+        scope: 'global',
+        state: '已安装',
+        destinationIdentity: 'global',
+        versionId: 'v2.1'
+      },
+      {
+        packageId: 'parallel-agents',
+        name: 'parallel-agents',
+        scope: 'global',
+        state: '已安装',
+        versionId: 'v1.0'
+      }
+    ])
+
+    const merged = mergeRealSkills(discovered, managed)
+    expect(merged.map((s) => s.name)).toEqual([
+      'coco-team-default',
+      'impeccable',
+      'parallel-agents'
+    ])
+    const dup = merged.find((s) => s.name === 'impeccable')
+    expect(dup).toMatchObject({
+      sourceKind: 'managed',
+      version: 'v2.1',
+      description: 'Frontend UI audit & polish'
+    })
   })
 })

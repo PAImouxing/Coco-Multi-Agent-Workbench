@@ -145,7 +145,7 @@ export function CocoCodexRail(): React.JSX.Element {
           type="button"
           className="coco-v2-rail-btn"
           data-active={activeSection === 'customize' ? 'true' : 'false'}
-          data-tooltip="自定义（插件 / 技能 / 工作伙伴）"
+          data-tooltip="自定义（技能 / 插件）"
           aria-label="自定义"
           onClick={() => handleSelectSection('customize')}
         >
