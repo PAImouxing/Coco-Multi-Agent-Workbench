@@ -29,8 +29,28 @@ export const COCO_SETTINGS_TABS: readonly CocoSettingsTabMeta[] = [
   {
     id: 'general',
     name: '通用与工作区',
-    description: '工作区目录、界面语言与系统通知偏好',
-    keywords: ['通用', '工作区', '目录', '文件夹', '语言', '通知', 'language', 'workspace']
+    description: '外观主题、工作区目录、Windows 默认终端、界面语言与通知',
+    keywords: [
+      '通用',
+      '外观',
+      '主题',
+      '浅色',
+      '深色',
+      '暗色',
+      'theme',
+      'dark',
+      'light',
+      '终端',
+      'shell',
+      'powershell',
+      '工作区',
+      '目录',
+      '文件夹',
+      '语言',
+      '通知',
+      'language',
+      'workspace'
+    ]
   },
   {
     id: 'about',

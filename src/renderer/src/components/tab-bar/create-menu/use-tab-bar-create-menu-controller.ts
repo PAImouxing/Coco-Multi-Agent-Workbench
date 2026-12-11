@@ -9,6 +9,7 @@ import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/i
 import type { TabAgentLaunchOption } from '../create-entry/tab-agent-launch-options'
 import { buildTabCreateMenuOptions, type TabCreateMenuOption } from './tab-create-menu-options'
 import { resolveWindowsShellLaunchTarget } from './windows-shell-launch'
+import { hasRunnableWslShell } from '../../../../../shared/shell/launch/windows-terminal-shell-choices'
 import { buildWindowsShellMenuEntries } from './tab-bar-windows-shell-options'
 import type {
   getProjectRuntimeShellMenuMode,
@@ -100,6 +101,7 @@ export function useTabBarCreateMenuController({
     newTabMenuOpen && showAgentLaunchItems,
     selectedPickerAgent
   )
+  const wslShellRunnable = hasRunnableWslShell(windowsTerminalCapabilities)
   const windowsShellEntries = useMemo(() => {
     return buildWindowsShellMenuEntries({
       showWindowsShellMenu,
@@ -107,7 +109,7 @@ export function useTabBarCreateMenuController({
       projectRuntimeShellMenuMode,
       defaultWindowsShell,
       gitBashAvailable: windowsTerminalCapabilities.gitBashAvailable,
-      wslAvailable: windowsTerminalCapabilities.wslAvailable
+      wslAvailable: wslShellRunnable
     })
   }, [
     defaultWindowsShell,
@@ -115,7 +117,7 @@ export function useTabBarCreateMenuController({
     projectRuntimeShellMenuMode,
     showWindowsShellMenu,
     windowsTerminalCapabilities.gitBashAvailable,
-    windowsTerminalCapabilities.wslAvailable
+    wslShellRunnable
   ])
   const baseCreateMenuOptions = useMemo(
     () =>

@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { toast } from 'sonner'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { useAppStore } from '@/store/index'
 import {
@@ -36,8 +37,17 @@ export function useCocoShellExecution(params: {
   const tabsByWorktree = useAppStore((s) => s.tabsByWorktree)
   const browserTabsByWorktree = useAppStore((s) => s.browserTabsByWorktree)
   const setActiveView = useAppStore((s) => s.setActiveView)
+  const openModal = useAppStore((s) => s.openModal)
 
   const [resumingVault, setResumingVault] = useState(false)
+
+  const promptAddRepo = useCallback(
+    (actionLabel: string): void => {
+      toast.info(`请先添加一个本地项目文件夹后再${actionLabel}`)
+      openModal('add-repo')
+    },
+    [openModal]
+  )
 
   const resolveEffectiveWorktreeId = useCallback((): string | null => {
     if (activeWorktreeId) {
@@ -89,12 +99,14 @@ export function useCocoShellExecution(params: {
         return
       }
       const wtId = resolveEffectiveWorktreeId()
-      if (wtId) {
-        setActiveView('terminal')
-        const existingTabs = tabsByWorktree[wtId] ?? []
-        const tab = existingTabs[0] ?? createTab(wtId)
-        useAppStore.getState().setActiveTab(tab.id)
+      if (!wtId) {
+        promptAddRepo('打开终端')
+        return
       }
+      setActiveView('terminal')
+      const existingTabs = tabsByWorktree[wtId] ?? []
+      const tab = existingTabs[0] ?? createTab(wtId)
+      useAppStore.getState().setActiveTab(tab.id)
       setActiveSection('chat')
       setActiveDrawer('terminal')
     },
@@ -102,6 +114,7 @@ export function useCocoShellExecution(params: {
       activeDrawer,
       returnToChatOrWelcome,
       resolveEffectiveWorktreeId,
+      promptAddRepo,
       setActiveView,
       tabsByWorktree,
       createTab,
@@ -117,17 +130,19 @@ export function useCocoShellExecution(params: {
         return
       }
       const wtId = resolveEffectiveWorktreeId()
-      if (wtId) {
-        setActiveView('terminal')
-        const existingBrowsers = browserTabsByWorktree[wtId] ?? []
-        if (targetUrl || existingBrowsers.length === 0) {
-          const url =
-            targetUrl ||
-            (currentAgent.kind === 'web'
-              ? currentAgent.commandOrUrl || 'https://gemini.google.com'
-              : 'http://localhost:5173')
-          createBrowserTab(wtId, url)
-        }
+      if (!wtId) {
+        promptAddRepo('打开内置预览')
+        return
+      }
+      setActiveView('terminal')
+      const existingBrowsers = browserTabsByWorktree[wtId] ?? []
+      if (targetUrl || existingBrowsers.length === 0) {
+        const url =
+          targetUrl ||
+          (currentAgent.kind === 'web'
+            ? currentAgent.commandOrUrl || 'https://gemini.google.com'
+            : 'http://localhost:5173')
+        createBrowserTab(wtId, url)
       }
       setActiveSection('chat')
       setActiveDrawer('preview')
@@ -136,6 +151,7 @@ export function useCocoShellExecution(params: {
       activeDrawer,
       returnToChatOrWelcome,
       resolveEffectiveWorktreeId,
+      promptAddRepo,
       setActiveView,
       browserTabsByWorktree,
       currentAgent,
@@ -153,6 +169,7 @@ export function useCocoShellExecution(params: {
       }
       const wtId = resolveEffectiveWorktreeId()
       if (!wtId) {
+        promptAddRepo('开始对话')
         return
       }
       const shellState = useCocoCodexShellStore.getState()
@@ -209,7 +226,14 @@ export function useCocoShellExecution(params: {
       }
       launchCustomPty()
     },
-    [handleOpenPreview, resolveEffectiveWorktreeId, setActiveView, createTab, setActiveDrawer]
+    [
+      handleOpenPreview,
+      resolveEffectiveWorktreeId,
+      promptAddRepo,
+      setActiveView,
+      createTab,
+      setActiveDrawer
+    ]
   )
 
   const handleResumeVaultChat = useCallback((): void => {

@@ -26,6 +26,8 @@ describe('Coco v2 极简设置页与纯净外壳锁定（A2 + B1 + C1）', () =>
     expect(filterCocoSettingsTabs('socks5').map((t) => t.id)).toEqual(['network'])
     expect(filterCocoSettingsTabs('API').map((t) => t.id)).toEqual(['agents'])
     expect(filterCocoSettingsTabs('mcp').map((t) => t.id)).toEqual(['mcp'])
+    expect(filterCocoSettingsTabs('外观').map((t) => t.id)).toEqual(['general'])
+    expect(filterCocoSettingsTabs('powershell').map((t) => t.id)).toEqual(['general'])
     expect(filterCocoSettingsTabs('入门清单')).toEqual([])
     expect(filterCocoSettingsTabs('计算机控制')).toEqual([])
   })

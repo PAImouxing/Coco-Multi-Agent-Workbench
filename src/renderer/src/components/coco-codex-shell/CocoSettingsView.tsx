@@ -11,8 +11,14 @@ import { AgentsPane } from '../settings/agents/AgentsPane'
 import { McpServersSettings } from '../settings/mcp-servers/McpServersSettings'
 import type { McpServerSubPage } from '../settings/mcp-servers/mcp-server-sub-page'
 import { GeneralUpdateSettingsSection } from '../settings/updates/GeneralUpdateSettingsSection'
+import { TerminalWindowsShellSection } from '../settings/terminal/platform/TerminalWindowsShellSection'
+import {
+  SettingsRow,
+  SettingsSegmentedControl
+} from '../settings/form-controls/SettingsFormControls'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../settings/host-scope/settings-host-scope'
 import { SettingsGroup } from '../settings/section-layout/SettingsGroup'
+import { useWindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
 import { getCocoSettingsTabMeta } from './coco-settings-helper'
 
@@ -23,6 +29,10 @@ export function CocoSettingsView(): React.JSX.Element {
   const settings = useAppStore((s) => s.settings)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const [mcpSubPage, setMcpSubPage] = useState<McpServerSubPage | null>(null)
+  const windowsTerminalCaps = useWindowsTerminalCapabilities(
+    activeSettingsTab === 'general' && Boolean(settings),
+    true
+  )
 
   const currentTab = getCocoSettingsTabMeta(activeSettingsTab)
 
@@ -74,11 +84,63 @@ export function CocoSettingsView(): React.JSX.Element {
 
             {currentTab.id === 'general' ? (
               <div className="coco-v2-settings-stack">
-                <SettingsGroup title="工作区与界面语言">
-                  <WorkspaceDirectorySetting settings={settings} updateSettings={updateSettings} />
+                <SettingsGroup title="外观与界面语言">
+                  <SettingsRow
+                    label="外观主题"
+                    description="在 Coco 内置浅色、深色或跟随系统之间即时切换。"
+                    control={
+                      <SettingsSegmentedControl
+                        size="sm"
+                        equalWidth
+                        ariaLabel="外观主题"
+                        value={settings.theme}
+                        onChange={(value) =>
+                          void updateSettings({
+                            theme: value,
+                            pluginAppThemeDark: null,
+                            pluginAppThemeLight: null
+                          })
+                        }
+                        options={[
+                          { value: 'system', label: '跟随系统' },
+                          { value: 'light', label: '浅色' },
+                          { value: 'dark', label: '深色' }
+                        ]}
+                      />
+                    }
+                  />
                   <AppearanceLanguageSetting
                     uiLanguage={normalizeUiLanguage(settings.uiLanguage)}
                     forceVisible
+                  />
+                </SettingsGroup>
+                <SettingsGroup title="工作区目录">
+                  <WorkspaceDirectorySetting settings={settings} updateSettings={updateSettings} />
+                </SettingsGroup>
+                <TerminalWindowsShellSection
+                  updateSettings={(updates) => void updateSettings(updates)}
+                  windowsShell={settings.terminalWindowsShell || 'powershell.exe'}
+                  gitBashAvailable={windowsTerminalCaps.gitBashAvailable}
+                />
+                <SettingsGroup title="终端鼠标操作">
+                  <SettingsRow
+                    label="右键单击行为"
+                    description="选择在 Windows 终端面板中右键点击时的默认交互。"
+                    control={
+                      <SettingsSegmentedControl
+                        size="sm"
+                        equalWidth
+                        ariaLabel="右键单击行为"
+                        value={settings.terminalRightClickToPaste ? 'paste' : 'menu'}
+                        onChange={(value) =>
+                          void updateSettings({ terminalRightClickToPaste: value === 'paste' })
+                        }
+                        options={[
+                          { value: 'paste', label: '右键粘贴' },
+                          { value: 'menu', label: '弹出菜单' }
+                        ]}
+                      />
+                    }
                   />
                 </SettingsGroup>
                 <NotificationsPane settings={settings} updateSettings={updateSettings} />
@@ -89,10 +151,10 @@ export function CocoSettingsView(): React.JSX.Element {
               <div className="coco-v2-settings-stack">
                 <GeneralUpdateSettingsSection />
                 <div className="coco-v2-settings-about-card">
-                  <div className="coco-v2-settings-about-title">Coco 独立隔离与合规说明</div>
+                  <div className="coco-v2-settings-about-title">Coco 桌面端与更新渠道</div>
                   <div className="coco-v2-settings-about-desc">
-                    Windows 独立安装目录（%LOCALAPPDATA%\Programs\coco）与独立数据目录，与官方 Orca
-                    物理隔离；公开自动更新仓库：PAImouxing/Coco-Releases。
+                    Coco 使用独立的 Windows 安装目录（%LOCALAPPDATA%\Programs\coco）与配置目录；公开
+                    Release 自动更新源：PAImouxing/Coco-Releases。
                   </div>
                 </div>
               </div>

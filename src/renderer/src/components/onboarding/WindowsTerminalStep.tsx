@@ -2,6 +2,7 @@ import { Check } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import type { BuiltInWindowsTerminalShell } from '../../../../shared/shell/launch/windows-terminal-shell'
 import { WINDOWS_GIT_BASH_SHELL } from '../../../../shared/shell/launch/windows-terminal-shell'
+import { hasRunnableWslShell } from '../../../../shared/shell/launch/windows-terminal-shell-choices'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { cn } from '@/lib/class-names'
 import { useWindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
@@ -62,8 +63,9 @@ export function WindowsTerminalStep({
     selectedWslDistroName && !capabilities.wslDistros.includes(selectedWslDistroName)
       ? [selectedWslDistroName, ...capabilities.wslDistros]
       : capabilities.wslDistros
+  const wslShellRunnable = hasRunnableWslShell(capabilities)
   const showGitBashOption = capabilities.gitBashAvailable || windowsShell === WINDOWS_GIT_BASH_SHELL
-  const showWslOption = capabilities.wslAvailable || windowsShell === 'wsl.exe'
+  const showWslOption = wslShellRunnable || windowsShell === 'wsl.exe'
 
   const setSelectPortalHost = useCallback((node: HTMLDivElement | null) => {
     // Portal inside onboarding so its overlay cannot block the distro menu.
@@ -79,10 +81,7 @@ export function WindowsTerminalStep({
             'auto.components.onboarding.WindowsTerminalStep.powerShellPwsh',
             'Uses PowerShell 7+ when available, with Windows PowerShell as fallback.'
           )
-        : t(
-            'auto.components.onboarding.WindowsTerminalStep.powerShellInbox',
-            'Uses the Windows PowerShell available on every supported Windows install.'
-          )
+        : '使用系统自带 Windows PowerShell（如遇脚本策略拦截，可改用命令提示符或安装 PowerShell 7）。'
     },
     {
       value: 'cmd.exe',
@@ -115,16 +114,18 @@ export function WindowsTerminalStep({
           {
             value: 'wsl.exe',
             label: t('auto.components.onboarding.WindowsTerminalStep.wsl', 'WSL'),
-            description: capabilities.wslAvailable
+            description: wslShellRunnable
               ? t(
                   'auto.components.onboarding.WindowsTerminalStep.wslDescription',
                   'Starts new terminal panes inside your Windows Subsystem for Linux default.'
                 )
-              : t(
-                  'auto.components.onboarding.WindowsTerminalStep.wslUnavailable',
-                  'Selected, but WSL was not detected on this machine.'
-                ),
-            disabled: !capabilities.wslAvailable
+              : capabilities.wslAvailable
+                ? '已选中，但本机尚未安装任何 Linux 发行版（如 Ubuntu），请先安装或改选其他 Shell。'
+                : t(
+                    'auto.components.onboarding.WindowsTerminalStep.wslUnavailable',
+                    'Selected, but WSL was not detected on this machine.'
+                  ),
+            disabled: !wslShellRunnable
           } satisfies ShellOption
         ]
       : [])
@@ -172,9 +173,9 @@ export function WindowsTerminalStep({
     rightClickOptions[0].description
 
   return (
-    <div ref={setSelectPortalHost} className="space-y-6" data-windows-terminal-step>
-      <section className="space-y-3">
-        <div className="space-y-1">
+    <div ref={setSelectPortalHost} className="space-y-4" data-windows-terminal-step>
+      <section className="space-y-2.5">
+        <div className="space-y-0.5">
           <h2 className="text-sm font-semibold text-foreground">
             {t('auto.components.onboarding.WindowsTerminalStep.defaultShell', 'Default Shell')}
           </h2>
@@ -186,7 +187,7 @@ export function WindowsTerminalStep({
           </p>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-2.5 md:grid-cols-2">
           {shellOptions.map((option) => (
             <PreferenceCard
               key={option.value}
@@ -219,7 +220,7 @@ export function WindowsTerminalStep({
               </div>
               <Select
                 value={selectedWslDistro}
-                disabled={capabilities.isLoading || !capabilities.wslAvailable}
+                disabled={capabilities.isLoading || !wslShellRunnable}
                 onValueChange={(value) =>
                   void updateSettings({
                     terminalWindowsWslDistro: value === DEFAULT_WSL_DISTRO_VALUE ? null : value
@@ -271,8 +272,8 @@ export function WindowsTerminalStep({
         ) : null}
       </section>
 
-      <section className="space-y-3">
-        <div className="space-y-1">
+      <section className="space-y-2.5">
+        <div className="space-y-0.5">
           <h2 className="text-sm font-semibold text-foreground">
             {t(
               'auto.components.onboarding.WindowsTerminalStep.rightClickBehavior',
@@ -331,7 +332,7 @@ function PreferenceCard({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'group relative min-h-28 rounded-xl border p-4 text-left outline-none transition-all focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60',
+        'group relative min-h-20 rounded-xl border p-3 text-left outline-none transition-all focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60',
         selected
           ? 'border-foreground/55 bg-foreground/[0.06] ring-2 ring-ring/35'
           : 'border-border bg-muted/25 hover:bg-muted/45'

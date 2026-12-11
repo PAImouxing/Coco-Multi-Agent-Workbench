@@ -253,7 +253,7 @@ export function CocoCodexRail(): React.JSX.Element {
             type="button"
             className="coco-v2-popover-btn"
             onClick={() => {
-              setActiveSettingsTab('network')
+              setActiveSettingsTab('general')
               handleSelectSection('settings')
             }}
           >

@@ -1,23 +1,23 @@
 import { useEffect, useState } from 'react'
-import { ExternalLink, Puzzle, Settings2 } from 'lucide-react'
+import { Check, Settings2 } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { toast } from 'sonner'
+import { cn } from '@/lib/class-names'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { GhosttyDiscoveryRow } from './GhosttyDiscoveryRow'
 import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { ThemeSlotControl, useThemeLooks } from './ThemeLookGallery'
-import { ThemeLookCarousel, openThemePluginDirectory } from './ThemeLookCarousel'
+import { useThemeLooks } from './ThemeLookGallery'
+import { ThemeLookCardPreview } from './ThemeLookPreview'
 import { ThemeModeControl } from './ThemeModeControl'
-import { themeLookSettingsUpdate } from './onboarding-theme-look-settings'
 import { terminalConfigImportSettingsUpdate } from '../../../../shared/terminal/appearance/terminal-config-import-preview'
 import type { TerminalConfigImportPreview } from '../../../../shared/terminal/appearance/terminal-config-import-preview'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { DiscoveryStatusEmitted } from '../../../../shared/onboarding/onboarding-state-types'
-import type { ThemeLook, ThemeLookBase } from './onboarding-theme-looks'
+import { builtInThemeLookId, type ThemeLook, type ThemeLookBase } from './onboarding-theme-looks'
 
 type ThemeStepProps = {
   theme: GlobalSettings['theme']
@@ -35,8 +35,25 @@ export function applyOnboardingThemeSelection(
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
 ): void {
   onThemeChange(id)
-  // Persist immediately so later onboarding setting writes cannot reapply the old theme.
-  void updateSettings({ theme: id })
+  // 复位内置纯净外观，避免第三方插件主题槽位残留导致与 Coco 壳层串色
+  void updateSettings({
+    theme: id,
+    pluginAppThemeDark: null,
+    pluginAppThemeLight: null
+  })
+}
+
+export function pickBuiltInOnboardingLooks(looks: {
+  light: readonly ThemeLook[]
+  dark: readonly ThemeLook[]
+}): ThemeLook[] {
+  const lightBuiltIn = looks.light.find(
+    (look) => look.kind === 'built-in' || look.id === builtInThemeLookId('light')
+  )
+  const darkBuiltIn = looks.dark.find(
+    (look) => look.kind === 'built-in' || look.id === builtInThemeLookId('dark')
+  )
+  return [lightBuiltIn, darkBuiltIn].filter((look): look is ThemeLook => Boolean(look))
 }
 
 // Idle/detecting emit no telemetry; other states match the guarded DiscoveryStatusEmitted schema.
@@ -188,17 +205,12 @@ export function ThemeStep({
 
   const systemPrefersDark = useSystemPrefersDark()
   const osBase: ThemeLookBase = systemPrefersDark ? 'dark' : 'light'
-  const [systemSlot, setSystemSlot] = useState<ThemeLookBase | null>(null)
-  const { looks, selected, pluginTerminalThemes } = useThemeLooks(settings, lookBaseline)
-  // Why a slot picker under System: both looks persist, and only the OS chooses which one shows.
-  const base: ThemeLookBase = theme === 'system' ? (systemSlot ?? osBase) : theme
+  const { looks } = useThemeLooks(settings, lookBaseline)
+  const activeBase: ThemeLookBase = theme === 'system' ? osBase : theme
+  const builtInLooks = pickBuiltInOnboardingLooks(looks)
 
-  const pickLook = (look: ThemeLook): void => {
-    if (settings && lookBaseline) {
-      void updateSettings(
-        themeLookSettingsUpdate(look, settings, lookBaseline, pluginTerminalThemes)
-      )
-    }
+  const handlePickBuiltInBase = (base: ThemeLookBase): void => {
+    applyOnboardingThemeSelection(base, onThemeChange, updateSettings)
   }
 
   return (
@@ -210,32 +222,56 @@ export function ThemeStep({
         <ThemeModeControl
           value={theme}
           onChange={(id) => {
-            setSystemSlot(null)
             applyOnboardingThemeSelection(id, onThemeChange, updateSettings)
           }}
         />
       </section>
 
-      <ThemeLookCarousel
-        looks={looks[base]}
-        selectedId={selected[base]}
-        onPick={pickLook}
-        ariaLabel={
-          base === 'dark'
-            ? t('components.onboarding.theme.looks.darkLooks', 'Dark looks')
-            : t('components.onboarding.theme.looks.lightLooks', 'Light looks')
-        }
-        header={
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <ThemeSectionHeading title={t('components.onboarding.theme.looks.themes', 'Theme')} />
-            {theme === 'system' && (
-              <div className="w-60 shrink-0">
-                <ThemeSlotControl value={base} osBase={osBase} onChange={setSystemSlot} />
-              </div>
-            )}
-          </div>
-        }
-      />
+      <section className="space-y-2.5">
+        <ThemeSectionHeading title={t('components.onboarding.theme.looks.themes', 'Theme')} />
+        <div
+          role="group"
+          aria-label={t('components.onboarding.theme.looks.themes', 'Theme')}
+          className="grid grid-cols-2 gap-3"
+        >
+          {builtInLooks.map((look) => {
+            const selected = look.base === activeBase
+            const title = look.base === 'dark' ? 'Coco 深色' : 'Coco 浅色'
+            const caption =
+              theme === 'system' && selected
+                ? '内置 · 跟随系统当前生效'
+                : look.base === 'dark'
+                  ? '内置深色外观'
+                  : '内置浅色外观'
+            return (
+              <button
+                key={look.id}
+                type="button"
+                aria-pressed={selected}
+                data-theme-look={look.id}
+                className={cn(
+                  'rounded-lg border p-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
+                  selected ? 'border-foreground/60 bg-accent' : 'border-border hover:bg-accent/60'
+                )}
+                onClick={() => handlePickBuiltInBase(look.base)}
+              >
+                <div className="relative h-28 overflow-hidden rounded-md border border-border">
+                  <ThemeLookCardPreview palette={look.palette} />
+                  {selected && (
+                    <div className="absolute right-2 top-2 grid size-5 place-items-center rounded-full bg-foreground text-background shadow-sm">
+                      <Check className="size-3" strokeWidth={3} />
+                    </div>
+                  )}
+                </div>
+                <div className="truncate px-1 pt-2 text-sm font-medium text-foreground">
+                  {title}
+                </div>
+                <div className="truncate px-1 text-xs text-muted-foreground">{caption}</div>
+              </button>
+            )
+          })}
+        </div>
+      </section>
 
       <GhosttyDiscoveryRow
         discovery={discovery}
@@ -245,23 +281,6 @@ export function ThemeStep({
       />
 
       <div className="space-y-1.5 px-1 text-[12px] text-muted-foreground">
-        <div className="flex items-center gap-2">
-          <Puzzle className="size-3.5" />
-          <span>
-            {t(
-              'components.onboarding.theme.looks.pluginsHint',
-              'More themes are available as plugins.'
-            )}
-          </span>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline"
-            onClick={openThemePluginDirectory}
-          >
-            {t('components.onboarding.theme.looks.browseThemePlugins', 'Browse theme plugins')}
-            <ExternalLink className="size-3" />
-          </button>
-        </div>
         <div className="flex items-center gap-2">
           <Settings2 className="size-3.5" />
           <span>

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
 import {
   ArrowUp,
   ChevronDown,
@@ -29,7 +29,11 @@ import {
   resolveTuiAgentForCocoEntry
 } from './coco-native-chat-launcher'
 import { CocoAgentIcon } from './CocoAgentIcons'
-import { CocoComposerMenus, type ComposerDropdownKind } from './CocoComposerMenus'
+import {
+  CocoComposerMenus,
+  useComposerMenuDismiss,
+  type ComposerDropdownKind
+} from './CocoComposerMenus'
 import {
   CocoSlashSkillMenu,
   filterSlashSkills,
@@ -123,19 +127,17 @@ export function CocoCodexComposer(props: {
     return found?.label ?? currentModelId
   }, [currentAgent.kind, currentModelId, discoveredModels])
 
-  const allWorktrees = useMemo(() => {
-    const out: { id: string; displayName: string; branch: string }[] = []
-    for (const repo of repos) {
-      for (const wt of worktreesByRepo[repo.id] ?? []) {
-        out.push({
+  const allWorktrees = useMemo(
+    () =>
+      repos.flatMap((repo) =>
+        (worktreesByRepo[repo.id] ?? []).map((wt) => ({
           id: wt.id,
           displayName: wt.displayName || repo.displayName,
           branch: wt.branch || 'main'
-        })
-      }
-    }
-    return out
-  }, [repos, worktreesByRepo])
+        }))
+      ),
+    [repos, worktreesByRepo]
+  )
 
   const quotaSnapshot = useMemo(
     () => resolveCocoAgentQuota(currentAgent, rateLimits),
@@ -155,31 +157,8 @@ export function CocoCodexComposer(props: {
     [currentAgent.id, vaultSessions, claudeSummary, codexSummary, quotaSnapshot.shortBarText]
   )
 
-  useEffect(() => {
-    if (!openMenu) {
-      return
-    }
-    const handleOutside = (event: MouseEvent): void => {
-      if (
-        menuRef.current &&
-        event.target instanceof Node &&
-        !menuRef.current.contains(event.target)
-      ) {
-        setOpenMenu(null)
-      }
-    }
-    const handleEsc = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        setOpenMenu(null)
-      }
-    }
-    window.addEventListener('mousedown', handleOutside)
-    window.addEventListener('keydown', handleEsc)
-    return () => {
-      window.removeEventListener('mousedown', handleOutside)
-      window.removeEventListener('keydown', handleEsc)
-    }
-  }, [openMenu])
+  const closeMenu = useCallback(() => setOpenMenu(null), [])
+  useComposerMenuDismiss(openMenu, menuRef, closeMenu)
 
   const openPopoverAt = (kind: Exclude<DropdownKind, null>, target: HTMLElement): void => {
     if (openMenu === kind) {
@@ -200,6 +179,10 @@ export function CocoCodexComposer(props: {
       return
     }
     const fullPrompt = formatPromptWithAttachments(clean, attachedFiles)
+    if (!worktreeId && allWorktrees.length === 0) {
+      onExecuteAgentPrompt(currentAgent, fullPrompt, null)
+      return
+    }
     const session = recordUserMessage(fullPrompt, { worktreeId, branch: branchName })
     setDraft('')
     onExecuteAgentPrompt(currentAgent, fullPrompt, session)
