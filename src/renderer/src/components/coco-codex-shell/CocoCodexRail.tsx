@@ -7,7 +7,7 @@ import {
   type CocoShellSection
 } from './coco-codex-shell-store'
 import { resolveCocoAgentQuota } from './coco-codex-quota-helper'
-import { CocoAgentIcon } from './CocoAgentIcons'
+import { CocoQuotaPopoverContent, useCocoQuotaActions } from './CocoQuotaPopoverContent'
 
 type RailPopoverKind = 'usage' | 'account' | null
 
@@ -21,10 +21,8 @@ export function CocoCodexRail(): React.JSX.Element {
 
   const rateLimits = useAppStore((s) => s.rateLimits)
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
-  const refreshRateLimits = useAppStore((s) => s.refreshRateLimits)
 
   const [openPopover, setOpenPopover] = useState<RailPopoverKind>(null)
-  const [refreshing, setRefreshing] = useState(false)
   const [appVersion, setAppVersion] = useState('')
   const popoverRef = useRef<HTMLDivElement | null>(null)
 
@@ -101,25 +99,13 @@ export function CocoCodexRail(): React.JSX.Element {
     useAppStore.getState().openHealthPage()
   }
 
+  const { refreshing, refreshQuota, openAgentSettings } = useCocoQuotaActions(currentAgent.id)
+
   const handleToggleUsage = (): void => {
     const next = openPopover === 'usage' ? null : 'usage'
     setOpenPopover(next)
     if (next === 'usage') {
       void fetchRateLimits()
-    }
-  }
-
-  const handleManualRefreshUsage = async (): Promise<void> => {
-    if (refreshing) {
-      return
-    }
-    setRefreshing(true)
-    try {
-      await (currentAgent.id === 'claude' || currentAgent.id === 'codex'
-        ? refreshRateLimits([currentAgent.id])
-        : refreshRateLimits())
-    } finally {
-      setRefreshing(false)
     }
   }
 
@@ -191,62 +177,20 @@ export function CocoCodexRail(): React.JSX.Element {
         <div
           ref={popoverRef}
           className="coco-v2-popover"
-          style={{ left: 56, bottom: 54, width: 292 }}
+          style={{ left: 56, bottom: 54, width: 308 }}
           role="dialog"
           aria-label="当前代理额度"
         >
-          <div className="coco-v2-popover-row">
-            <span className="coco-v2-item-main">
-              <CocoAgentIcon agent={currentAgent} />
-              <span className="coco-v2-item-title">{currentAgent.name}</span>
-            </span>
-            {usageInfo.canRefresh ? (
-              <button
-                type="button"
-                className="coco-v2-icon-btn"
-                title="按需刷新本机额度"
-                aria-label="按需刷新本机额度"
-                onClick={() => void handleManualRefreshUsage()}
-              >
-                <RefreshCw size={13} />
-              </button>
-            ) : null}
-          </div>
-          <div className="coco-v2-popover-title">{usageInfo.sourceLabel}</div>
-          <div className="coco-v2-popover-row">
-            <span className="coco-v2-item-title">{usageInfo.primaryLabel}</span>
-            <span className="coco-v2-item-meta">{usageInfo.primaryValue}</span>
-          </div>
-          <div className="coco-v2-popover-row">
-            <span>{usageInfo.secondaryLabel}</span>
-            <span className="coco-v2-item-meta">{usageInfo.secondaryValue}</span>
-          </div>
-          {usageInfo.buckets.length > 0 ? (
-            <>
-              <div className="coco-v2-popover-divider" />
-              {usageInfo.buckets.map((bucket) => (
-                <div key={bucket.name} className="coco-v2-popover-row">
-                  <span className="coco-v2-item-title" title={bucket.name}>
-                    {bucket.name}
-                  </span>
-                  <span className="coco-v2-item-meta">{bucket.remainText}</span>
-                </div>
-              ))}
-            </>
-          ) : null}
-          <div className="coco-v2-popover-divider" />
-          <div className="coco-v2-popover-note">{usageInfo.complianceNote}</div>
-          <button
-            type="button"
-            className="coco-v2-popover-btn"
-            onClick={() => {
-              setActiveSettingsTab('agents')
-              handleSelectSection('settings')
+          <CocoQuotaPopoverContent
+            agent={currentAgent}
+            usageInfo={usageInfo}
+            refreshing={refreshing}
+            onRefresh={() => void refreshQuota()}
+            onOpenAgentSettings={() => {
+              setOpenPopover(null)
+              openAgentSettings()
             }}
-          >
-            <span>管理代理与 API Key</span>
-            <Settings size={14} />
-          </button>
+          />
         </div>
       ) : null}
 

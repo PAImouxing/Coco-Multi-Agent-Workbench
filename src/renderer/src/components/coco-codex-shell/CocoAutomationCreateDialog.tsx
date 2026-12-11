@@ -196,7 +196,7 @@ export function CocoAutomationCreateDialog(props: {
         </div>
 
         <div className="coco-v2-field">
-          <span className="coco-v2-field-label">调度规则预览（iCalendar RRULE）</span>
+          <span className="coco-v2-field-label">调度规则预览</span>
           <input className="coco-v2-input coco-v2-input-mono" readOnly value={rrulePreview} />
         </div>
 

@@ -2,56 +2,137 @@ import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-va
 import type {
   ProviderRateLimits,
   RateLimitBucket,
-  RateLimitState
+  RateLimitState,
+  RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CocoAgentEntry } from './coco-codex-shell-types'
+
+export type CocoQuotaBucketItem = {
+  name: string
+  remainPercent: number | null
+  remainText: string
+  resetText: string
+}
 
 export type CocoAgentQuotaSnapshot = {
   sourceLabel: string
   primaryLabel: string
   primaryValue: string
+  primaryRemainPercent: number | null
+  primaryResetText: string
   secondaryLabel: string
   secondaryValue: string
+  secondaryRemainPercent: number | null
+  secondaryResetText: string
   shortBarText: string
-  buckets: { name: string; remainText: string; resetText: string }[]
+  buckets: CocoQuotaBucketItem[]
   complianceNote: string
   canRefresh: boolean
 }
 
-function toRemainText(usedPercent: number | undefined): string {
+function toRemainPercent(usedPercent: number | undefined): number | null {
   if (typeof usedPercent !== 'number' || Number.isNaN(usedPercent)) {
+    return null
+  }
+  return Math.max(0, Math.min(100, Math.round((100 - usedPercent) * 10) / 10))
+}
+
+function toRemainText(usedPercent: number | undefined): string {
+  const remain = toRemainPercent(usedPercent)
+  if (remain === null) {
     return '待读取'
   }
-  const remain = Math.max(0, Math.min(100, Math.round((100 - usedPercent) * 10) / 10))
   return `剩余 ${remain}%`
 }
 
 function toShortPct(usedPercent: number | undefined): string {
-  if (typeof usedPercent !== 'number' || Number.isNaN(usedPercent)) {
+  const remain = toRemainPercent(usedPercent)
+  if (remain === null) {
     return '--'
   }
-  const remain = Math.max(0, Math.min(100, Math.round((100 - usedPercent) * 10) / 10))
   return `${remain}%`
 }
 
-function normalizeBuckets(buckets: readonly RateLimitBucket[] | undefined): {
-  name: string
-  remainText: string
-  resetText: string
-}[] {
+export function formatQuotaResetText(
+  window: Pick<RateLimitWindow, 'resetsAt' | 'resetDescription'> | null | undefined,
+  nowMs: number = Date.now()
+): string {
+  if (!window) {
+    return ''
+  }
+  const desc = window.resetDescription?.trim()
+  if (desc) {
+    return desc
+  }
+  if (typeof window.resetsAt !== 'number' || !Number.isFinite(window.resetsAt)) {
+    return ''
+  }
+  const diffMs = window.resetsAt - nowMs
+  if (diffMs <= 0) {
+    return '即将重置'
+  }
+  const totalMinutes = Math.max(1, Math.ceil(diffMs / 60_000))
+  if (totalMinutes < 60) {
+    return `${totalMinutes}m 后重置`
+  }
+  const totalHours = Math.floor(totalMinutes / 60)
+  const remMinutes = totalMinutes % 60
+  if (totalHours < 24) {
+    return remMinutes > 0 ? `${totalHours}h ${remMinutes}m 后重置` : `${totalHours}h 后重置`
+  }
+  const days = Math.floor(totalHours / 24)
+  const remHours = totalHours % 24
+  return remHours > 0 ? `${days}d ${remHours}h 后重置` : `${days}d 后重置`
+}
+
+export function formatQuotaBucketName(rawName: string): string {
+  return rawName
+    .replace(/\s*·\s*Five Hour$/i, ' · 5h')
+    .replace(/\s*·\s*Weekly$/i, ' · 周')
+    .replace(/\s*·\s*Monthly$/i, ' · 月')
+}
+
+function normalizeBuckets(
+  buckets: readonly RateLimitBucket[] | undefined,
+  nowMs: number
+): CocoQuotaBucketItem[] {
   if (!buckets || buckets.length === 0) {
     return []
   }
-  return buckets.slice(0, 4).map((b) => ({
-    name: b.name,
+  return buckets.map((b) => ({
+    name: formatQuotaBucketName(b.name),
+    remainPercent: toRemainPercent(b.usedPercent),
     remainText: toRemainText(b.usedPercent),
-    resetText: b.resetDescription || ''
+    resetText: formatQuotaResetText(b, nowMs)
   }))
+}
+
+function buildWindowShortBarText(
+  session: RateLimitWindow | null | undefined,
+  weekly: RateLimitWindow | null | undefined,
+  fallbackBucket: RateLimitBucket | null = null
+): string {
+  const hasSession = toRemainPercent(session?.usedPercent) !== null
+  const hasWeekly = toRemainPercent(weekly?.usedPercent) !== null
+  if (hasSession && hasWeekly) {
+    return `5h 剩 ${toShortPct(session?.usedPercent)} · 周 剩 ${toShortPct(weekly?.usedPercent)}`
+  }
+  if (hasSession) {
+    return `5h 剩 ${toShortPct(session?.usedPercent)}`
+  }
+  if (hasWeekly) {
+    return `周 剩 ${toShortPct(weekly?.usedPercent)}`
+  }
+  if (fallbackBucket && toRemainPercent(fallbackBucket.usedPercent) !== null) {
+    return `额度 剩 ${toShortPct(fallbackBucket.usedPercent)}`
+  }
+  return '5h 剩 -- · 周 剩 --'
 }
 
 export function resolveCocoAgentQuota(
   agent: CocoAgentEntry,
-  rateLimits: RateLimitState
+  rateLimits: RateLimitState,
+  nowMs: number = Date.now()
 ): CocoAgentQuotaSnapshot {
   if (agent.id === 'claude') {
     const data: ProviderRateLimits | null = rateLimits.claude
@@ -59,10 +140,14 @@ export function resolveCocoAgentQuota(
       sourceLabel: 'Claude Code（本机官方 CLI / 缓存）',
       primaryLabel: '5 小时用量上限',
       primaryValue: toRemainText(data?.session?.usedPercent),
+      primaryRemainPercent: toRemainPercent(data?.session?.usedPercent),
+      primaryResetText: formatQuotaResetText(data?.session, nowMs),
       secondaryLabel: '每周限额',
       secondaryValue: toRemainText(data?.weekly?.usedPercent),
-      shortBarText: `5h 剩 ${toShortPct(data?.session?.usedPercent)} · 周 剩 ${toShortPct(data?.weekly?.usedPercent)}`,
-      buckets: normalizeBuckets(data?.buckets),
+      secondaryRemainPercent: toRemainPercent(data?.weekly?.usedPercent),
+      secondaryResetText: formatQuotaResetText(data?.weekly, nowMs),
+      shortBarText: buildWindowShortBarText(data?.session, data?.weekly),
+      buckets: normalizeBuckets(data?.buckets, nowMs),
       complianceNote: '遵循 Anthropic 2026 ToS：仅读本机官方 CLI 状态，禁提取 OAuth 反代。',
       canRefresh: true
     }
@@ -75,10 +160,14 @@ export function resolveCocoAgentQuota(
       sourceLabel: `Codex${planTag}（本机官方 CLI / 缓存）`,
       primaryLabel: '5 小时用量上限',
       primaryValue: toRemainText(data?.session?.usedPercent),
+      primaryRemainPercent: toRemainPercent(data?.session?.usedPercent),
+      primaryResetText: formatQuotaResetText(data?.session, nowMs),
       secondaryLabel: '每周限额',
       secondaryValue: toRemainText(data?.weekly?.usedPercent),
-      shortBarText: `5h 剩 ${toShortPct(data?.session?.usedPercent)} · 周 剩 ${toShortPct(data?.weekly?.usedPercent)}`,
-      buckets: normalizeBuckets(data?.buckets),
+      secondaryRemainPercent: toRemainPercent(data?.weekly?.usedPercent),
+      secondaryResetText: formatQuotaResetText(data?.weekly, nowMs),
+      shortBarText: buildWindowShortBarText(data?.session, data?.weekly),
+      buckets: normalizeBuckets(data?.buckets, nowMs),
       complianceNote: '遵循 OpenAI 2026 ToS：按需读取本机 CLI 额度，不后台静默高频轮询。',
       canRefresh: true
     }
@@ -86,36 +175,29 @@ export function resolveCocoAgentQuota(
 
   if (agent.id === 'antigravity') {
     const data: ProviderRateLimits | null = rateLimits.antigravity
-    const buckets = normalizeBuckets(data?.buckets)
+    const buckets = normalizeBuckets(data?.buckets, nowMs)
     const minRemainBucket =
       data?.buckets && data.buckets.length > 0
         ? data.buckets.reduce((worst, cur) => (cur.usedPercent > worst.usedPercent ? cur : worst))
         : null
-    const primaryVal =
-      typeof data?.session?.usedPercent === 'number'
-        ? toRemainText(data.session.usedPercent)
-        : minRemainBucket
-          ? toRemainText(minRemainBucket.usedPercent)
-          : '待读取'
-    const secondaryVal =
-      typeof data?.weekly?.usedPercent === 'number'
-        ? toRemainText(data.weekly.usedPercent)
-        : buckets.length > 0
-          ? `${buckets.length} 个模型池在线`
-          : '待读取'
-    const shortPct =
-      typeof data?.session?.usedPercent === 'number'
-        ? toShortPct(data.session.usedPercent)
-        : minRemainBucket
-          ? toShortPct(minRemainBucket.usedPercent)
-          : '--'
+    const hasSession = toRemainPercent(data?.session?.usedPercent) !== null
+    const hasWeekly = toRemainPercent(data?.weekly?.usedPercent) !== null
+    const primarySource = hasSession ? data?.session : minRemainBucket
     return {
       sourceLabel: 'Antigravity（官方 agy CLI / 模型池）',
-      primaryLabel: minRemainBucket ? `当前最低池（${minRemainBucket.name}）` : '当前窗口额度',
-      primaryValue: primaryVal,
-      secondaryLabel: '模型池状态',
-      secondaryValue: secondaryVal,
-      shortBarText: `最低池剩 ${shortPct} · ${buckets.length || 0} 池`,
+      primaryLabel: hasSession ? '5 小时用量上限' : '当前可用额度',
+      primaryValue: toRemainText(primarySource?.usedPercent),
+      primaryRemainPercent: toRemainPercent(primarySource?.usedPercent),
+      primaryResetText: formatQuotaResetText(primarySource, nowMs),
+      secondaryLabel: hasWeekly ? '每周限额' : '模型池状态',
+      secondaryValue: hasWeekly
+        ? toRemainText(data?.weekly?.usedPercent)
+        : buckets.length > 0
+          ? `${buckets.length} 个模型池在线`
+          : '待读取',
+      secondaryRemainPercent: hasWeekly ? toRemainPercent(data?.weekly?.usedPercent) : null,
+      secondaryResetText: hasWeekly ? formatQuotaResetText(data?.weekly, nowMs) : '',
+      shortBarText: buildWindowShortBarText(data?.session, data?.weekly, minRemainBucket),
       buckets,
       complianceNote: '遵循 Google 2026 ToS：仅走未修改 agy / 官方 API Key，严禁抽取 Token。',
       canRefresh: true
@@ -127,8 +209,12 @@ export function resolveCocoAgentQuota(
       sourceLabel: `${agent.name}（内置浏览器人工访问）`,
       primaryLabel: '网页端额度',
       primaryValue: '请在页面查看',
+      primaryRemainPercent: null,
+      primaryResetText: '',
       secondaryLabel: '防封合规',
       secondaryValue: '不抓取 Cookie',
+      secondaryRemainPercent: null,
+      secondaryResetText: '',
       shortBarText: '网页端 · 人工访问',
       buckets: [],
       complianceNote: '严格遵守防封红线：仅通过内置浏览器人工交互，不截获登录态。',
@@ -140,8 +226,12 @@ export function resolveCocoAgentQuota(
     sourceLabel: `${agent.name}（自定义 CLI）`,
     primaryLabel: '计费模式',
     primaryValue: '本机 CLI',
+    primaryRemainPercent: null,
+    primaryResetText: '',
     secondaryLabel: '状态',
     secondaryValue: '无额外轮询开销',
+    secondaryRemainPercent: null,
+    secondaryResetText: '',
     shortBarText: '自定义 CLI',
     buckets: [],
     complianceNote: '使用用户本机已安装的官方 CLI，无第三方反代风险。',
@@ -196,11 +286,11 @@ export function buildComposerUsageMetrics(params: {
   claudeSummary?: { inputTokens: number; outputTokens: number; cacheReadTokens: number } | null
   codexSummary?: { totalTokens: number; inputTokens: number; cachedInputTokens: number } | null
   shortBarText: string
-}): { tokenLabel: string; limitLabel: string } {
+}): { tokenLabel: string | null; limitLabel: string } {
   const { agentId, vaultSessions, claudeSummary, codexSummary, shortBarText } = params
   const vaultTotal = sumVaultTokensForAgent(vaultSessions, agentId)
   let totalTok = vaultTotal
-  let cacheRateText = vaultTotal > 0 ? '本机实测' : '暂无历史统计'
+  let cacheRateText = '本机统计'
   if (agentId === 'claude' && claudeSummary) {
     totalTok = Math.max(totalTok, claudeSummary.inputTokens + claudeSummary.outputTokens)
     const totalIn = claudeSummary.inputTokens + claudeSummary.cacheReadTokens
@@ -217,8 +307,7 @@ export function buildComposerUsageMetrics(params: {
     }
   }
   return {
-    tokenLabel:
-      totalTok > 0 ? `${formatCompactTokens(totalTok)} tok · ${cacheRateText}` : cacheRateText,
+    tokenLabel: totalTok > 0 ? `${formatCompactTokens(totalTok)} tok · ${cacheRateText}` : null,
     limitLabel: shortBarText
   }
 }

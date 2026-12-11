@@ -136,7 +136,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
     [vaultSessions, recentSessions, hiddenVaultKeys]
   )
   const topVaultSessions = useMemo(
-    () => (showExternalVaultHistory ? availableVaultSessions.slice(0, 8) : []),
+    () => (showExternalVaultHistory ? availableVaultSessions : []),
     [showExternalVaultHistory, availableVaultSessions]
   )
   const allWorktrees = useMemo(

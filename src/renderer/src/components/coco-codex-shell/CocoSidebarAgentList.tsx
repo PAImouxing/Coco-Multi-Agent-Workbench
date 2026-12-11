@@ -77,16 +77,14 @@ export function CocoSidebarAgentList(props: {
               >
                 <X size={12} />
               </button>
-            ) : isSelected ? (
-              <span
-                className="coco-v2-status-dot"
-                data-ready={cliInstalled === false ? 'false' : 'true'}
-                aria-label={statusTitle}
-              />
+            ) : agent.kind === 'web' ? (
+              <span className="coco-v2-item-meta">网页端</span>
+            ) : cliInstalled === false ? (
+              <span className="coco-v2-item-meta">未安装</span>
+            ) : cliInstalled === true ? (
+              <span className="coco-v2-status-dot" data-ready="true" aria-label={statusTitle} />
             ) : (
-              <span className="coco-v2-item-meta">
-                {agent.kind === 'web' ? '网页端' : cliInstalled === false ? '未安装' : 'CLI'}
-              </span>
+              <span className="coco-v2-item-meta">检测中</span>
             )}
           </div>
         )

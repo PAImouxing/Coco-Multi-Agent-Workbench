@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { CocoAgentEntry, CocoRecentSession } from './coco-codex-shell-store'
 import { mapVaultAgentToCocoAgentId } from './coco-codex-quota-helper'
@@ -47,6 +47,10 @@ export function CocoSidebarRecentSection(props: {
     onContextMenu
   } = props
 
+  const [showAllExternalVault, setShowAllExternalVault] = useState(false)
+  const displayedVaultSessions = showAllExternalVault
+    ? topVaultSessions
+    : topVaultSessions.slice(0, 8)
   const totalDisplayed = visibleSessions.length + topVaultSessions.length
 
   return (
@@ -143,7 +147,7 @@ export function CocoSidebarRecentSection(props: {
         )
       })}
 
-      {topVaultSessions.map((vs) => {
+      {displayedVaultSessions.map((vs) => {
         const mappedAgentId = mapVaultAgentToCocoAgentId(vs.agent)
         const boundAgent = agentMap.get(mappedAgentId) ?? fallbackAgent
         const label = formatVaultSessionDisplayTitle(vs, boundAgent.name)
@@ -178,6 +182,20 @@ export function CocoSidebarRecentSection(props: {
           </button>
         )
       })}
+
+      {showExternalVaultHistory && topVaultSessions.length > 8 ? (
+        <button
+          type="button"
+          className="coco-v2-archived-toggle"
+          onClick={() => setShowAllExternalVault((v) => !v)}
+        >
+          <span>
+            {showAllExternalVault
+              ? '收起至最近 8 条本机历史'
+              : `展开其余 ${topVaultSessions.length - displayedVaultSessions.length} 条本机历史`}
+          </span>
+        </button>
+      ) : null}
     </>
   )
 }

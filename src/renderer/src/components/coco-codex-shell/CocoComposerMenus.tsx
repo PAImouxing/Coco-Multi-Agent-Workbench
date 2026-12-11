@@ -1,13 +1,22 @@
 import React, { useEffect } from 'react'
 import { Check, Folder, FolderPlus } from 'lucide-react'
 import { CocoAgentIcon } from './CocoAgentIcons'
+import { CocoQuotaPopoverContent } from './CocoQuotaPopoverContent'
+import type { CocoAgentQuotaSnapshot } from './coco-codex-quota-helper'
 import {
   DEFAULT_MODEL_SENTINEL,
   type CocoAgentEntry,
   type CocoThinkingLevel
 } from './coco-codex-shell-store'
 
-export type ComposerDropdownKind = 'agent' | 'model' | 'thinking' | 'trayMore' | 'project' | null
+export type ComposerDropdownKind =
+  | 'agent'
+  | 'model'
+  | 'thinking'
+  | 'trayMore'
+  | 'project'
+  | 'quota'
+  | null
 
 export function useComposerMenuDismiss(
   openMenu: ComposerDropdownKind,
@@ -69,6 +78,10 @@ export function CocoComposerMenus(props: {
   onOpenTerminal: () => void
   onOpenDiff: () => void
   onOpenPreview: () => void
+  quotaSnapshot: CocoAgentQuotaSnapshot
+  refreshingQuota: boolean
+  onRefreshQuota: () => void
+  onOpenAgentSettings: () => void
 }): React.JSX.Element | null {
   const {
     openMenu,
@@ -90,7 +103,11 @@ export function CocoComposerMenus(props: {
     onSelectThinking,
     onOpenTerminal,
     onOpenDiff,
-    onOpenPreview
+    onOpenPreview,
+    quotaSnapshot,
+    refreshingQuota,
+    onRefreshQuota,
+    onOpenAgentSettings
   } = props
 
   if (openMenu === 'project') {
@@ -101,24 +118,26 @@ export function CocoComposerMenus(props: {
         style={{ left: menuPos.left, bottom: menuPos.bottom, minWidth: 224 }}
         role="menu"
       >
-        <div className="coco-v2-popover-title">切换项目 / Worktree</div>
-        {allWorktrees.slice(0, 10).map((wt) => (
-          <button
-            key={wt.id}
-            type="button"
-            className="coco-v2-popover-btn"
-            onClick={() => {
-              onSelectWorktree(wt.id)
-              onClose()
-            }}
-          >
-            <span className="coco-v2-item-main">
-              <Folder size={13} />
-              <span className="coco-v2-item-title">{wt.displayName}</span>
-            </span>
-            <span className="coco-v2-item-meta">{wt.branch}</span>
-          </button>
-        ))}
+        <div className="coco-v2-popover-title">切换项目 / 分支</div>
+        <div className="coco-v2-popover-scroll">
+          {allWorktrees.map((wt) => (
+            <button
+              key={wt.id}
+              type="button"
+              className="coco-v2-popover-btn"
+              onClick={() => {
+                onSelectWorktree(wt.id)
+                onClose()
+              }}
+            >
+              <span className="coco-v2-item-main">
+                <Folder size={13} />
+                <span className="coco-v2-item-title">{wt.displayName}</span>
+              </span>
+              <span className="coco-v2-item-meta">{wt.branch}</span>
+            </button>
+          ))}
+        </div>
         <div className="coco-v2-popover-divider" />
         <button
           type="button"
@@ -248,7 +267,7 @@ export function CocoComposerMenus(props: {
         style={{ left: menuPos.left, bottom: menuPos.bottom, minWidth: 196 }}
         role="menu"
       >
-        <div className="coco-v2-popover-title">原生工作区能力</div>
+        <div className="coco-v2-popover-title">工作区快捷工具</div>
         <button
           type="button"
           className="coco-v2-popover-btn"
@@ -257,7 +276,7 @@ export function CocoComposerMenus(props: {
             onOpenCreateWorktree()
           }}
         >
-          <span>新建 Worktree 分支</span>
+          <span>新建隔离分支（Worktree）</span>
         </button>
         <button
           type="button"
@@ -267,7 +286,7 @@ export function CocoComposerMenus(props: {
             onOpenTerminal()
           }}
         >
-          <span>打开真 PTY 终端</span>
+          <span>打开终端</span>
         </button>
         <button
           type="button"
@@ -289,6 +308,29 @@ export function CocoComposerMenus(props: {
         >
           <span>打开内置网页预览</span>
         </button>
+      </div>
+    )
+  }
+
+  if (openMenu === 'quota') {
+    return (
+      <div
+        ref={menuRef}
+        className="coco-v2-popover"
+        style={{ left: menuPos.left, bottom: menuPos.bottom, width: 308 }}
+        role="dialog"
+        aria-label="当前代理额度明细"
+      >
+        <CocoQuotaPopoverContent
+          agent={currentAgent}
+          usageInfo={quotaSnapshot}
+          refreshing={refreshingQuota}
+          onRefresh={onRefreshQuota}
+          onOpenAgentSettings={() => {
+            onClose()
+            onOpenAgentSettings()
+          }}
+        />
       </div>
     )
   }

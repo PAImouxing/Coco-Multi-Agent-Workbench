@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.15-2563EB?style=flat" alt="最新版本：v1.2.15" /></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.16-2563EB?style=flat" alt="最新版本：v1.2.16" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-4493F8?style=flat" alt="支持平台：Windows x64" />
   <img src="https://img.shields.io/badge/ToS--Compliant-2026%20%E5%90%88%E8%A7%84-10B981?style=flat" alt="2026 合规" />
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="许可证：MIT" /></a>
@@ -23,7 +23,7 @@
 </p>
 
 <h3 align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>下载 Windows 安装包（v1.2.15）</ins></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>下载 Windows 安装包（v1.2.16）</ins></a>
 </h3>
 
 <p align="center">
@@ -128,6 +128,7 @@ node config/scripts/static-analysis/repository-layout/check-readme-local-links.m
 
 ## 近期版本亮点
 
+- **v1.2.16** — 重构输入框底栏额度为统一可点击 `5h / 周` 胶囊并原地展开全量模型池进度条与重置倒计时，打通离线历史统计并消除无历史噪音，补齐全站 8 处暗色穿帮，统一左侧代理状态口径、解除两处静默截断，并完成仓库瘦身与专属 `Coco Verify` CI。
 - **v1.2.15** — 完成干净 Windows 首次引导同步（默认代理与打开方式直通 Coco v2）、亮/暗双模式视觉与滚动条清零、账户菜单与关于页双入口接入环境体检中心、全新默认工作区迁移至 `%USERPROFILE%\coco\workspaces` 以及仓库合规门禁收口。
 - **v1.2.11–v1.2.14** — 落地定稿版 Coco v2 工作台（3 入口左轨 + 底栏定时总控条）、多 Bot 树形协同与右侧成员配置抽屉、自定义中心拆分「技能 / 插件与主题」并接入双源真实技能发现，以及响度归一化的通知音效。
 - **v1.2.6** — 全栈极限瘦身与性能重构：Windows 安装包体积腰斩 **53.7%**（`331 MB → 153 MB`）、冷启动耗时降低 **47.6%**，侧栏新增桌面级 `Shift/Ctrl` 多选与右键批量归档/删除。

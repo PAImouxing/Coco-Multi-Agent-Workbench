@@ -2,8 +2,6 @@ import React, { useCallback, useMemo, useRef, useState } from 'react'
 import {
   ArrowUp,
   ChevronDown,
-  Clock,
-  Database,
   Ellipsis,
   Folder,
   Paperclip,
@@ -29,6 +27,7 @@ import {
   resolveTuiAgentForCocoEntry
 } from './coco-native-chat-launcher'
 import { CocoAgentIcon } from './CocoAgentIcons'
+import { CocoComposerMetricsStrip, useCocoQuotaActions } from './CocoQuotaPopoverContent'
 import {
   CocoComposerMenus,
   useComposerMenuDismiss,
@@ -160,17 +159,27 @@ export function CocoCodexComposer(props: {
   const closeMenu = useCallback(() => setOpenMenu(null), [])
   useComposerMenuDismiss(openMenu, menuRef, closeMenu)
 
+  const {
+    refreshing: refreshingQuota,
+    refreshQuota,
+    openAgentSettings
+  } = useCocoQuotaActions(currentAgent.id)
+
   const openPopoverAt = (kind: Exclude<DropdownKind, null>, target: HTMLElement): void => {
     if (openMenu === kind) {
       setOpenMenu(null)
       return
     }
     const rect = target.getBoundingClientRect()
+    const reserveWidth = kind === 'quota' ? 324 : 240
     setMenuPos({
-      left: Math.max(16, Math.min(rect.left, window.innerWidth - 240)),
+      left: Math.max(16, Math.min(rect.left, window.innerWidth - reserveWidth)),
       bottom: window.innerHeight - rect.top + 8
     })
     setOpenMenu(kind)
+    if (kind === 'quota' && quotaSnapshot.canRefresh) {
+      void fetchRateLimits()
+    }
   }
 
   const handleSend = (): void => {
@@ -218,8 +227,8 @@ export function CocoCodexComposer(props: {
           <button
             type="button"
             className="coco-v2-tray-btn"
-            title="Worktree 与原生工具"
-            aria-label="Worktree 与原生工具"
+            title="工作区与快捷工具"
+            aria-label="工作区与快捷工具"
             onClick={(e) => openPopoverAt('trayMore', e.currentTarget)}
           >
             <Ellipsis size={14} />
@@ -325,23 +334,19 @@ export function CocoCodexComposer(props: {
                   type="button"
                   className="coco-v2-select-trigger"
                   onClick={togglePermissionMode}
-                  title="点击切换执行审批模式（真实下发至原生对话 permissionMode）"
+                  title="点击切换执行审批模式（确认后执行 / 自动执行）"
                 >
                   {permissionMode === 'approve' ? <ShieldCheck size={13} /> : <Zap size={13} />}
                   <span>{permissionMode === 'approve' ? '帮我批准' : '自动执行'}</span>
                 </button>
               ) : null}
 
-              <div className="coco-v2-metrics-strip" aria-label="当前代理真实指标">
-                <span className="coco-v2-metric-chip" title="本机真实累计 Token 与缓存命中率">
-                  <Database size={12} strokeWidth={1.7} />
-                  <span>{metrics.tokenLabel}</span>
-                </span>
-                <span className="coco-v2-metric-chip" title="当前代理额度（按需读取）">
-                  <Clock size={12} strokeWidth={1.7} />
-                  <span>{metrics.limitLabel}</span>
-                </span>
-              </div>
+              <CocoComposerMetricsStrip
+                tokenLabel={metrics.tokenLabel}
+                limitLabel={metrics.limitLabel}
+                quotaOpen={openMenu === 'quota'}
+                onToggleQuota={(target) => openPopoverAt('quota', target)}
+              />
             </div>
 
             <div className="coco-v2-composer-right">
@@ -405,6 +410,10 @@ export function CocoCodexComposer(props: {
         onOpenTerminal={onOpenTerminal}
         onOpenDiff={onOpenDiff}
         onOpenPreview={onOpenPreview}
+        quotaSnapshot={quotaSnapshot}
+        refreshingQuota={refreshingQuota}
+        onRefreshQuota={() => void refreshQuota()}
+        onOpenAgentSettings={openAgentSettings}
       />
     </div>
   )

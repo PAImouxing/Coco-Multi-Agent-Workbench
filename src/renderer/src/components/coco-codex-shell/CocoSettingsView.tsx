@@ -69,7 +69,7 @@ export function CocoSettingsView(): React.JSX.Element {
                 <SettingsGroup title="默认对话打开方式">
                   <SettingsRow
                     label="主输入框启动模式"
-                    description="决定在 Coco 主画布发送消息时优先进入结构化聊天界面，还是直接在真 PTY 终端启动官方 CLI。"
+                    description="决定在 Coco 主画布发送消息时优先进入结构化聊天界面，还是直接在内置终端启动官方 CLI。"
                     control={
                       <SettingsSegmentedControl
                         size="sm"

@@ -91,24 +91,26 @@ export function CocoSidebarPopovers(props: {
           style={{ left: 60, top: 46, width: 248 }}
           role="menu"
         >
-          <div className="coco-v2-popover-title">已导入项目（Worktree）</div>
+          <div className="coco-v2-popover-title">已导入项目</div>
           {allWorktrees.length === 0 ? (
             <div className="coco-v2-popover-note">暂未导入仓库，可点击下方立即导入本地项目。</div>
           ) : (
-            allWorktrees.slice(0, 10).map((wt) => (
-              <button
-                key={wt.id}
-                type="button"
-                className="coco-v2-popover-btn"
-                onClick={() => onSelectWorktree(wt.id)}
-              >
-                <span className="coco-v2-item-main">
-                  <FolderOpen size={14} />
-                  <span className="coco-v2-item-title">{wt.displayName}</span>
-                </span>
-                <span className="coco-v2-item-meta">{wt.branch}</span>
-              </button>
-            ))
+            <div className="coco-v2-popover-scroll">
+              {allWorktrees.map((wt) => (
+                <button
+                  key={wt.id}
+                  type="button"
+                  className="coco-v2-popover-btn"
+                  onClick={() => onSelectWorktree(wt.id)}
+                >
+                  <span className="coco-v2-item-main">
+                    <FolderOpen size={14} />
+                    <span className="coco-v2-item-title">{wt.displayName}</span>
+                  </span>
+                  <span className="coco-v2-item-meta">{wt.branch}</span>
+                </button>
+              ))}
+            </div>
           )}
           <div className="coco-v2-popover-divider" />
           <button
