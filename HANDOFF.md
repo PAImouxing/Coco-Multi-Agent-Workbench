@@ -1,16 +1,15 @@
 # Coco 热交接卡（开局唯一必读，硬上限 ≤ 4 KB）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-11` | 基线：`v1.4` | 状态：`#87`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-11` | 基线：`v1.4` | 状态：`#88`
 
 ## 1. 当前状态快照
 
-- **版本与提交**：`v1.2.12` 已发布（`main` 发版提交 **`5c8a40dbe78`**，业务提交 `fbd7d847540`，已推 `coco/main`）；本机 `C:\Users\amd\AppData\Local\Programs\coco\Coco.exe` 已静默装机并核验为 `1.2.12`（`161,079,067 B`）；线上 `PAImouxing/Coco-Releases` `v1.2.12`（`Latest`）3 资产 SHA256 与本地逐字节一致；旧动态壁纸仍在 `git stash`。
-- **当前已发版能力（`v1.2.12` / `#86`–`#87`）**：
-  - **画布与 55 图标识别**：欢迎空态改为对应代理图标（`22px`）+ 无下划线标题；55 款离线 AI 图标由 `coco-agent-icon-resolver.ts` 按域名/CLI/别名全站自动识别（单色暗色反色）。
-  - **协同抽屉与 P1.5**：左树点群进群设置、点总管/群员滑出 `420px` `CocoTeamMemberDrawer`（头像/13 预设/模型/只读/红线/总管防删），主画布全成员芯片区双向联动。
-  - **P0/P1/P2 升级**：P0 `coco-automation-guard.ts` 主进程强校验 API Key/轮数/连败熔断；P1 主输入框 `/` 技能补全与 CLI 就绪态；P2 全局 `Ctrl+K` `CocoCommandPalette`（含 IME 护栏）。
-  - **验收与提醒**：Vitest 9 套 50/50 全绿、5 TS 工程 0 错、`build:win` 全项校验通过；`.git/config` 的 `remote.coco.proxy` 仍为旧端口 `10809`（推送时以当前 `HTTPS_PROXY` 覆盖）；工作区原有 `config/scripts/compliance/` 未跟踪。
-- **后续方向**：按需补做隔离态亮/暗只读截屏实拍，或开启下一轮交互/功能迭代（先原型确认，过双栏卡口后再封装客户端）。
+- **版本与提交**：`v1.2.13` 已发布（`main` 发版提交 **`65aeef7ae4e`**，已推 `coco/main`）；本机 `C:\Users\amd\AppData\Local\Programs\coco\Coco.exe` 已静默装机并核验为 `1.2.13`（`161,084,688 B`），且已按授权彻底清空 `%APPDATA%\Coco` 进入全新首次启动态（未触碰 Orca）；线上 `PAImouxing/Coco-Releases` `v1.2.13`（`Latest`）3 资产 SHA256 与本地逐字节一致；旧动态壁纸仍在 `git stash`。
+- **最新已发版升级（`v1.2.13` / `#88`）**：
+  - **自定义中心拆分（方案 A）**：二级侧栏新增 `CocoSidebarCustomizeSection` 明确拆分「技能（Skills）」与「插件与主题」（顶栏与 `Ctrl+K` 同步直达）；「工作伙伴（Bots）」统一归口至「多 Bot 协同」（移除重复入口与上游 `NewBotDialog`）；插件页去 `MCP / CLI` 虚标。
+  - **本机技能双源聚合**：`CocoCustomizeView` 与主输入框 `/` 补全（`CocoSlashSkillMenu`）同步聚合 `skills.discover()` + `skills.listManagedInstalls()` 并新增「全部 / 本机发现 / 托管安装」轻筛选胶囊。
+  - **验收与提醒**：`oxlint-design-system` 0 错 0 警、`max-lines` 过、5 TS 工程 0 错、Vitest 9 套 51/51 全绿；`.git/config` 的 `remote.coco.proxy` 仍为旧端口 `10809`（推送需以环境 `HTTPS_PROXY` 覆盖）；工作区原有 `config/scripts/compliance/` 未跟踪。
+- **后续方向**：用户将以全新首次启动态体验 `v1.2.13` 并反馈排查问题；按需补做客户端隔离态亮/暗只读截屏实拍，或开启下一轮原型先行迭代。
 
 ## 2. 本项目核心红线（详见 `AGENTS.md`）
 
@@ -31,6 +30,6 @@
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先阅读 D:\软件\coco\HANDOFF.md（勿全量预载历史归档），首行注明「已核验 HANDOFF（Coco #87）」，严格遵守防封 ToS 红线、严禁用 Coco 客户端向任何真实代理发对话测试及全局双栏卡口（【挑刺与盲区】+【配套补齐】）。
-当前进度：Coco v1.2.12 已完成升版提交（5c8a40dbe78）、推送 coco/main、重打 Windows 安装包、本机静默装机（1.2.12）及 PAImouxing/Coco-Releases Latest 发布与 3 资产 SHA256 逐字节验真。待按需补做隔离态亮/暗只读截屏实拍，或开启下一轮原型/功能迭代。
+请先阅读 D:\软件\coco\HANDOFF.md（勿全量预载历史归档），首行注明「已核验 HANDOFF（Coco #88）」，严格遵守防封 ToS 红线、严禁用 Coco 客户端向任何真实代理发对话测试及全局双栏卡口（【挑刺与盲区】+【配套补齐】）。
+当前进度：Coco v1.2.13 已完成方案 A 封装（65aeef7ae4e，自定义二级侧栏拆分「技能 / 插件与主题」、Bots 归口多 Bot 协同、本机技能 discover+managed 双源聚合与 / 补全修复）、推送 coco/main、重打 Windows 安装包、本机静默装机并清空 %APPDATA%\Coco，且已发布 PAImouxing/Coco-Releases v1.2.13 Latest（3 资产 SHA256 逐字节一致）。待按用户全新首次启动体验反馈继续排查优化。
 ```
