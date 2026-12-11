@@ -11,10 +11,12 @@ export type NativeChatEmbeddedBridge = {
   isWorking: boolean
   canStop: boolean
   canSend: boolean
+  canCompact: boolean
   sendBlockedReason: string | null
   contextUsage: NativeChatContextUsageSummary | null
   send: (text: string) => boolean | 'queued' | Promise<boolean>
   stop: () => void
+  compact: () => Promise<{ ok: boolean; error: string | null }>
   setOption: (id: string, value: string) => Promise<boolean>
 }
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type {
@@ -29,22 +30,30 @@ export type CocoContextDiagnosticsModel = {
   setScope: (next: ContextDiagnosticsScope) => void
   hasActiveConversation: boolean
   overview: ActiveSessionContextOverview
+  liveContextRows: NativeChatContextUsageSummary['rows']
   localUsage: LocalUsageReport
   tokenSummary: CocoAgentTokenSummary
   snapshot: ContextDiagnosticsSnapshot | null
   refreshing: boolean
+  canCompact: boolean
+  compacting: boolean
+  compactNow: () => Promise<void>
   togglingGuardrail: ContextGuardrailKind | null
   guardrailError: string | null
   refreshContext: () => Promise<void>
   toggleGuardrail: (guardrail: ContextGuardrailKind, nextEnabled: boolean) => Promise<void>
 }
 
+const EMPTY_CONTEXT_ROWS: NativeChatContextUsageSummary['rows'] = []
+
 export function useCocoContextDiagnostics(params: {
   agentId: string
   popoverOpen: boolean
   liveContextUsage?: NativeChatContextUsageSummary | null
+  canCompact?: boolean
+  onCompact?: () => Promise<{ ok: boolean; error: string | null }>
 }): CocoContextDiagnosticsModel {
-  const { agentId, popoverOpen, liveContextUsage = null } = params
+  const { agentId, popoverOpen, liveContextUsage = null, canCompact = false, onCompact } = params
   const frontTab = useAppStore(selectFrontTab)
   const claudeSummary = useAppStore((s) => s.claudeUsageSummary)
   const codexSummary = useAppStore((s) => s.codexUsageSummary)
@@ -93,6 +102,7 @@ export function useCocoContextDiagnostics(params: {
   )
   const [snapshot, setSnapshot] = useState<ContextDiagnosticsSnapshot | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [compacting, setCompacting] = useState(false)
   const [togglingGuardrail, setTogglingGuardrail] = useState<ContextGuardrailKind | null>(null)
   const [guardrailError, setGuardrailError] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -207,15 +217,38 @@ export function useCocoContextDiagnostics(params: {
     [agentId, vaultSessions, localUsage, claudeSummary, codexSummary]
   )
 
+  const compactNow = useCallback(async () => {
+    if (compacting || !canCompact || !onCompact) {
+      return
+    }
+    setCompacting(true)
+    try {
+      const res = await onCompact()
+      if (res.ok) {
+        toast.success('已发起上下文压缩（/compact）')
+      } else {
+        toast.info(res.error || '当前对话暂不支持压缩上下文')
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '上下文压缩失败')
+    } finally {
+      setCompacting(false)
+    }
+  }, [compacting, canCompact, onCompact])
+
   return {
     scope,
     setScope,
     hasActiveConversation,
     overview,
+    liveContextRows: liveContextUsage?.rows ?? EMPTY_CONTEXT_ROWS,
     localUsage,
     tokenSummary,
     snapshot,
     refreshing,
+    canCompact: Boolean(canCompact && onCompact),
+    compacting,
+    compactNow,
     togglingGuardrail,
     guardrailError,
     refreshContext,

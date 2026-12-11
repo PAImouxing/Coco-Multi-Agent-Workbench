@@ -1,5 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Bell, BellOff, Check, Copy, Database, ShieldAlert, ShieldCheck, Timer } from 'lucide-react'
+import {
+  Bell,
+  BellOff,
+  Check,
+  Copy,
+  Database,
+  Minimize2,
+  ShieldAlert,
+  ShieldCheck,
+  Timer
+} from 'lucide-react'
 import {
   buildHandoffBriefMarkdown,
   formatByteSize,
@@ -28,8 +38,12 @@ export function CocoContextPopoverTab(props: {
     setScope,
     hasActiveConversation,
     overview,
+    liveContextRows,
     tokenSummary,
     snapshot,
+    canCompact,
+    compacting,
+    compactNow,
     togglingGuardrail,
     guardrailError,
     toggleGuardrail
@@ -190,6 +204,43 @@ export function CocoContextPopoverTab(props: {
         {overview.hasSession ? (
           <div className="coco-v2-ctx-meta" title={overview.sessionTitle}>
             来源：{overview.sessionTitle}
+          </div>
+        ) : null}
+
+        {overview.tokensReported ? (
+          <div className="coco-v2-ctx-baseline-row">
+            <span className="coco-v2-ctx-meta">
+              含 CLI 内置工具与规则底座，续聊热窗内自动复用提示词缓存。
+            </span>
+            {canCompact ? (
+              <button
+                type="button"
+                className="coco-v2-ctx-mini-btn"
+                disabled={compacting}
+                title="立即执行 /compact 压缩长对话历史上下文"
+                onClick={() => void compactNow()}
+              >
+                <Minimize2 size={11} />
+                <span>{compacting ? '压缩中…' : '压缩上下文'}</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {liveContextRows.length > 0 ? (
+          <div className="coco-v2-ctx-breakdown">
+            {liveContextRows.slice(0, 6).map((row, idx) => (
+              <div key={`${row.name}-${idx}`} className="coco-v2-ctx-breakdown-row">
+                <span className="coco-v2-ctx-breakdown-name" title={row.name}>
+                  {row.name}
+                  {row.deferred ? <span className="coco-v2-ctx-tag">按需</span> : null}
+                </span>
+                <span className="coco-v2-ctx-meta-inline">
+                  {formatCompactTokens(row.tokens)}
+                  {!row.deferred ? ` (${row.percentage}%)` : ''}
+                </span>
+              </div>
+            ))}
           </div>
         ) : null}
 

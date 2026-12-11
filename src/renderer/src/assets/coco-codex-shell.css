@@ -1801,6 +1801,46 @@
   font-variant-numeric: tabular-nums;
 }
 
+.coco-v2-ctx-baseline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.coco-v2-ctx-baseline-row .coco-v2-ctx-mini-btn {
+  flex-shrink: 0;
+}
+
+.coco-v2-ctx-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background-color: var(--coco-bg-canvas);
+  border: 1px solid var(--coco-border-hairline);
+}
+
+.coco-v2-ctx-breakdown-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+}
+
+.coco-v2-ctx-breakdown-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--coco-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .coco-v2-ctx-advice {
   padding: 6px 8px;
   border-radius: 7px;

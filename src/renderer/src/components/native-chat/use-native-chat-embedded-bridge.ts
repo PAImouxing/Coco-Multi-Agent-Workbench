@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo } from 'react'
 import { summarizeContextUsage } from '../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { StructuredAgentContextUsage } from '../../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
+import type { AgentSessionConversationCommand } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
+import type { StructuredAgentSessionCommandOutcome } from '../../../../shared/agent-session/view/structured-agent-session-composer'
 import type { NativeChatEmbeddedHostOptions } from './native-chat-view-types'
 
 export function useNativeChatEmbeddedBridge(
@@ -17,6 +19,8 @@ export function useNativeChatEmbeddedBridge(
   transport: {
     send: (text: string, attachments: []) => boolean | 'queued' | Promise<boolean>
     sendBlockedReason?: string | null
+    conversationCommands?: readonly AgentSessionConversationCommand[]
+    dispatchCommand: (text: string) => Promise<StructuredAgentSessionCommandOutcome>
   },
   onStop: (() => void) | undefined,
   canSend: boolean
@@ -27,6 +31,15 @@ export function useNativeChatEmbeddedBridge(
     [controller.contextUsage]
   )
   const sendText = useCallback((text: string) => transport.send(text, []), [transport])
+  const canCompact = Boolean(
+    transport.conversationCommands?.includes('compact') &&
+    !controller.isWorking &&
+    !transport.sendBlockedReason
+  )
+  const compact = useCallback(async () => {
+    const outcome = await transport.dispatchCommand('/compact')
+    return { ok: outcome.accepted, error: outcome.error }
+  }, [transport])
 
   useEffect(() => {
     if (!onBridgeChange) {
@@ -38,10 +51,12 @@ export function useNativeChatEmbeddedBridge(
       isWorking: controller.isWorking,
       canStop: Boolean(onStop),
       canSend,
+      canCompact,
       sendBlockedReason: transport.sendBlockedReason ?? null,
       contextUsage,
       send: sendText,
       stop: () => onStop?.(),
+      compact,
       setOption: controller.setStructuredOption
     })
   }, [
@@ -52,9 +67,11 @@ export function useNativeChatEmbeddedBridge(
     controller.setStructuredOption,
     onStop,
     canSend,
+    canCompact,
     transport.sendBlockedReason,
     contextUsage,
-    sendText
+    sendText,
+    compact
   ])
 
   useEffect(() => {

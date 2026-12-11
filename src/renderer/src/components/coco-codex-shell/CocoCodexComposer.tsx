@@ -167,7 +167,9 @@ export function CocoCodexComposer(props: {
   const contextDiagnostics = useCocoContextDiagnostics({
     agentId: currentAgent.id,
     popoverOpen: openMenu === 'quota',
-    liveContextUsage: embeddedBridge?.contextUsage ?? null
+    liveContextUsage: embeddedBridge?.contextUsage ?? null,
+    canCompact: Boolean(embeddedBridge?.canCompact),
+    onCompact: embeddedBridge?.compact
   })
 
   const contextChip = useMemo(

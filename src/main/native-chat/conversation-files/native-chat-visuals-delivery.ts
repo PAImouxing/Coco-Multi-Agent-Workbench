@@ -91,9 +91,5 @@ export function withNativeChatVisualsEnv(
 /** Standing instructions that point an agent which cannot load skills at the visuals skill. */
 export function nativeChatVisualsSection(skill: NativeChatVisualsSkillLocation): string {
   const file = join(skill.skillsRoot, NATIVE_CHAT_VISUALS_SKILL_NAME, 'SKILL.md')
-  return [
-    '## Inline visuals',
-    '',
-    `Orca can show a chart, diagram, table, report or mockup inline in this chat as an HTML page. When a visual would help, read ${file} first and follow it.`
-  ].join('\n')
+  return `For inline HTML visuals or charts, read ${file} first.`
 }
