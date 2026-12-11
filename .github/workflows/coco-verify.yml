@@ -1,0 +1,45 @@
+name: Coco Verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coco-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Compliance & Docs Guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Verify Coco branding & identity contract
+        run: |
+          node -e "
+            const brand = require('./config/coco-branding.cjs');
+            const pkg = require('./package.json');
+            if (brand.productName !== 'Coco') throw new Error('Unexpected productName: ' + brand.productName);
+            if (brand.appId !== 'com.coco.desktop') throw new Error('Unexpected appId: ' + brand.appId);
+            console.log('Coco identity verified:', brand.productName, brand.appId, 'v' + pkg.version);
+          "
+
+      - name: Verify README local links
+        run: node config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs
+
+      - name: Run Coco read-only compliance checks
+        run: node config/scripts/compliance/coco-compliance-check.mjs
