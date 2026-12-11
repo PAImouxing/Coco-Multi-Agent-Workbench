@@ -7,7 +7,9 @@ import {
   BotGroupDelete,
   BotGroupNewThread,
   BotGroupRenameThread,
-  BotGroupReorder
+  BotGroupReorder,
+  BotGroupResumeHops,
+  BotGroupResetMember
 } from '../../../../shared/bots/bot-group'
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
 import { defineMethod, type RpcContext } from '../core'
@@ -117,6 +119,24 @@ export const BOT_GROUP_METHODS = [
           params.threadId
         )
       }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.resumeHops',
+    permission: 'workspace',
+    params: BotGroupResumeHops,
+    handler: async (params, context) => {
+      assertBotGroupOwner(context)
+      return runtimeBotGroups(context.runtime).resumeHops(params)
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.resetMember',
+    permission: 'workspace',
+    params: BotGroupResetMember,
+    handler: async (params, context) => {
+      assertBotGroupOwner(context)
+      return runtimeBotGroups(context.runtime).resetMember(params)
     }
   }),
   defineMethod({

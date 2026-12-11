@@ -88,3 +88,13 @@ export function formatTeamRoleMeta(params: {
   const effortText = params.effort?.trim()
   return effortText ? `${modelText} · 思考:${effortText}` : modelText
 }
+
+export function extractBaselineAnchor(raw: string): string | null {
+  for (const line of raw.split(/\r?\n/)) {
+    const clean = line.replace(/^[-*#>\s]+/, '').trim()
+    if (clean && !clean.startsWith('<!--') && !clean.startsWith('项目：')) {
+      return clean.length > 72 ? `${clean.slice(0, 71)}…` : clean
+    }
+  }
+  return null
+}

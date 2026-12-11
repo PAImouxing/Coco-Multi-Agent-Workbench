@@ -6,10 +6,12 @@ import {
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
+import { isOnlyQuietBotMarker } from '../../shared/bot-quiet-result'
 import { botGroupReplyMentions } from '../../shared/bots/bot-group-mentions'
 import { startsBotGroupRequest } from '../../shared/bots/bot-group-schema'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { deliverTurn } from './bot-group-delivery'
+import { triggerHopCapCircuitBreak } from './bot-group-member-reset'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
@@ -66,11 +68,14 @@ export async function blankMarkdownCode(reply: string): Promise<string> {
   return parts.join('')
 }
 
+/** Default auto @-handoff cap per human request to stop infinite bot-to-bot ping-pong. */
+export const DEFAULT_BOT_GROUP_MAX_AUTO_HOPS = 3
+
 /** A finished member turn's reply: whole, as mentions read it, and as saved for room history. */
 export type GroupMemberReply = { full: string; saved: string }
 
 /** Wakes each member `reply` names, on a line of its own under the post `message` serves; mail
- *  turns (peer replies, worker reports) follow mentions too, and a person's Stop ends the chain. */
+ *  turns (peer replies, worker reports) follow mentions too, and a person's Stop or hop cap ends the chain. */
 export async function handOffGroupMentions(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
@@ -87,6 +92,11 @@ export async function handOffGroupMentions(
       ?.turns.find((candidate) => candidate.operationId === turn.operationId)
     const root = groups.store.message(rootRequestId)
     if (!speaking || speaking.handedOff || !root || !startsBotGroupRequest(root)) {
+      return []
+    }
+    // Quiet NO_REPLY or circuit-breaker escalation turns never propagate further hand-offs.
+    if (message.hopEscalation || isOnlyQuietBotMarker(reply.full)) {
+      markHandedOff(groups, message.id, turn.operationId, [])
       return []
     }
     const room = groups.store.room(groupId, threadId)
@@ -112,12 +122,57 @@ export async function handOffGroupMentions(
             active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)
         )
       : []
-    const targets = named.map(({ id }) => id)
+    let targets = named.map(({ id }) => id)
+    // Sequential mode advances to the next member when the current member didn't explicitly @ someone.
+    if (
+      targets.length === 0 &&
+      room.replyMode.kind === 'sequential' &&
+      active(turn.botId, turn.sessionId)
+    ) {
+      const currentIdx = room.members.findIndex((member) => member.botId === turn.botId)
+      const nextMember = currentIdx !== -1 ? room.members[currentIdx + 1] : undefined
+      if (
+        nextMember &&
+        active(nextMember.botId) &&
+        !mailed.has(nextMember.botId) &&
+        bots.some((bot) => bot.id === nextMember.botId && !bot.paused)
+      ) {
+        targets = [nextMember.botId]
+      }
+    }
     if (targets.length === 0) {
       // Saved empty too: a replay after a named member resumes or joins still wakes no one.
       markHandedOff(groups, message.id, turn.operationId, [])
       return []
     }
+
+    const baseLimit =
+      typeof room.maxAutoHops === 'number' ? room.maxAutoHops : DEFAULT_BOT_GROUP_MAX_AUTO_HOPS
+    const hopLimit = baseLimit + (root.extraAutoHops ?? 0)
+    const recentRoom = groups.store.roomMessages(groupId, threadId, 200)
+    const usedHops = recentRoom.filter(
+      (item) => (item.rootRequestId ?? item.id) === rootRequestId && item.mentioned === true
+    ).length
+    if (usedHops >= hopLimit) {
+      return triggerHopCapCircuitBreak({
+        groups,
+        room,
+        bots,
+        message,
+        turn,
+        rootRequestId,
+        rootSequence,
+        usedHops,
+        hopLimit,
+        recentRoom,
+        isActive: (botId) => active(botId),
+        markHandedOff: () => markHandedOff(groups, message.id, turn.operationId, []),
+        attachSpeakerContext: (ctx) => withNamingReply(ctx, turn, reply, 0)
+      })
+    }
+
+    const remainingHops = Math.max(1, hopLimit - usedHops)
+    targets = targets.slice(0, remainingHops)
     const { turns, contexts } = await reserveGroupTurns(groups, room, threadId, bots, targets)
     // Each woken member sees the part of the reply that named it, however long the reply or late
     // its history was taken.
@@ -162,6 +217,8 @@ export async function handOffGroupMentions(
     }
   }
 }
+
+export { resumeBotGroupHops } from './bot-group-member-reset'
 
 /** Records that a member's turn sent a peer request to `botId`; a send from no room turn has none. */
 export function noteGroupTurnMailed(

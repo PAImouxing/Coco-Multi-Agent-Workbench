@@ -121,7 +121,8 @@ export async function updateBotGroup(
             members: roster(thread.members, joining[index + 1] ?? [])
           }))
         }),
-        replyMode
+        replyMode,
+        maxAutoHops: input.maxAutoHops ?? previous.maxAutoHops
       })
     } catch (error) {
       await closeSessions(groups, joining.flat())
@@ -200,7 +201,7 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
 
 /** Saves `next` as the following revision; members it dropped keep their turns frozen as
  *  they stood, and their sessions close. A default that left falls back to mentions only. */
-async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<BotGroup> {
+export async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<BotGroup> {
   const previous = groups.store.get(next.id)
   const { replyMode } = next
   const group: BotGroup = {
@@ -292,7 +293,7 @@ function withFormerSessions(previous: BotGroup, next: BotGroup): BotGroup {
 }
 
 /** One background native session per bot; if any fails to start, the others close. */
-async function startMembers(
+export async function startMembers(
   groups: BotGroupRuntime,
   bots: readonly Bot[]
 ): Promise<BotGroupMember[]> {
@@ -314,10 +315,6 @@ async function startMembers(
   return members
 }
 
-async function closeSessions(
-  groups: BotGroupRuntime,
-  sessions: readonly BotGroupMember[]
-): Promise<void> {
-  // Settled, so one session that will not close never leaves the others open.
+export async function closeSessions(groups: BotGroupRuntime, sessions: readonly BotGroupMember[]) {
   await Promise.allSettled(sessions.map((member) => closeMemberChat(groups.runtime, member)))
 }

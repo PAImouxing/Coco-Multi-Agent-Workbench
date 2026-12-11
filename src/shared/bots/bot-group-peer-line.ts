@@ -7,6 +7,8 @@ export type BotGroupPeerLine =
   | { kind: 'followed'; bot: string }
   | { kind: 'items'; bot: string }
   | { kind: 'paused'; count: number }
+  | { kind: 'escalated'; to: string }
+  | { kind: 'resumed'; to: string }
 
 /** A row with no stored requester or replier (older ones too) is a plain follow-up: the room's
  *  loaded history cannot say which peer, if any, it answered. */
@@ -16,6 +18,12 @@ export function botGroupPeerLine(message: BotGroupMessage): BotGroupPeerLine {
   }
   const name =
     (message.author.kind === 'bot' ? message.author.name : null) ?? message.turns[0]?.botName ?? ''
+  if (message.hopEscalation) {
+    return { kind: 'escalated', to: message.turns[0]?.botName ?? name }
+  }
+  if (message.hopResume) {
+    return { kind: 'resumed', to: message.turns[0]?.botName ?? name }
+  }
   if (message.requester) {
     const kind = message.requester.told ? 'told' : 'asked'
     return { kind, from: message.requester.name, to: message.turns[0]?.botName ?? name }

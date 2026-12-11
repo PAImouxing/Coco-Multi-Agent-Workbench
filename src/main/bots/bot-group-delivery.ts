@@ -6,7 +6,7 @@ import {
   type BotGroupSend,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
-import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
+import { botGroupAudience, findLastSpeakerBotId } from '../../shared/bots/bot-group-mentions'
 import { BOT_GROUP_THREAD_TITLE_MAX_LENGTH } from '../../shared/bots/bot-group-schema'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
@@ -22,12 +22,11 @@ import { requireStructuredHost } from './bot-chat-session'
 import { assertBotRunWanted, botRunAdmission, type BotRunFields } from './bot-run-message-body'
 import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
-import { botGroupTurnBody } from './bot-group-turn-body'
+import { botGroupTurnBody, wasMemberStoppedPreviously } from './bot-group-turn-body'
 import { deliverRemoteAsks } from './bot-group-remote'
-import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
+export { readBotGroup } from './bot-group-member-reset'
 
 export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
@@ -66,10 +65,18 @@ export async function sendBotGroupMessage(
       group.members.map((member) => member.botId)
     )
     const requestedImages = input.images ?? []
+    const lastSpeaker =
+      group.replyMode.kind === 'last'
+        ? findLastSpeakerBotId(
+            groups.store.roomMessages(group.id, input.threadId, 40),
+            group.members
+          )
+        : null
     const audience = botGroupAudience(
       stripSentImagePromptMarkers(input.text, requestedImages.length),
       group,
-      bots
+      bots,
+      lastSpeaker
     )
     if (requestedImages.length > 0 || hasAttachmentStoreReference(input.text)) {
       await groups.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
@@ -240,9 +247,11 @@ export async function deliverTurn(
     }
     const beforeRun = () => assertTurnActive(groups, message, turn, run)
     beforeRun()
-    // A hand-off serves the person's post it continues, whose words and images it carries.
+    // A hand-off or commander escalation/resume serves the person's post it continues.
     const original =
-      (message.mentioned && message.rootRequestId && groups.store.message(message.rootRequestId)) ||
+      ((message.mentioned || message.hopEscalation || message.hopResume) &&
+        message.rootRequestId &&
+        groups.store.message(message.rootRequestId)) ||
       message
     const body = botGroupTurnBody({
       message,
@@ -250,7 +259,12 @@ export async function deliverTurn(
       botName: turn.botName,
       roomName: groups.store.get(message.groupId).name,
       context,
-      run
+      run,
+      stoppedPreviously: wasMemberStoppedPreviously(
+        groups.store.room(message.groupId, message.threadId),
+        turn,
+        message
+      )
     })
     const outcome = await sendAgentTurn({
       kind: 'structured-session',
@@ -290,31 +304,5 @@ export function resumePendingGroupDeliveries(groups: BotGroupRuntime): void {
   }
   for (const { message, turn } of groups.store.pending()) {
     void deliverTurn(groups, message, turn)
-  }
-}
-
-/** One room's latest page; its `group` carries that room's member sessions. */
-export function readBotGroup(
-  groups: BotGroupRuntime,
-  groupId: string,
-  beforeSequence?: number,
-  threadId?: string
-) {
-  const group = groups.store.room(groupId, threadId)
-  const messages = collectRemoteAnswers(
-    groups,
-    groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
-  )
-  settleDeadGroupMailTurns(groups, messages)
-  return {
-    group,
-    // Saved replies feed later posts' context only; the room renders each turn from its chat.
-    messages: presentPageAnswers(messages).map((message) => ({
-      ...message,
-      turns: message.turns.map(({ reply: _reply, ...turn }) => turn)
-    })),
-    hasEarlier:
-      messages.length > 0 &&
-      groups.store.roomMessages(groupId, threadId, 1, messages[0].sequence).length > 0
   }
 }

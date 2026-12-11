@@ -12,7 +12,7 @@ import { cleanOptionalText } from './team-group-model-options'
 
 export type TeamBotEmployeeSource = 'custom' | 'coco-bot'
 export type TeamCoreRole = 'commander' | 'advisor' | 'executor'
-export type TeamGroupChatReplyMode = 'commander' | 'mentions' | 'all'
+export type TeamGroupChatReplyMode = 'commander' | 'last' | 'sequential' | 'mentions' | 'all'
 export type TeamBotAvatarKind = 'pixel' | 'ai' | 'upload'
 
 export type TeamBotAvatar = {
@@ -72,6 +72,8 @@ export type MultiModelTeamGroup = {
   memberEmployeeIds: string[]
   nativeBotGroupId?: string
   chatReplyMode?: TeamGroupChatReplyMode
+  /** Auto @-handoff loop-guard limit for the native room; defaults to 3. */
+  maxAutoHops?: number
   rules: TeamGroupRules
   createdAt: number
 }

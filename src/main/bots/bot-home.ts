@@ -6,6 +6,10 @@ import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { BOT_MEMORY_SEED_INTRO } from '../../shared/bot-memory-lines'
 import type { Bot } from '../../shared/bot-types'
 import { starterSoul } from '../../shared/bot-soul'
+import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../shared/bot-roster'
+import { BOT_AVATAR_FILE, isUploadAvatar } from '../../shared/bot-avatar'
+import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
+import { proposalSoul, type BotProposalSeed } from '../../shared/bots/bot-proposal'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
@@ -205,17 +209,23 @@ export function seededBotHomeFiles(bot: Bot, soul?: string): BotHomeFile[] {
 
 export const BOT_MEMORY_SEED = `# Memory\n\n${BOT_MEMORY_SEED_INTRO}\n`
 
-/** Safe to repeat: seeded files are never overwritten and generated ones are written only on change. */
+/** Safe to repeat: seeded files are never overwritten unless `overwriteSoul` is explicitly requested. */
 export async function writeBotHome(
   fs: BotHomeFilesystem,
   folder: string,
   bot: Bot,
-  soul?: string
+  soul?: string,
+  overwriteSoul = false
 ): Promise<void> {
   await assertBotOwnsHome(fs, folder, bot.id)
   await fs.makeDirectory(join(folder, 'memory'))
   for (const file of seededBotHomeFiles(bot, soul)) {
-    await fs.writeText(join(folder, file.path), file.text, { exclusive: true })
+    const overwrite = overwriteSoul && file.path === 'SOUL.md' && soul !== undefined
+    await fs.writeText(
+      join(folder, file.path),
+      file.text,
+      overwrite ? undefined : { exclusive: true }
+    )
   }
   for (const file of generatedBotHomeFiles(bot)) {
     const path = join(folder, file.path)
@@ -223,6 +233,74 @@ export async function writeBotHome(
       await fs.writeText(path, file.text)
     }
   }
+}
+
+/** Reads each bot's roster fields plus its current SOUL.md specialty line. */
+export function readBotRosterEntries(
+  fs: BotHomeFilesystem,
+  botsRoot: string,
+  bots: readonly Bot[]
+): Promise<BotRosterEntry[]> {
+  return Promise.all(
+    bots.map(async (bot) => ({
+      ...botRosterFields(bot),
+      specialty: soulSpecialty(await fs.readText(join(botHomeFolder(bot, botsRoot), 'SOUL.md')))
+    }))
+  )
+}
+
+/** Removes a bot's home folder safely after confirming ownership; no-op when `deleteFolder` is false. */
+export async function removeBotHomeIfOwned(
+  fs: BotHomeFilesystem,
+  folderPath: string,
+  botId: string,
+  deleteFolder: boolean,
+  beforeRemove: () => Promise<void>
+): Promise<void> {
+  if (deleteFolder) {
+    await assertBotOwnsHome(fs, folderPath, botId)
+  }
+  await beforeRemove()
+  if (deleteFolder) {
+    await fs.removeTree(folderPath)
+  }
+}
+
+/** Reads an uploaded bot avatar PNG from its home folder, or null for mascots/emojis. */
+export function readBotAvatarBytes(
+  fs: BotHomeFilesystem,
+  folder: string,
+  avatar: Bot['avatar']
+): Promise<Buffer | null> {
+  return isUploadAvatar(avatar)
+    ? fs.readBytes(join(folder, BOT_AVATAR_FILE))
+    : Promise.resolve(null)
+}
+
+/** Writes an imported bot's reply snapshot under `<home>/import/` so first-run reads it as data. */
+export async function writeBotImportReply(
+  fs: BotHomeFilesystem,
+  folder: string,
+  reply: string | undefined
+): Promise<void> {
+  const clean = reply?.trim()
+  if (!clean) {
+    return
+  }
+  await fs.makeDirectory(join(folder, 'import'))
+  await fs.writeText(join(folder, BOT_IMPORT_REPLY_FILE), `${clean}\n`)
+}
+
+/** Syncs a managed bot's home and optionally refreshes SOUL.md while preserving MEMORY.md. */
+export async function syncBotHomeOnUpdate(
+  fs: BotHomeFilesystem,
+  folder: string,
+  bot: Bot,
+  seed?: BotProposalSeed,
+  overwriteSoul = true
+): Promise<void> {
+  const soul = seed ? proposalSoul(bot.name, seed) : undefined
+  await writeBotHome(fs, folder, bot, soul, Boolean(soul && overwriteSoul))
 }
 
 /** Refuses a home whose bot.json names another bot; a missing one (new or partly removed home) is this bot's. */

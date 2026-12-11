@@ -124,8 +124,16 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     handoffs: z.number().int().nonnegative().optional(),
     /** Woken by an `@Name` in the requester's reply. */
     mentioned: z.literal(true).optional(),
-    /** Legacy: the paused line older builds saved after a hand-off cap; it starts no turn. */
+    /** Hand-off loop guard pause line: hops reached when paused; starts no turn. */
     pausedAfter: z.number().int().positive().optional(),
+    /** One-shot flag once the owner manually resumed a paused root request. */
+    pausedResumed: z.literal(true).optional().catch(undefined),
+    /** Extra hop budget granted on the root request after manual resume. */
+    extraAutoHops: z.number().int().nonnegative().optional().catch(undefined),
+    /** Commander diagnosis turn triggered once on hop-cap circuit break; physically cannot hand off. */
+    hopEscalation: z.literal(true).optional().catch(undefined),
+    /** Commander continuation turn dispatched when the owner clicks Resume after a hop pause. */
+    hopResume: z.literal(true).optional().catch(undefined),
     /** A member's line for a change to its items made outside the room, such as the owner's answer: a
      *  request of its own, like a person's post, that hand-offs, peer mail and Stop attach to. */
     fromItems: z.literal(true).optional(),

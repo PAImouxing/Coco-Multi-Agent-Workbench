@@ -51,13 +51,16 @@ export function BotGroupChat({
   roomId,
   tabId,
   isVisible,
-  isFocusedGroup
+  isFocusedGroup,
+  embeddedInCocoShell = false
 }: {
   /** The room tab's entity: the group's id, or one of its threads'. */
   roomId: string
   tabId: string
   isVisible: boolean
   isFocusedGroup: boolean
+  /** True when mounted in-place inside Coco's team command room without legacy tab jumps. */
+  embeddedInCocoShell?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const groups = useBotGroups()
@@ -71,10 +74,10 @@ export function BotGroupChat({
   )
   const roomName = placeGroup ? botGroupRoomLabel(placeGroup, threadId) : undefined
   useEffect(() => {
-    if (roomName) {
+    if (roomName && !embeddedInCocoShell) {
       useAppStore.getState().setTabLabel(tabId, roomName)
     }
-  }, [tabId, roomName])
+  }, [embeddedInCocoShell, tabId, roomName])
   const bots = useBots()
 
   const [error, setError] = useState<string | null>(null)
@@ -142,7 +145,8 @@ export function BotGroupChat({
     `bot-group:${roomId}`,
     group,
     bots,
-    (group) => apply({ kind: 'group', group: botGroupRoom(group, threadId) })
+    (group) => apply({ kind: 'group', group: botGroupRoom(group, threadId) }),
+    embeddedInCocoShell
   )
   const chosenId = group?.members.find((member) => member.botId === recipientId)?.sessionId
   const chosen = chosenId ? sessions.get(chosenId) : undefined
@@ -235,6 +239,27 @@ export function BotGroupChat({
     },
     [group, threadId]
   )
+  const resumeHops = useCallback(
+    async (rootRequestId: string) => {
+      if (!group) {
+        return
+      }
+      try {
+        const res = await callBotRpc<{ resumed: boolean; newLimit: number }>(
+          group,
+          'bots.groups.resumeHops',
+          { groupId: group.id, threadId, rootRequestId, extraHops: 3 }
+        )
+        if (res.resumed) {
+          toast.success(`已放行 +3 轮自动接力（新上限 ${res.newLimit} 轮）`)
+        }
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : String(err))
+      }
+    },
+    [group, threadId]
+  )
+
   const reply = useCallback(
     (botId: string) => {
       if (!group) {
@@ -267,7 +292,10 @@ export function BotGroupChat({
     onError: setError
   })
   return (
-    <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
+    <NativeChatPaneFileDropSurface
+      className="relative flex h-full min-h-0 min-w-0 w-full"
+      data-coco-embedded-group={embeddedInCocoShell ? 'true' : undefined}
+    >
       <NativeChatSurface surface={surface} working={working} data-bot-group={group?.id}>
         {group
           ? readers.map((turn) => (
@@ -331,7 +359,7 @@ export function BotGroupChat({
                           onScrollMessageToTop={follow.scrollMessageToTop}
                         />
                       ) : (
-                        <BotGroupPeerRequestLine message={message} />
+                        <BotGroupPeerRequestLine message={message} onResumeHops={resumeHops} />
                       )}
                       {message.turns.map((turn) => (
                         <BotGroupTurn

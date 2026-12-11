@@ -19,7 +19,9 @@ export const BotGroupReplyMode = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('bot'), botId: z.string().min(1) }),
     z.object({ kind: z.literal('all') }),
-    z.object({ kind: z.literal('mentions') })
+    z.object({ kind: z.literal('mentions') }),
+    z.object({ kind: z.literal('last') }),
+    z.object({ kind: z.literal('sequential') })
   ])
 )
 
@@ -118,6 +120,8 @@ export const BotGroupSchema = lazyZodSchema(() =>
     formerSessionIds: FormerSessionIds,
     threads: z.array(BotGroupThreadSchema).optional(),
     replyMode: BotGroupReplyMode,
+    /** Auto @-handoff cap per human request; absent defaults to 3 to prevent loops. */
+    maxAutoHops: z.number().int().min(0).max(20).optional().catch(undefined),
     /** Listed beside the record, never in it: its place in the sidebar, set by a drag. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** Listed beside the record, never in it. Older hosts list neither. */

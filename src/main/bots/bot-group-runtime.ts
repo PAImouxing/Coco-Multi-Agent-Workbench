@@ -3,6 +3,8 @@ import type {
   BotGroup,
   BotGroupCreate,
   BotGroupRenameThread,
+  BotGroupResetMember,
+  BotGroupResumeHops,
   BotGroupSend,
   BotGroupUpdate
 } from '../../shared/bots/bot-group'
@@ -23,6 +25,7 @@ import {
   removeBotFromGroups,
   updateBotGroup
 } from './bot-group-membership'
+import { resetBotGroupMemberSession } from './bot-group-member-reset'
 import {
   assertGroupQueuedMessageAllowed,
   readBotGroup,
@@ -44,7 +47,7 @@ import {
 } from './bot-group-peer-requests'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import { groupAnswerTurn, saveGroupPeerAnswer } from './bot-group-peer-answer'
-import { noteGroupTurnMailed } from './bot-group-mention-handoffs'
+import { noteGroupTurnMailed, resumeBotGroupHops } from './bot-group-mention-handoffs'
 import { botGroupRoomChat } from './bot-group-automation-run'
 import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
 import type { BotChatLookup } from '../runtime/integrations/automations/runtime-automation-target'
@@ -232,6 +235,12 @@ export class BotGroupRuntime {
     readBotGroup(this, groupId, beforeSequence, threadId)
   stop = (groupId: string, botId?: string, threadId?: string) =>
     stopBotGroup(this, groupId, botId, threadId)
+  resumeHops = (input: z.infer<typeof BotGroupResumeHops>) => resumeBotGroupHops(this, input)
+  resetMember = (input: z.infer<typeof BotGroupResetMember>) =>
+    resetBotGroupMemberSession(this, input).then((res) => ({
+      ...res,
+      group: this.named(res.group)
+    }))
   resumePending = () => resumePendingGroupDeliveries(this)
   assertQueuedMessageAllowed = (sessionId: string, operationId: string) =>
     assertGroupQueuedMessageAllowed(this, sessionId, operationId)

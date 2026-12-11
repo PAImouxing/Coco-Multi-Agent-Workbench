@@ -33,7 +33,8 @@ export const BotGroupUpdate = lazyZodSchema(() =>
     botIds: z.array(z.string().min(1)).min(1).max(32).optional(),
     /** The whole remote roster when present; absent keeps it. */
     remoteBots: RemoteBots.optional(),
-    replyMode: BotGroupReplyMode.optional()
+    replyMode: BotGroupReplyMode.optional(),
+    maxAutoHops: z.number().int().min(0).max(20).optional()
   })
 )
 
@@ -68,3 +69,19 @@ export const BotGroupRenameThread = lazyZodSchema(() =>
 )
 
 export const BotGroupDelete = GroupId
+
+/** Grants extra auto-handoff hops after a loop-guard pause (idempotent per pause line). */
+export const BotGroupResumeHops = lazyZodSchema(() =>
+  Room.extend({
+    rootRequestId: z.string().min(1),
+    extraHops: z.number().int().min(1).max(10).optional()
+  })
+)
+
+/** Resets a single member's session in the room without wiping other members' context. */
+export const BotGroupResetMember = lazyZodSchema(() =>
+  Room.extend({
+    botId: z.string().min(1),
+    handoffSummary: z.string().max(4000).optional()
+  })
+)

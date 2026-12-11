@@ -1,6 +1,31 @@
 import type { Bot } from '../../shared/bot-types'
+import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
+import type { BotHomeFilesystem } from './bot-home'
+
+/** Where a new bot came from, kept on its record. */
+export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
+
+export type BotControllerDependencies = {
+  getStore: () => RuntimeStore | null
+  notifyBotsWritten: (catalogChanged: boolean) => void
+  createFolderWorkspace: (input: {
+    projectGroupId: string
+    name: string
+    folderPath: string
+    createdWithAgent: Bot['agent']
+  }) => Promise<FolderWorkspace>
+  deleteFolderWorkspace: (folderWorkspaceId: string) => Promise<unknown>
+  deleteBotAutomations: (botId: string) => Promise<void>
+  botAgentChanged?: (bot: Bot) => void
+  leaveBotGroups?: (botId: string) => Promise<void>
+  botsRoot: () => string
+  slackIconsRoot: () => string
+  filesystem: BotHomeFilesystem
+  accountUserId?: () => string | null
+  forgetBot?: (botId: string) => void
+}
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 

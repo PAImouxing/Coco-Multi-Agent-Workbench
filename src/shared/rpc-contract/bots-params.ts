@@ -196,6 +196,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    seed: _seed,
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }

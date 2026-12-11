@@ -84,6 +84,8 @@ describe('team-group-native-room-sync', () => {
     const calls = vi.mocked(deps.createBot).mock.calls
     expect(calls[0]?.[0].seed?.does).toContain('并发写冲突')
     expect(calls[1]?.[0].seed?.does).toContain('只读')
+    expect(calls[1]?.[0].permissionMode).toBe('ask')
+    expect(calls[0]?.[0].name).not.toContain('·')
   })
 
   it('reuses pulled native-bot employees without creating duplicate bots', async () => {
@@ -170,11 +172,15 @@ describe('team-group-native-room-sync', () => {
     expect(deps.createBot).not.toHaveBeenCalled()
     expect(deps.createBotGroup).not.toHaveBeenCalled()
     expect(deps.updateBot).toHaveBeenCalledTimes(3)
+    const updateCalls = vi.mocked(deps.updateBot).mock.calls
+    expect(updateCalls[1]?.[1].permissionMode).toBe('ask')
+    expect(updateCalls[1]?.[1].seed?.does).toContain('只读')
     expect(deps.updateBotGroup).toHaveBeenCalledWith(
       'grp-existing',
       expect.objectContaining({
         revision: 4,
-        replyMode: { kind: 'mentions' }
+        replyMode: { kind: 'mentions' },
+        maxAutoHops: 3
       })
     )
   })

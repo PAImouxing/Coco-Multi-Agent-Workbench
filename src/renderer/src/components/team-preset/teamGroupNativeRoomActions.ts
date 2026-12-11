@@ -81,7 +81,7 @@ function buildLocalNativeBotRoomDeps(): NativeBotRoomSyncDeps {
   }
 }
 
-export async function openOrSyncTeamGroupNativeRoom(params: {
+export async function syncTeamGroupNativeRoomOnly(params: {
   workspace: MultiModelTeamWorkspaceState
   groupId: string
   isSynced: boolean
@@ -89,16 +89,20 @@ export async function openOrSyncTeamGroupNativeRoom(params: {
   memoryDir?: string
   syncGroupSkill: () => Promise<boolean>
   persistWorkspace: (next: MultiModelTeamWorkspaceState) => void
-}): Promise<boolean> {
+  silent?: boolean
+}): Promise<{ ok: true; nativeBotGroupId: string } | { ok: false; message: string }> {
   if (!readBotsEnabled()) {
-    toast.error('当前未启用原生 Bots 功能，请先在设置中启用 Bots 后再进入真实群聊。')
-    return false
+    const msg = '当前未启用原生 Bots 功能，请先在设置中启用 Bots 后再进入协同群聊。'
+    if (!params.silent) {
+      toast.error(msg)
+    }
+    return { ok: false, message: msg }
   }
 
   if (!params.isSynced || params.isDirty) {
     const synced = await params.syncGroupSkill()
     if (!synced) {
-      return false
+      return { ok: false, message: '同步群规范失败，请先检查群配置。' }
     }
   }
 
@@ -115,14 +119,33 @@ export async function openOrSyncTeamGroupNativeRoom(params: {
   )
 
   if (!result.ok) {
-    toast.error(result.message)
-    return false
+    if (!params.silent) {
+      toast.error(result.message)
+    }
+    return { ok: false, message: result.message }
   }
 
   params.persistWorkspace(result.workspace)
   await refreshBotHostGroups(hostId).catch(() => {})
+  return { ok: true, nativeBotGroupId: result.nativeBotGroupId }
+}
+
+export async function openOrSyncTeamGroupNativeRoom(params: {
+  workspace: MultiModelTeamWorkspaceState
+  groupId: string
+  isSynced: boolean
+  isDirty: boolean
+  memoryDir?: string
+  syncGroupSkill: () => Promise<boolean>
+  persistWorkspace: (next: MultiModelTeamWorkspaceState) => void
+}): Promise<boolean> {
+  const synced = await syncTeamGroupNativeRoomOnly(params)
+  if (!synced.ok) {
+    return false
+  }
+  const hostId = LOCAL_EXECUTION_HOST_ID
   const nativeGroup = readBotGroups().find(
-    (g) => g.id === result.nativeBotGroupId && g.hostId === hostId
+    (g) => g.id === synced.nativeBotGroupId && g.hostId === hostId
   )
   if (!nativeGroup) {
     toast.error('已同步原生多 Bot 群聊，但刷新群列表失败，请稍后重试。')

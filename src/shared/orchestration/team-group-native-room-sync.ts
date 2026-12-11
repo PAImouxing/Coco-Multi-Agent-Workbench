@@ -1,9 +1,11 @@
+import type { AgentChatPermissionMode } from '../agent-launch/permissions/agent-chat-permission-mode'
 import type { BotLaunch } from '../bots/bot-launch'
 import type { BotProposalSeed } from '../bots/bot-proposal'
 import { buildBotLaunchFromModelEffort } from './team-group-model-options'
 import type { MultiModelTeamWorkspaceState, TeamBotEmployee } from './multi-model-team-groups'
 import {
   buildManagedBotSeed,
+  resolveManagedBotShortName,
   resolveNativeBotReplyMode,
   sanitizeBotName,
   toSupportedNativeBotAgent,
@@ -24,6 +26,7 @@ async function createBotWithNameRetry(
   baseName: string,
   agent: SupportedNativeBotAgent,
   launch: BotLaunch | undefined,
+  permissionMode: AgentChatPermissionMode | undefined,
   seed: BotProposalSeed,
   deps: NativeBotRoomSyncDeps
 ): Promise<NativeBotSummary> {
@@ -36,7 +39,13 @@ async function createBotWithNameRetry(
   let lastError: unknown
   for (const name of candidates) {
     try {
-      return await deps.createBot({ name, agent, ...(launch ? { launch } : {}), seed })
+      return await deps.createBot({
+        name,
+        agent,
+        ...(launch ? { launch } : {}),
+        ...(permissionMode ? { permissionMode } : {}),
+        seed
+      })
     } catch (err) {
       lastError = err
       if (!isBotNameTakenError(err)) {
@@ -100,19 +109,41 @@ export async function syncTeamGroupToNativeBotRoom(
         if (!agent) {
           continue
         }
-        const desiredName = sanitizeBotName(`${group.name}·${emp.name}`)
+        const desiredName = resolveManagedBotShortName(emp.name, agent)
         const launch = buildBotLaunchFromModelEffort(emp.modelId, emp.effort)
+        const seed = buildManagedBotSeed(group, emp, params.memoryDir)
+        const readOnlyPerm: AgentChatPermissionMode | null = emp.readOnly ? 'ask' : null
         if (emp.managedNativeBotId && existingBotById.has(emp.managedNativeBotId)) {
-          await deps.updateBot(emp.managedNativeBotId, {
-            name: desiredName,
+          const existingBot = existingBotById.get(emp.managedNativeBotId)
+          const updatePayload = {
             agent,
             launch: launch ?? null,
+            permissionMode: readOnlyPerm,
+            seed,
             ...(group.projectDir ? { skillProjects: [group.projectDir] } : {})
-          })
+          }
+          try {
+            await deps.updateBot(emp.managedNativeBotId, {
+              ...(existingBot?.name !== desiredName ? { name: desiredName } : {}),
+              ...updatePayload
+            })
+          } catch (err) {
+            if (!isBotNameTakenError(err)) {
+              throw err
+            }
+            // Keep existing disambiguated bot name if another bot already owns the short name.
+            await deps.updateBot(emp.managedNativeBotId, updatePayload)
+          }
           resolvedBotId = emp.managedNativeBotId
         } else {
-          const seed = buildManagedBotSeed(group, emp, params.memoryDir)
-          const created = await createBotWithNameRetry(desiredName, agent, launch, seed, deps)
+          const created = await createBotWithNameRetry(
+            desiredName,
+            agent,
+            launch,
+            emp.readOnly ? 'ask' : undefined,
+            seed,
+            deps
+          )
           if (group.projectDir) {
             await deps
               .updateBot(created.id, { skillProjects: [group.projectDir] })
@@ -133,9 +164,17 @@ export async function syncTeamGroupToNativeBotRoom(
 
     if (!commanderBotId) {
       commanderBotId = botIds[0] ?? null
+    } else if (botIds[0] !== commanderBotId) {
+      // Keep commander first so non-`bot` reply modes (sequential/last/all) and escalation know who leads.
+      const idx = botIds.indexOf(commanderBotId)
+      if (idx > 0) {
+        botIds.splice(idx, 1)
+        botIds.unshift(commanderBotId)
+      }
     }
 
     const replyMode = resolveNativeBotReplyMode(group.chatReplyMode, commanderBotId)
+    const maxAutoHops = typeof group.maxAutoHops === 'number' ? group.maxAutoHops : 3
     const existingGroup = group.nativeBotGroupId
       ? deps.existingGroups.find((g) => g.id === group.nativeBotGroupId)
       : undefined
@@ -146,7 +185,8 @@ export async function syncTeamGroupToNativeBotRoom(
         revision: existingGroup.revision,
         name: sanitizeBotName(group.name),
         botIds,
-        replyMode
+        replyMode,
+        maxAutoHops
       })
       nativeBotGroupId = updated.id
     } else {
@@ -156,7 +196,8 @@ export async function syncTeamGroupToNativeBotRoom(
       })
       await deps.updateBotGroup(created.id, {
         revision: created.revision,
-        replyMode
+        replyMode,
+        maxAutoHops
       })
       nativeBotGroupId = created.id
     }

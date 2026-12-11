@@ -1,7 +1,7 @@
 import type { Bot } from '../bot-types'
 import { replaceImageReferences } from '../native-chat/attachments/native-chat-image-reference'
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
-import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
+import type { BotGroup, BotGroupMessage, BotGroupRemoteMember } from './bot-group-schema'
 import { BotFailureError } from './bot-failure-copy'
 
 type Room = Pick<BotGroup, 'members' | 'replyMode'> & {
@@ -162,15 +162,47 @@ export function botGroupReplyMentions(
   return [...named].map(([id, start]) => ({ id, start }))
 }
 
-/** Who the room's reply mode reaches when no one is mentioned; a default that left reaches no one. */
-function replyModeAudience(group: Room): string[] {
+/** Picks the most recent active member who replied or took a turn in this room for `last` routing. */
+export function findLastSpeakerBotId(
+  recent: readonly BotGroupMessage[],
+  members: readonly { botId: string }[]
+): string | null {
+  const active = new Set(members.map((member) => member.botId))
+  for (const item of recent) {
+    if (item.author.kind === 'bot' && active.has(item.author.id)) {
+      return item.author.id
+    }
+    for (let i = item.turns.length - 1; i >= 0; i -= 1) {
+      const turn = item.turns[i]
+      if (turn && !turn.revoked && active.has(turn.botId)) {
+        return turn.botId
+      }
+    }
+  }
+  return null
+}
+
+/** Who the room's reply mode reaches when no one is mentioned; `last` falls back safely without fanning out to all. */
+function replyModeAudience(group: Room, lastSpeakerBotId?: string | null): string[] {
   const { replyMode } = group
   const members = roomMemberIds(group)
-  return replyMode.kind === 'all'
-    ? members
-    : replyMode.kind === 'bot' && members.includes(replyMode.botId)
-      ? [replyMode.botId]
-      : []
+  if (replyMode.kind === 'all') {
+    return members
+  }
+  if (replyMode.kind === 'bot') {
+    return members.includes(replyMode.botId) ? [replyMode.botId] : []
+  }
+  if (replyMode.kind === 'last') {
+    if (lastSpeakerBotId && members.includes(lastSpeakerBotId)) {
+      return [lastSpeakerBotId]
+    }
+    // Cold-start safety: never explode into `all` on the first message.
+    return members.length > 0 ? [members[0]!] : []
+  }
+  if (replyMode.kind === 'sequential') {
+    return members.length > 0 ? [members[0]!] : []
+  }
+  return []
 }
 
 const unique = (mentions: readonly BotGroupMention[]) => [
@@ -193,7 +225,12 @@ export function botGroupReplyDraft(
 
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown
  *  `@word` past the leading list stays plain text. */
-export function botGroupAudience(text: string, group: Room, bots: readonly Named[]): string[] {
+export function botGroupAudience(
+  text: string,
+  group: Room,
+  bots: readonly Named[],
+  lastSpeakerBotId?: string | null
+): string[] {
   const mentions = roomMentions(text, group, bots)
   if (mentions.some((mention) => mention.match === 'ambiguous')) {
     throw new BotFailureError('groupMentionAmbiguous')
@@ -205,7 +242,7 @@ export function botGroupAudience(text: string, group: Room, bots: readonly Named
   if (targets.length > 0) {
     return targets
   }
-  const fallback = replyModeAudience(group)
+  const fallback = replyModeAudience(group, lastSpeakerBotId)
   if (group.replyMode.kind === 'bot' && fallback.length === 0) {
     throw new BotFailureError('groupReplierNotMember')
   }
@@ -255,6 +292,12 @@ export function formatBotGroupAudience(
   const { ids } = audience
   if (!audience.addressed && group.replyMode.kind === 'all') {
     return t('bots.groups.allBots', 'All bots')
+  }
+  if (!audience.addressed && group.replyMode.kind === 'last') {
+    return t('bots.groups.lastSpeaker', 'Last speaker')
+  }
+  if (!audience.addressed && group.replyMode.kind === 'sequential') {
+    return t('bots.groups.sequential', 'Sequential')
   }
   if (ids.length === 0) {
     return t('bots.groups.onlyWhenMentioned', 'Only when mentioned')

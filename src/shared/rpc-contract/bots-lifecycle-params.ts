@@ -142,6 +142,8 @@ export const BotUpdate = lazyZodSchema(() =>
         sidebarOrder: z.number().int().nonnegative().optional(),
         /** null clears the override. */
         permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).nullable().optional(),
+        /** Re-syncs managed SOUL.md instructions without touching MEMORY.md. */
+        seed: BotProposalSeedSchema.optional(),
         /** null clears it; a new agent without one clears it too, since it belongs to the old agent. */
         launch: BotLaunchSchema.nullable().optional(),
         notifications: BotNotificationsSchema.optional(),

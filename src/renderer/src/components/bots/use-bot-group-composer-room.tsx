@@ -17,7 +17,8 @@ export function useBotGroupComposerRoom(
   draftScope: string,
   group: BotGroup | undefined,
   bots: readonly Bot[],
-  onGroupChange: (group: BotGroup) => void
+  onGroupChange: (group: BotGroup) => void,
+  embeddedInCocoShell = false
 ): {
   room: NativeChatComposerRoom | undefined
   mentionNames: string[]
@@ -57,9 +58,13 @@ export function useBotGroupComposerRoom(
   const room = useMemo<NativeChatComposerRoom | undefined>(
     () =>
       group && {
-        replies: (draft) => (
-          <BotGroupReplyPicker group={group} draft={draft} onChange={changeGroup} />
-        ),
+        ...(embeddedInCocoShell
+          ? {}
+          : {
+              replies: (draft: string) => (
+                <BotGroupReplyPicker group={group} draft={draft} onChange={changeGroup} />
+              )
+            }),
         mentions: [
           ...memberBots.map((bot) => ({
             name: bot.name,
@@ -71,9 +76,11 @@ export function useBotGroupComposerRoom(
             icon: <Users className="size-4 shrink-0 text-muted-foreground" />
           }
         ],
-        placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot')
+        placeholder: embeddedInCocoShell
+          ? '直接对总指挥提需求，输入 @ 可指定成员直聊'
+          : t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot')
       },
-    [changeGroup, group, memberBots, t]
+    [changeGroup, embeddedInCocoShell, group, memberBots, t]
   )
   return { room, mentionNames, recipientId }
 }

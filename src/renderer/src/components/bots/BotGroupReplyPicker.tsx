@@ -85,7 +85,7 @@ export function BotGroupReplyPicker({
             {mode.kind === 'bot' && mode.botId === bot.id ? <Check className="size-4" /> : null}
           </Button>
         ))}
-        {(['all', 'mentions'] as const).map((kind) => (
+        {(['last', 'sequential', 'all', 'mentions'] as const).map((kind) => (
           <Button
             key={kind}
             variant="ghost"
@@ -94,9 +94,13 @@ export function BotGroupReplyPicker({
             onClick={() => void choose({ kind })}
           >
             <span className="flex-1 text-left">
-              {kind === 'all'
-                ? t('bots.groups.allBots', 'All bots')
-                : t('bots.groups.onlyWhenMentioned', 'Only when mentioned')}
+              {kind === 'last'
+                ? t('bots.groups.lastSpeaker', 'Last speaker')
+                : kind === 'sequential'
+                  ? t('bots.groups.sequential', 'Sequential')
+                  : kind === 'all'
+                    ? t('bots.groups.allBots', 'All bots')
+                    : t('bots.groups.onlyWhenMentioned', 'Only when mentioned')}
             </span>
             {mode.kind === kind ? <Check className="size-4" /> : null}
           </Button>
