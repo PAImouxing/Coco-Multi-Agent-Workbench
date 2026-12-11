@@ -490,6 +490,8 @@
       }
     },
     "agents": {
+      "defaultAgentTitle": "默认代理",
+      "defaultAgentAuto": "自动",
       "permissionsTitle": "权限",
       "permissionsChoiceExplanation": "每个智能体无需询问即可执行的操作。你可以在下方为单个智能体单独设置",
       "permissionEachOwn": "各智能体自己的设置",
@@ -5098,7 +5100,7 @@
             "d364f3c8d4": "新终端",
             "7c1313d237": "新终端：",
             "d1afac112b": "WSL",
-            "efb33546ff": "git bash",
+            "efb33546ff": "Git Bash",
             "1a8af49530": "命令提示符",
             "2148f65e04": "PowerShell",
             "7a9b4af2af": "向左滚动标签页",
@@ -8566,9 +8568,9 @@
         "NotificationsPane": {
           "2772d2f257": "当触发工作树已经可见时跳过通知",
           "2a42dd8d6f": "通知音量",
-          "4aa5085cd7": "风俗：",
+          "4aa5085cd7": "自定义：",
           "c258cb96dc": "选择通知声音",
-          "2a2033c388": "选择发送桌面通知时 Coco 播放的警报",
+          "2a2033c388": "选择发送桌面通知时 Coco 播放的提示音",
           "b6fc369244": "后台终端发出响铃字符",
           "e4b5e909ff": "关闭时，被侧边栏“筛选条件”菜单中的隐藏开关隐藏的工作区不显示未读圆点，也不会向这台电脑或你的手机发送通知",
           "55f901a59b": "编码代理完成并变得空闲",
@@ -9399,7 +9401,7 @@
           "72bc9334a0": "实时窗格和新窗格的终端渲染器行为",
           "2fba319f21": "渲染",
           "b637dd57a7": "WSL",
-          "f61ac77f16": "git bash",
+          "f61ac77f16": "Git Bash",
           "0f1b8669e6": "命令提示符",
           "eb7fc4d98a": "PowerShell",
           "09bf02de9a": "打开新的终端窗口时使用的 Shell，对新的终端生效",
@@ -11549,7 +11551,7 @@
           "3c4d5e6f7a": "覆盖客户端默认值",
           "4d5e6f7a8b": "继承客户端默认值",
           "5e6f7a8b9c": "重置",
-          "6f7a8b9cad": "使用相对路径(例如 .orca/worktrees)可让每个项目使用各自的位置，使用绝对路径则所有项目共用一个文件夹"
+          "6f7a8b9cad": "使用相对路径(例如 .coco/worktrees)可让每个项目使用各自的位置，使用绝对路径则所有项目共用一个文件夹"
         },
         "ProviderHostScopeControl": {
           "scope_label": "{{value0}}：{{value1}}",
@@ -15212,7 +15214,7 @@
         "NotificationStep": {
           "3bede04483": "发送测试通知",
           "dc897423e1": "选择通知声音",
-          "0fe570690c": "选择发送桌面通知后 Coco 播放的警报",
+          "0fe570690c": "选择发送桌面通知后 Coco 播放的提示音",
           "0af746e41f": "选择声音",
           "e52aacf380": "正在加载通知设置...",
           "3cd5374e22": "通知设置仍在加载中",
@@ -15273,7 +15275,7 @@
           "16a9f0446a": "找不到要导入的 Ghostty 设置",
           "ad19e5c916": "导入中…",
           "906c4373fe": "设置",
-          "moreTerminalOptions": "更多终端选项（包括字体、光标和配色）位于 <settings>设置 → 终端</settings>"
+          "moreTerminalOptions": "外观主题与 Windows 默认终端选项可在 <settings>设置 → 通用与工作区</settings> 随时调整"
         },
         "use": {
           "onboarding": {
@@ -15288,7 +15290,7 @@
           "powerShellInbox": "使用每个受支持的 Windows 安装中都提供的 Windows PowerShell",
           "commandPrompt": "命令提示符",
           "commandPromptDescription": "以经典 cmd.exe 行为打开新的终端面板",
-          "gitBash": "git bash",
+          "gitBash": "Git Bash",
           "gitBashDescription": "使用 Git for Windows 的 bash.exe 进行 Unix 风格的 shell 工作流",
           "gitBashUnavailable": "已选择，但此电脑未检测到 Git Bash",
           "wsl": "WSL",
@@ -21742,10 +21744,10 @@
         "opensInTerminalFit": "<em>{{agent}} 会在终端中打开</em>，因此更适合选择终端",
         "useTerminalInstead": "改用终端",
         "terminalTipHow": "查看如何在终端中启动智能体",
-        "terminalTip": "可随时在<em>设置 → 聊天界面</em>中切换回来，也可以通过 <em>+</em> 菜单在终端中启动任意智能体",
-        "terminalTipWeb": "可随时在<em>设置 → 入门清单</em>中切换回来，也可以通过 <em>+</em> 菜单在终端中启动任意智能体",
-        "terminalTipCaption": "点击标签栏中的 <em>+</em>，然后选择标有 <em>(CLI)</em> 的智能体，如果已安装聊天智能体的 CLI，将鼠标悬停在其所在行上并点击终端图标即可使用 CLI",
-        "chatTip": "也想用聊天？可随时在<em>设置 → 聊天界面</em>中开启",
+        "terminalTip": "可随时在<em>设置 → 代理与 API Key</em>中切换打开方式，也可以随时在顶部打开真 PTY 终端",
+        "terminalTipWeb": "可随时在<em>设置 → 代理与 API Key</em>中切换打开方式，也可以随时在顶部打开真 PTY 终端",
+        "terminalTipCaption": "可在「设置 → 代理与 API Key」切换默认对话打开方式，或点击顶部「终端」按钮直接启动真 PTY 终端",
+        "chatTip": "也想用聊天界面？可随时在<em>设置 → 代理与 API Key</em>中切换",
         "turnOnChat": "立即开启"
       },
       "agentSurface": {
@@ -21763,7 +21765,7 @@
           "label": "终端",
           "description": "使用各智能体原生的 CLI，与官方发布版本完全一致，支持所有 CLI 智能体"
         },
-        "switchNote": "这不是永久选择，可随时在<em>设置 → 聊天界面</em>中切换",
+        "switchNote": "这不是永久选择，可随时在<em>设置 → 代理与 API Key</em>中切换",
         "preview": {
           "userMessage": "为 fetchUser 添加重试",
           "agentMessage": "失败的请求现在最多会重试 3 次",
@@ -23644,11 +23646,11 @@
       "switchedNoteTitle": "新智能体将在聊天界面中打开",
       "switchedNoteBody": "更喜欢终端？随时可以切换回来：在设置中搜索 <term>聊天界面</term>",
       "openSettings": "打开设置",
-      "changeInSettings": "随时可在<link>设置 → 聊天界面</link>中更改",
+      "changeInSettings": "随时可在<link>设置 → 代理与 API Key</link>中更改",
       "switchToTerminal": "切换到终端",
-      "saveFailed": "无法开启聊天界面，请在设置 → 聊天界面中开启",
-      "terminalSaveFailed": "无法切换到终端，请在设置 → 聊天界面中关闭聊天界面",
-      "switched": "新智能体现在默认使用聊天界面，你可以随时在设置 → 聊天界面中切换回来",
+      "saveFailed": "无法开启聊天界面，请在设置 → 代理与 API Key 中开启",
+      "terminalSaveFailed": "无法切换到终端，请在设置 → 代理与 API Key 中切换打开方式",
+      "switched": "新智能体现在默认使用聊天界面，你可以随时在设置 → 代理与 API Key 中切换回来",
       "dismiss": "关闭"
     },
     "botsTeammate": {

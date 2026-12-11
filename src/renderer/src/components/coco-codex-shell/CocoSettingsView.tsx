@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { ShieldAlert } from 'lucide-react'
+import { Activity, ShieldAlert } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { normalizeUiLanguage } from '../../../../shared/i18n/ui-language'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -57,7 +57,7 @@ export function CocoSettingsView(): React.JSX.Element {
             ) : null}
 
             {currentTab.id === 'agents' ? (
-              <>
+              <div className="coco-v2-settings-stack">
                 <div className="coco-v2-compliance-banner coco-v2-settings-compliance">
                   <ShieldAlert size={15} className="coco-v2-settings-compliance-icon" />
                   <span>
@@ -66,12 +66,30 @@ export function CocoSettingsView(): React.JSX.Element {
                     后台定时任务与无人值守场景必须使用下方官方 API Key。
                   </span>
                 </div>
+                <SettingsGroup title="默认对话打开方式">
+                  <SettingsRow
+                    label="主输入框启动模式"
+                    description="决定在 Coco 主画布发送消息时优先进入结构化聊天界面，还是直接在真 PTY 终端启动官方 CLI。"
+                    control={
+                      <SettingsSegmentedControl
+                        size="sm"
+                        ariaLabel="默认对话打开方式"
+                        value={settings.agentDefaultSurface === 'terminal' ? 'terminal' : 'chat'}
+                        onChange={(value) => void updateSettings({ agentDefaultSurface: value })}
+                        options={[
+                          { value: 'chat', label: '聊天界面' },
+                          { value: 'terminal', label: '终端' }
+                        ]}
+                      />
+                    }
+                  />
+                </SettingsGroup>
                 <AgentsPane
                   settings={settings}
                   updateSettings={updateSettings}
                   hostScope={LOCAL_SETTINGS_HOST_SCOPE}
                 />
-              </>
+              </div>
             ) : null}
 
             {currentTab.id === 'mcp' ? (
@@ -91,7 +109,6 @@ export function CocoSettingsView(): React.JSX.Element {
                     control={
                       <SettingsSegmentedControl
                         size="sm"
-                        equalWidth
                         ariaLabel="外观主题"
                         value={settings.theme}
                         onChange={(value) =>
@@ -129,7 +146,6 @@ export function CocoSettingsView(): React.JSX.Element {
                     control={
                       <SettingsSegmentedControl
                         size="sm"
-                        equalWidth
                         ariaLabel="右键单击行为"
                         value={settings.terminalRightClickToPaste ? 'paste' : 'menu'}
                         onChange={(value) =>
@@ -150,6 +166,23 @@ export function CocoSettingsView(): React.JSX.Element {
             {currentTab.id === 'about' ? (
               <div className="coco-v2-settings-stack">
                 <GeneralUpdateSettingsSection />
+                <div className="coco-v2-settings-about-card">
+                  <div className="coco-v2-settings-about-title">环境体检与自愈中心</div>
+                  <div className="coco-v2-settings-about-desc">
+                    一键只读检测本机代理 CLI、GitHub 连通性、Git
+                    工具链与多模型协同配置，提供脱敏诊断报告与安全修复引导。
+                  </div>
+                  <div className="coco-v2-settings-about-actions">
+                    <button
+                      type="button"
+                      className="coco-v2-btn-secondary"
+                      onClick={() => useAppStore.getState().openHealthPage()}
+                    >
+                      <Activity size={13} />
+                      <span>运行环境体检</span>
+                    </button>
+                  </div>
+                </div>
                 <div className="coco-v2-settings-about-card">
                   <div className="coco-v2-settings-about-title">Coco 桌面端与更新渠道</div>
                   <div className="coco-v2-settings-about-desc">

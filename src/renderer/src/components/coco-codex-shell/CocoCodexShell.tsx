@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { AppChromeLayout } from '@/app-shell/chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '@/components/floating-terminal/workspace/use-floating-workspace-panel'
@@ -13,6 +13,11 @@ import { CocoChatMessagesList } from './CocoChatMessagesList'
 import { CocoShellTopbar } from './CocoShellTopbar'
 import { CocoCommandPalette } from './CocoCommandPalette'
 import { getAllCocoAgents, useCocoCodexShellStore } from './coco-codex-shell-store'
+import {
+  formatCocoProjectDisplayName,
+  hasPersistedActiveAgentId,
+  resolveCocoAgentIdFromDefaultTuiAgent
+} from './coco-codex-shell-persistence'
 import { mapVaultAgentToCocoAgentId } from './coco-codex-quota-helper'
 import {
   buildVaultSessionMessages,
@@ -44,6 +49,7 @@ const CocoAutomationsView = lazy(() =>
 const CocoSettingsView = lazy(() =>
   import('./CocoSettingsView').then((m) => ({ default: m.CocoSettingsView }))
 )
+const HealthCenterPage = lazy(() => import('@/components/health-center/HealthCenterPage'))
 
 export function CocoCodexShell(props: {
   layout: AppChromeLayout
@@ -71,6 +77,7 @@ export function CocoCodexShell(props: {
     [setSidebarWidth]
   )
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
+  const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
   const activeSessionId = useCocoCodexShellStore((s) => s.activeSessionId)
   const recentSessions = useCocoCodexShellStore((s) => s.recentSessions)
@@ -83,8 +90,12 @@ export function CocoCodexShell(props: {
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeView = useAppStore((s) => s.activeView)
+  const closeHealthPage = useAppStore((s) => s.closeHealthPage)
+  const defaultTuiAgent = useAppStore((s) => s.settings?.defaultTuiAgent)
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
+  const onboardingAgentSyncedRef = useRef(hasPersistedActiveAgentId())
 
   const allAgents = useMemo(() => getAllCocoAgents(customAgents), [customAgents])
   const agentMap = useMemo(() => new Map(allAgents.map((a) => [a.id, a])), [allAgents])
@@ -153,9 +164,26 @@ export function CocoCodexShell(props: {
   }, [fetchRateLimits, setVaultSessions])
 
   useEffect(() => {
+    if (onboardingAgentSyncedRef.current || !defaultTuiAgent) {
+      return
+    }
+    const availableIds = new Set(allAgents.map((item) => item.id))
+    const mapped = resolveCocoAgentIdFromDefaultTuiAgent(defaultTuiAgent, availableIds)
+    if (mapped) {
+      onboardingAgentSyncedRef.current = true
+      if (mapped !== activeAgentId) {
+        setActiveAgentId(mapped)
+      }
+    }
+  }, [defaultTuiAgent, allAgents, activeAgentId, setActiveAgentId])
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if ((event.ctrlKey || event.metaKey) && event.key === ',') {
         event.preventDefault()
+        if (useAppStore.getState().activeView === 'health') {
+          useAppStore.getState().closeHealthPage()
+        }
         setActiveSection(activeSection === 'settings' ? 'chat' : 'settings')
       }
     }
@@ -164,18 +192,19 @@ export function CocoCodexShell(props: {
   }, [activeSection, setActiveSection])
 
   const activeContext = useMemo(() => {
-    let projectName = repos[0]?.displayName || 'Coco'
+    let rawProjectName = repos[0]?.displayName || ''
     let branchName = 'main'
     if (activeWorktreeId) {
       for (const repo of repos) {
         const found = (worktreesByRepo[repo.id] ?? []).find((wt) => wt.id === activeWorktreeId)
         if (found) {
-          projectName = repo.displayName
+          rawProjectName = repo.displayName
           branchName = found.branch || 'main'
           break
         }
       }
     }
+    const projectName = formatCocoProjectDisplayName(rawProjectName)
     return {
       title: activeSession?.title || `${projectName} · ${currentAgent.name}`,
       projectName,
@@ -211,9 +240,14 @@ export function CocoCodexShell(props: {
     setActiveSection
   ])
 
+  const showHealthCenter = activeView === 'health'
+
   // 只要画布仍处于无消息的空白欢迎态（含刚新建但未发消息的空会话），顶栏即保持纯净
   const isWelcomeEmpty =
-    activeSection === 'chat' && !showNativeWorkbench && currentMessages.length === 0
+    !showHealthCenter &&
+    activeSection === 'chat' &&
+    !showNativeWorkbench &&
+    currentMessages.length === 0
 
   return (
     <div
@@ -242,27 +276,38 @@ export function CocoCodexShell(props: {
           data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}
         >
           <main className="coco-v2-canvas">
-            <CocoShellTopbar
-              activeSection={activeSection}
-              activeCustomizeTab={activeCustomizeTab}
-              activeSettingsTab={activeSettingsTab}
-              isWelcomeEmpty={isWelcomeEmpty}
-              title={activeContext.title}
-              branchName={activeContext.branchName}
-              hasActiveSession={Boolean(activeSessionId)}
-              hasBoundNativeTab={Boolean(activeSession?.nativeTabId)}
-              activeDrawer={activeDrawer}
-              rightSidebarOpen={rightSidebarOpen}
-              onBackToChat={() => setActiveSection('chat')}
-              onReturnToNativeChat={execution.returnToChatOrWelcome}
-              onToggleDiff={execution.handleToggleDiff}
-              onToggleTerminal={() => execution.handleOpenTerminal(false)}
-              onTogglePreview={() => execution.handleOpenPreview(undefined, false)}
-            />
+            {!showHealthCenter ? (
+              <CocoShellTopbar
+                activeSection={activeSection}
+                activeCustomizeTab={activeCustomizeTab}
+                activeSettingsTab={activeSettingsTab}
+                isWelcomeEmpty={isWelcomeEmpty}
+                title={activeContext.title}
+                branchName={activeContext.branchName}
+                hasActiveSession={Boolean(activeSessionId)}
+                hasBoundNativeTab={Boolean(activeSession?.nativeTabId)}
+                activeDrawer={activeDrawer}
+                rightSidebarOpen={rightSidebarOpen}
+                onBackToChat={() => setActiveSection('chat')}
+                onReturnToNativeChat={execution.returnToChatOrWelcome}
+                onToggleDiff={execution.handleToggleDiff}
+                onToggleTerminal={() => execution.handleOpenTerminal(false)}
+                onTogglePreview={() => execution.handleOpenPreview(undefined, false)}
+              />
+            ) : null}
 
             <div className="coco-v2-canvas-body">
               <div className="coco-v2-main-pane">
-                {activeSection === 'chat' ? (
+                {showHealthCenter ? (
+                  <Suspense fallback={null}>
+                    <HealthCenterPage
+                      onOpenTeam={() => {
+                        closeHealthPage()
+                        setActiveSection('team')
+                      }}
+                    />
+                  </Suspense>
+                ) : activeSection === 'chat' ? (
                   showNativeWorkbench ? (
                     <div className="coco-v2-embedded-surface">
                       <Suspense fallback={null}>
@@ -304,7 +349,7 @@ export function CocoCodexShell(props: {
                   )
                 ) : null}
 
-                {activeSection === 'team' ? (
+                {!showHealthCenter && activeSection === 'team' ? (
                   <Suspense fallback={null}>
                     <CocoTeamRoomView
                       onOpenDiff={execution.handleToggleDiff}
@@ -312,24 +357,24 @@ export function CocoCodexShell(props: {
                     />
                   </Suspense>
                 ) : null}
-                {activeSection === 'automations' ? (
+                {!showHealthCenter && activeSection === 'automations' ? (
                   <Suspense fallback={null}>
                     <CocoAutomationsView />
                   </Suspense>
                 ) : null}
-                {activeSection === 'customize' ? (
+                {!showHealthCenter && activeSection === 'customize' ? (
                   <Suspense fallback={null}>
                     <CocoCustomizeView />
                   </Suspense>
                 ) : null}
-                {activeSection === 'settings' ? (
+                {!showHealthCenter && activeSection === 'settings' ? (
                   <Suspense fallback={null}>
                     <CocoSettingsView />
                   </Suspense>
                 ) : null}
               </div>
 
-              {showDiffSidebar ? (
+              {!showHealthCenter && showDiffSidebar ? (
                 <RecoverableRenderErrorBoundary
                   boundaryId="coco-v2.right-sidebar"
                   surface="right-sidebar"

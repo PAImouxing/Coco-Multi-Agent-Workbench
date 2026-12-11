@@ -40,7 +40,11 @@ const CATEGORY_META: readonly {
   }
 ]
 
-export default function HealthCenterPage(): React.JSX.Element {
+export default function HealthCenterPage(
+  props: {
+    onOpenTeam?: () => void
+  } = {}
+): React.JSX.Element {
   const settings = useAppStore((s) => s.settings)
   const closeHealthPage = useAppStore((s) => s.closeHealthPage)
   const openTeamPage = useAppStore((s) => s.openTeamPage)
@@ -82,7 +86,11 @@ export default function HealthCenterPage(): React.JSX.Element {
       return
     }
     if (action.kind === 'open-team-settings') {
-      openTeamPage()
+      if (props.onOpenTeam) {
+        props.onOpenTeam()
+      } else {
+        openTeamPage()
+      }
       return
     }
     if (action.kind === 'recheck') {

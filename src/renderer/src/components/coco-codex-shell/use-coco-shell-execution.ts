@@ -25,17 +25,11 @@ export function useCocoShellExecution(params: {
   const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
 
-  const repos = useAppStore((s) => s.repos)
-  const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const setActiveWorktree = useAppStore((s) => s.setActiveWorktree)
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
   const setRightSidebarOpen = useAppStore((s) => s.setRightSidebarOpen)
   const setRightSidebarTab = useAppStore((s) => s.setRightSidebarTab)
   const createTab = useAppStore((s) => s.createTab)
   const createBrowserTab = useAppStore((s) => s.createBrowserTab)
-  const tabsByWorktree = useAppStore((s) => s.tabsByWorktree)
-  const browserTabsByWorktree = useAppStore((s) => s.browserTabsByWorktree)
   const setActiveView = useAppStore((s) => s.setActiveView)
   const openModal = useAppStore((s) => s.openModal)
 
@@ -50,18 +44,19 @@ export function useCocoShellExecution(params: {
   )
 
   const resolveEffectiveWorktreeId = useCallback((): string | null => {
-    if (activeWorktreeId) {
-      return activeWorktreeId
+    const appState = useAppStore.getState()
+    if (appState.activeWorktreeId) {
+      return appState.activeWorktreeId
     }
-    for (const repo of repos) {
-      const first = (worktreesByRepo[repo.id] ?? [])[0]
+    for (const repo of appState.repos) {
+      const first = (appState.worktreesByRepo[repo.id] ?? [])[0]
       if (first) {
-        setActiveWorktree(first.id)
+        appState.setActiveWorktree(first.id)
         return first.id
       }
     }
     return null
-  }, [activeWorktreeId, repos, worktreesByRepo, setActiveWorktree])
+  }, [])
 
   const returnToChatOrWelcome = useCallback((): void => {
     const appState = useAppStore.getState()
@@ -80,6 +75,11 @@ export function useCocoShellExecution(params: {
       returnToChatOrWelcome()
       return
     }
+    const wtId = resolveEffectiveWorktreeId()
+    if (!wtId) {
+      promptAddRepo('查看代码 Diff')
+      return
+    }
     setRightSidebarTab('source-control')
     setRightSidebarOpen(true)
     setActiveDrawer('diff')
@@ -88,6 +88,8 @@ export function useCocoShellExecution(params: {
     activeDrawer,
     setRightSidebarOpen,
     returnToChatOrWelcome,
+    resolveEffectiveWorktreeId,
+    promptAddRepo,
     setRightSidebarTab,
     setActiveDrawer
   ])
@@ -104,7 +106,7 @@ export function useCocoShellExecution(params: {
         return
       }
       setActiveView('terminal')
-      const existingTabs = tabsByWorktree[wtId] ?? []
+      const existingTabs = useAppStore.getState().tabsByWorktree[wtId] ?? []
       const tab = existingTabs[0] ?? createTab(wtId)
       useAppStore.getState().setActiveTab(tab.id)
       setActiveSection('chat')
@@ -116,7 +118,6 @@ export function useCocoShellExecution(params: {
       resolveEffectiveWorktreeId,
       promptAddRepo,
       setActiveView,
-      tabsByWorktree,
       createTab,
       setActiveSection,
       setActiveDrawer
@@ -129,19 +130,24 @@ export function useCocoShellExecution(params: {
         returnToChatOrWelcome()
         return
       }
+      const url =
+        targetUrl ||
+        (currentAgent.kind === 'web'
+          ? currentAgent.commandOrUrl || 'https://gemini.google.com'
+          : 'http://localhost:5173')
       const wtId = resolveEffectiveWorktreeId()
       if (!wtId) {
+        if (currentAgent.kind === 'web' || Boolean(targetUrl)) {
+          void window.api.shell?.openUrl?.(url)
+          toast.info('当前未导入本地项目，已为你使用浏览器打开目标网页')
+          return
+        }
         promptAddRepo('打开内置预览')
         return
       }
       setActiveView('terminal')
-      const existingBrowsers = browserTabsByWorktree[wtId] ?? []
+      const existingBrowsers = useAppStore.getState().browserTabsByWorktree[wtId] ?? []
       if (targetUrl || existingBrowsers.length === 0) {
-        const url =
-          targetUrl ||
-          (currentAgent.kind === 'web'
-            ? currentAgent.commandOrUrl || 'https://gemini.google.com'
-            : 'http://localhost:5173')
         createBrowserTab(wtId, url)
       }
       setActiveSection('chat')
@@ -153,7 +159,6 @@ export function useCocoShellExecution(params: {
       resolveEffectiveWorktreeId,
       promptAddRepo,
       setActiveView,
-      browserTabsByWorktree,
       currentAgent,
       createBrowserTab,
       setActiveSection,
@@ -200,7 +205,8 @@ export function useCocoShellExecution(params: {
         setActiveDrawer('terminal')
       }
 
-      if (tuiAgent) {
+      const preferredSurface = useAppStore.getState().settings?.agentDefaultSurface
+      if (tuiAgent && preferredSurface !== 'terminal') {
         setActiveView('terminal')
         const launchOptions = buildStructuredLaunchOptions({
           modelId: shellState.selectedModelByAgent[agent.id],
@@ -242,6 +248,7 @@ export function useCocoShellExecution(params: {
     }
     const wtId = resolveEffectiveWorktreeId()
     if (!wtId) {
+      promptAddRepo('恢复历史对话')
       return
     }
     setResumingVault(true)
@@ -272,6 +279,7 @@ export function useCocoShellExecution(params: {
     matchedRawVault,
     resumingVault,
     resolveEffectiveWorktreeId,
+    promptAddRepo,
     setActiveView,
     setActiveDrawer,
     createTab,

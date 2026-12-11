@@ -18,6 +18,7 @@ import {
   CocoAutomationCreateDialog,
   type CocoAutomationCreateModalState
 } from './CocoAutomationCreateDialog'
+import { CocoAutomationDeleteDialog } from './CocoAutomationDeleteDialog'
 import { CocoAutomationTemplatesGrid } from './CocoAutomationTemplatesGrid'
 
 const AutomationsPage = lazy(() => import('@/components/automations/AutomationsPage'))
@@ -37,6 +38,7 @@ export function CocoAutomationsView(): React.JSX.Element {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [createDraft, setCreateDraft] = useState<CocoAutomationCreateModalState | null>(null)
+  const [deleteCandidate, setDeleteCandidate] = useState<Automation | null>(null)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
 
@@ -143,12 +145,13 @@ export function CocoAutomationsView(): React.JSX.Element {
       '触发定时任务运行失败'
     )
 
-  const handleDelete = (item: Automation): Promise<void> =>
+  const handleConfirmDelete = (item: Automation): Promise<void> =>
     runRowAction(
       item.id,
       async () => {
         await defaultCocoAutomationRpcDeps.deleteAutomation(item, hostTarget)
         setAutomations((prev) => prev.filter((row) => row.id !== item.id))
+        setDeleteCandidate(null)
         toast.success(`已删除定时任务「${item.name}」`)
       },
       '删除定时任务失败'
@@ -355,7 +358,7 @@ export function CocoAutomationsView(): React.JSX.Element {
                         type="button"
                         className="coco-v2-btn-ghost-danger"
                         disabled={isBusy}
-                        onClick={() => void handleDelete(item)}
+                        onClick={() => setDeleteCandidate(item)}
                         aria-label={`删除 ${item.name}`}
                       >
                         <Trash2 size={12} />
@@ -370,6 +373,15 @@ export function CocoAutomationsView(): React.JSX.Element {
 
         <CocoAutomationTemplatesGrid onSelectTemplate={openCreateModalFromTemplate} />
       </div>
+
+      {deleteCandidate ? (
+        <CocoAutomationDeleteDialog
+          name={deleteCandidate.name}
+          busy={busyId === deleteCandidate.id}
+          onCancel={() => setDeleteCandidate(null)}
+          onConfirm={() => void handleConfirmDelete(deleteCandidate)}
+        />
+      ) : null}
 
       {createDraft ? (
         <CocoAutomationCreateDialog

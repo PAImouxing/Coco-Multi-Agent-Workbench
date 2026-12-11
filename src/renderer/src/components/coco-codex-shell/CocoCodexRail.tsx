@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Blocks, Clock, Globe, Home, Network, RefreshCw, Settings } from 'lucide-react'
+import { Activity, Blocks, Clock, Globe, Home, Network, RefreshCw, Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import {
   getAllCocoAgents,
@@ -88,8 +88,17 @@ export function CocoCodexRail(): React.JSX.Element {
   }, [openPopover])
 
   const handleSelectSection = (section: CocoShellSection): void => {
+    const appState = useAppStore.getState()
+    if (appState.activeView === 'health') {
+      appState.closeHealthPage()
+    }
     setActiveSection(section)
     setOpenPopover(null)
+  }
+
+  const handleOpenHealthCenter = (): void => {
+    setOpenPopover(null)
+    useAppStore.getState().openHealthPage()
   }
 
   const handleToggleUsage = (): void => {
@@ -158,8 +167,9 @@ export function CocoCodexRail(): React.JSX.Element {
           type="button"
           className="coco-v2-rail-btn"
           data-active={openPopover === 'usage' ? 'true' : 'false'}
-          data-tooltip={`${currentAgent.name} 用量与额度`}
+          data-tooltip={openPopover === 'usage' ? undefined : `${currentAgent.name} 用量与额度`}
           aria-label="当前代理用量"
+          aria-expanded={openPopover === 'usage'}
           onClick={handleToggleUsage}
         >
           <Clock size={17} strokeWidth={1.75} />
@@ -168,8 +178,9 @@ export function CocoCodexRail(): React.JSX.Element {
         <button
           type="button"
           className="coco-v2-rail-avatar"
-          data-tooltip="账户与设置"
+          data-tooltip={openPopover === 'account' ? undefined : '账户与设置'}
           aria-label="账户与设置"
+          aria-expanded={openPopover === 'account'}
           onClick={() => setOpenPopover(openPopover === 'account' ? null : 'account')}
         >
           C
@@ -270,6 +281,10 @@ export function CocoCodexRail(): React.JSX.Element {
           >
             <span>客户端网络</span>
             <Globe size={14} />
+          </button>
+          <button type="button" className="coco-v2-popover-btn" onClick={handleOpenHealthCenter}>
+            <span>环境体检与自愈</span>
+            <Activity size={14} />
           </button>
           <div className="coco-v2-popover-divider" />
           <button

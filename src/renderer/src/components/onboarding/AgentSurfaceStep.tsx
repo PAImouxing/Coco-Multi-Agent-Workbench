@@ -151,7 +151,7 @@ function SurfaceOption({
 
 // Code and CLI output, not prose: they stay untranslated, like the source and tools they mimic.
 const PREVIEW_FILE = 'api.ts'
-const TERMINAL_TITLE = 'zsh — claude'
+const TERMINAL_TITLE = 'PowerShell — claude'
 const TERMINAL_LINES: {
   id: string
   tone: 'prompt' | 'input' | 'step' | 'detail' | 'removed' | 'added'
@@ -251,11 +251,16 @@ function TerminalPreview() {
   // Forced dark: a terminal reads as a terminal in either app theme.
   return (
     <div className="dark flex size-full flex-col bg-background font-mono text-[10px] leading-[1.6] text-foreground/75">
-      <div className="flex items-center gap-1 border-b border-border px-3 py-1.5">
-        <span className="size-1.5 rounded-full bg-foreground/25" />
-        <span className="size-1.5 rounded-full bg-foreground/25" />
-        <span className="size-1.5 rounded-full bg-foreground/25" />
-        <span className="mx-auto pr-6 text-muted-foreground">{TERMINAL_TITLE}</span>
+      <div className="flex items-center justify-between border-b border-border px-3 py-1.5">
+        <span className="truncate text-muted-foreground">{TERMINAL_TITLE}</span>
+        <span
+          aria-hidden="true"
+          className="flex shrink-0 items-center gap-2 text-[9px] leading-none text-muted-foreground/70"
+        >
+          <span>—</span>
+          <span>□</span>
+          <span>×</span>
+        </span>
       </div>
       <div className="px-3 pt-1.5">
         {TERMINAL_LINES.map((line) => (

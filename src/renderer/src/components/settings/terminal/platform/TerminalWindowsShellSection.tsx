@@ -54,7 +54,7 @@ export function TerminalWindowsShellSection({
           'powershell',
           'cmd',
           'command prompt',
-          'git bash',
+          'Git Bash',
           'bash.exe',
           'default'
         ]}

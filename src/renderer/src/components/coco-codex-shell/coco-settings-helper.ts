@@ -55,8 +55,20 @@ export const COCO_SETTINGS_TABS: readonly CocoSettingsTabMeta[] = [
   {
     id: 'about',
     name: '关于与更新',
-    description: '当前客户端版本、自动更新与公开 Release 渠道',
-    keywords: ['关于', '更新', '版本', 'update', 'version', 'release', 'coco']
+    description: '当前客户端版本、环境体检自愈、自动更新与公开 Release 渠道',
+    keywords: [
+      '关于',
+      '更新',
+      '版本',
+      '体检',
+      '健康',
+      '诊断',
+      '自愈',
+      'update',
+      'version',
+      'release',
+      'coco'
+    ]
   }
 ] as const
 

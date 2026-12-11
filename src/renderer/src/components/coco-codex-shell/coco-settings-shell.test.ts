@@ -11,6 +11,14 @@ import {
   MIN_SIDEBAR_WIDTH,
   useCocoCodexShellStore
 } from './coco-codex-shell-store'
+import {
+  formatCocoProjectDisplayName,
+  resolveCocoAgentIdFromDefaultTuiAgent
+} from './coco-codex-shell-persistence'
+import {
+  getDefaultWorkspaceDir,
+  getLegacyDefaultWorkspaceDir
+} from '../../../../shared/orca-profiles/constants'
 
 describe('Coco v2 极简设置页与纯净外壳锁定（A2 + B1 + C1）', () => {
   it('仅保留 5 个核心极简设置分组，彻底移除旧 Orca 冗余板块', () => {
@@ -28,8 +36,26 @@ describe('Coco v2 极简设置页与纯净外壳锁定（A2 + B1 + C1）', () =>
     expect(filterCocoSettingsTabs('mcp').map((t) => t.id)).toEqual(['mcp'])
     expect(filterCocoSettingsTabs('外观').map((t) => t.id)).toEqual(['general'])
     expect(filterCocoSettingsTabs('powershell').map((t) => t.id)).toEqual(['general'])
+    expect(filterCocoSettingsTabs('体检').map((t) => t.id)).toEqual(['about'])
     expect(filterCocoSettingsTabs('入门清单')).toEqual([])
     expect(filterCocoSettingsTabs('计算机控制')).toEqual([])
+  })
+
+  it('将首次引导默认代理、主目录名称与全新 Windows 默认工作区目录对齐 Coco 规范', () => {
+    const ids = new Set(['claude', 'codex', 'antigravity', 'gemini-web'])
+    expect(resolveCocoAgentIdFromDefaultTuiAgent('codex', ids)).toBe('codex')
+    expect(resolveCocoAgentIdFromDefaultTuiAgent('claude-code', ids)).toBe('claude')
+    expect(resolveCocoAgentIdFromDefaultTuiAgent('blank', ids)).toBeNull()
+    expect(resolveCocoAgentIdFromDefaultTuiAgent('unknown-agent', ids)).toBeNull()
+
+    expect(formatCocoProjectDisplayName('~')).toBe('主目录 (~)')
+    expect(formatCocoProjectDisplayName('')).toBe('选择项目')
+    expect(formatCocoProjectDisplayName('coco')).toBe('coco')
+
+    expect(getDefaultWorkspaceDir('C:\\Users\\demo')).toBe('C:\\Users\\demo\\coco\\workspaces')
+    expect(getLegacyDefaultWorkspaceDir('C:\\Users\\demo')).toBe(
+      'C:\\Users\\demo\\orca\\workspaces'
+    )
   })
 
   it('永久锁定纯净 Coco v2 外壳，彻底根治单向切去经典外壳死锁', () => {

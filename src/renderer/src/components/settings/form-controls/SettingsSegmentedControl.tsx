@@ -131,7 +131,7 @@ export function SettingsSegmentedControl<T extends string | number>({
               }
             }}
             className={cn(
-              'rounded-sm text-center outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50',
+              'whitespace-nowrap rounded-sm text-center outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50',
               size === 'icon'
                 ? 'grid h-[26px] w-7 place-items-center'
                 : size === 'sm'

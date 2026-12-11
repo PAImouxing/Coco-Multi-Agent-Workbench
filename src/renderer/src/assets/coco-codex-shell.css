@@ -109,6 +109,10 @@
   --coco-sb-thumb: rgba(20, 20, 22, 0.17);
 }
 
+.dark .coco-v2-shell *:hover {
+  --coco-sb-thumb: rgba(244, 244, 245, 0.2);
+}
+
 .coco-v2-shell ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -135,6 +139,10 @@
 
 .coco-v2-shell ::-webkit-scrollbar-thumb:hover {
   background-color: rgba(20, 20, 22, 0.3);
+}
+
+.dark .coco-v2-shell ::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(244, 244, 245, 0.36);
 }
 
 /* 顶部贯通极浅灰标题栏（高度严格对齐 --app-header-height，承接 Windows 窗控与拖拽） */
@@ -928,7 +936,7 @@
   border: 1px solid var(--coco-border-hairline) !important;
   box-shadow: var(--coco-shadow-popover) !important;
   color: var(--coco-text-primary) !important;
-  z-index: 90;
+  z-index: 115;
 }
 
 .coco-v2-popover-title {
@@ -1641,6 +1649,11 @@
   transform: translateY(-50%) translateX(0);
 }
 
+.coco-v2-rail-btn[aria-expanded='true']::after,
+.coco-v2-rail-avatar[aria-expanded='true']::after {
+  display: none;
+}
+
 .coco-v2-rail-avatar {
   position: relative;
 }
@@ -1672,6 +1685,15 @@
 .coco-v2-popover-btn-danger:hover {
   background-color: #fef2f2;
   color: #b91c1c;
+}
+
+.dark .coco-v2-popover-btn-danger {
+  color: #f87171;
+}
+
+.dark .coco-v2-popover-btn-danger:hover {
+  background-color: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
 }
 
 .coco-v2-btn-danger {
@@ -1811,10 +1833,22 @@
   color: #15803d;
 }
 
+.dark .coco-v2-tag-success {
+  background-color: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.3);
+  color: #86efac;
+}
+
 .coco-v2-tag-warn {
   background-color: #fffbeb;
   border-color: #fde68a;
   color: #92400e;
+}
+
+.dark .coco-v2-tag-warn {
+  background-color: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.32);
+  color: #fcd34d;
 }
 
 .coco-v2-rrule-code {
@@ -2109,6 +2143,16 @@
   border-color: #fecaca;
 }
 
+.dark .coco-v2-btn-ghost-danger {
+  color: #f87171;
+}
+
+.dark .coco-v2-btn-ghost-danger:hover {
+  background-color: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.34);
+  color: #fca5a5;
+}
+
 .coco-v2-error-bar {
   padding: 9px 12px;
   border-radius: 10px;
@@ -2117,6 +2161,12 @@
   color: #b91c1c;
   font-size: 12px;
   line-height: 1.5;
+}
+
+.dark .coco-v2-error-bar {
+  border-color: rgba(239, 68, 68, 0.34);
+  background-color: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
 }
 
 .coco-v2-card-cta {
@@ -2804,6 +2854,13 @@
   font-size: 12px;
   line-height: 1.55;
   color: var(--coco-text-secondary);
+}
+
+.coco-v2-settings-about-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
 }
 
 /* 多模型协同：主群设置 + 右侧群员设置抽屉（方案 B） */

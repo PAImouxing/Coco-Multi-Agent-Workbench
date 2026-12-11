@@ -165,3 +165,6 @@ ci-shards/
 /.build/windows-native-benchmark/
 
 .local/static-analysis-research/
+
+# Coco 隔离开发态用户数据目录（防误提交与打包泄漏）
+.coco-dev-profile/

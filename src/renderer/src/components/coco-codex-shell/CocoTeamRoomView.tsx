@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useMemo, useRef, useState } from 'react'
 import { Check, FolderOpen, MessagesSquare, Plus, Rocket, SlidersHorizontal } from 'lucide-react'
 import type { TeamCoreRole } from '../../../../shared/orchestration/multi-model-team-groups'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -14,6 +14,7 @@ import { CocoTeamRolesCard } from './CocoTeamRolesCard'
 import { CocoTeamMemoryCard } from './CocoTeamMemoryCard'
 import { CocoTeamWorktreesCard } from './CocoTeamWorktreesCard'
 import { CocoTeamMemberDrawer } from './CocoTeamMemberDrawer'
+import { useComposerMenuDismiss } from './CocoComposerMenus'
 
 const MultiModelTeamPage = lazy(() => import('@/components/team-preset/MultiModelTeamPage'))
 
@@ -44,23 +45,8 @@ export function CocoTeamRoomView(props: {
   const menuRef = useRef<HTMLDivElement | null>(null)
 
   const activeGroup = team.activeGroup
-
-  useEffect(() => {
-    if (!roleMenu) {
-      return
-    }
-    const onOutside = (event: MouseEvent): void => {
-      if (
-        menuRef.current &&
-        event.target instanceof Node &&
-        !menuRef.current.contains(event.target)
-      ) {
-        setRoleMenu(null)
-      }
-    }
-    window.addEventListener('mousedown', onOutside)
-    return () => window.removeEventListener('mousedown', onOutside)
-  }, [roleMenu])
+  const closeRoleMenu = useCallback(() => setRoleMenu(null), [])
+  useComposerMenuDismiss(roleMenu ? 'agent' : null, menuRef, closeRoleMenu)
 
   const matchedWorktrees = useMemo(() => {
     if (!activeGroup) {

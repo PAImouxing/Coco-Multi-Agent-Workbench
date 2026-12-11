@@ -16,6 +16,7 @@ import {
   useCocoCodexShellStore,
   type CocoRecentSession
 } from './coco-codex-shell-store'
+import { formatCocoProjectDisplayName } from './coco-codex-shell-persistence'
 import { filterAvailableVaultSessions } from './coco-vault-session-actions'
 import { useCocoSidebarSelection } from './use-coco-sidebar-selection'
 import { CocoAddTeamBotModal } from './CocoAddTeamBotModal'
@@ -223,7 +224,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
           onClick={() => setRepoMenuOpen((v) => !v)}
           title="切换或导入项目"
         >
-          <span>{activeRepo?.displayName || 'Coco'}</span>
+          <span>{formatCocoProjectDisplayName(activeRepo?.displayName)}</span>
           <ChevronDown size={13} strokeWidth={1.8} />
         </button>
       </div>

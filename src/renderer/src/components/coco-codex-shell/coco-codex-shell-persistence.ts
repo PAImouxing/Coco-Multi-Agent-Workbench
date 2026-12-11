@@ -122,6 +122,42 @@ export function persistShellSnapshot(state: CocoCodexShellState): void {
   })
 }
 
+export function hasPersistedActiveAgentId(): boolean {
+  if (typeof window === 'undefined') {
+    return false
+  }
+  const persisted = readPersistedState()
+  return typeof persisted.activeAgentId === 'string' && persisted.activeAgentId.trim().length > 0
+}
+
+export function resolveCocoAgentIdFromDefaultTuiAgent(
+  defaultTuiAgent: string | null | undefined,
+  availableIds: ReadonlySet<string>
+): string | null {
+  const normalized = (defaultTuiAgent ?? '').trim().toLowerCase()
+  if (!normalized || normalized === 'blank') {
+    return null
+  }
+  if (availableIds.has(normalized)) {
+    return normalized
+  }
+  if (normalized === 'claude-code' && availableIds.has('claude')) {
+    return 'claude'
+  }
+  return null
+}
+
+export function formatCocoProjectDisplayName(name: string | null | undefined): string {
+  const clean = (name ?? '').trim()
+  if (!clean) {
+    return '选择项目'
+  }
+  if (clean === '~') {
+    return '主目录 (~)'
+  }
+  return clean
+}
+
 export function loadInitialShellSlice() {
   const persisted = typeof window !== 'undefined' ? readPersistedState() : {}
   const rawInitialMessages =
