@@ -187,9 +187,8 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
       setActiveWorktree(session.worktreeId)
     }
     if (session.nativeTabId && appState.getTab(session.nativeTabId)) {
-      setActiveView('terminal')
       appState.activateTab(session.nativeTabId, { worktreeId: targetWtId })
-      setActiveDrawer('native-chat')
+      setActiveDrawer(null)
       return
     }
     if (session.ptyTabId) {
@@ -295,9 +294,8 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
                 const found = archivedSessions.find((item) => item.id === id)
                 const appState = useAppStore.getState()
                 if (found?.nativeTabId && appState.getTab(found.nativeTabId)) {
-                  setActiveView('terminal')
                   appState.activateTab(found.nativeTabId, { worktreeId: found.worktreeId })
-                  setActiveDrawer('native-chat')
+                  setActiveDrawer(null)
                 } else if (found?.ptyTabId) {
                   appState.setActiveTab(found.ptyTabId)
                 }

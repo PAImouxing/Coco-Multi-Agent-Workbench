@@ -10,7 +10,9 @@ import { CocoSidebarResizer } from './CocoSidebarResizer'
 import { CocoWindowTitlebar } from './CocoWindowTitlebar'
 import { CocoCodexComposer } from './CocoCodexComposer'
 import { CocoChatMessagesList } from './CocoChatMessagesList'
+import { CocoEmbeddedNativeChat, findStructuredTabById } from './CocoEmbeddedNativeChat'
 import { CocoShellTopbar } from './CocoShellTopbar'
+import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
 import { CocoCommandPalette } from './CocoCommandPalette'
 import { getAllCocoAgents, useCocoCodexShellStore } from './coco-codex-shell-store'
 import {
@@ -94,8 +96,10 @@ export function CocoCodexShell(props: {
   const closeHealthPage = useAppStore((s) => s.closeHealthPage)
   const defaultTuiAgent = useAppStore((s) => s.settings?.defaultTuiAgent)
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
+  const unifiedTabsByWorktree = useAppStore((s) => s.unifiedTabsByWorktree)
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
   const onboardingAgentSyncedRef = useRef(hasPersistedActiveAgentId())
+  const [embeddedBridge, setEmbeddedBridge] = useState<NativeChatEmbeddedBridge | null>(null)
 
   const allAgents = useMemo(() => getAllCocoAgents(customAgents), [customAgents])
   const agentMap = useMemo(() => new Map(allAgents.map((a) => [a.id, a])), [allAgents])
@@ -192,31 +196,35 @@ export function CocoCodexShell(props: {
   }, [activeSection, setActiveSection])
 
   const activeContext = useMemo(() => {
-    let rawProjectName = repos[0]?.displayName || ''
-    let branchName = 'main'
-    if (activeWorktreeId) {
-      for (const repo of repos) {
-        const found = (worktreesByRepo[repo.id] ?? []).find((wt) => wt.id === activeWorktreeId)
-        if (found) {
-          rawProjectName = repo.displayName
-          branchName = found.branch || 'main'
-          break
-        }
-      }
-    }
-    const projectName = formatCocoProjectDisplayName(rawProjectName)
+    const matchedWt = activeWorktreeId
+      ? repos
+          .flatMap((r) => (worktreesByRepo[r.id] ?? []).map((wt) => ({ r, wt })))
+          .find(({ wt }) => wt.id === activeWorktreeId)
+      : undefined
+    const projectName = formatCocoProjectDisplayName(
+      matchedWt?.r.displayName || repos[0]?.displayName || ''
+    )
     return {
       title: activeSession?.title || `${projectName} · ${currentAgent.name}`,
       projectName,
-      branchName: activeSession?.branch || branchName
+      branchName: activeSession?.branch || matchedWt?.wt.branch || 'main'
     }
   }, [activeSession, repos, worktreesByRepo, activeWorktreeId, currentAgent.name])
 
   const execution = useCocoShellExecution({ activeSession, currentAgent, matchedRawVault })
 
+  const liveNativeTab = useMemo(
+    () => findStructuredTabById(unifiedTabsByWorktree, activeSession?.nativeTabId),
+    [unifiedTabsByWorktree, activeSession?.nativeTabId]
+  )
+  const activeBridge =
+    liveNativeTab && embeddedBridge && embeddedBridge.tabId === liveNativeTab.id
+      ? embeddedBridge
+      : null
+
+  // 仅切到「终端 / 预览」时进入底层工作台；结构化对话直接原位留在 Coco 聊天画布中，绝不跳转
   const showNativeWorkbench =
-    activeSection === 'chat' &&
-    (activeDrawer === 'native-chat' || activeDrawer === 'terminal' || activeDrawer === 'preview')
+    activeSection === 'chat' && (activeDrawer === 'terminal' || activeDrawer === 'preview')
   const showDiffSidebar =
     (activeSection === 'chat' || activeSection === 'team') &&
     activeDrawer === 'diff' &&
@@ -247,6 +255,7 @@ export function CocoCodexShell(props: {
     !showHealthCenter &&
     activeSection === 'chat' &&
     !showNativeWorkbench &&
+    !liveNativeTab &&
     currentMessages.length === 0
 
   return (
@@ -326,20 +335,29 @@ export function CocoCodexShell(props: {
                     </div>
                   ) : (
                     <div className="coco-v2-chat-stage">
-                      <CocoChatMessagesList
-                        messages={currentMessages}
-                        agentMap={agentMap}
-                        fallbackAgent={currentAgent}
-                        canResumeVaultChat={Boolean(matchedRawVault)}
-                        resumingVault={execution.resumingVault}
-                        onResumeVaultChat={execution.handleResumeVaultChat}
-                        onOpenTerminal={() => execution.handleOpenTerminal(true)}
-                        onToggleDiff={execution.handleToggleDiff}
-                      />
+                      {liveNativeTab ? (
+                        <CocoEmbeddedNativeChat
+                          key={liveNativeTab.id}
+                          nativeTabId={liveNativeTab.id}
+                          onBridgeChange={setEmbeddedBridge}
+                        />
+                      ) : (
+                        <CocoChatMessagesList
+                          messages={currentMessages}
+                          agentMap={agentMap}
+                          fallbackAgent={currentAgent}
+                          canResumeVaultChat={Boolean(matchedRawVault)}
+                          resumingVault={execution.resumingVault}
+                          onResumeVaultChat={execution.handleResumeVaultChat}
+                          onOpenTerminal={() => execution.handleOpenTerminal(true)}
+                          onToggleDiff={execution.handleToggleDiff}
+                        />
+                      )}
                       <CocoCodexComposer
                         projectName={activeContext.projectName}
                         branchName={activeContext.branchName}
                         worktreeId={activeWorktreeId ?? undefined}
+                        embeddedBridge={activeBridge}
                         onOpenTerminal={() => execution.handleOpenTerminal(true)}
                         onOpenDiff={execution.handleToggleDiff}
                         onOpenPreview={() => execution.handleOpenPreview(undefined, true)}

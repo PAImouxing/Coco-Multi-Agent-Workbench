@@ -6,6 +6,14 @@ import {
   formatQuotaResetText,
   resolveCocoAgentQuota
 } from './coco-codex-quota-helper'
+import {
+  buildAgentTokenSummary,
+  buildComposerContextChip,
+  mergeLiveContextIntoOverview
+} from './coco-codex-context-helper'
+import { findStructuredTabById } from './CocoEmbeddedNativeChat'
+import { buildActiveSessionContextOverview } from '../right-sidebar/quota/context-diagnostics-model'
+import { buildLocalUsageReport } from '../right-sidebar/quota/quota-local-usage-model'
 import type { CocoAgentEntry } from './coco-codex-shell-types'
 
 const NOW = Date.UTC(2026, 11, 11, 12, 0, 0)
@@ -224,5 +232,141 @@ describe('coco-codex-quota-helper', () => {
     expect(snap.shortBarText).toBe('5h 剩 87.5% · 周 剩 75%')
     expect(snap.primaryResetText).toBe('3h 后')
     expect(snap.secondaryResetText).toBe('周一')
+  })
+
+  it('builds context chip cleanly across active usage, agy-dart savings, and clean empty state', () => {
+    const emptyOverview = buildActiveSessionContextOverview([], NOW, { scope: 'global' })
+
+    const cleanChip = buildComposerContextChip({ overview: emptyOverview, diagnostics: null })
+    expect(cleanChip.label).toBe('上下文')
+    expect(cleanChip.tone).toBe('ok')
+
+    const dartChip = buildComposerContextChip({
+      overview: emptyOverview,
+      diagnostics: {
+        collectedAt: NOW,
+        scope: 'global',
+        agyDartInstalled: true,
+        savings: {
+          rawBytes: 100_000,
+          returnedBytes: 42_000,
+          savedBytes: 58_000,
+          savedTokens: 14_500,
+          savingsPercent: 58,
+          indexedChunks: 12,
+          indexedSources: 3,
+          interceptionsCount: 2
+        },
+        safety: null,
+        storage: null
+      }
+    })
+    expect(dartChip.label).toBe('上下文 · 省 58%')
+    expect(dartChip.tone).toBe('ok')
+
+    const busyOverview = buildActiveSessionContextOverview(
+      [
+        {
+          agent: 'claude',
+          model: 'claude-sonnet-4-6',
+          totalTokens: 150_000,
+          messageCount: 18,
+          updatedAt: new Date(NOW - 30_000).toISOString(),
+          modifiedAt: new Date(NOW - 30_000).toISOString()
+        }
+      ],
+      NOW,
+      { scope: 'global' }
+    )
+    const busyChip = buildComposerContextChip({ overview: busyOverview, diagnostics: null })
+    expect(busyChip.label).toBe('上下文 75%')
+    expect(busyChip.tone).toBe('danger')
+  })
+
+  it('summarizes agent tokens honestly for Antigravity and computes cache hit for Claude/Codex', () => {
+    const emptyUsage = buildLocalUsageReport([], NOW)
+    const agySummary = buildAgentTokenSummary({
+      agentId: 'antigravity',
+      vaultSessions: [],
+      localUsage: emptyUsage,
+      claudeSummary: { inputTokens: 20_000, outputTokens: 5_000, cacheReadTokens: 80_000 }
+    })
+    expect(agySummary.agentTokenText).toBe('暂无记录')
+    expect(agySummary.cacheHitText).toBe('待统计')
+    expect(agySummary.note).toContain('Antigravity 本地日志不含单次 Token 明细')
+    expect(agySummary.localTotalTokens).toBe(25_000)
+
+    const claudeSummary = buildAgentTokenSummary({
+      agentId: 'claude',
+      vaultSessions: [],
+      localUsage: emptyUsage,
+      claudeSummary: { inputTokens: 20_000, outputTokens: 5_000, cacheReadTokens: 80_000 }
+    })
+    expect(claudeSummary.agentTokenText).toBe('25.0K tok')
+    expect(claudeSummary.cacheHitText).toBe('80%')
+    expect(claudeSummary.note).toBeNull()
+  })
+
+  it('merges live native-chat context usage into overview and context chip', () => {
+    const emptyOverview = buildActiveSessionContextOverview([], NOW, { scope: 'current' })
+    const merged = mergeLiveContextIntoOverview(
+      emptyOverview,
+      {
+        usedTokens: 64_000,
+        windowTokens: 200_000,
+        percentage: 32,
+        estimated: false,
+        rows: []
+      },
+      'Antigravity'
+    )
+    expect(merged.hasSession).toBe(true)
+    expect(merged.tokensReported).toBe(true)
+    expect(merged.usedTokens).toBe(64_000)
+    expect(merged.windowTokens).toBe(200_000)
+    expect(merged.usagePercent).toBe(32)
+    expect(merged.level).toBe('warning')
+
+    const chip = buildComposerContextChip({ overview: merged, diagnostics: null })
+    expect(chip.label).toBe('上下文 32%')
+    expect(chip.tone).toBe('warn')
+  })
+
+  it('matches only live structured agent-session tabs by id', () => {
+    const matched = findStructuredTabById(
+      {
+        wt1: [
+          {
+            id: 'tab-term',
+            entityId: 'term-1',
+            worktreeId: 'wt1',
+            groupId: 'g1',
+            contentType: 'terminal',
+            label: 'zsh',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: NOW
+          },
+          {
+            id: 'tab-chat',
+            entityId: 'sess-1',
+            worktreeId: 'wt1',
+            groupId: 'g1',
+            contentType: 'agent-session',
+            agentSessionAgent: 'antigravity',
+            label: 'hello',
+            customLabel: null,
+            color: null,
+            sortOrder: 1,
+            createdAt: NOW
+          }
+        ]
+      },
+      'tab-chat'
+    )
+    expect(matched?.entityId).toBe('sess-1')
+    expect(matched?.agentSessionAgent).toBe('antigravity')
+    expect(findStructuredTabById({ wt1: [] }, 'tab-missing')).toBeNull()
   })
 })

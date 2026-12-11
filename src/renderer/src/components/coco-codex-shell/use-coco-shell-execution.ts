@@ -7,6 +7,7 @@ import {
   type CocoAgentEntry,
   type CocoRecentSession
 } from './coco-codex-shell-store'
+import { findLatestStructuredTabInWorktree } from './CocoEmbeddedNativeChat'
 import {
   buildStructuredLaunchOptions,
   dispatchCustomCliPtyInput,
@@ -61,13 +62,10 @@ export function useCocoShellExecution(params: {
   const returnToChatOrWelcome = useCallback((): void => {
     const appState = useAppStore.getState()
     if (activeSession?.nativeTabId && appState.getTab(activeSession.nativeTabId)) {
-      setActiveView('terminal')
       appState.activateTab(activeSession.nativeTabId, { worktreeId: activeSession.worktreeId })
-      setActiveDrawer('native-chat')
-      return
     }
     setActiveDrawer(null)
-  }, [activeSession, setActiveDrawer, setActiveView])
+  }, [activeSession, setActiveDrawer])
 
   const handleToggleDiff = useCallback((): void => {
     if (rightSidebarOpen && activeDrawer === 'diff') {
@@ -224,7 +222,7 @@ export function useCocoShellExecution(params: {
                 useCocoCodexShellStore.getState().bindSessionNativeTab(session.id, tabId)
               }
             },
-            onOpenNativeSurface: () => setActiveDrawer('native-chat'),
+            onOpenNativeSurface: () => setActiveDrawer(null),
             onFallbackTerminal: launchCustomPty
           }
         })
@@ -256,7 +254,19 @@ export function useCocoShellExecution(params: {
     void resumeVaultSessionInNativeChat(matchedRawVault, wtId)
       .then((mode) => {
         if (mode === 'structured') {
-          setActiveDrawer('native-chat')
+          const resumedTab = findLatestStructuredTabInWorktree(useAppStore.getState(), wtId)
+          if (resumedTab) {
+            const shellStore = useCocoCodexShellStore.getState()
+            const targetSession =
+              shellStore.recentSessions.find((s) => s.id === shellStore.activeSessionId) ??
+              shellStore.createSession({
+                title: activeSession?.title || matchedRawVault.title || currentAgent.name,
+                worktreeId: wtId,
+                branch: activeSession?.branch || 'main'
+              })
+            shellStore.bindSessionNativeTab(targetSession.id, resumedTab.id)
+          }
+          setActiveDrawer(null)
           return
         }
         const tab = createTab(wtId)

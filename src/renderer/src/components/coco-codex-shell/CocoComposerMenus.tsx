@@ -1,8 +1,9 @@
 import React, { useEffect } from 'react'
 import { Check, Folder, FolderPlus } from 'lucide-react'
 import { CocoAgentIcon } from './CocoAgentIcons'
-import { CocoQuotaPopoverContent } from './CocoQuotaPopoverContent'
+import { CocoQuotaPopoverContent, type CocoQuotaPopoverTab } from './CocoQuotaPopoverContent'
 import type { CocoAgentQuotaSnapshot } from './coco-codex-quota-helper'
+import type { CocoContextDiagnosticsModel } from './use-coco-context-diagnostics'
 import {
   DEFAULT_MODEL_SENTINEL,
   type CocoAgentEntry,
@@ -79,6 +80,9 @@ export function CocoComposerMenus(props: {
   onOpenDiff: () => void
   onOpenPreview: () => void
   quotaSnapshot: CocoAgentQuotaSnapshot
+  quotaTab: CocoQuotaPopoverTab
+  onQuotaTabChange: (tab: CocoQuotaPopoverTab) => void
+  contextDiagnostics: CocoContextDiagnosticsModel
   refreshingQuota: boolean
   onRefreshQuota: () => void
   onOpenAgentSettings: () => void
@@ -105,6 +109,9 @@ export function CocoComposerMenus(props: {
     onOpenDiff,
     onOpenPreview,
     quotaSnapshot,
+    quotaTab,
+    onQuotaTabChange,
+    contextDiagnostics,
     refreshingQuota,
     onRefreshQuota,
     onOpenAgentSettings
@@ -317,13 +324,16 @@ export function CocoComposerMenus(props: {
       <div
         ref={menuRef}
         className="coco-v2-popover"
-        style={{ left: menuPos.left, bottom: menuPos.bottom, width: 308 }}
+        style={{ left: menuPos.left, bottom: menuPos.bottom, width: 340 }}
         role="dialog"
-        aria-label="当前代理额度明细"
+        aria-label="当前代理额度与上下文诊断"
       >
         <CocoQuotaPopoverContent
           agent={currentAgent}
           usageInfo={quotaSnapshot}
+          contextDiagnostics={contextDiagnostics}
+          activeTab={quotaTab}
+          onTabChange={onQuotaTabChange}
           refreshing={refreshingQuota}
           onRefresh={onRefreshQuota}
           onOpenAgentSettings={() => {

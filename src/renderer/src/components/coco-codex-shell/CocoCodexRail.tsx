@@ -7,7 +7,12 @@ import {
   type CocoShellSection
 } from './coco-codex-shell-store'
 import { resolveCocoAgentQuota } from './coco-codex-quota-helper'
-import { CocoQuotaPopoverContent, useCocoQuotaActions } from './CocoQuotaPopoverContent'
+import {
+  CocoQuotaPopoverContent,
+  useCocoQuotaActions,
+  type CocoQuotaPopoverTab
+} from './CocoQuotaPopoverContent'
+import { useCocoContextDiagnostics } from './use-coco-context-diagnostics'
 
 type RailPopoverKind = 'usage' | 'account' | null
 
@@ -23,6 +28,7 @@ export function CocoCodexRail(): React.JSX.Element {
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
 
   const [openPopover, setOpenPopover] = useState<RailPopoverKind>(null)
+  const [usageTab, setUsageTab] = useState<CocoQuotaPopoverTab>('quota')
   const [appVersion, setAppVersion] = useState('')
   const popoverRef = useRef<HTMLDivElement | null>(null)
 
@@ -100,6 +106,10 @@ export function CocoCodexRail(): React.JSX.Element {
   }
 
   const { refreshing, refreshQuota, openAgentSettings } = useCocoQuotaActions(currentAgent.id)
+  const contextDiagnostics = useCocoContextDiagnostics({
+    agentId: currentAgent.id,
+    popoverOpen: openPopover === 'usage'
+  })
 
   const handleToggleUsage = (): void => {
     const next = openPopover === 'usage' ? null : 'usage'
@@ -153,8 +163,8 @@ export function CocoCodexRail(): React.JSX.Element {
           type="button"
           className="coco-v2-rail-btn"
           data-active={openPopover === 'usage' ? 'true' : 'false'}
-          data-tooltip={openPopover === 'usage' ? undefined : `${currentAgent.name} 用量与额度`}
-          aria-label="当前代理用量"
+          data-tooltip={openPopover === 'usage' ? undefined : `${currentAgent.name} 额度与上下文`}
+          aria-label="当前代理额度与上下文"
           aria-expanded={openPopover === 'usage'}
           onClick={handleToggleUsage}
         >
@@ -177,13 +187,16 @@ export function CocoCodexRail(): React.JSX.Element {
         <div
           ref={popoverRef}
           className="coco-v2-popover"
-          style={{ left: 56, bottom: 54, width: 308 }}
+          style={{ left: 56, bottom: 54, width: 340 }}
           role="dialog"
-          aria-label="当前代理额度"
+          aria-label="当前代理额度与上下文诊断"
         >
           <CocoQuotaPopoverContent
             agent={currentAgent}
             usageInfo={usageInfo}
+            contextDiagnostics={contextDiagnostics}
+            activeTab={usageTab}
+            onTabChange={setUsageTab}
             refreshing={refreshing}
             onRefresh={() => void refreshQuota()}
             onOpenAgentSettings={() => {

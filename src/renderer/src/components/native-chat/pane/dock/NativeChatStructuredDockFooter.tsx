@@ -16,6 +16,7 @@ export function NativeChatStructuredDockFooter({
   paneKey,
   composerRef,
   composerShown,
+  hideComposer = false,
   botServerDown,
   hostOutage,
   install,
@@ -31,6 +32,7 @@ export function NativeChatStructuredDockFooter({
   paneKey: string
   composerRef: RefObject<NativeChatComposerHandle | null>
   composerShown: boolean
+  hideComposer?: boolean
   botServerDown: boolean
   hostOutage: Parameters<typeof BotServerOutageCard>[0]['outage'] | null
   install: Parameters<typeof NativeChatInstallSlot>[0]['install'] & {
@@ -57,7 +59,7 @@ export function NativeChatStructuredDockFooter({
           inCard={setupFailedInCard}
         />
       )}
-      {composerShown ? (
+      {composerShown && !hideComposer ? (
         <NativeChatComposer
           ref={composerRef}
           terminalTabId={pane.tabId}

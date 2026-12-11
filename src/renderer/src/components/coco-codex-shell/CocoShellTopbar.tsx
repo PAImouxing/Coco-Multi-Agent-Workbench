@@ -91,10 +91,12 @@ export function CocoShellTopbar(props: {
 
       {showCanvasActions ? (
         <div className="coco-v2-canvas-actions">
-          {activeSection === 'chat' && activeDrawer !== 'native-chat' && hasBoundNativeTab ? (
+          {activeSection === 'chat' &&
+          (activeDrawer === 'terminal' || activeDrawer === 'preview') &&
+          hasBoundNativeTab ? (
             <button type="button" className="coco-v2-pill-btn" onClick={onReturnToNativeChat}>
               <MessageSquareText size={13} />
-              <span>原生对话</span>
+              <span>返回对话</span>
             </button>
           ) : null}
           <button

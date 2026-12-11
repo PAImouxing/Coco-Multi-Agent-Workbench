@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from 'react'
-import { ChevronDown, Clock, Database, RefreshCw, Settings } from 'lucide-react'
+import { ChevronDown, Clock, Database, Gauge, RefreshCw, Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import { useCocoCodexShellStore, type CocoAgentEntry } from './coco-codex-shell-store'
 import type { CocoAgentQuotaSnapshot } from './coco-codex-quota-helper'
+import type { CocoComposerContextChip } from './coco-codex-context-helper'
+import { CocoContextPopoverTab } from './CocoContextPopoverTab'
+import type { CocoContextDiagnosticsModel } from './use-coco-context-diagnostics'
+
+export type CocoQuotaPopoverTab = 'quota' | 'context'
 
 export function useCocoQuotaActions(agentId: string): {
   refreshing: boolean
@@ -101,27 +106,52 @@ function QuotaMeterRow(props: {
 
 export function CocoComposerMetricsStrip(props: {
   tokenLabel: string | null
+  contextChip: CocoComposerContextChip
   limitLabel: string
-  quotaOpen: boolean
-  onToggleQuota: (target: HTMLElement) => void
+  activeOpenTab: CocoQuotaPopoverTab | null
+  onToggleTab: (tab: CocoQuotaPopoverTab, target: HTMLElement) => void
 }): React.JSX.Element {
-  const { tokenLabel, limitLabel, quotaOpen, onToggleQuota } = props
+  const { tokenLabel, contextChip, limitLabel, activeOpenTab, onToggleTab } = props
   return (
     <div className="coco-v2-metrics-strip" aria-label="当前代理真实指标">
       {tokenLabel ? (
-        <span className="coco-v2-metric-chip" title="本机累计 Token 与缓存命中率">
+        <button
+          type="button"
+          className="coco-v2-metric-chip coco-v2-metric-chip-btn coco-v2-metric-chip-token"
+          data-open={activeOpenTab === 'context' ? 'true' : 'false'}
+          title="本机累计 Token 与缓存命中率（点击查看上下文与消耗统计）"
+          aria-label="查看本机累计 Token 与上下文统计"
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => onToggleTab('context', e.currentTarget)}
+        >
           <Database size={12} strokeWidth={1.7} />
-          <span>{tokenLabel}</span>
-        </span>
+          <span className="coco-v2-metric-chip-text">{tokenLabel}</span>
+        </button>
       ) : null}
+
       <button
         type="button"
         className="coco-v2-metric-chip coco-v2-metric-chip-btn"
-        data-open={quotaOpen ? 'true' : 'false'}
+        data-open={activeOpenTab === 'context' ? 'true' : 'false'}
+        data-tone={contextChip.tone}
+        title={contextChip.tooltip}
+        aria-label="查看上下文诊断与本机统计"
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => onToggleTab('context', e.currentTarget)}
+      >
+        <Gauge size={12} strokeWidth={1.7} />
+        <span>{contextChip.label}</span>
+        <ChevronDown size={10} />
+      </button>
+
+      <button
+        type="button"
+        className="coco-v2-metric-chip coco-v2-metric-chip-btn"
+        data-open={activeOpenTab === 'quota' ? 'true' : 'false'}
         title="点击查看当前代理额度与各模型池详情"
         aria-label="查看当前代理额度详情"
         onMouseDown={(e) => e.stopPropagation()}
-        onClick={(e) => onToggleQuota(e.currentTarget)}
+        onClick={(e) => onToggleTab('quota', e.currentTarget)}
       >
         <Clock size={12} strokeWidth={1.7} />
         <span>{limitLabel}</span>
@@ -134,11 +164,42 @@ export function CocoComposerMetricsStrip(props: {
 export function CocoQuotaPopoverContent(props: {
   agent: CocoAgentEntry
   usageInfo: CocoAgentQuotaSnapshot
+  contextDiagnostics?: CocoContextDiagnosticsModel
+  activeTab?: CocoQuotaPopoverTab
+  onTabChange?: (tab: CocoQuotaPopoverTab) => void
   refreshing: boolean
   onRefresh: () => void
   onOpenAgentSettings: () => void
 }): React.JSX.Element {
-  const { agent, usageInfo, refreshing, onRefresh, onOpenAgentSettings } = props
+  const {
+    agent,
+    usageInfo,
+    contextDiagnostics,
+    activeTab: controlledTab,
+    onTabChange,
+    refreshing,
+    onRefresh,
+    onOpenAgentSettings
+  } = props
+  const [innerTab, setInnerTab] = useState<CocoQuotaPopoverTab>(controlledTab ?? 'quota')
+  const currentTab: CocoQuotaPopoverTab = contextDiagnostics ? (controlledTab ?? innerTab) : 'quota'
+
+  const handleSelectTab = (next: CocoQuotaPopoverTab): void => {
+    setInnerTab(next)
+    onTabChange?.(next)
+  }
+
+  const isContextTab = currentTab === 'context' && Boolean(contextDiagnostics)
+  const canShowRefresh = isContextTab ? true : usageInfo.canRefresh
+  const isSpinning = isContextTab ? Boolean(contextDiagnostics?.refreshing) : refreshing
+
+  const handleRefresh = (): void => {
+    if (isContextTab) {
+      void contextDiagnostics?.refreshContext()
+      return
+    }
+    onRefresh()
+  }
 
   return (
     <>
@@ -147,57 +208,96 @@ export function CocoQuotaPopoverContent(props: {
           <CocoAgentIcon agent={agent} />
           <span className="coco-v2-item-title">{agent.name}</span>
         </span>
-        {usageInfo.canRefresh ? (
+        {canShowRefresh ? (
           <button
             type="button"
             className="coco-v2-icon-btn"
-            title="按需刷新本机额度"
-            aria-label="按需刷新本机额度"
-            disabled={refreshing}
-            onClick={onRefresh}
+            title={isContextTab ? '刷新本机上下文与离线统计' : '按需刷新本机额度'}
+            aria-label={isContextTab ? '刷新本机上下文与离线统计' : '按需刷新本机额度'}
+            disabled={isSpinning}
+            onClick={handleRefresh}
           >
-            <RefreshCw size={13} className={refreshing ? 'coco-v2-quota-spin' : undefined} />
+            <RefreshCw size={13} className={isSpinning ? 'coco-v2-quota-spin' : undefined} />
           </button>
         ) : null}
       </div>
 
-      <div className="coco-v2-popover-title">{usageInfo.sourceLabel}</div>
-
-      <div className="coco-v2-quota-summary">
-        <QuotaMeterRow
-          label={usageInfo.primaryLabel}
-          valueText={usageInfo.primaryValue}
-          remainPercent={usageInfo.primaryRemainPercent}
-          resetText={usageInfo.primaryResetText}
-        />
-        <QuotaMeterRow
-          label={usageInfo.secondaryLabel}
-          valueText={usageInfo.secondaryValue}
-          remainPercent={usageInfo.secondaryRemainPercent}
-          resetText={usageInfo.secondaryResetText}
-        />
-      </div>
-
-      {usageInfo.buckets.length > 0 ? (
-        <>
-          <div className="coco-v2-popover-divider" />
-          <div className="coco-v2-popover-title">模型池明细（{usageInfo.buckets.length}）</div>
-          <div className="coco-v2-quota-bucket-list">
-            {usageInfo.buckets.map((bucket) => (
-              <QuotaMeterRow
-                key={bucket.name}
-                label={bucket.name}
-                valueText={bucket.remainText}
-                remainPercent={bucket.remainPercent}
-                resetText={bucket.resetText}
-              />
-            ))}
-          </div>
-        </>
+      {contextDiagnostics ? (
+        <div className="coco-v2-popover-tabs" role="tablist" aria-label="额度与上下文切换">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={currentTab === 'quota'}
+            className="coco-v2-popover-tab"
+            data-active={currentTab === 'quota' ? 'true' : 'false'}
+            onClick={() => handleSelectTab('quota')}
+          >
+            额度
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={currentTab === 'context'}
+            className="coco-v2-popover-tab"
+            data-active={currentTab === 'context' ? 'true' : 'false'}
+            onClick={() => handleSelectTab('context')}
+          >
+            上下文与统计
+          </button>
+        </div>
       ) : null}
 
+      <div className="coco-v2-popover-scroll-body">
+        {isContextTab && contextDiagnostics ? (
+          <CocoContextPopoverTab agentName={agent.name} model={contextDiagnostics} />
+        ) : (
+          <>
+            <div className="coco-v2-popover-title">{usageInfo.sourceLabel}</div>
+
+            <div className="coco-v2-quota-summary">
+              <QuotaMeterRow
+                label={usageInfo.primaryLabel}
+                valueText={usageInfo.primaryValue}
+                remainPercent={usageInfo.primaryRemainPercent}
+                resetText={usageInfo.primaryResetText}
+              />
+              <QuotaMeterRow
+                label={usageInfo.secondaryLabel}
+                valueText={usageInfo.secondaryValue}
+                remainPercent={usageInfo.secondaryRemainPercent}
+                resetText={usageInfo.secondaryResetText}
+              />
+            </div>
+
+            {usageInfo.buckets.length > 0 ? (
+              <>
+                <div className="coco-v2-popover-divider" />
+                <div className="coco-v2-popover-title">
+                  模型池明细（{usageInfo.buckets.length}）
+                </div>
+                <div className="coco-v2-quota-bucket-list">
+                  {usageInfo.buckets.map((bucket) => (
+                    <QuotaMeterRow
+                      key={bucket.name}
+                      label={bucket.name}
+                      valueText={bucket.remainText}
+                      remainPercent={bucket.remainPercent}
+                      resetText={bucket.resetText}
+                    />
+                  ))}
+                </div>
+              </>
+            ) : null}
+          </>
+        )}
+      </div>
+
       <div className="coco-v2-popover-divider" />
-      <div className="coco-v2-popover-note">{usageInfo.complianceNote}</div>
+      <div className="coco-v2-popover-note">
+        {isContextTab
+          ? '纯本机离线只读统计，零网络探测、不自动发请求加热缓存。'
+          : usageInfo.complianceNote}
+      </div>
       <button type="button" className="coco-v2-popover-btn" onClick={onOpenAgentSettings}>
         <span>管理代理与 API Key</span>
         <Settings size={14} />

@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.16-2563EB?style=flat" alt="Latest Release: v1.2.16" /></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.17-2563EB?style=flat" alt="Latest Release: v1.2.17" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-4493F8?style=flat" alt="Platform: Windows x64" />
   <img src="https://img.shields.io/badge/ToS--Compliant-2026%20Policy-10B981?style=flat" alt="2026 ToS-Compliant" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
@@ -25,7 +25,7 @@
 </p>
 
 <h3 align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>Download Windows Installer (v1.2.16)</ins></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>Download Windows Installer (v1.2.17)</ins></a>
 </h3>
 
 <p align="center">
@@ -130,6 +130,7 @@ node config/scripts/static-analysis/repository-layout/check-readme-local-links.m
 
 ## Recent Highlights
 
+- **v1.2.17** — Kept structured chats (Antigravity / Claude Code / Codex) inline inside the Coco canvas with a single unified composer (follow-up, stop, live option sync, and live context readout) instead of jumping to a nested tab workbench; upgraded the shared quota popover to dual `Quota | Context & Stats` tabs with a persistent bottom-bar context entry, cache TTL, local token summary, and optional `agy-dart` savings/guardrails.
 - **v1.2.16** — Unified clickable `5h / Weekly` quota pill with full model-pool breakdown & reset countdowns, wired offline Claude/Codex cache stats while hiding empty-history noise, fixed 8 remaining dark-mode contrast gaps, stabilized sidebar agent readiness badges, removed 8/10-item silent truncations, and pruned upstream repository clutter with a dedicated `Coco Verify` CI.
 - **v1.2.15** — Completed clean Windows onboarding sync (`defaultTuiAgent` / default surface wired into Coco v2), Light/Dark semantic color & scrollbar parity, dual entry points for the Environment Health Center, default workspace path migration to `%USERPROFILE%\coco\workspaces`, and repository compliance guards.
 - **v1.2.11–v1.2.14** — Shipped the refined Coco v2 workbench shell, 3-entry left rail + bottom scheduled-task control bar, tree-based Multi-Bot collaboration with role presets & right configuration drawer, split Customization Center (`Skills` / `Plugins & Themes`) with dual-source skill discovery, and loudness-normalized notification audio.

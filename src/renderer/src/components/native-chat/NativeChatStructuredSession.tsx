@@ -1,4 +1,5 @@
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
+import { useNativeChatEmbeddedBridge } from './use-native-chat-embedded-bridge'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatDock } from './pane/dock/NativeChatDock'
 import { NativeChatStructuredDockFooter } from './pane/dock/NativeChatStructuredDockFooter'
@@ -208,6 +209,15 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   })
 
   const bot = useNativeChatBotHome(session, controller, transport, ownerWorktreeId, hostExecution)
+  const embeddedCanSend =
+    composerShown && install.slot.kind !== 'install' && !transport.sendBlockedReason
+  useNativeChatEmbeddedBridge(
+    props,
+    controller,
+    transport,
+    bot.stopControls.composer.onStop,
+    embeddedCanSend
+  )
 
   const { setup, notices } = useNativeChatStructuredPaneNotices({
     props: activeProps,
@@ -237,12 +247,14 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
           className="relative [container-type:size]"
         >
           <NativeChatSubagentSheetLayer {...subagents.layer}>
-            {nativeChatPaneHeader(
-              activeProps,
-              ownerWorktreeId,
-              surface.appearance.colorScheme,
-              handOff
-            )}
+            {props.embeddedHost?.hidePaneHeader
+              ? null
+              : nativeChatPaneHeader(
+                  activeProps,
+                  ownerWorktreeId,
+                  surface.appearance.colorScheme,
+                  handOff
+                )}
             <NativeChatWorkerAutoCloseBanner pane={activeProps} />
             <NativeChatDockTranscript>
               <NativeChatWorkerChipHost chip={subagents.chip}>
@@ -370,6 +382,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   paneKey={paneKey}
                   composerRef={composerRef}
                   composerShown={composerShown}
+                  hideComposer={props.embeddedHost?.hideComposer === true}
                   botServerDown={botServerDown}
                   hostOutage={hostOutage}
                   install={install}

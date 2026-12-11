@@ -1,18 +1,10 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
-import {
-  ArrowUp,
-  ChevronDown,
-  Ellipsis,
-  Folder,
-  Paperclip,
-  Plus,
-  ShieldCheck,
-  X,
-  Zap
-} from 'lucide-react'
+import { Plus, ShieldCheck, Zap } from 'lucide-react'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTeamAgentModelCatalog } from '@/components/team-preset/useTeamAgentModelCatalog'
+import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
 import {
   DEFAULT_MODEL_SENTINEL,
   getAllCocoAgents,
@@ -21,13 +13,26 @@ import {
   type CocoRecentSession
 } from './coco-codex-shell-store'
 import { buildComposerUsageMetrics, resolveCocoAgentQuota } from './coco-codex-quota-helper'
+import { buildComposerContextChip } from './coco-codex-context-helper'
 import {
   formatPromptWithAttachments,
+  mapCocoPermissionToChatMode,
+  mapThinkingLevelToEffort,
   resolveAttachedFileEntry,
   resolveTuiAgentForCocoEntry
 } from './coco-native-chat-launcher'
-import { CocoAgentIcon } from './CocoAgentIcons'
-import { CocoComposerMetricsStrip, useCocoQuotaActions } from './CocoQuotaPopoverContent'
+import {
+  CocoComposerAttachments,
+  CocoComposerRightControls,
+  CocoComposerTray
+} from './CocoComposerTray'
+import { dispatchEmbeddedPrompt } from './CocoEmbeddedNativeChat'
+import {
+  CocoComposerMetricsStrip,
+  useCocoQuotaActions,
+  type CocoQuotaPopoverTab
+} from './CocoQuotaPopoverContent'
+import { useCocoContextDiagnostics } from './use-coco-context-diagnostics'
 import {
   CocoComposerMenus,
   useComposerMenuDismiss,
@@ -46,6 +51,7 @@ export function CocoCodexComposer(props: {
   projectName: string
   branchName: string
   worktreeId?: string
+  embeddedBridge?: NativeChatEmbeddedBridge | null
   onOpenTerminal: () => void
   onOpenDiff: () => void
   onOpenPreview: () => void
@@ -59,6 +65,7 @@ export function CocoCodexComposer(props: {
     projectName,
     branchName,
     worktreeId,
+    embeddedBridge = null,
     onOpenTerminal,
     onOpenDiff,
     onOpenPreview,
@@ -90,6 +97,7 @@ export function CocoCodexComposer(props: {
 
   const [draft, setDraft] = useState('')
   const [openMenu, setOpenMenu] = useState<DropdownKind>(null)
+  const [quotaTab, setQuotaTab] = useState<CocoQuotaPopoverTab>('quota')
   const [menuPos, setMenuPos] = useState<{ left: number; bottom: number }>({ left: 0, bottom: 0 })
   const installedSkills = useInstalledSlashSkills()
   const [slashIndex, setSlashIndex] = useState(0)
@@ -156,6 +164,21 @@ export function CocoCodexComposer(props: {
     [currentAgent.id, vaultSessions, claudeSummary, codexSummary, quotaSnapshot.shortBarText]
   )
 
+  const contextDiagnostics = useCocoContextDiagnostics({
+    agentId: currentAgent.id,
+    popoverOpen: openMenu === 'quota',
+    liveContextUsage: embeddedBridge?.contextUsage ?? null
+  })
+
+  const contextChip = useMemo(
+    () =>
+      buildComposerContextChip({
+        overview: contextDiagnostics.overview,
+        diagnostics: contextDiagnostics.snapshot
+      }),
+    [contextDiagnostics.overview, contextDiagnostics.snapshot]
+  )
+
   const closeMenu = useCallback(() => setOpenMenu(null), [])
   useComposerMenuDismiss(openMenu, menuRef, closeMenu)
 
@@ -165,20 +188,49 @@ export function CocoCodexComposer(props: {
     openAgentSettings
   } = useCocoQuotaActions(currentAgent.id)
 
-  const openPopoverAt = (kind: Exclude<DropdownKind, null>, target: HTMLElement): void => {
-    if (openMenu === kind) {
+  const openPopoverAt = (
+    kind: Exclude<DropdownKind, null>,
+    target: HTMLElement,
+    nextQuotaTab?: CocoQuotaPopoverTab
+  ): void => {
+    if (openMenu === kind && (!nextQuotaTab || quotaTab === nextQuotaTab)) {
       setOpenMenu(null)
       return
     }
     const rect = target.getBoundingClientRect()
-    const reserveWidth = kind === 'quota' ? 324 : 240
+    const reserveWidth = kind === 'quota' ? 356 : 240
     setMenuPos({
       left: Math.max(16, Math.min(rect.left, window.innerWidth - reserveWidth)),
       bottom: window.innerHeight - rect.top + 8
     })
+    if (nextQuotaTab) {
+      setQuotaTab(nextQuotaTab)
+    }
     setOpenMenu(kind)
-    if (kind === 'quota' && quotaSnapshot.canRefresh) {
+    if (kind === 'quota' && (nextQuotaTab ?? quotaTab) === 'quota' && quotaSnapshot.canRefresh) {
       void fetchRateLimits()
+    }
+  }
+
+  const handleTogglePermissionMode = (): void => {
+    const next = permissionMode === 'approve' ? 'auto' : 'approve'
+    togglePermissionMode()
+    if (embeddedBridge) {
+      void embeddedBridge.setOption('permissionMode', mapCocoPermissionToChatMode(next))
+    }
+  }
+
+  const handleSelectModel = (agentId: string, modelId: string): void => {
+    setAgentModel(agentId, modelId)
+    if (embeddedBridge && agentId === currentAgent.id && modelId !== DEFAULT_MODEL_SENTINEL) {
+      void embeddedBridge.setOption('model', modelId)
+    }
+  }
+
+  const handleSelectThinking = (level: typeof thinkingLevel): void => {
+    setThinkingLevel(level)
+    if (embeddedBridge) {
+      void embeddedBridge.setOption('effort', mapThinkingLevelToEffort(level))
     }
   }
 
@@ -188,6 +240,23 @@ export function CocoCodexComposer(props: {
       return
     }
     const fullPrompt = formatPromptWithAttachments(clean, attachedFiles)
+    if (embeddedBridge) {
+      dispatchEmbeddedPrompt({
+        bridge: embeddedBridge,
+        fullPrompt,
+        rawDraft: clean,
+        onClearComposer: () => {
+          setDraft('')
+          for (const file of attachedFiles) {
+            removeAttachedFile(file.path)
+          }
+        },
+        onRestoreDraft: setDraft,
+        onBlocked: (reason) => toast.info(reason),
+        onAfterAccepted: () => void fetchRateLimits()
+      })
+      return
+    }
     if (!worktreeId && allWorktrees.length === 0) {
       onExecuteAgentPrompt(currentAgent, fullPrompt, null)
       return
@@ -201,60 +270,15 @@ export function CocoCodexComposer(props: {
   return (
     <div className="coco-v2-composer-dock">
       <div className="coco-v2-composer-wrap">
-        <div className="coco-v2-composer-tray">
-          <div className="coco-v2-tray-group">
-            <button
-              type="button"
-              className="coco-v2-tray-btn"
-              title={`切换项目或分支：${projectName} (${branchName})`}
-              onClick={(e) => openPopoverAt('project', e.currentTarget)}
-            >
-              <Folder size={13} strokeWidth={1.75} />
-              <span>{projectName}</span>
-              <ChevronDown size={11} />
-            </button>
-            <button
-              type="button"
-              className="coco-v2-tray-btn"
-              onClick={(e) => openPopoverAt('agent', e.currentTarget)}
-            >
-              <CocoAgentIcon agent={currentAgent} />
-              <span>{currentAgent.name}</span>
-              <ChevronDown size={12} />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            className="coco-v2-tray-btn"
-            title="工作区与快捷工具"
-            aria-label="工作区与快捷工具"
-            onClick={(e) => openPopoverAt('trayMore', e.currentTarget)}
-          >
-            <Ellipsis size={14} />
-          </button>
-        </div>
+        <CocoComposerTray
+          projectName={projectName}
+          branchName={branchName}
+          currentAgent={currentAgent}
+          onOpenPopover={(kind, target) => openPopoverAt(kind, target)}
+        />
 
         <div className="coco-v2-composer-card">
-          {attachedFiles.length > 0 ? (
-            <div className="coco-v2-msg-actions" style={{ marginBottom: 6 }}>
-              {attachedFiles.map((file) => (
-                <span key={file.path} className="coco-v2-branch-pill" title={file.path}>
-                  <Paperclip size={11} />
-                  <span>{file.name}</span>
-                  <button
-                    type="button"
-                    className="coco-v2-icon-btn"
-                    style={{ width: 16, height: 16 }}
-                    aria-label={`移除 ${file.name}`}
-                    onClick={() => removeAttachedFile(file.path)}
-                  >
-                    <X size={10} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          ) : null}
+          <CocoComposerAttachments attachedFiles={attachedFiles} onRemove={removeAttachedFile} />
 
           <CocoSlashSkillMenu
             skills={matchedSlashSkills}
@@ -333,7 +357,7 @@ export function CocoCodexComposer(props: {
                 <button
                   type="button"
                   className="coco-v2-select-trigger"
-                  onClick={togglePermissionMode}
+                  onClick={handleTogglePermissionMode}
                   title="点击切换执行审批模式（确认后执行 / 自动执行）"
                 >
                   {permissionMode === 'approve' ? <ShieldCheck size={13} /> : <Zap size={13} />}
@@ -343,48 +367,23 @@ export function CocoCodexComposer(props: {
 
               <CocoComposerMetricsStrip
                 tokenLabel={metrics.tokenLabel}
+                contextChip={contextChip}
                 limitLabel={metrics.limitLabel}
-                quotaOpen={openMenu === 'quota'}
-                onToggleQuota={(target) => openPopoverAt('quota', target)}
+                activeOpenTab={openMenu === 'quota' ? quotaTab : null}
+                onToggleTab={(tab, target) => openPopoverAt('quota', target, tab)}
               />
             </div>
 
-            <div className="coco-v2-composer-right">
-              {currentAgent.kind !== 'web' ? (
-                <>
-                  <button
-                    type="button"
-                    className="coco-v2-select-trigger"
-                    data-open={openMenu === 'model' ? 'true' : 'false'}
-                    onClick={(e) => openPopoverAt('model', e.currentTarget)}
-                  >
-                    <span>{currentModelLabel}</span>
-                    <ChevronDown size={12} />
-                  </button>
-
-                  <button
-                    type="button"
-                    className="coco-v2-select-trigger"
-                    data-open={openMenu === 'thinking' ? 'true' : 'false'}
-                    onClick={(e) => openPopoverAt('thinking', e.currentTarget)}
-                  >
-                    <span>{thinkingLevel}</span>
-                    <ChevronDown size={12} />
-                  </button>
-                </>
-              ) : null}
-
-              <button
-                type="button"
-                className="coco-v2-send-btn"
-                title="发送并启动原生对话"
-                aria-label="发送消息"
-                disabled={!draft.trim()}
-                onClick={handleSend}
-              >
-                <ArrowUp size={15} strokeWidth={2.2} />
-              </button>
-            </div>
+            <CocoComposerRightControls
+              isWebAgent={currentAgent.kind === 'web'}
+              openMenu={openMenu}
+              currentModelLabel={currentModelLabel}
+              thinkingLevel={thinkingLevel}
+              draft={draft}
+              embeddedBridge={embeddedBridge}
+              onOpenPopover={(kind, target) => openPopoverAt(kind, target)}
+              onSend={handleSend}
+            />
           </div>
         </div>
       </div>
@@ -405,12 +404,15 @@ export function CocoCodexComposer(props: {
         onOpenAddRepo={() => openModal('add-repo')}
         onOpenCreateWorktree={() => openModal('create-worktree')}
         onSelectAgent={setActiveAgentId}
-        onSelectModel={setAgentModel}
-        onSelectThinking={setThinkingLevel}
+        onSelectModel={handleSelectModel}
+        onSelectThinking={handleSelectThinking}
         onOpenTerminal={onOpenTerminal}
         onOpenDiff={onOpenDiff}
         onOpenPreview={onOpenPreview}
         quotaSnapshot={quotaSnapshot}
+        quotaTab={quotaTab}
+        onQuotaTabChange={setQuotaTab}
+        contextDiagnostics={contextDiagnostics}
         refreshingQuota={refreshingQuota}
         onRefreshQuota={() => void refreshQuota()}
         onOpenAgentSettings={openAgentSettings}

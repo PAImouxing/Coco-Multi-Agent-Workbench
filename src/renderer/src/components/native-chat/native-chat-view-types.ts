@@ -2,7 +2,27 @@ import type { AgentType } from '../../../../shared/agent-status/contracts/agent-
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatSession } from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatContextUsageSummary } from '../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatContextMenuActions } from './pane/actions/use-native-chat-context-menu'
+
+export type NativeChatEmbeddedBridge = {
+  tabId: string
+  sessionId: string
+  isWorking: boolean
+  canStop: boolean
+  canSend: boolean
+  sendBlockedReason: string | null
+  contextUsage: NativeChatContextUsageSummary | null
+  send: (text: string) => boolean | 'queued' | Promise<boolean>
+  stop: () => void
+  setOption: (id: string, value: string) => Promise<boolean>
+}
+
+export type NativeChatEmbeddedHostOptions = {
+  hidePaneHeader?: boolean
+  hideComposer?: boolean
+  onBridgeChange?: (bridge: NativeChatEmbeddedBridge | null) => void
+}
 
 export type NativeChatBridgeViewProps = {
   mode?: 'bridge'
@@ -35,6 +55,7 @@ export type NativeChatStructuredViewProps = {
   /** This pane's split group holds focus; a revealed sibling column must not take the caret. */
   isFocusedGroup: boolean
   contextMenuActions?: Omit<NativeChatContextMenuActions, 'onPaste'>
+  embeddedHost?: NativeChatEmbeddedHostOptions
 }
 
 export type NativeChatResolvedViewProps = {
