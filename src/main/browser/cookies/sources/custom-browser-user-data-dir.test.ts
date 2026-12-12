@@ -45,11 +45,11 @@ afterEach(() => {
 })
 
 describe('custom Chrome / Chromium user data directory discovery', () => {
-  it('discovers profiles with email labels from a custom User Data directory and supports switching profiles', () => {
+  it('discovers profiles with email labels from a custom User Data directory and supports switching profiles', async () => {
     const root = makeTempDir('coco-custom-chrome-')
     writeFakeChromiumUserData(root)
 
-    const detected = detectCustomChromiumBrowsers([
+    const detected = await detectCustomChromiumBrowsers([
       { id: 'custom-lody', label: 'Lody Chrome', userDataDir: root }
     ])
 
@@ -62,18 +62,18 @@ describe('custom Chrome / Chromium user data directory discovery', () => {
       { name: '工作号 (work@company.com)', directory: 'Profile 2' }
     ])
 
-    const switched = selectBrowserProfile(detected[0], 'Profile 2')
+    const switched = await selectBrowserProfile(detected[0], 'Profile 2')
     expect(switched).not.toBeNull()
     expect(switched?.selectedProfile).toBe('Profile 2')
     expect(switched?.cookiesPath).toBe(join(root, 'Profile 2', 'Network', 'Cookies'))
   })
 
-  it('normalizes a selected Profile subdirectory up to its parent User Data root and deduplicates entries', () => {
+  it('normalizes a selected Profile subdirectory up to its parent User Data root and deduplicates entries', async () => {
     const root = makeTempDir('coco-custom-chrome-sub-')
     writeFakeChromiumUserData(root)
 
-    expect(resolveCustomChromiumUserDataRoot(join(root, 'Profile 2'))).toBe(root)
-    expect(resolveCustomChromiumUserDataRoot(root)).toBe(root)
+    expect(await resolveCustomChromiumUserDataRoot(join(root, 'Profile 2'))).toBe(root)
+    expect(await resolveCustomChromiumUserDataRoot(root)).toBe(root)
 
     const first = mergeCustomBrowserUserDataDir([], root, 'Lody Chrome')
     expect(first).toHaveLength(1)
@@ -82,9 +82,9 @@ describe('custom Chrome / Chromium user data directory discovery', () => {
     expect(deduped[0].userDataDir).toBe(first[0].userDataDir)
   })
 
-  it('skips missing or invalid custom directories safely and rejects path-traversal profile names', () => {
+  it('skips missing or invalid custom directories safely and rejects path-traversal profile names', async () => {
     const emptyDir = makeTempDir('coco-custom-chrome-empty-')
-    const detected = detectCustomChromiumBrowsers([
+    const detected = await detectCustomChromiumBrowsers([
       { id: 'missing', label: 'Missing', userDataDir: join(emptyDir, 'not-exist') },
       { id: 'empty', label: 'Empty', userDataDir: emptyDir }
     ])
@@ -92,13 +92,13 @@ describe('custom Chrome / Chromium user data directory discovery', () => {
 
     const validRoot = makeTempDir('coco-custom-chrome-valid-')
     writeFakeChromiumUserData(validRoot)
-    const [browser] = detectCustomChromiumBrowsers([
+    const [browser] = await detectCustomChromiumBrowsers([
       { id: 'valid', label: 'Valid', userDataDir: validRoot }
     ])
-    expect(selectBrowserProfile(browser, '../Default')).toBeNull()
+    expect(await selectBrowserProfile(browser, '../Default')).toBeNull()
   })
 
-  it('returns empty list when no custom directories are configured', () => {
-    expect(detectCustomChromiumBrowsers([])).toEqual([])
+  it('returns empty list when no custom directories are configured', async () => {
+    expect(await detectCustomChromiumBrowsers([])).toEqual([])
   })
 })

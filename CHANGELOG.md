@@ -2,6 +2,13 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.2.22 (2026-12-12)
+
+- **会话评审调度隔离、任务中心深化与主进程全量异步化防卡顿**：
+  - **方案 B + C 工程深化与干净 Windows 兜底**：默认将本地开发服务绑定至 `127.0.0.1` 规避 Windows 环回连接异常；落地任务中心共享状态机、全异步轻索引、只读 Git 指纹与左 Rail 独立浅色视图，完成隔离 Electron 多态只读实拍验收；
+  - **主进程 21 文件同步 FS 清零（155 处超额 + 2 处基线收紧）**：新增 `coco-async-file-io`（按路径分桶串行写队列 + PID/UUID 唯一临时文件原子替换 + Windows `EPERM`/`EBUSY` 退避重试），全量异步化多模型流水线（11 文件）、技能市场与设计规范目录（4 文件）、群记忆库与上下文额度诊断（3 文件）、自定义 API 令牌库、浏览器 Cookie 检测以及启动期单飞只读凭证迁移（`coco-credential-dir` 保持纯路径零上游破坏），并同步修复跨模型评审异步解析前的并发占锁竞态；
+  - **存量门禁与 ToS 防护清债**：额度面板迁至 `installWindowVisibilityInterval` 杜绝后台隐藏轮询，流水线执行器统一迁至 `@orca/process-host`，10 个 Coco 壳组件清零 React Compiler 退化，通过全量在线合规与静态门禁校验。
+
 ## v1.2.21 (2026-12-11)
 
 - **方案 A + B + C 统一交付：TS 原生 ACP 多引擎、CLI 只读防篡改护栏与单聊三档零点击跨模型评审**：

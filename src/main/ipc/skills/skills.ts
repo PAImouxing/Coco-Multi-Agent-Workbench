@@ -233,7 +233,7 @@ export function registerSkillsHandlers(store: Store, runtime?: OrcaRuntimeServic
     ) => {
       const { resolveTeamGroupMemoryPaths } =
         await import('../../team-groups/team-group-memory-store')
-      const resolved = resolveTeamGroupMemoryPaths({
+      const resolved = await resolveTeamGroupMemoryPaths({
         groupId: typeof args?.groupId === 'string' ? args.groupId : '',
         projectDir: typeof args?.projectDir === 'string' ? args.projectDir : null,
         isolateWithinProject: args?.isolateWithinProject === true

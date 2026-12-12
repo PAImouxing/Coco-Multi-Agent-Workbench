@@ -24,7 +24,7 @@ export function scheduledGuard(guard?: CocoAutomationGuardConfig) {
     resetAt: guard?.resetAt ?? 0
   }
 }
-export function resolveScheduledKey(
+export async function resolveScheduledKey(
   agentId: string,
   env: NodeJS.ProcessEnv,
   store: Pick<CustomApiTokenStore, 'listSummaries' | 'resolveById'> | null
@@ -40,11 +40,11 @@ export function resolveScheduledKey(
     token.baseUrl.replace(/\/$/, '') === baseUrl &&
     token.apiKey.trim()
   if (store) {
-    for (const row of store.listSummaries()) {
+    for (const row of await store.listSummaries()) {
       if (!row.enabled || row.provider !== provider) {
         continue
       }
-      const token = store.resolveById(row.id)
+      const token = await store.resolveById(row.id)
       if (token && valid(token)) {
         return { ...token, baseUrl }
       }
@@ -74,7 +74,7 @@ let readStore: (() => CustomApiTokenStore) | undefined
 export function bindScheduledKeyStore(read: () => CustomApiTokenStore) {
   readStore = read
 }
-export function requireScheduledKey(agentId: string) {
+export async function requireScheduledKey(agentId: string) {
   return resolveScheduledKey(agentId, process.env, readStore?.() ?? null)
 }
 
@@ -83,7 +83,7 @@ export async function admitScheduledRun(
   runs: readonly Pick<AutomationRun, 'id' | 'status' | 'createdAt'>[],
   id?: string
 ) {
-  const token = requireScheduledKey(task.agentId)
+  const token = await requireScheduledKey(task.agentId)
   const check = evaluateCocoAutomationLaunchGuard({
     agentId: task.agentId,
     guard: scheduledGuard(task.cocoGuard),
@@ -128,13 +128,13 @@ export function checkBotSchedule(task: Pick<Automation, 'dtstart'>) {
     throw new Error('Bot 会话不支持官方 API 定时执行，请选择项目定时任务')
   }
 }
-export function checkScheduleCreate(
+export async function checkScheduleCreate(
   input: { agentId: string; enabled?: boolean; dtstart: number },
   bot: boolean
 ) {
-  checkScheduleWrite(input.agentId, bot, input.enabled !== false, input.dtstart)
+  await checkScheduleWrite(input.agentId, bot, input.enabled !== false, input.dtstart)
 }
-export function checkScheduleWrite(
+export async function checkScheduleWrite(
   agentId: string,
   bot: boolean,
   enabled: boolean,
@@ -146,15 +146,15 @@ export function checkScheduleWrite(
   if (bot) {
     checkBotSchedule({ dtstart })
   } else {
-    requireScheduledKey(agentId)
+    await requireScheduledKey(agentId)
   }
 }
-export function checkScheduleUpdate(
+export async function checkScheduleUpdate(
   current: Pick<Automation, 'enabled' | 'bot' | 'agentId' | 'dtstart'>,
   patch: { agentId?: string; enabled?: boolean; dtstart?: number }
 ) {
   if (patch.enabled === true || patch.agentId !== undefined || patch.dtstart !== undefined) {
-    checkScheduleWrite(
+    await checkScheduleWrite(
       patch.agentId ?? current.agentId,
       Boolean(current.bot),
       patch.enabled ?? current.enabled,
@@ -162,14 +162,14 @@ export function checkScheduleUpdate(
     )
   }
 }
-export function checkScheduleBatch(
+export async function checkScheduleBatch(
   entries: readonly { id: string; updates: { enabled?: boolean } }[],
   get: (id: string) => Pick<Automation, 'bot' | 'agentId' | 'dtstart'>
 ) {
   for (const item of entries) {
     if (item.updates.enabled === true) {
       const task = get(item.id)
-      checkScheduleWrite(task.agentId, Boolean(task.bot), true, task.dtstart)
+      await checkScheduleWrite(task.agentId, Boolean(task.bot), true, task.dtstart)
     }
   }
 }

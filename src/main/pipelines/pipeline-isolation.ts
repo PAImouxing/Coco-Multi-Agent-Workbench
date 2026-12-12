@@ -1,6 +1,7 @@
 import { runProcess } from '@orca/process-host'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import { pathExists } from '../storage/coco-async-file-io'
 import type {
   PipelineDiffFile,
   PipelineIsolationReceipt
@@ -44,7 +45,7 @@ export async function inspectGitWorkspaceState(projectDir: string): Promise<{
   isGitRepo: boolean
   hasHeadCommit: boolean
 }> {
-  if (!projectDir || !existsSync(projectDir)) {
+  if (!projectDir || !(await pathExists(projectDir))) {
     return { isGitRepo: false, hasHeadCommit: false }
   }
   const inside = await runGit(projectDir, ['rev-parse', '--is-inside-work-tree'])
@@ -77,7 +78,7 @@ export async function createPipelineIsolation(params: {
   if (gitState.isGitRepo && gitState.hasHeadCommit) {
     const isolatedDir = join(params.sandboxRootDir, `wt-${safeRunId}`)
     const branchName = `coco-pipe/${safeRunId}`
-    mkdirSync(params.sandboxRootDir, { recursive: true })
+    await mkdir(params.sandboxRootDir, { recursive: true })
     const added = await runGit(sourceDir, [
       'worktree',
       'add',
@@ -96,8 +97,8 @@ export async function createPipelineIsolation(params: {
     await copyFilteredSnapshotTreeAsync(sourceDir, baselineDir, params.snapshotLimits)
     await copyFilteredSnapshotTreeAsync(sourceDir, isolatedDir, params.snapshotLimits)
   } catch (error) {
-    rmSync(baselineDir, { recursive: true, force: true })
-    rmSync(isolatedDir, { recursive: true, force: true })
+    await rm(baselineDir, { recursive: true, force: true }).catch(() => undefined)
+    await rm(isolatedDir, { recursive: true, force: true }).catch(() => undefined)
     throw error
   }
   return { kind: 'snapshot-sandbox', sourceDir, isolatedDir, branchName: null, cleanedUp: false }
@@ -111,7 +112,7 @@ function resolveSnapshotBaselineDir(receipt: PipelineIsolationReceipt): string {
 export async function collectIsolationDiffs(
   receipt: PipelineIsolationReceipt
 ): Promise<PipelineDiffFile[]> {
-  if (receipt.kind === 'read-only' || !existsSync(receipt.isolatedDir)) {
+  if (receipt.kind === 'read-only' || !(await pathExists(receipt.isolatedDir))) {
     return []
   }
   if (receipt.kind === 'git-worktree') {
@@ -133,13 +134,8 @@ export async function collectIsolationDiffs(
       }
       if (code === '??') {
         const full = join(receipt.isolatedDir, filePath)
-        diffs.push(
-          buildSimpleLinePatch(
-            filePath,
-            undefined,
-            existsSync(full) ? readFileSync(full) : undefined
-          )
-        )
+        const content = (await pathExists(full)) ? await readFile(full) : undefined
+        diffs.push(buildSimpleLinePatch(filePath, undefined, content))
       } else {
         const diffRes = await runGit(receipt.isolatedDir, ['diff', 'HEAD', '--', filePath])
         const patchText = diffRes.stdout.trim()
@@ -173,10 +169,10 @@ export async function collectIsolationDiffs(
   }
 
   const baselineDir = resolveSnapshotBaselineDir(receipt)
-  const beforeMap = existsSync(baselineDir)
-    ? collectSnapshotFilesMap(baselineDir)
+  const beforeMap = (await pathExists(baselineDir))
+    ? await collectSnapshotFilesMap(baselineDir)
     : new Map<string, Buffer>()
-  const afterMap = collectSnapshotFilesMap(receipt.isolatedDir)
+  const afterMap = await collectSnapshotFilesMap(receipt.isolatedDir)
   const diffs: PipelineDiffFile[] = []
   for (const relPath of Array.from(new Set([...beforeMap.keys(), ...afterMap.keys()])).sort()) {
     const beforeBuf = beforeMap.get(relPath)
@@ -208,13 +204,13 @@ export async function applyIsolationChanges(
       continue
     }
     if (diff.status === 'deleted') {
-      if (existsSync(dstFile)) {
-        rmSync(dstFile, { force: true })
+      if (await pathExists(dstFile)) {
+        await rm(dstFile, { force: true })
         appliedCount += 1
       }
-    } else if (existsSync(srcFile)) {
-      mkdirSync(dirname(dstFile), { recursive: true })
-      writeFileSync(dstFile, readFileSync(srcFile))
+    } else if (await pathExists(srcFile)) {
+      await mkdir(dirname(dstFile), { recursive: true })
+      await writeFile(dstFile, await readFile(srcFile))
       appliedCount += 1
     }
   }
@@ -248,8 +244,8 @@ export async function cleanupPipelineIsolation(
   }
   if (receipt.kind === 'git-worktree') {
     await runGit(receipt.sourceDir, ['worktree', 'remove', '--force', receipt.isolatedDir])
-    if (existsSync(receipt.isolatedDir)) {
-      rmSync(receipt.isolatedDir, { recursive: true, force: true })
+    if (await pathExists(receipt.isolatedDir)) {
+      await rm(receipt.isolatedDir, { recursive: true, force: true })
     }
     if (options.deleteBranch && receipt.branchName) {
       await runGit(receipt.sourceDir, ['branch', '-D', receipt.branchName])
@@ -257,10 +253,10 @@ export async function cleanupPipelineIsolation(
     return
   }
   const baselineDir = resolveSnapshotBaselineDir(receipt)
-  if (existsSync(receipt.isolatedDir)) {
-    rmSync(receipt.isolatedDir, { recursive: true, force: true })
+  if (await pathExists(receipt.isolatedDir)) {
+    await rm(receipt.isolatedDir, { recursive: true, force: true })
   }
-  if (existsSync(baselineDir)) {
-    rmSync(baselineDir, { recursive: true, force: true })
+  if (await pathExists(baselineDir)) {
+    await rm(baselineDir, { recursive: true, force: true })
   }
 }

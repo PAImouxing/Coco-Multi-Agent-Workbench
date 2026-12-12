@@ -31,11 +31,11 @@ afterEach(() => {
 })
 
 describe('CustomApiTokenStore', () => {
-  it('encrypts apiKey at rest, hides plaintext from summaries, and supports multiple models', () => {
+  it('encrypts apiKey at rest, hides plaintext from summaries, and supports multiple models', async () => {
     const dir = makeTempDir()
     const store = new CustomApiTokenStore(dir, mockCrypto)
 
-    const saved = store.save({
+    const saved = await store.save({
       name: 'DeepSeek 个人令牌',
       provider: 'openai-compatible',
       baseUrl: 'https://api.deepseek.com/v1/',
@@ -51,15 +51,15 @@ describe('CustomApiTokenStore', () => {
     const onDisk = readFileSync(join(dir, 'coco-api-tokens', 'custom-api-tokens.json.enc'), 'utf8')
     expect(onDisk).not.toContain('sk-live-secret-998877')
 
-    const resolved = store.resolveById(saved.id)
+    const resolved = await store.resolveById(saved.id)
     expect(resolved?.apiKey).toBe('sk-live-secret-998877')
   })
 
-  it('preserves sealed key when editing metadata without re-entering apiKey', () => {
+  it('preserves sealed key when editing metadata without re-entering apiKey', async () => {
     const dir = makeTempDir()
     const store = new CustomApiTokenStore(dir, mockCrypto)
 
-    const created = store.save({
+    const created = await store.save({
       name: 'OpenAI 官方',
       provider: 'openai',
       baseUrl: '',
@@ -67,7 +67,7 @@ describe('CustomApiTokenStore', () => {
       defaultModel: 'gpt-5'
     })
 
-    const updated = store.save({
+    const updated = await store.save({
       id: created.id,
       name: 'OpenAI 官方（已更新）',
       provider: 'openai',
@@ -77,31 +77,31 @@ describe('CustomApiTokenStore', () => {
 
     expect(updated.maskedApiKey).toBe('sk-o••••7890')
     expect(updated.models).toEqual(['gpt-5', 'gpt-5-mini'])
-    expect(store.resolveById(created.id)?.apiKey).toBe('sk-openai-1234567890')
+    expect((await store.resolveById(created.id))?.apiKey).toBe('sk-openai-1234567890')
   })
 
-  it('refuses plaintext fallback when OS encryption is unavailable', () => {
+  it('refuses plaintext fallback when OS encryption is unavailable', async () => {
     const dir = makeTempDir()
     const store = new CustomApiTokenStore(dir, {
       ...mockCrypto,
       isEncryptionAvailable: () => false
     })
 
-    expect(() =>
+    await expect(
       store.save({
         name: 'Anthropic',
         provider: 'anthropic',
         baseUrl: '',
         apiKey: 'sk-ant-12345678'
       })
-    ).toThrow(/加密服务不可用/)
+    ).rejects.toThrow(/加密服务不可用/)
   })
 
-  it('migrates legacy localStorage entries idempotently', () => {
+  it('migrates legacy localStorage entries idempotently', async () => {
     const dir = makeTempDir()
     const store = new CustomApiTokenStore(dir, mockCrypto)
 
-    const first = store.migrateLegacy([
+    const first = await store.migrateLegacy([
       {
         id: 'legacy-1',
         name: '旧版 OpenAI',
@@ -111,7 +111,7 @@ describe('CustomApiTokenStore', () => {
         defaultModel: 'gpt-5'
       }
     ])
-    const second = store.migrateLegacy([
+    const second = await store.migrateLegacy([
       {
         id: 'legacy-1',
         name: '旧版 OpenAI',
@@ -124,7 +124,7 @@ describe('CustomApiTokenStore', () => {
 
     expect(first).toHaveLength(1)
     expect(second).toHaveLength(1)
-    expect(store.hasEnabledOfficialProvider('openai')).toBe(true)
-    expect(store.hasEnabledOfficialProvider('anthropic')).toBe(false)
+    expect(await store.hasEnabledOfficialProvider('openai')).toBe(true)
+    expect(await store.hasEnabledOfficialProvider('anthropic')).toBe(false)
   })
 })

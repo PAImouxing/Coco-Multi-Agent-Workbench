@@ -1,5 +1,6 @@
-import { existsSync, statSync, writeFileSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { atomicWriteFile, enqueuePathWrite, pathExists } from '../../storage/coco-async-file-io'
 import { fetchRemoteSkillText, type MarketplaceSkillFetchResult } from './skill-marketplace-fetch'
 
 const SAFE_DESIGN_SLUG = /^[a-z0-9][a-z0-9.-]{0,63}$/i
@@ -51,11 +52,11 @@ export async function applyAwesomeDesignMd(params: {
   fetchText?: (url: string) => Promise<MarketplaceSkillFetchResult>
 }): Promise<DesignMdApplyResult> {
   const dir = params.projectDir.trim()
-  if (!dir || !existsSync(dir)) {
+  if (!dir || !(await pathExists(dir))) {
     return { ok: false, error: '目标项目目录不存在，请重新选择。' }
   }
   try {
-    if (!statSync(dir).isDirectory()) {
+    if (!(await stat(dir)).isDirectory()) {
       return { ok: false, error: '所选路径不是有效目录。' }
     }
   } catch {
@@ -68,7 +69,7 @@ export async function applyAwesomeDesignMd(params: {
   }
   const targetPath = join(dir, 'DESIGN.md')
   try {
-    writeFileSync(targetPath, preview.content, 'utf-8')
+    await enqueuePathWrite(targetPath, () => atomicWriteFile(targetPath, preview.content))
     return { ok: true, slug: preview.slug, targetPath }
   } catch (error) {
     return { ok: false, error: `写入 DESIGN.md 失败：${String(error)}` }

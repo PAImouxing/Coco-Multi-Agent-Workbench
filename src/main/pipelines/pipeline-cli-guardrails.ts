@@ -1,4 +1,5 @@
-import { type Dirent, lstatSync, readdirSync } from 'node:fs'
+import type { Dirent } from 'node:fs'
+import { lstat, readdir } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 
 /** 注入流水线子进程的防递归哨兵变量，避免子 CLI 再次调起 Coco 流水线 */
@@ -84,18 +85,18 @@ export function formatCliAuthBlockedMessage(cliId: string, detail?: string): str
     : `本机 CLI 鉴权未通过，${suffix}`
 }
 
-export function captureWorkspaceFingerprint(
+export async function captureWorkspaceFingerprint(
   rootDir: string,
   maxFiles = MAX_FINGERPRINT_FILES
-): WorkspaceFingerprint {
+): Promise<WorkspaceFingerprint> {
   const result: WorkspaceFingerprint = new Map()
-  const walk = (currentDir: string): void => {
+  const walk = async (currentDir: string): Promise<void> => {
     if (result.size >= maxFiles) {
       return
     }
     let entries: Dirent[]
     try {
-      entries = readdirSync(currentDir, { withFileTypes: true })
+      entries = await readdir(currentDir, { withFileTypes: true })
     } catch {
       return
     }
@@ -107,9 +108,9 @@ export function captureWorkspaceFingerprint(
         continue
       }
       const fullPath = join(currentDir, entry.name)
-      let stat: ReturnType<typeof lstatSync>
+      let stat: Awaited<ReturnType<typeof lstat>>
       try {
-        stat = lstatSync(fullPath)
+        stat = await lstat(fullPath)
       } catch {
         continue
       }
@@ -117,23 +118,23 @@ export function captureWorkspaceFingerprint(
         continue
       }
       if (stat.isDirectory()) {
-        walk(fullPath)
+        await walk(fullPath)
       } else if (stat.isFile()) {
         const rel = relative(rootDir, fullPath).split(sep).join('/')
         result.set(rel, `${stat.size}:${Math.trunc(stat.mtimeMs)}`)
       }
     }
   }
-  walk(rootDir)
+  await walk(rootDir)
   return result
 }
 
-export function detectReadOnlyWorkspaceMutations(
+export async function detectReadOnlyWorkspaceMutations(
   rootDir: string,
   before: WorkspaceFingerprint,
   maxFiles = MAX_FINGERPRINT_FILES
-): string[] {
-  const after = captureWorkspaceFingerprint(rootDir, maxFiles)
+): Promise<string[]> {
+  const after = await captureWorkspaceFingerprint(rootDir, maxFiles)
   const mutated: string[] = []
   for (const [relPath, sig] of after) {
     if (before.get(relPath) !== sig) {

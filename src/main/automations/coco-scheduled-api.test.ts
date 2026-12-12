@@ -8,7 +8,7 @@ import {
   checkScheduleBatch
 } from './coco-scheduled-api'
 import type { ResolvedCustomApiToken } from '../../shared/api-tokens/custom-api-tokens'
-it('无密钥、未知代理、自定义端点、禁用或无法解密的凭证均不能调度', () => {
+it('无密钥、未知代理、自定义端点、禁用或无法解密的凭证均不能调度', async () => {
   const token: ResolvedCustomApiToken = {
     provider: 'openai',
     id: 'mock',
@@ -21,8 +21,8 @@ it('无密钥、未知代理、自定义端点、禁用或无法解密的凭证�
     updatedAt: 0
   }
   const store = {
-    listSummaries: () => [{ ...token, maskedApiKey: '***' }],
-    resolveById: vi.fn<() => ResolvedCustomApiToken | null>()
+    listSummaries: async () => [{ ...token, maskedApiKey: '***' }],
+    resolveById: vi.fn<() => Promise<ResolvedCustomApiToken | null>>()
   }
   for (const value of [
     null,
@@ -30,14 +30,14 @@ it('无密钥、未知代理、自定义端点、禁用或无法解密的凭证�
     { ...token, baseUrl: 'https://example.invalid/v1' },
     { ...token, apiKey: ' ' }
   ]) {
-    store.resolveById.mockReturnValue(value)
-    expect(() => resolveScheduledKey('codex', {}, store)).toThrow()
+    store.resolveById.mockResolvedValue(value)
+    await expect(resolveScheduledKey('codex', {}, store)).rejects.toThrow()
   }
-  store.resolveById.mockReturnValue(token)
-  expect(resolveScheduledKey('codex', {}, store)).toEqual(token)
-  expect(() => resolveScheduledKey('unknown', {}, store)).toThrow()
-  expect(() => resolveScheduledKey('claude', {}, store)).toThrow()
-  expect(resolveScheduledKey('claude', { ANTHROPIC_API_KEY: 'mock' }, null).provider).toBe(
+  store.resolveById.mockResolvedValue(token)
+  await expect(resolveScheduledKey('codex', {}, store)).resolves.toEqual(token)
+  await expect(resolveScheduledKey('unknown', {}, store)).rejects.toThrow()
+  await expect(resolveScheduledKey('claude', {}, store)).rejects.toThrow()
+  expect((await resolveScheduledKey('claude', { ANTHROPIC_API_KEY: 'mock' }, null)).provider).toBe(
     'anthropic'
   )
   expect(
@@ -49,14 +49,14 @@ it('创建、恢复、批量启用以及执行分别检查官方密钥，暂停�
   vi.stubEnv('OPENAI_API_KEY', '')
   try {
     const task = { agentId: 'codex', enabled: false, dtstart: 1 } as const
-    expect(() => checkScheduleWrite('codex', false, false, 1)).not.toThrow()
-    expect(() => checkScheduleWrite('codex', false, true, 1)).toThrow(/API Key/)
-    expect(() => checkScheduleUpdate(task, { enabled: true })).toThrow(/API Key/)
-    expect(() => checkScheduleBatch([{ id: 'a', updates: { enabled: true } }], () => task)).toThrow(
-      /API Key/
-    )
+    await expect(checkScheduleWrite('codex', false, false, 1)).resolves.toBeUndefined()
+    await expect(checkScheduleWrite('codex', false, true, 1)).rejects.toThrow(/API Key/)
+    await expect(checkScheduleUpdate(task, { enabled: true })).rejects.toThrow(/API Key/)
+    await expect(
+      checkScheduleBatch([{ id: 'a', updates: { enabled: true } }], () => task)
+    ).rejects.toThrow(/API Key/)
     vi.stubEnv('OPENAI_API_KEY', 'mock')
-    checkScheduleUpdate(task, { enabled: true })
+    await checkScheduleUpdate(task, { enabled: true })
     const failed = [1, 2].map((createdAt) => ({
       id: String(createdAt),
       createdAt,
@@ -74,7 +74,9 @@ it('创建、恢复、批量启用以及执行分别检查官方密钥，暂停�
   }
 })
 
-it('无法使用官方 API 的 Bot 定时入口拒绝降级，纯事件保持可用', () => {
-  expect(() => checkScheduleWrite('codex', true, true, 1)).toThrow(/Bot/)
-  expect(() => checkScheduleWrite('codex', true, true, Number.MAX_SAFE_INTEGER)).not.toThrow()
+it('无法使用官方 API 的 Bot 定时入口拒绝降级，纯事件保持可用', async () => {
+  await expect(checkScheduleWrite('codex', true, true, 1)).rejects.toThrow(/Bot/)
+  await expect(
+    checkScheduleWrite('codex', true, true, Number.MAX_SAFE_INTEGER)
+  ).resolves.toBeUndefined()
 })

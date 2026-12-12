@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { atomicWriteFile, enqueuePathWrite, pathExists } from '../storage/coco-async-file-io'
 import type {
   BotPipelineDefinition,
   PipelineRunRecord
@@ -32,20 +33,22 @@ export class BotPipelineStore {
     this.runsPath = join(this.rootDir, 'runs.json')
   }
 
-  private ensureDirs(): void {
-    mkdirSync(this.rootDir, { recursive: true })
-    mkdirSync(this.runsArtifactsRoot, { recursive: true })
-    mkdirSync(this.sandboxRoot, { recursive: true })
+  private async ensureDirs(): Promise<void> {
+    await Promise.all([
+      mkdir(this.rootDir, { recursive: true }),
+      mkdir(this.runsArtifactsRoot, { recursive: true }),
+      mkdir(this.sandboxRoot, { recursive: true })
+    ])
   }
 
-  listDefinitions(): BotPipelineDefinition[] {
+  async listDefinitions(): Promise<BotPipelineDefinition[]> {
     try {
-      if (!existsSync(this.definitionsPath)) {
+      if (!(await pathExists(this.definitionsPath))) {
         return []
       }
-      const parsed = JSON.parse(
-        readFileSync(this.definitionsPath, 'utf8')
-      ) as PersistedPipelinesFile
+      const parsed: PersistedPipelinesFile = JSON.parse(
+        await readFile(this.definitionsPath, 'utf8')
+      )
       if (parsed?.version === 1 && Array.isArray(parsed.pipelines)) {
         return parsed.pipelines
       }
@@ -55,38 +58,42 @@ export class BotPipelineStore {
     return []
   }
 
-  saveDefinition(definition: BotPipelineDefinition): BotPipelineDefinition[] {
-    this.ensureDirs()
-    const current = this.listDefinitions()
-    const idx = current.findIndex((item) => item.id === definition.id)
-    const stamped: BotPipelineDefinition = {
-      ...definition,
-      updatedAt: Date.now()
-    }
-    if (idx !== -1) {
-      current[idx] = stamped
-    } else {
-      current.unshift(stamped)
-    }
-    const payload: PersistedPipelinesFile = { version: 1, pipelines: current }
-    writeFileSync(this.definitionsPath, JSON.stringify(payload, null, 2), 'utf8')
-    return current
+  async saveDefinition(definition: BotPipelineDefinition): Promise<BotPipelineDefinition[]> {
+    return enqueuePathWrite(this.definitionsPath, async () => {
+      await this.ensureDirs()
+      const current = await this.listDefinitions()
+      const idx = current.findIndex((item) => item.id === definition.id)
+      const stamped: BotPipelineDefinition = {
+        ...definition,
+        updatedAt: Date.now()
+      }
+      if (idx !== -1) {
+        current[idx] = stamped
+      } else {
+        current.unshift(stamped)
+      }
+      const payload: PersistedPipelinesFile = { version: 1, pipelines: current }
+      await atomicWriteFile(this.definitionsPath, JSON.stringify(payload, null, 2))
+      return current
+    })
   }
 
-  deleteDefinition(id: string): BotPipelineDefinition[] {
-    this.ensureDirs()
-    const next = this.listDefinitions().filter((item) => item.id !== id)
-    const payload: PersistedPipelinesFile = { version: 1, pipelines: next }
-    writeFileSync(this.definitionsPath, JSON.stringify(payload, null, 2), 'utf8')
-    return next
+  async deleteDefinition(id: string): Promise<BotPipelineDefinition[]> {
+    return enqueuePathWrite(this.definitionsPath, async () => {
+      await this.ensureDirs()
+      const next = (await this.listDefinitions()).filter((item) => item.id !== id)
+      const payload: PersistedPipelinesFile = { version: 1, pipelines: next }
+      await atomicWriteFile(this.definitionsPath, JSON.stringify(payload, null, 2))
+      return next
+    })
   }
 
-  listRuns(pipelineId?: string): PipelineRunRecord[] {
+  async listRuns(pipelineId?: string): Promise<PipelineRunRecord[]> {
     try {
-      if (!existsSync(this.runsPath)) {
+      if (!(await pathExists(this.runsPath))) {
         return []
       }
-      const parsed = JSON.parse(readFileSync(this.runsPath, 'utf8')) as PersistedRunsFile
+      const parsed: PersistedRunsFile = JSON.parse(await readFile(this.runsPath, 'utf8'))
       if (parsed?.version === 1 && Array.isArray(parsed.runs)) {
         return pipelineId ? parsed.runs.filter((run) => run.pipelineId === pipelineId) : parsed.runs
       }
@@ -96,21 +103,23 @@ export class BotPipelineStore {
     return []
   }
 
-  getRun(runId: string): PipelineRunRecord | null {
-    return this.listRuns().find((run) => run.id === runId) ?? null
+  async getRun(runId: string): Promise<PipelineRunRecord | null> {
+    return (await this.listRuns()).find((run) => run.id === runId) ?? null
   }
 
-  saveRun(run: PipelineRunRecord): void {
-    this.ensureDirs()
-    const current = this.listRuns()
-    const idx = current.findIndex((item) => item.id === run.id)
-    if (idx !== -1) {
-      current[idx] = run
-    } else {
-      current.unshift(run)
-    }
-    const trimmed = current.slice(0, MAX_STORED_RUNS)
-    const payload: PersistedRunsFile = { version: 1, runs: trimmed }
-    writeFileSync(this.runsPath, JSON.stringify(payload, null, 2), 'utf8')
+  async saveRun(run: PipelineRunRecord): Promise<void> {
+    await enqueuePathWrite(this.runsPath, async () => {
+      await this.ensureDirs()
+      const current = await this.listRuns()
+      const idx = current.findIndex((item) => item.id === run.id)
+      if (idx !== -1) {
+        current[idx] = run
+      } else {
+        current.unshift(run)
+      }
+      const trimmed = current.slice(0, MAX_STORED_RUNS)
+      const payload: PersistedRunsFile = { version: 1, runs: trimmed }
+      await atomicWriteFile(this.runsPath, JSON.stringify(payload, null, 2))
+    })
   }
 }

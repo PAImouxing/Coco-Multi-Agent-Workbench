@@ -16,10 +16,9 @@ import { evaluateCocoAutomationLaunchGuard } from '../../../shared/automations/c
 import { getCustomApiTokenStore } from '../../api-tokens/custom-api-token-store'
 import type { CustomApiTokenProvider } from '../../../shared/api-tokens/custom-api-tokens'
 
-function listConfiguredOfficialProviders(): CustomApiTokenProvider[] {
+async function listConfiguredOfficialProviders(): Promise<CustomApiTokenProvider[]> {
   try {
-    return getCustomApiTokenStore()
-      .listSummaries()
+    return (await getCustomApiTokenStore().listSummaries())
       .filter((entry) => entry.enabled)
       .map((entry) => entry.provider)
   } catch {
@@ -61,7 +60,7 @@ export async function launchAutomationTerminalAgent(
     recentRuns: request.runs,
     currentRunId: run.id,
     env: process.env,
-    configuredOfficialProviders: listConfiguredOfficialProviders()
+    configuredOfficialProviders: await listConfiguredOfficialProviders()
   })
   if (!guardResult.allowed) {
     throw new AutomationRunLaunchError(guardResult.message)

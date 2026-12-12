@@ -1,5 +1,5 @@
-import { cpSync, type Dirent, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
-import { cp, lstat, mkdir, readdir } from 'node:fs/promises'
+import type { Dirent } from 'node:fs'
+import { cp, lstat, mkdir, readdir, readFile } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import type { PipelineDiffFile } from '../../shared/pipelines/pipeline-types'
 
@@ -65,21 +65,21 @@ function assertSnapshotBudget(budget: SnapshotBudget, fileBytes: number): void {
   }
 }
 
-export function collectSnapshotFilesMap(
+export async function collectSnapshotFilesMap(
   rootDir: string,
   options?: SnapshotLimitOptions
-): Map<string, Buffer> {
+): Promise<Map<string, Buffer>> {
   const result = new Map<string, Buffer>()
   const maxFiles = options?.maxFiles ?? MAX_SNAPSHOT_FILES
   const maxTotalBytes = options?.maxTotalBytes ?? MAX_SNAPSHOT_TOTAL_BYTES
   let totalBytes = 0
-  const walk = (currentDir: string): void => {
+  const walk = async (currentDir: string): Promise<void> => {
     if (result.size >= maxFiles || totalBytes >= maxTotalBytes) {
       return
     }
     let entries: Dirent[]
     try {
-      entries = readdirSync(currentDir, { withFileTypes: true })
+      entries = await readdir(currentDir, { withFileTypes: true })
     } catch {
       return
     }
@@ -91,9 +91,9 @@ export function collectSnapshotFilesMap(
         continue
       }
       const fullPath = join(currentDir, entry.name)
-      let stat: ReturnType<typeof lstatSync>
+      let stat: Awaited<ReturnType<typeof lstat>>
       try {
-        stat = lstatSync(fullPath)
+        stat = await lstat(fullPath)
       } catch {
         continue
       }
@@ -101,14 +101,14 @@ export function collectSnapshotFilesMap(
         continue
       }
       if (stat.isDirectory()) {
-        walk(fullPath)
+        await walk(fullPath)
       } else if (stat.isFile() && stat.size <= MAX_SNAPSHOT_FILE_BYTES) {
         if (totalBytes + stat.size > maxTotalBytes) {
           continue
         }
         const rel = relative(rootDir, fullPath).split(sep).join('/')
         try {
-          const content = readFileSync(fullPath)
+          const content = await readFile(fullPath)
           totalBytes += content.length
           result.set(rel, content)
         } catch {
@@ -117,52 +117,8 @@ export function collectSnapshotFilesMap(
       }
     }
   }
-  walk(rootDir)
+  await walk(rootDir)
   return result
-}
-
-export function copyFilteredSnapshotTree(
-  sourceDir: string,
-  targetDir: string,
-  options?: SnapshotLimitOptions
-): void {
-  const budget = createSnapshotBudget(options)
-  const copyDir = (srcDir: string, dstDir: string): void => {
-    mkdirSync(dstDir, { recursive: true })
-    let entries: Dirent[]
-    try {
-      entries = readdirSync(srcDir, { withFileTypes: true })
-    } catch {
-      return
-    }
-    for (const entry of entries) {
-      if (SNAPSHOT_SKIP_NAMES.has(entry.name)) {
-        continue
-      }
-      const src = join(srcDir, entry.name)
-      const dst = join(dstDir, entry.name)
-      let stat: ReturnType<typeof lstatSync>
-      try {
-        stat = lstatSync(src)
-      } catch {
-        continue
-      }
-      if (stat.isSymbolicLink()) {
-        continue
-      }
-      if (stat.isDirectory()) {
-        copyDir(src, dst)
-      } else if (stat.isFile() && stat.size <= MAX_SNAPSHOT_FILE_BYTES) {
-        assertSnapshotBudget(budget, stat.size)
-        try {
-          cpSync(src, dst)
-        } catch {
-          // Skip unreadable files
-        }
-      }
-    }
-  }
-  copyDir(sourceDir, targetDir)
 }
 
 export async function copyFilteredSnapshotTreeAsync(

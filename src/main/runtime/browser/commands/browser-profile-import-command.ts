@@ -27,7 +27,7 @@ export async function runBrowserProfileImportFromBrowser(
     import('../../../browser/cookies/sources/browser-cookie-detection'),
     import('../../../browser/cookies/browser-cookie-import')
   ])
-  const browsers = det.detectInstalledBrowsers()
+  const browsers = await det.detectInstalledBrowsers()
   let browser = params.customSourceId
     ? browsers.find((candidate) => candidate.sourceId === params.customSourceId)
     : browsers.find((candidate) => !candidate.sourceId && candidate.family === params.browserFamily)
@@ -36,7 +36,7 @@ export async function runBrowserProfileImportFromBrowser(
   }
 
   if (params.browserProfile && params.browserProfile !== browser.selectedProfile) {
-    const reselected = det.selectBrowserProfile(browser, params.browserProfile)
+    const reselected = await det.selectBrowserProfile(browser, params.browserProfile)
     if (!reselected) {
       return browserCookieImportFailure('browserProfileDatabaseMissing', {
         profile: params.browserProfile

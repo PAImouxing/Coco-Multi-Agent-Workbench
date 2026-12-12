@@ -8,12 +8,12 @@ import type {
 import { buildPipelineModelCatalog } from './pipeline-model-catalog'
 import type { CrossModelReviewServiceDeps } from './cross-model-review-service'
 import type { PipelineModelOption } from '../../shared/pipelines/pipeline-types'
-export function resolveReviewer(
+export async function resolveReviewer(
   request: CrossModelReviewRequest,
   { tokenStore, detectCli }: CrossModelReviewServiceDeps
 ) {
   const catalog = buildPipelineModelCatalog({
-    tokens: tokenStore.listSummaries(),
+    tokens: await tokenStore.listSummaries(),
     customAgents: request.customAgents,
     detectCli: detectCli
   })

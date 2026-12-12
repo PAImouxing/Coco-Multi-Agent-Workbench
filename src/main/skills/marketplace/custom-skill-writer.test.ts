@@ -36,11 +36,11 @@ describe('writeLocalMarketplaceSkill (multi-agent roots)', () => {
     expect(roots).toContain(join(home, '.gemini', 'config', 'skills'))
   })
 
-  it('writes generated SKILL.md to all target agent roots and uninstalls cleanly from all of them', () => {
+  it('writes generated SKILL.md to all target agent roots and uninstalls cleanly from all of them', async () => {
     const home = makeTempHome()
     const markdown = '---\nname: coco-multi-model-team\ndescription: Team\n---\n# Team\n'
 
-    const written = writeLocalMarketplaceSkill({
+    const written = await writeLocalMarketplaceSkill({
       skillId: 'coco-multi-model-team',
       content: markdown,
       targetAgentIds: ['claude', 'antigravity', 'codex'],
@@ -57,30 +57,38 @@ describe('writeLocalMarketplaceSkill (multi-agent roots)', () => {
     expect(existsSync(agyFile)).toBe(true)
     expect(readFileSync(claudeFile, 'utf-8')).toBe(markdown)
     expect(readFileSync(agyFile, 'utf-8')).toBe(markdown)
-    expect(listInstalledMarketplaceSkillIds(join(home, '.agents', 'skills'))).toEqual([
+    expect(await listInstalledMarketplaceSkillIds(join(home, '.agents', 'skills'))).toEqual([
       'coco-multi-model-team'
     ])
 
     expect(
-      uninstallMarketplaceSkill('coco-multi-model-team', undefined, {
-        homeDir: home,
-        allKnownProviders: true
-      }).ok
+      (
+        await uninstallMarketplaceSkill('coco-multi-model-team', undefined, {
+          homeDir: home,
+          allKnownProviders: true
+        })
+      ).ok
     ).toBe(true)
     expect(existsSync(canonicalFile)).toBe(false)
     expect(existsSync(claudeFile)).toBe(false)
     expect(existsSync(agyFile)).toBe(false)
   })
 
-  it('rejects invalid skillId or empty content without creating partial folders', () => {
+  it('rejects invalid skillId or empty content without creating partial folders', async () => {
     const home = makeTempHome()
     const root = join(home, '.agents', 'skills')
 
     expect(
-      writeLocalMarketplaceSkill({ skillId: '../bad', content: '# x', skillsRoot: root }).ok
+      (await writeLocalMarketplaceSkill({ skillId: '../bad', content: '# x', skillsRoot: root })).ok
     ).toBe(false)
     expect(
-      writeLocalMarketplaceSkill({ skillId: 'empty-team', content: '   ', skillsRoot: root }).ok
+      (
+        await writeLocalMarketplaceSkill({
+          skillId: 'empty-team',
+          content: '   ',
+          skillsRoot: root
+        })
+      ).ok
     ).toBe(false)
     expect(existsSync(join(root, 'empty-team'))).toBe(false)
   })

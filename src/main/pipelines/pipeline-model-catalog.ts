@@ -1,5 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { pathExists } from '../storage/coco-async-file-io'
 import { resolveExecutableCommand } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
   CUSTOM_API_TOKEN_PROVIDER_LABELS,
@@ -141,20 +142,18 @@ export function buildPipelineModelCatalog(params: {
   }
 }
 
-export function detectProjectGateRecommendation(projectDir: string): {
+export async function detectProjectGateRecommendation(projectDir: string): Promise<{
   stackLabel: string | null
   command: string | null
-} {
-  if (!projectDir || !existsSync(projectDir)) {
+}> {
+  if (!projectDir || !(await pathExists(projectDir))) {
     return { stackLabel: null, command: null }
   }
 
   const pkgPath = join(projectDir, 'package.json')
-  if (existsSync(pkgPath)) {
+  if (await pathExists(pkgPath)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as {
-        scripts?: Record<string, unknown>
-      }
+      const pkg: { scripts?: Record<string, unknown> } = JSON.parse(await readFile(pkgPath, 'utf8'))
       if (pkg.scripts && typeof pkg.scripts.test === 'string' && pkg.scripts.test.trim()) {
         return { stackLabel: 'Node.js 项目', command: 'npm test' }
       }
@@ -168,15 +167,15 @@ export function detectProjectGateRecommendation(projectDir: string): {
   }
 
   if (
-    existsSync(join(projectDir, 'pyproject.toml')) ||
-    existsSync(join(projectDir, 'pytest.ini'))
+    (await pathExists(join(projectDir, 'pyproject.toml'))) ||
+    (await pathExists(join(projectDir, 'pytest.ini')))
   ) {
     return { stackLabel: 'Python 项目', command: 'pytest' }
   }
-  if (existsSync(join(projectDir, 'Cargo.toml'))) {
+  if (await pathExists(join(projectDir, 'Cargo.toml'))) {
     return { stackLabel: 'Rust 项目', command: 'cargo test' }
   }
-  if (existsSync(join(projectDir, 'go.mod'))) {
+  if (await pathExists(join(projectDir, 'go.mod'))) {
     return { stackLabel: 'Go 项目', command: 'go test ./...' }
   }
 

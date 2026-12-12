@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, BrowserWindow } from 'electron'
+import { pathExists } from '../storage/coco-async-file-io'
 import {
   getCustomApiTokenStore,
   type CustomApiTokenStore
@@ -70,11 +71,11 @@ export class BotPipelineService {
     this.emitEvent = deps.emitEvent ?? broadcastPipelineEvent
   }
 
-  listDefinitions(): BotPipelineDefinition[] {
+  async listDefinitions(): Promise<BotPipelineDefinition[]> {
     return this.store.listDefinitions()
   }
 
-  saveDefinition(definition: BotPipelineDefinition): BotPipelineDefinition[] {
+  async saveDefinition(definition: BotPipelineDefinition): Promise<BotPipelineDefinition[]> {
     const errors = validatePipelineDefinition(definition)
     if (errors.length > 0) {
       throw new Error(errors[0])
@@ -82,17 +83,17 @@ export class BotPipelineService {
     return this.store.saveDefinition(definition)
   }
 
-  deleteDefinition(id: string): BotPipelineDefinition[] {
+  async deleteDefinition(id: string): Promise<BotPipelineDefinition[]> {
     return this.store.deleteDefinition(id)
   }
 
-  listRuns(pipelineId?: string): PipelineRunRecord[] {
+  async listRuns(pipelineId?: string): Promise<PipelineRunRecord[]> {
     return this.store.listRuns(pipelineId)
   }
 
-  getCatalog(customAgents?: readonly CustomCliAgentHint[]): PipelineCatalogSnapshot {
+  async getCatalog(customAgents?: readonly CustomCliAgentHint[]): Promise<PipelineCatalogSnapshot> {
     return buildPipelineModelCatalog({
-      tokens: this.tokenStore.listSummaries(),
+      tokens: await this.tokenStore.listSummaries(),
       customAgents,
       detectCli: this.detectCli
     })
@@ -102,28 +103,29 @@ export class BotPipelineService {
     definition: BotPipelineDefinition,
     customAgents?: readonly CustomCliAgentHint[]
   ): Promise<PipelinePreflightReport> {
-    return await runPipelinePreflight(definition, this.getCatalog(customAgents))
+    return await runPipelinePreflight(definition, await this.getCatalog(customAgents))
   }
 
-  private emitAndPersist(run: PipelineRunRecord): void {
-    this.store.saveRun(run)
+  private async emitAndPersist(run: PipelineRunRecord): Promise<void> {
+    await this.store.saveRun(run)
     this.emitEvent({ type: 'run-updated', run })
     if (!process.env.VITEST) {
       void projectPipelineRunToTaskCenter(run).catch(() => {})
     }
   }
 
-  private launchDriver(
+  private async launchDriver(
     initialRun: PipelineRunRecord,
     definition: BotPipelineDefinition,
     startIndex: number,
     customAgents?: readonly CustomCliAgentHint[]
-  ): void {
+  ): Promise<void> {
+    const catalog = await this.getCatalog(customAgents)
     void drivePipelineRunLoop({
       initialRun,
       definition,
       startIndex,
-      models: this.getCatalog(customAgents).models,
+      models: catalog.models,
       activeControllers: this.activeControllers,
       tokenStore: this.tokenStore,
       fetchImpl: this.fetchImpl,
@@ -146,7 +148,7 @@ export class BotPipelineService {
     }
     const runId = `run-${Date.now().toString(36)}-${randomUUID().slice(0, 6)}`
     const artifactsDir = join(this.store.runsArtifactsRoot, runId)
-    mkdirSync(artifactsDir, { recursive: true })
+    await mkdir(artifactsDir, { recursive: true })
     const isolation = await createPipelineIsolation({
       sourceDir: definition.projectDir,
       sandboxRootDir: this.store.sandboxRoot,
@@ -154,8 +156,8 @@ export class BotPipelineService {
       needsWrite: check.hasWriteStep
     })
     const initialRun = createInitialPipelineRun({ runId, definition, artifactsDir, isolation })
-    this.emitAndPersist(initialRun)
-    this.launchDriver(initialRun, definition, 0, customAgents)
+    await this.emitAndPersist(initialRun)
+    await this.launchDriver(initialRun, definition, 0, customAgents)
     return initialRun
   }
 
@@ -164,13 +166,13 @@ export class BotPipelineService {
     definition: BotPipelineDefinition,
     customAgents?: readonly CustomCliAgentHint[]
   ): Promise<PipelineRunRecord> {
-    const existing = this.store.getRun(runId)
+    const existing = await this.store.getRun(runId)
     const prepared = existing ? prepareResumeFromFailedStep(existing) : null
     if (!prepared) {
       throw new Error('当前运行记录无法断点续跑')
     }
-    this.emitAndPersist(prepared.run)
-    this.launchDriver(prepared.run, definition, prepared.stepIndex, customAgents)
+    await this.emitAndPersist(prepared.run)
+    await this.launchDriver(prepared.run, definition, prepared.stepIndex, customAgents)
     return prepared.run
   }
 
@@ -180,13 +182,13 @@ export class BotPipelineService {
     feedback: string,
     customAgents?: readonly CustomCliAgentHint[]
   ): Promise<PipelineRunRecord> {
-    const existing = this.store.getRun(runId)
+    const existing = await this.store.getRun(runId)
     const prepared = existing ? prepareRejectBackToWriteStep(existing, definition, feedback) : null
     if (!prepared) {
       throw new Error('无法回退至写码步骤')
     }
-    this.emitAndPersist(prepared.run)
-    this.launchDriver(prepared.run, definition, prepared.stepIndex, customAgents)
+    await this.emitAndPersist(prepared.run)
+    await this.launchDriver(prepared.run, definition, prepared.stepIndex, customAgents)
     return prepared.run
   }
 
@@ -200,7 +202,7 @@ export class BotPipelineService {
   }
 
   async approveAndApplyDiff(runId: string): Promise<PipelineRunRecord> {
-    const run = this.store.getRun(runId)
+    const run = await this.store.getRun(runId)
     if (!run) {
       throw new Error('找不到指定的流水线运行记录')
     }
@@ -220,12 +222,12 @@ export class BotPipelineService {
           : s
       )
     }
-    this.emitAndPersist(updated)
+    await this.emitAndPersist(updated)
     return updated
   }
 
   async keepRunBranch(runId: string): Promise<PipelineRunRecord> {
-    const run = this.store.getRun(runId)
+    const run = await this.store.getRun(runId)
     if (!run) {
       throw new Error('找不到指定的流水线运行记录')
     }
@@ -240,12 +242,12 @@ export class BotPipelineService {
       updatedAt: now,
       isolation: run.isolation ? { ...run.isolation, cleanedUp: true } : null
     }
-    this.emitAndPersist(updated)
+    await this.emitAndPersist(updated)
     return updated
   }
 
   async discardRunDiff(runId: string): Promise<PipelineRunRecord> {
-    const run = this.store.getRun(runId)
+    const run = await this.store.getRun(runId)
     if (!run) {
       throw new Error('找不到指定的流水线运行记录')
     }
@@ -260,12 +262,12 @@ export class BotPipelineService {
       updatedAt: now,
       isolation: run.isolation ? { ...run.isolation, cleanedUp: true } : null
     }
-    this.emitAndPersist(updated)
+    await this.emitAndPersist(updated)
     return updated
   }
 
-  readArtifact(runId: string, fileName: string): string {
-    const run = this.store.getRun(runId)
+  async readArtifact(runId: string, fileName: string): Promise<string> {
+    const run = await this.store.getRun(runId)
     if (
       !run ||
       !fileName.trim() ||
@@ -276,7 +278,7 @@ export class BotPipelineService {
       return ''
     }
     const target = join(run.artifactsDir, fileName)
-    return existsSync(target) ? readFileSync(target, 'utf8').slice(0, 64_000) : ''
+    return (await pathExists(target)) ? (await readFile(target, 'utf8')).slice(0, 64_000) : ''
   }
 }
 

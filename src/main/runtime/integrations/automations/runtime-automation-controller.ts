@@ -149,7 +149,7 @@ export class RuntimeAutomationController {
     const chosen = destination ?? input.destination
     return await this.webhooks.save(bot && { botId: bot.id }, rules, async (on, id) => {
       assertAutomationBotAtWrite(store, botTarget)
-      billing.checkScheduleCreate(input, Boolean(bot))
+      await billing.checkScheduleCreate(input, Boolean(bot))
       const automation = createAutomation(
         {
           creationKey: input.creationKey,
@@ -262,7 +262,7 @@ export class RuntimeAutomationController {
       // Checked with the write, so a pass that read it earlier never overwrites a newer edit.
       assertBotPlacesUnchanged(this.show(id), options?.unchangedSince)
       assertAutomationBotAtWrite(store, updates.bot)
-      billing.checkScheduleUpdate(current, patch)
+      await billing.checkScheduleUpdate(current, patch)
       const automation = updateAutomation(id, on ? { ...patch, on } : patch, {
         ...options,
         resolvedRepo
@@ -273,8 +273,8 @@ export class RuntimeAutomationController {
   }
 
   /** `update` for many automations with one store write and one flush; moves need `update`. */
-  updateMany(entries: readonly BatchUpdate.RuntimeAutomationBatchUpdate[]) {
-    billing.checkScheduleBatch(entries, (id) => this.show(id))
+  async updateMany(entries: readonly BatchUpdate.RuntimeAutomationBatchUpdate[]) {
+    await billing.checkScheduleBatch(entries, (id) => this.show(id))
     return BatchUpdate.updateRuntimeAutomations(this.store, entries)
   }
 

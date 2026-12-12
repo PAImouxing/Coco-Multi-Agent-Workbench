@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { pathExists } from '../storage/coco-async-file-io'
 import type { CustomApiTokenStore } from '../api-tokens/custom-api-token-store'
 import type { StepOutcomeInput } from '../../shared/pipelines/pipeline-state-machine'
 import type {
@@ -34,12 +35,12 @@ export type PipelineAgentStepRunner = (params: {
   errorMessage: string | null
 }>
 
-export function buildPipelineStepPrompt(params: {
+export async function buildPipelineStepPrompt(params: {
   definition: BotPipelineDefinition
   step: BotPipelineStep
   run: PipelineRunRecord
   artifactsDir: string
-}): string {
+}): Promise<string> {
   const { definition, step, run, artifactsDir } = params
   const sections: string[] = [
     `# 本次任务目标\n${definition.goal.trim() || definition.name}`,
@@ -48,10 +49,10 @@ export function buildPipelineStepPrompt(params: {
 
   for (const artifactName of step.inputArtifacts) {
     const filePath = join(artifactsDir, artifactName)
-    if (existsSync(filePath)) {
+    if (await pathExists(filePath)) {
       try {
         sections.push(
-          `# 输入契约文件：${artifactName}\n${readFileSync(filePath, 'utf8').slice(0, 24_000)}`
+          `# 输入契约文件：${artifactName}\n${(await readFile(filePath, 'utf8')).slice(0, 24_000)}`
         )
       } catch {
         // Skip unreadable artifact
@@ -106,7 +107,7 @@ export async function executePipelineAgentStep(params: {
       }
     }
     const artifactPath = join(params.artifactsDir, params.step.outputArtifact)
-    writeFileSync(artifactPath, res.outputText, 'utf8')
+    await writeFile(artifactPath, res.outputText, 'utf8')
     return {
       ok: true,
       exitCode: res.exitCode ?? 0,
@@ -118,7 +119,9 @@ export async function executePipelineAgentStep(params: {
   }
 
   if (params.model.channel === 'api-token') {
-    const token = params.model.tokenId ? params.tokenStore.resolveById(params.model.tokenId) : null
+    const token = params.model.tokenId
+      ? await params.tokenStore.resolveById(params.model.tokenId)
+      : null
     if (!token) {
       return {
         ok: false,
@@ -147,7 +150,7 @@ export async function executePipelineAgentStep(params: {
       }
     }
     const artifactPath = join(params.artifactsDir, params.step.outputArtifact)
-    writeFileSync(artifactPath, res.outputText, 'utf8')
+    await writeFile(artifactPath, res.outputText, 'utf8')
     return {
       ok: true,
       exitCode: 0,
@@ -159,7 +162,9 @@ export async function executePipelineAgentStep(params: {
   }
 
   const readOnlyFingerprint =
-    params.step.permission === 'read-only' ? captureWorkspaceFingerprint(params.workDir) : null
+    params.step.permission === 'read-only'
+      ? await captureWorkspaceFingerprint(params.workDir)
+      : null
 
   const res =
     params.model.cliProtocol === 'acp'
@@ -195,7 +200,7 @@ export async function executePipelineAgentStep(params: {
     }
   }
   if (readOnlyFingerprint) {
-    const mutated = detectReadOnlyWorkspaceMutations(params.workDir, readOnlyFingerprint)
+    const mutated = await detectReadOnlyWorkspaceMutations(params.workDir, readOnlyFingerprint)
     if (mutated.length > 0) {
       return {
         ok: false,
@@ -208,7 +213,7 @@ export async function executePipelineAgentStep(params: {
     }
   }
   const artifactPath = join(params.artifactsDir, params.step.outputArtifact)
-  writeFileSync(artifactPath, res.outputText, 'utf8')
+  await writeFile(artifactPath, res.outputText, 'utf8')
   return {
     ok: true,
     exitCode: 0,

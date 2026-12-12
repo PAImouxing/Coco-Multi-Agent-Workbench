@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import { pathExists } from '../storage/coco-async-file-io'
 
 const MAX_READ_CHARS = 32_000
 const MAX_SEARCH_HITS = 40
@@ -95,19 +96,19 @@ export function buildSandboxToolSchemas(allowWrite: boolean): SandboxToolSchema[
   ]
 }
 
-export function executeSandboxTool(
+export async function executeSandboxTool(
   workDir: string,
   allowWrite: boolean,
   name: string,
   args: Record<string, unknown>
-): string {
+): Promise<string> {
   try {
     if (name === 'list_dir') {
       const target = resolveSafeSandboxPath(workDir, String(args.path ?? '.'))
-      if (!existsSync(target)) {
+      if (!(await pathExists(target))) {
         return `目录不存在：${String(args.path ?? '.')}`
       }
-      const entries = readdirSync(target, { withFileTypes: true })
+      const entries = (await readdir(target, { withFileTypes: true }))
         .filter((e) => !SKIP_DIRS.has(e.name))
         .slice(0, 120)
         .map((e) => `${e.isDirectory() ? '[dir]' : '[file]'} ${e.name}`)
@@ -120,10 +121,10 @@ export function executeSandboxTool(
         return '错误：缺少 path 参数'
       }
       const target = resolveSafeSandboxPath(workDir, reqPath)
-      if (!existsSync(target) || !statSync(target).isFile()) {
+      if (!(await pathExists(target)) || !(await stat(target)).isFile()) {
         return `文件不存在：${reqPath}`
       }
-      const raw = readFileSync(target, 'utf8')
+      const raw = await readFile(target, 'utf8')
       return raw.length <= MAX_READ_CHARS
         ? raw
         : `${raw.slice(0, MAX_READ_CHARS)}\n... [文件已截断，共 ${raw.length} 字符]`
@@ -136,23 +137,23 @@ export function executeSandboxTool(
       }
       const base = resolveSafeSandboxPath(workDir, String(args.path ?? '.'))
       const hits: string[] = []
-      const walk = (dir: string): void => {
-        if (hits.length >= MAX_SEARCH_HITS || !existsSync(dir)) {
+      const walk = async (dir: string): Promise<void> => {
+        if (hits.length >= MAX_SEARCH_HITS || !(await pathExists(dir))) {
           return
         }
-        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        for (const entry of await readdir(dir, { withFileTypes: true })) {
           if (hits.length >= MAX_SEARCH_HITS || SKIP_DIRS.has(entry.name)) {
             continue
           }
           const full = join(dir, entry.name)
           if (entry.isDirectory()) {
-            walk(full)
+            await walk(full)
           } else if (entry.isFile()) {
             try {
-              if (statSync(full).size > 512 * 1024) {
+              if ((await stat(full)).size > 512 * 1024) {
                 continue
               }
-              const lines = readFileSync(full, 'utf8').split(/\r?\n/)
+              const lines = (await readFile(full, 'utf8')).split(/\r?\n/)
               const relFile = relative(workDir, full).split(sep).join('/')
               for (let i = 0; i < lines.length && hits.length < MAX_SEARCH_HITS; i += 1) {
                 if (lines[i].includes(query)) {
@@ -165,7 +166,7 @@ export function executeSandboxTool(
           }
         }
       }
-      walk(base)
+      await walk(base)
       return hits.length > 0 ? hits.join('\n') : `未搜索到「${query}」`
     }
 
@@ -179,8 +180,8 @@ export function executeSandboxTool(
         return '错误：缺少 path 参数'
       }
       const target = resolveSafeSandboxPath(workDir, reqPath)
-      mkdirSync(dirname(target), { recursive: true })
-      writeFileSync(target, content, 'utf8')
+      await mkdir(dirname(target), { recursive: true })
+      await writeFile(target, content, 'utf8')
       return `已写入 ${reqPath}（${content.length} 字符）`
     }
 
@@ -195,14 +196,14 @@ export function executeSandboxTool(
         return '错误：缺少 path 或 target 参数'
       }
       const target = resolveSafeSandboxPath(workDir, reqPath)
-      if (!existsSync(target) || !statSync(target).isFile()) {
+      if (!(await pathExists(target)) || !(await stat(target)).isFile()) {
         return `文件不存在：${reqPath}`
       }
-      const current = readFileSync(target, 'utf8')
+      const current = await readFile(target, 'utf8')
       if (!current.includes(targetText)) {
         return `未在 ${reqPath} 中找到完全匹配的 target 片段，请先 read_file 核对原文。`
       }
-      writeFileSync(target, current.replace(targetText, replacement), 'utf8')
+      await writeFile(target, current.replace(targetText, replacement), 'utf8')
       return `已更新 ${reqPath}`
     }
 

@@ -123,15 +123,12 @@ export class CrossModelReviewService {
       throw new Error('当前工作区已有跨模型评审正在运行，请等待完成或先取消后再试。')
     }
 
-    const { chosenModel, sameEngineFallback } = resolveReviewer(request, {
-      tokenStore: this.tokenStore,
-      detectCli: this.detectCli
-    })
     const reviewId = `cmr_${randomUUID().slice(0, 12)}`
     const startedAt = Date.now()
     const shouldReadDiff = request.targetMode === 'workspace-diff' || request.includeGitDiff
     const controller = new AbortController()
     const artifactsDir = join(tmpdir(), 'coco-cross-review', reviewId)
+    // Reserve the concurrency lock synchronously before the first await so back-to-back calls cannot race.
     this.activeByReviewId.set(reviewId, {
       controller,
       concurrencyKey,
@@ -154,6 +151,10 @@ export class CrossModelReviewService {
         }
       })
     try {
+      const { chosenModel, sameEngineFallback } = await resolveReviewer(request, {
+        tokenStore: this.tokenStore,
+        detectCli: this.detectCli
+      })
       const scope =
         shouldReadDiff && !this.gitDiffReader
           ? await wait(

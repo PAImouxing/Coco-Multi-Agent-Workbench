@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { pathExists } from '../storage/coco-async-file-io'
 import {
   pipelineHasWriteStep,
   type BotPipelineDefinition,
@@ -29,7 +29,8 @@ export async function runPipelinePreflight(
   }
 
   const projectDir = definition.projectDir.trim()
-  if (!projectDir || !existsSync(projectDir)) {
+  const projectDirExists = Boolean(projectDir && (await pathExists(projectDir)))
+  if (!projectDirExists) {
     issues.push({
       level: 'error',
       code: 'missing_project_dir',
@@ -37,10 +38,9 @@ export async function runPipelinePreflight(
     })
   }
 
-  const gitState =
-    projectDir && existsSync(projectDir)
-      ? await inspectGitWorkspaceState(projectDir)
-      : { isGitRepo: false, hasHeadCommit: false }
+  const gitState = projectDirExists
+    ? await inspectGitWorkspaceState(projectDir)
+    : { isGitRepo: false, hasHeadCommit: false }
 
   const isolationKind = !hasWriteStep
     ? 'read-only'
@@ -48,12 +48,7 @@ export async function runPipelinePreflight(
       ? 'git-worktree'
       : 'snapshot-sandbox'
 
-  if (
-    hasWriteStep &&
-    isolationKind === 'snapshot-sandbox' &&
-    projectDir &&
-    existsSync(projectDir)
-  ) {
+  if (hasWriteStep && isolationKind === 'snapshot-sandbox' && projectDirExists) {
     issues.push({
       level: 'warning',
       code: 'non_git_fallback',
@@ -77,7 +72,7 @@ export async function runPipelinePreflight(
     }
   }
 
-  const gateRec = detectProjectGateRecommendation(projectDir)
+  const gateRec = await detectProjectGateRecommendation(projectDir)
   return {
     ready: issues.every((item) => item.level !== 'error'),
     hasWriteStep,

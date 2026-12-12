@@ -37,7 +37,7 @@ import {
 
 // 生命周期用例只使用离线凭据，不读取本机令牌或联网。
 vi.mock('../api-tokens/custom-api-token-store', () => ({
-  getCustomApiTokenStore: () => ({ listSummaries: () => [] })
+  getCustomApiTokenStore: () => ({ listSummaries: async () => [] })
 }))
 vi.mock('../pipelines/pipeline-api-executor', () => ({
   runPipelineApiTokenStep: vi.fn(() => new Promise(() => {}))

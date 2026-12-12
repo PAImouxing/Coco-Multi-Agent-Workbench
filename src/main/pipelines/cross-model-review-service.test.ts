@@ -7,8 +7,8 @@ import type { CrossModelReviewEvent } from '../../shared/pipelines/cross-model-r
 
 function createMockTokenStore(): CrossModelReviewTokenStore {
   return {
-    listSummaries: () => [],
-    resolveById: () => null
+    listSummaries: async () => [],
+    resolveById: async () => null
   }
 }
 

@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { pathExists } from '../../../storage/coco-async-file-io'
 import { resolveChromiumCookiesPath } from '../chromium/chromium-cookie-path'
 import {
   CHROMIUM_BROWSERS,
@@ -17,7 +17,7 @@ import {
 } from '../../../../shared/browser/profiles/custom-browser-user-data-dir'
 import { getCustomBrowserUserDataDirs } from './custom-browser-user-data-dirs-store'
 
-export function detectSafari(): DetectedBrowser | null {
+export async function detectSafari(): Promise<DetectedBrowser | null> {
   if (process.platform !== 'darwin') {
     return null
   }
@@ -36,7 +36,7 @@ export function detectSafari(): DetectedBrowser | null {
     )
   ]
   for (const candidate of candidates) {
-    if (existsSync(candidate)) {
+    if (await pathExists(candidate)) {
       return {
         family: 'safari',
         label: 'Safari',
@@ -50,16 +50,16 @@ export function detectSafari(): DetectedBrowser | null {
 }
 
 /** Accept either a Chromium User Data root or a direct Profile subdirectory inside it. */
-export function resolveCustomChromiumUserDataRoot(rawDir: string): string | null {
+export async function resolveCustomChromiumUserDataRoot(rawDir: string): Promise<string | null> {
   const normalized = normalizeCustomBrowserDirPath(rawDir)
-  if (!normalized || !existsSync(normalized)) {
+  if (!normalized || !(await pathExists(normalized))) {
     return null
   }
-  if (existsSync(join(normalized, 'Local State'))) {
+  if (await pathExists(join(normalized, 'Local State'))) {
     return normalized
   }
   const parent = dirname(normalized)
-  if (parent && parent !== normalized && existsSync(join(parent, 'Local State'))) {
+  if (parent && parent !== normalized && (await pathExists(join(parent, 'Local State')))) {
     return parent
   }
   if (resolveChromiumCookiesPath(normalized)) {
@@ -68,13 +68,13 @@ export function resolveCustomChromiumUserDataRoot(rawDir: string): string | null
   return normalized
 }
 
-export function detectCustomChromiumBrowsers(
+export async function detectCustomChromiumBrowsers(
   customDirs: readonly CustomBrowserUserDataDir[] = getCustomBrowserUserDataDirs()
-): DetectedBrowser[] {
+): Promise<DetectedBrowser[]> {
   const detected: DetectedBrowser[] = []
   const seenRoots = new Set<string>()
   for (const entry of customDirs) {
-    const root = resolveCustomChromiumUserDataRoot(entry.userDataDir)
+    const root = await resolveCustomChromiumUserDataRoot(entry.userDataDir)
     if (!root) {
       continue
     }
@@ -107,9 +107,9 @@ export function detectCustomChromiumBrowsers(
   return detected
 }
 
-export function detectInstalledBrowsers(
+export async function detectInstalledBrowsers(
   customDirs: readonly CustomBrowserUserDataDir[] = getCustomBrowserUserDataDirs()
-): DetectedBrowser[] {
+): Promise<DetectedBrowser[]> {
   const detected: DetectedBrowser[] = []
   for (const browser of CHROMIUM_BROWSERS) {
     const root = browserRootPath(browser)
@@ -136,7 +136,7 @@ export function detectInstalledBrowsers(
     }
   }
 
-  for (const customBrowser of detectCustomChromiumBrowsers(customDirs)) {
+  for (const customBrowser of await detectCustomChromiumBrowsers(customDirs)) {
     detected.push(customBrowser)
   }
 
@@ -145,7 +145,7 @@ export function detectInstalledBrowsers(
     detected.push(firefox)
   }
 
-  const safari = detectSafari()
+  const safari = await detectSafari()
   if (safari) {
     detected.push(safari)
   }
@@ -153,10 +153,10 @@ export function detectInstalledBrowsers(
   return detected
 }
 
-export function selectBrowserProfile(
+export async function selectBrowserProfile(
   browser: DetectedBrowser,
   profileDirectory: string
-): DetectedBrowser | null {
+): Promise<DetectedBrowser | null> {
   if (!isSafeBrowserProfileDirectory(profileDirectory)) {
     return null
   }
@@ -166,7 +166,7 @@ export function selectBrowserProfile(
       return null
     }
     const cookiesPath = join(profilesRoot, profileDirectory, 'cookies.sqlite')
-    if (!existsSync(cookiesPath)) {
+    if (!(await pathExists(cookiesPath))) {
       return null
     }
     return { ...browser, cookiesPath, selectedProfile: profileDirectory }

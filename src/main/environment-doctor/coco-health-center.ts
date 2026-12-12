@@ -84,7 +84,7 @@ export function createDefaultCocoHealthCheckDeps(): CocoHealthCheckDeps {
     },
     detectLegacyGlobalTeamSkill: async () => {
       try {
-        return listInstalledMarketplaceSkillIds().includes(COCO_MULTI_MODEL_TEAM_SKILL_ID)
+        return (await listInstalledMarketplaceSkillIds()).includes(COCO_MULTI_MODEL_TEAM_SKILL_ID)
       } catch {
         return false
       }

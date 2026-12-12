@@ -144,10 +144,10 @@ describe('github-skill-repo & skill bundle installation', () => {
     expect(rateLimited.degradedNote).toContain('限流')
   })
 
-  it('blocks unsafe bundle file paths before writing to disk', () => {
+  it('blocks unsafe bundle file paths before writing to disk', async () => {
     const root = mkdtempSync(join(tmpdir(), 'coco-skill-safe-'))
     tempDirs.push(root)
-    const res = writeSkillBundleAcrossRoots([root], 'docx', [
+    const res = await writeSkillBundleAcrossRoots([root], 'docx', [
       { relativePath: 'SKILL.md', content: '---\nname: docx\ndescription: ok\n---' },
       { relativePath: '../outside.txt', content: 'bad' }
     ])

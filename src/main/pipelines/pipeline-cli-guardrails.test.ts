@@ -47,20 +47,20 @@ describe('pipeline-cli-guardrails', () => {
     expect(cleaned[COCO_PIPELINE_ACTIVE_ENV]).toBe('1')
   })
 
-  it('detects added, modified, and deleted files after a read-only step', () => {
+  it('detects added, modified, and deleted files after a read-only step', async () => {
     const dir = makeTempDir('coco-ro-guard-')
     mkdirSync(join(dir, 'src'), { recursive: true })
     writeFileSync(join(dir, 'src', 'keep.ts'), 'export const a = 1\n', 'utf8')
     writeFileSync(join(dir, 'src', 'drop.ts'), 'export const b = 2\n', 'utf8')
 
-    const before = captureWorkspaceFingerprint(dir)
-    expect(detectReadOnlyWorkspaceMutations(dir, before)).toEqual([])
+    const before = await captureWorkspaceFingerprint(dir)
+    expect(await detectReadOnlyWorkspaceMutations(dir, before)).toEqual([])
 
     writeFileSync(join(dir, 'src', 'keep.ts'), 'export const a = 999999\n', 'utf8')
     writeFileSync(join(dir, 'src', 'sneaky.ts'), 'added\n', 'utf8')
     unlinkSync(join(dir, 'src', 'drop.ts'))
 
-    expect(detectReadOnlyWorkspaceMutations(dir, before)).toEqual([
+    expect(await detectReadOnlyWorkspaceMutations(dir, before)).toEqual([
       'src/drop.ts',
       'src/keep.ts',
       'src/sneaky.ts'

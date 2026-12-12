@@ -38,7 +38,7 @@ async function waitForRunStatus(
 ): Promise<PipelineRunRecord> {
   const deadline = Date.now() + 8000
   while (Date.now() < deadline) {
-    const found = service.listRuns().find((item) => item.id === runId)
+    const found = (await service.listRuns()).find((item) => item.id === runId)
     if (found && predicate(found)) {
       return found
     }
@@ -59,7 +59,7 @@ describe('BotPipelineService (end-to-end with Fake Runner + Snapshot Sandbox)', 
     writeFileSync(join(projectDir, 'flag.txt'), 'broken', 'utf8')
 
     const tokenStore = new CustomApiTokenStore(dataDir, mockCrypto)
-    tokenStore.save({
+    await tokenStore.save({
       name: 'DeepSeek',
       provider: 'openai-compatible',
       baseUrl: 'https://api.example.test/v1',
@@ -103,7 +103,7 @@ describe('BotPipelineService (end-to-end with Fake Runner + Snapshot Sandbox)', 
       }
     })
 
-    const catalog = service.getCatalog()
+    const catalog = await service.getCatalog()
     expect(catalog.cliCount).toBe(0)
     expect(catalog.apiTokenModelCount).toBe(1)
 

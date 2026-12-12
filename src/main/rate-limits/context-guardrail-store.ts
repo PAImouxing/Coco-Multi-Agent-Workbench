@@ -1,6 +1,7 @@
-import fs from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { pathExists } from '../storage/coco-async-file-io'
 import type {
   ContextDiagnosticsScope,
   ContextDiagnosticsStorage,
@@ -15,30 +16,33 @@ type GuardrailConfigFlags = {
   inlineCapKb: number
 }
 
-function safeStatSize(filePath: string): number {
+async function safeStatSize(filePath: string): Promise<number> {
   try {
-    return fs.statSync(filePath).size
+    return (await stat(filePath)).size
   } catch {
     return 0
   }
 }
 
-function readGuardrailConfigFlags(dartDir: string): GuardrailConfigFlags {
+async function readGuardrailConfigFlags(dartDir: string): Promise<GuardrailConfigFlags> {
   let cliFilterDisabledByConfig = false
   let readDedupDisabledByConfig = false
   let inlineCapKb = 7.9
   try {
     const cfgPath = path.join(dartDir, 'config.json')
-    if (fs.existsSync(cfgPath)) {
-      const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as Record<string, unknown>
-      if (cfg.cliFilter === false) {
-        cliFilterDisabledByConfig = true
-      }
-      if (cfg.readDedup === false) {
-        readDedupDisabledByConfig = true
-      }
-      if (typeof cfg.maxOutputBytes === 'number' && cfg.maxOutputBytes > 0) {
-        inlineCapKb = Math.round((cfg.maxOutputBytes / 1024) * 10) / 10
+    if (await pathExists(cfgPath)) {
+      const parsed: unknown = JSON.parse(await readFile(cfgPath, 'utf8'))
+      if (typeof parsed === 'object' && parsed !== null) {
+        const cfg: Record<string, unknown> = Object.fromEntries(Object.entries(parsed))
+        if (cfg.cliFilter === false) {
+          cliFilterDisabledByConfig = true
+        }
+        if (cfg.readDedup === false) {
+          readDedupDisabledByConfig = true
+        }
+        if (typeof cfg.maxOutputBytes === 'number' && cfg.maxOutputBytes > 0) {
+          inlineCapKb = Math.round((cfg.maxOutputBytes / 1024) * 10) / 10
+        }
       }
     }
   } catch {
@@ -104,13 +108,13 @@ export async function readStorageAndGuardrails(
   sessionIds: string[]
 ): Promise<ContextDiagnosticsStorage> {
   const { cliFilterDisabledByConfig, readDedupDisabledByConfig, inlineCapKb } =
-    readGuardrailConfigFlags(dartDir)
+    await readGuardrailConfigFlags(dartDir)
   let cliFilterEnabled = !cliFilterDisabledByConfig
   let readDedupEnabled = !readDedupDisabledByConfig
   const candidateSid = scope === 'current' ? (sessionIds[0] ?? null) : null
   let guardrailTargetScope: ContextDiagnosticsScope = 'global'
 
-  if (fs.existsSync(dbPath)) {
+  if (await pathExists(dbPath)) {
     try {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node:sqlite is a built-in Node runtime module exposing DatabaseSync.
       const sqlite = (await import('node:sqlite')) as {
@@ -146,7 +150,8 @@ export async function readStorageAndGuardrails(
     }
   }
 
-  const dbBytes = safeStatSize(dbPath) + safeStatSize(`${dbPath}-wal`)
+  const [dbSize, walSize] = await Promise.all([safeStatSize(dbPath), safeStatSize(`${dbPath}-wal`)])
+  const dbBytes = dbSize + walSize
   return {
     engineLabel: 'SQLite (WAL)',
     dbBytes,
@@ -180,7 +185,7 @@ export async function toggleLocalContextGuardrail(
 
   const dartDir = dartDirOverride ?? path.join(os.homedir(), '.agy-dart')
   const dbPath = path.join(dartDir, 'context.db')
-  if (!fs.existsSync(dbPath)) {
+  if (!(await pathExists(dbPath))) {
     return {
       ok: false,
       guardrail,
@@ -190,7 +195,7 @@ export async function toggleLocalContextGuardrail(
     }
   }
 
-  const flags = readGuardrailConfigFlags(dartDir)
+  const flags = await readGuardrailConfigFlags(dartDir)
   if (
     (guardrail === 'cliFilter' && flags.cliFilterDisabledByConfig) ||
     (guardrail === 'readDedup' && flags.readDedupDisabledByConfig)

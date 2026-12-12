@@ -254,7 +254,7 @@ export class RuntimeBrowserProfiles {
     const det = await import('../../../browser/cookies/sources/browser-cookie-detection')
     return {
       // Expose display metadata only; retain paths/keychain identifiers on the server.
-      browsers: det.detectInstalledBrowsers().map((browser) => ({
+      browsers: (await det.detectInstalledBrowsers()).map((browser) => ({
         family: browser.family,
         ...(browser.sourceId ? { sourceId: browser.sourceId } : {}),
         label: browser.label,

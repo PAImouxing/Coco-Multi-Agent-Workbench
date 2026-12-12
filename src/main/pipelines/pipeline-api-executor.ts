@@ -183,7 +183,7 @@ export async function runPipelineApiTokenStep(params: {
 
       messages.push({ role: 'assistant', content: text, toolCalls })
       for (const call of toolCalls) {
-        const result = executeSandboxTool(params.workDir, allowWrite, call.name, call.args)
+        const result = await executeSandboxTool(params.workDir, allowWrite, call.name, call.args)
         logs.push(
           `[tool #${toolRoundsUsed}] ${call.name}(${JSON.stringify(call.args).slice(0, 120)}) -> ${result.slice(0, 140)}`
         )

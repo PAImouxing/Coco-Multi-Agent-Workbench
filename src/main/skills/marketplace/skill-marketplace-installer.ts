@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { declaredSkillMetadata } from '../../../shared/skills/discovery/skill-metadata'
+import { pathExists } from '../../storage/coco-async-file-io'
 import { fetchGithubSkillBundle, type GithubJsonFetcher } from './github-skill-repo'
 import { writeSkillBundleAcrossRoots } from './skill-bundle-writer'
 import {
@@ -58,16 +59,22 @@ export function validateSkillMarkdownFrontmatter(markdown: string): string | nul
   return null
 }
 
-export function listInstalledMarketplaceSkillIds(
+export async function listInstalledMarketplaceSkillIds(
   skillsRoot: string = defaultMarketplaceSkillsRoot()
-): string[] {
-  if (!existsSync(skillsRoot)) {
+): Promise<string[]> {
+  if (!(await pathExists(skillsRoot))) {
     return []
   }
   try {
-    return readdirSync(skillsRoot, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && isValidMarketplaceSkillId(entry.name))
-      .filter((entry) => existsSync(join(skillsRoot, entry.name, 'SKILL.md')))
+    const entries = await readdir(skillsRoot, { withFileTypes: true })
+    const candidates = entries.filter(
+      (entry) => entry.isDirectory() && isValidMarketplaceSkillId(entry.name)
+    )
+    const presence = await Promise.all(
+      candidates.map((entry) => pathExists(join(skillsRoot, entry.name, 'SKILL.md')))
+    )
+    return candidates
+      .filter((_entry, index) => presence[index])
       .map((entry) => entry.name)
       .sort()
   } catch {
@@ -75,11 +82,11 @@ export function listInstalledMarketplaceSkillIds(
   }
 }
 
-function writeSkillAcrossRoots(
+async function writeSkillAcrossRoots(
   roots: readonly string[],
   skillId: string,
   content: string
-): { ok: true; writtenPaths: string[] } | { ok: false; error: string } {
+): Promise<{ ok: true; writtenPaths: string[] } | { ok: false; error: string }> {
   return writeSkillBundleAcrossRoots(roots, skillId, [{ relativePath: 'SKILL.md', content }])
 }
 
@@ -94,9 +101,9 @@ export async function previewMarketplaceSkill(params: {
   }
   const skillsRoot = params.skillsRoot ?? defaultMarketplaceSkillsRoot()
   const localPath = join(skillsRoot, params.skillId, 'SKILL.md')
-  if (existsSync(localPath)) {
+  if (await pathExists(localPath)) {
     try {
-      return { ok: true, content: readFileSync(localPath, 'utf-8') }
+      return { ok: true, content: await readFile(localPath, 'utf-8') }
     } catch {
       // Fall through to remote fetch.
     }
@@ -133,7 +140,7 @@ export async function installMarketplaceSkill(params: {
   }
   const roots = params.skillsRoot
     ? [params.skillsRoot]
-    : resolveInstalledProviderSkillRoots(params.homeDir)
+    : await resolveInstalledProviderSkillRoots(params.homeDir)
   let fetched: MarketplaceSkillFetchResult
   try {
     const fetcher = params.fetchText ?? fetchRemoteSkillText
@@ -164,7 +171,7 @@ export async function installMarketplaceSkill(params: {
       })
     : { files: [{ relativePath: 'SKILL.md', content: fetched.text }], companionCount: 0 }
 
-  const writeOutcome = writeSkillBundleAcrossRoots(roots, params.skillId, bundle.files)
+  const writeOutcome = await writeSkillBundleAcrossRoots(roots, params.skillId, bundle.files)
   if (!writeOutcome.ok) {
     return writeOutcome
   }
@@ -180,7 +187,7 @@ export async function installMarketplaceSkill(params: {
   }
 }
 
-export function writeLocalMarketplaceSkill(params: {
+export async function writeLocalMarketplaceSkill(params: {
   skillId: string
   content: string
   skillsRoot?: string
@@ -189,7 +196,7 @@ export function writeLocalMarketplaceSkill(params: {
   projectDir?: string | null
   previousProjectDir?: string | null
   cleanOtherRoots?: boolean
-}): MarketplaceSkillActionResult {
+}): Promise<MarketplaceSkillActionResult> {
   if (!isValidMarketplaceSkillId(params.skillId)) {
     return { ok: false, error: '非法的 Skill ID。' }
   }
@@ -201,23 +208,27 @@ export function writeLocalMarketplaceSkill(params: {
     return { ok: false, error: frontmatterError }
   }
   const hasProjectDir = typeof params.projectDir === 'string' && params.projectDir.trim().length > 0
-  if (hasProjectDir && !isValidDirectory(params.projectDir)) {
+  const validProjectDir =
+    hasProjectDir && params.projectDir && (await isValidDirectory(params.projectDir))
+      ? params.projectDir
+      : null
+  if (hasProjectDir && !validProjectDir) {
     return { ok: false, error: `绑定的项目目录不存在或无法访问：${params.projectDir}` }
   }
   const roots = params.skillsRoot
     ? [params.skillsRoot]
-    : hasProjectDir && isValidDirectory(params.projectDir)
-      ? resolveWorkspaceAgentSkillRoots(params.projectDir, params.targetAgentIds ?? [])
+    : validProjectDir
+      ? resolveWorkspaceAgentSkillRoots(validProjectDir, params.targetAgentIds ?? [])
       : resolveAgentSkillRoots(params.targetAgentIds ?? [], params.homeDir)
 
   if (!params.skillsRoot && (params.cleanOtherRoots || hasProjectDir)) {
     const staleRoots = new Set<string>(allKnownProviderSkillRoots(params.homeDir))
-    if (hasProjectDir && isValidDirectory(params.projectDir)) {
-      for (const root of allKnownWorkspaceSkillRoots(params.projectDir)) {
+    if (validProjectDir) {
+      for (const root of allKnownWorkspaceSkillRoots(validProjectDir)) {
         staleRoots.add(root)
       }
     }
-    if (isValidDirectory(params.previousProjectDir)) {
+    if (params.previousProjectDir && (await isValidDirectory(params.previousProjectDir))) {
       for (const root of allKnownWorkspaceSkillRoots(params.previousProjectDir)) {
         staleRoots.add(root)
       }
@@ -228,8 +239,8 @@ export function writeLocalMarketplaceSkill(params: {
     for (const staleRoot of staleRoots) {
       try {
         const staleDir = join(staleRoot, params.skillId)
-        if (existsSync(staleDir)) {
-          rmSync(staleDir, { recursive: true, force: true })
+        if (await pathExists(staleDir)) {
+          await rm(staleDir, { recursive: true, force: true })
         }
       } catch {
         // Ignore stale root cleanup failure.
@@ -237,12 +248,12 @@ export function writeLocalMarketplaceSkill(params: {
     }
   }
 
-  const writeOutcome = writeSkillAcrossRoots(roots, params.skillId, params.content)
+  const writeOutcome = await writeSkillAcrossRoots(roots, params.skillId, params.content)
   if (!writeOutcome.ok) {
     return writeOutcome
   }
-  if (!params.skillsRoot && hasProjectDir && isValidDirectory(params.projectDir)) {
-    appendProjectSkillGitExclude(params.projectDir, roots, params.skillId)
+  if (!params.skillsRoot && validProjectDir) {
+    await appendProjectSkillGitExclude(validProjectDir, roots, params.skillId)
   }
   return {
     ok: true,
@@ -254,11 +265,11 @@ export function writeLocalMarketplaceSkill(params: {
   }
 }
 
-export function uninstallMarketplaceSkill(
+export async function uninstallMarketplaceSkill(
   skillId: string,
   skillsRoot?: string,
   options?: { homeDir?: string; allKnownProviders?: boolean; projectDir?: string | null }
-): MarketplaceSkillActionResult {
+): Promise<MarketplaceSkillActionResult> {
   if (!isValidMarketplaceSkillId(skillId)) {
     return { ok: false, error: '非法的 Skill ID。' }
   }
@@ -269,7 +280,7 @@ export function uninstallMarketplaceSkill(
         ? allKnownProviderSkillRoots(options.homeDir)
         : [defaultMarketplaceSkillsRoot(options?.homeDir)]
   )
-  if (!skillsRoot && isValidDirectory(options?.projectDir)) {
+  if (!skillsRoot && options?.projectDir && (await isValidDirectory(options.projectDir))) {
     for (const root of allKnownWorkspaceSkillRoots(options.projectDir)) {
       rootSet.add(root)
     }
@@ -279,8 +290,8 @@ export function uninstallMarketplaceSkill(
   try {
     for (const root of roots) {
       const skillDir = join(root, skillId)
-      if (existsSync(skillDir)) {
-        rmSync(skillDir, { recursive: true, force: true })
+      if (await pathExists(skillDir)) {
+        await rm(skillDir, { recursive: true, force: true })
         removedDirs.push(skillDir)
       }
     }

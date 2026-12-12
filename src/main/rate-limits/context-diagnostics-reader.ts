@@ -1,6 +1,7 @@
-import fs from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { pathExists } from '../storage/coco-async-file-io'
 import type {
   ContextDiagnosticsQuery,
   ContextDiagnosticsSafety,
@@ -32,12 +33,15 @@ type SafetyAuditStateFile = {
 const SAFETY_WINDOW_HOURS = 5
 const SAFETY_PRECHECK_LIMIT = 4400
 
-function readSafetyAudit(statePath: string, nowMs: number): ContextDiagnosticsSafety | null {
-  if (!fs.existsSync(statePath)) {
+async function readSafetyAudit(
+  statePath: string,
+  nowMs: number
+): Promise<ContextDiagnosticsSafety | null> {
+  if (!(await pathExists(statePath))) {
     return null
   }
   try {
-    const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8')) as SafetyAuditStateFile
+    const parsed: SafetyAuditStateFile = JSON.parse(await readFile(statePath, 'utf8'))
     const minBucket = Math.floor((nowMs - SAFETY_WINDOW_HOURS * 3600 * 1000) / 60_000)
     let precheckCalls = 0
     let heavyCalls = 0
@@ -138,7 +142,7 @@ async function readSqliteSavings(
   scope: ContextDiagnosticsScope,
   sessionIds: string[]
 ): Promise<ContextDiagnosticsSavings | null> {
-  if (!fs.existsSync(dbPath)) {
+  if (!(await pathExists(dbPath))) {
     return null
   }
   if (scope === 'current' && sessionIds.length === 0) {
@@ -204,7 +208,12 @@ export async function readLocalContextDiagnostics(
   const dartDir = dartDirOverride ?? path.join(os.homedir(), '.agy-dart')
   const dbPath = path.join(dartDir, 'context.db')
   const safetyPath = path.join(dartDir, 'safety-audit-state.json')
-  const installed = fs.existsSync(dartDir) && (fs.existsSync(dbPath) || fs.existsSync(safetyPath))
+  const [dartDirExists, dbExists, safetyExists] = await Promise.all([
+    pathExists(dartDir),
+    pathExists(dbPath),
+    pathExists(safetyPath)
+  ])
+  const installed = dartDirExists && (dbExists || safetyExists)
 
   if (!installed) {
     return {
@@ -219,9 +228,7 @@ export async function readLocalContextDiagnostics(
 
   const [savings, safety, storage] = await Promise.all([
     readSqliteSavings(dbPath, scope, sessionIds),
-    scope === 'global'
-      ? Promise.resolve(readSafetyAudit(safetyPath, nowMs))
-      : Promise.resolve(null),
+    scope === 'global' ? readSafetyAudit(safetyPath, nowMs) : Promise.resolve(null),
     readStorageAndGuardrails(dartDir, dbPath, scope, sessionIds)
   ])
   return {

@@ -44,12 +44,12 @@ describe('skill-marketplace-installer', () => {
     const targetFile = join(root, 'systematic-debugging', 'SKILL.md')
     expect(existsSync(targetFile)).toBe(true)
     expect(readFileSync(targetFile, 'utf-8')).toBe(content)
-    expect(listInstalledMarketplaceSkillIds(root)).toEqual(['systematic-debugging'])
+    expect(await listInstalledMarketplaceSkillIds(root)).toEqual(['systematic-debugging'])
 
-    const removed = uninstallMarketplaceSkill('systematic-debugging', root)
+    const removed = await uninstallMarketplaceSkill('systematic-debugging', root)
     expect(removed.ok).toBe(true)
     expect(existsSync(join(root, 'systematic-debugging'))).toBe(false)
-    expect(listInstalledMarketplaceSkillIds(root)).toEqual([])
+    expect(await listInstalledMarketplaceSkillIds(root)).toEqual([])
   })
 
   it('rejects path-traversal or malformed skill IDs and non-GitHub raw URLs', async () => {
@@ -70,7 +70,7 @@ describe('skill-marketplace-installer', () => {
       fetchText: async () => ({ ok: true, status: 200, text: '# ok' })
     })
     expect(badUrl.ok).toBe(false)
-    expect(uninstallMarketplaceSkill('../evil', root).ok).toBe(false)
+    expect((await uninstallMarketplaceSkill('../evil', root)).ok).toBe(false)
   })
 
   it('returns clear error and leaves no partial directory when remote fetch fails or returns empty content', async () => {
@@ -129,7 +129,7 @@ describe('skill-marketplace-installer', () => {
     expect(existsSync(join(fakeHome, '.cursor', 'skills', 'docx', 'SKILL.md'))).toBe(true)
     expect(existsSync(join(fakeHome, '.windsurf', 'skills', 'docx', 'SKILL.md'))).toBe(false)
 
-    const removed = uninstallMarketplaceSkill('docx', undefined, {
+    const removed = await uninstallMarketplaceSkill('docx', undefined, {
       homeDir: fakeHome,
       allKnownProviders: true
     })
@@ -140,13 +140,13 @@ describe('skill-marketplace-installer', () => {
     expect(existsSync(join(fakeHome, '.cursor', 'skills', 'docx'))).toBe(false)
   })
 
-  it('writes project-bound skills strictly to project-local roots, purges stale global/provider copies, and cleans on uninstall', () => {
+  it('writes project-bound skills strictly to project-local roots, purges stale global/provider copies, and cleans on uninstall', async () => {
     const fakeHome = makeSkillsRoot()
     const projectDir = makeSkillsRoot()
     const content = '---\nname: coco-team-shop\ndescription: scoped\n---\n# Team\n'
 
     // 1) First sync globally with claude
-    const globalWrite = writeLocalMarketplaceSkill({
+    const globalWrite = await writeLocalMarketplaceSkill({
       skillId: 'coco-team-shop',
       content,
       targetAgentIds: ['claude'],
@@ -157,7 +157,7 @@ describe('skill-marketplace-installer', () => {
     expect(existsSync(join(fakeHome, '.claude', 'skills', 'coco-team-shop', 'SKILL.md'))).toBe(true)
 
     // 2) Switch model to codex globally -> stale claude copy must be purged
-    const switchedGlobal = writeLocalMarketplaceSkill({
+    const switchedGlobal = await writeLocalMarketplaceSkill({
       skillId: 'coco-team-shop',
       content,
       targetAgentIds: ['codex'],
@@ -170,7 +170,7 @@ describe('skill-marketplace-installer', () => {
 
     // 3) Bind to projectDir -> writes ONLY inside projectDir, appends .git/info/exclude idempotently, and removes global copy
     mkdirSync(join(projectDir, '.git', 'info'), { recursive: true })
-    const projectWrite = writeLocalMarketplaceSkill({
+    const projectWrite = await writeLocalMarketplaceSkill({
       skillId: 'coco-team-shop',
       content,
       targetAgentIds: ['claude', 'codex'],
@@ -191,7 +191,7 @@ describe('skill-marketplace-installer', () => {
     expect(excludeFirst).toContain('.claude/skills/coco-team-shop/')
 
     // Re-writing must not duplicate exclude entries
-    writeLocalMarketplaceSkill({
+    await writeLocalMarketplaceSkill({
       skillId: 'coco-team-shop',
       content,
       targetAgentIds: ['claude', 'codex'],
@@ -203,7 +203,7 @@ describe('skill-marketplace-installer', () => {
     expect(excludeSecond.match(/\.agents\/skills\/coco-team-shop\//g)?.length).toBe(1)
 
     // 4) Uninstall with projectDir removes project-local copies cleanly
-    const removed = uninstallMarketplaceSkill('coco-team-shop', undefined, {
+    const removed = await uninstallMarketplaceSkill('coco-team-shop', undefined, {
       homeDir: fakeHome,
       allKnownProviders: true,
       projectDir
@@ -267,15 +267,15 @@ describe('skill-marketplace-installer', () => {
     })
     expect(retried.ok).toBe(true)
     expect(readFileSync(join(root, retrySkillId, 'SKILL.md'), 'utf-8')).toBe(validContent)
-    expect(uninstallMarketplaceSkill(retrySkillId, root).ok).toBe(true)
+    expect((await uninstallMarketplaceSkill(retrySkillId, root)).ok).toBe(true)
     expect(existsSync(join(root, retrySkillId))).toBe(false)
   })
 
-  it('rejects invalid frontmatter in writeLocalMarketplaceSkill before purging existing copies', () => {
+  it('rejects invalid frontmatter in writeLocalMarketplaceSkill before purging existing copies', async () => {
     const fakeHome = makeSkillsRoot()
     const validContent = '---\nname: coco-team-safe\ndescription: Existing valid skill\n---\n# OK\n'
 
-    const initial = writeLocalMarketplaceSkill({
+    const initial = await writeLocalMarketplaceSkill({
       skillId: 'coco-team-safe',
       content: validContent,
       targetAgentIds: ['claude'],
@@ -286,7 +286,7 @@ describe('skill-marketplace-installer', () => {
     const existingClaudeFile = join(fakeHome, '.claude', 'skills', 'coco-team-safe', 'SKILL.md')
     expect(existsSync(existingClaudeFile)).toBe(true)
 
-    const badOverwrite = writeLocalMarketplaceSkill({
+    const badOverwrite = await writeLocalMarketplaceSkill({
       skillId: 'coco-team-safe',
       content: '# missing frontmatter\n',
       targetAgentIds: ['codex'],

@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CustomApiTokenStore } from '../api-tokens/custom-api-token-store'
 import {
@@ -29,7 +29,7 @@ export async function drivePipelineRunLoop(params: {
   tokenStore: CustomApiTokenStore
   fetchImpl?: PipelineFetchImpl
   customAgentRunner?: PipelineAgentStepRunner
-  onRunUpdate: (run: PipelineRunRecord) => void
+  onRunUpdate: (run: PipelineRunRecord) => Promise<void> | void
 }): Promise<void> {
   const {
     initialRun,
@@ -63,12 +63,12 @@ export async function drivePipelineRunLoop(params: {
             idx === stepIndex ? { ...item, status: 'awaiting', startedAt: Date.now() } : item
           )
         }
-        onRunUpdate(run)
+        await onRunUpdate(run)
         return
       }
 
       run = markStepRunning(run, stepIndex)
-      onRunUpdate(run)
+      await onRunUpdate(run)
       const workDir = run.isolation?.isolatedDir || definition.projectDir
       let outcome: StepOutcomeInput
 
@@ -80,7 +80,7 @@ export async function drivePipelineRunLoop(params: {
           signal: controller.signal
         })
         const logPath = join(run.artifactsDir, step.outputArtifact)
-        writeFileSync(logPath, shellRes.logTail, 'utf8')
+        await writeFile(logPath, shellRes.logTail, 'utf8')
         outcome = shellRes.ok
           ? {
               ok: true,
@@ -119,7 +119,7 @@ export async function drivePipelineRunLoop(params: {
                 model,
                 workDir,
                 artifactsDir: run.artifactsDir,
-                prompt: buildPipelineStepPrompt({
+                prompt: await buildPipelineStepPrompt({
                   definition,
                   step,
                   run,
@@ -137,7 +137,7 @@ export async function drivePipelineRunLoop(params: {
       }
       const transition = advancePipelineAfterStep({ run, definition, stepIndex, outcome })
       run = transition.run
-      onRunUpdate(run)
+      await onRunUpdate(run)
       if (transition.action === 'run-step') {
         stepIndex = transition.stepIndex
         continue
@@ -153,7 +153,7 @@ export async function drivePipelineRunLoop(params: {
       finishedAt: Date.now(),
       updatedAt: Date.now()
     }
-    onRunUpdate(run)
+    await onRunUpdate(run)
   } finally {
     activeControllers.delete(initialRun.id)
   }

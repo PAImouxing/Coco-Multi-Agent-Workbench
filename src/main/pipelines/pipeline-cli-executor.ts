@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { spawnSourceControlAgent } from '../text-generation/execution/source-control-agent-launch'
@@ -149,9 +149,9 @@ export async function runPipelineCliStep(params: {
   env?: NodeJS.ProcessEnv
 }): Promise<PipelineCliExecutionResult> {
   const startedAt = Date.now()
-  // 长 Prompt 同步落盘到独立文件，规避 Windows 8191 字符命令行上限与引号转义问题
+  // 长 Prompt 异步落盘到独立文件，规避 Windows 8191 字符命令行上限与引号转义问题
   const promptFilePath = join(params.artifactsDir, `.prompt-${params.stepId}.txt`)
-  writeFileSync(promptFilePath, params.prompt, 'utf8')
+  await writeFile(promptFilePath, params.prompt, 'utf8')
 
   const invocation = buildHeadlessCliInvocation({
     cliId: params.cliId,
