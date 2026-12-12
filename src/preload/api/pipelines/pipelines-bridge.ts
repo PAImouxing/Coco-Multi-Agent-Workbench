@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import type { CrossModelReviewEvent } from '../../../shared/pipelines/cross-model-review-types'
 import type { PipelineRunEvent } from '../../../shared/pipelines/pipeline-types'
 import type { PipelinesApi } from './pipelines-api'
 
@@ -25,6 +26,24 @@ export const pipelinesApi: PipelinesApi = {
     ipcRenderer.on('pipelines:event', wrapped)
     return () => {
       ipcRenderer.removeListener('pipelines:event', wrapped)
+    }
+  },
+  startCrossModelReview: (request) =>
+    ipcRenderer.invoke('pipelines:startCrossModelReview', request),
+  cancelCrossModelReview: (reviewId) =>
+    ipcRenderer.invoke('pipelines:cancelCrossModelReview', reviewId),
+  cancelCrossModelReviewByScope: (scope) =>
+    ipcRenderer.invoke('pipelines:cancelCrossModelReviewByScope', scope),
+  listCrossModelReviews: (sessionKey) =>
+    ipcRenderer.invoke('pipelines:listCrossModelReviews', sessionKey),
+  hasWorkspaceGitDiff: (workDir) => ipcRenderer.invoke('pipelines:hasWorkspaceGitDiff', workDir),
+  onCrossReviewEvent: (listener) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, payload: CrossModelReviewEvent): void => {
+      listener(payload)
+    }
+    ipcRenderer.on('pipelines:crossReviewEvent', wrapped)
+    return () => {
+      ipcRenderer.removeListener('pipelines:crossReviewEvent', wrapped)
     }
   }
 }

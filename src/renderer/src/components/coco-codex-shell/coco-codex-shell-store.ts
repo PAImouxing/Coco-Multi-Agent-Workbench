@@ -35,6 +35,7 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   ...initial,
   activeDrawer: null,
   customAgentModalOpen: false,
+  pendingComposerDraft: null,
   vaultSessions: [],
   attachedFiles: [],
 
@@ -91,6 +92,10 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
       () => set((s) => ({ permissionMode: s.permissionMode === 'approve' ? 'auto' : 'approve' })),
       get
     ),
+  setCrossReviewGuardMode: (mode) => persist(() => set({ crossReviewGuardMode: mode }), get),
+  setPendingComposerDraft: (text) => set({ pendingComposerDraft: { id: Date.now(), text } }),
+  consumePendingComposerDraft: (id) =>
+    set((s) => (s.pendingComposerDraft?.id === id ? { pendingComposerDraft: null } : s)),
 
   // 仅记录真实用户发送消息并确保会话存在，绝不伪造假助手回复、假步骤或假 Token 估算
   recordUserMessage: (content, context) => {

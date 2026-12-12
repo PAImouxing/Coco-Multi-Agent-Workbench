@@ -4,10 +4,12 @@ import {
   GitCompare,
   Globe,
   MessageSquareText,
+  ShieldCheck,
   Terminal as TerminalIcon
 } from 'lucide-react'
 import type { CocoCustomizeTabId, CocoDrawerKind, CocoShellSection } from './coco-codex-shell-store'
 import { getCocoSettingsTabMeta, type CocoSettingsTabId } from './coco-settings-helper'
+import type { CocoReviewChipSummary } from './use-coco-cross-model-review'
 
 export function CocoShellTopbar(props: {
   activeSection: CocoShellSection
@@ -20,8 +22,10 @@ export function CocoShellTopbar(props: {
   hasBoundNativeTab: boolean
   activeDrawer: CocoDrawerKind
   rightSidebarOpen: boolean
+  reviewChipSummary?: CocoReviewChipSummary
   onBackToChat: () => void
   onReturnToNativeChat: () => void
+  onToggleReview?: () => void
   onToggleDiff: () => void
   onToggleTerminal: () => void
   onTogglePreview: () => void
@@ -37,8 +41,10 @@ export function CocoShellTopbar(props: {
     hasBoundNativeTab,
     activeDrawer,
     rightSidebarOpen,
+    reviewChipSummary,
     onBackToChat,
     onReturnToNativeChat,
+    onToggleReview,
     onToggleDiff,
     onToggleTerminal,
     onTogglePreview
@@ -97,6 +103,18 @@ export function CocoShellTopbar(props: {
             <button type="button" className="coco-v2-pill-btn" onClick={onReturnToNativeChat}>
               <MessageSquareText size={13} />
               <span>返回对话</span>
+            </button>
+          ) : null}
+          {activeSection === 'chat' && onToggleReview ? (
+            <button
+              type="button"
+              className="coco-v2-pill-btn coco-v2-review-chip"
+              data-active={activeDrawer === 'review' ? 'true' : 'false'}
+              data-tone={reviewChipSummary?.tone ?? 'idle'}
+              onClick={onToggleReview}
+            >
+              <ShieldCheck size={13} />
+              <span>{reviewChipSummary?.label ?? '评审'}</span>
             </button>
           ) : null}
           <button

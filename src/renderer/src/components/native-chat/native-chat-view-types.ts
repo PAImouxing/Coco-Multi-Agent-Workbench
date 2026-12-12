@@ -18,12 +18,22 @@ export type NativeChatEmbeddedBridge = {
   stop: () => void
   compact: () => Promise<{ ok: boolean; error: string | null }>
   setOption: (id: string, value: string) => Promise<boolean>
+  getPrecedingUserPrompt?: (messageId: string) => string | null
+}
+
+export type NativeChatCrossModelReviewPayload = {
+  messageId: string
+  assistantMarkdown: string
+  userPrompt: string | null
+  authorModel?: string
 }
 
 export type NativeChatEmbeddedHostOptions = {
   hidePaneHeader?: boolean
   hideComposer?: boolean
   onBridgeChange?: (bridge: NativeChatEmbeddedBridge | null) => void
+  onCrossModelReviewMessage?: (payload: NativeChatCrossModelReviewPayload) => void
+  onAssistantTurnCompleted?: (payload: NativeChatCrossModelReviewPayload) => void
 }
 
 export type NativeChatBridgeViewProps = {

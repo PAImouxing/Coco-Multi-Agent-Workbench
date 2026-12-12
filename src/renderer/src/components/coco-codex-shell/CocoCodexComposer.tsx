@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTeamAgentModelCatalog } from '@/components/team-preset/useTeamAgentModelCatalog'
+import { usePendingComposerDraft } from './coco-cross-review-helpers'
 import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
 import {
   DEFAULT_MODEL_SENTINEL,
@@ -55,22 +56,16 @@ export function CocoCodexComposer(props: {
   onOpenTerminal: () => void
   onOpenDiff: () => void
   onOpenPreview: () => void
+  onUserMessageSent?: () => void
   onExecuteAgentPrompt: (
     agent: CocoAgentEntry,
     prompt: string,
     session: CocoRecentSession | null
   ) => void
 }): React.JSX.Element {
-  const {
-    projectName,
-    branchName,
-    worktreeId,
-    embeddedBridge = null,
-    onOpenTerminal,
-    onOpenDiff,
-    onOpenPreview,
-    onExecuteAgentPrompt
-  } = props
+  const { projectName, branchName, worktreeId, embeddedBridge = null } = props
+  const { onOpenTerminal, onOpenDiff, onOpenPreview, onUserMessageSent, onExecuteAgentPrompt } =
+    props
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
@@ -84,6 +79,7 @@ export function CocoCodexComposer(props: {
   const attachedFiles = useCocoCodexShellStore((s) => s.attachedFiles)
   const addAttachedFile = useCocoCodexShellStore((s) => s.addAttachedFile)
   const removeAttachedFile = useCocoCodexShellStore((s) => s.removeAttachedFile)
+  const clearAttachedFiles = useCocoCodexShellStore((s) => s.clearAttachedFiles)
   const recordUserMessage = useCocoCodexShellStore((s) => s.recordUserMessage)
 
   const repos = useAppStore((s) => s.repos)
@@ -104,6 +100,8 @@ export function CocoCodexComposer(props: {
   const [slashDismissed, setSlashDismissed] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  usePendingComposerDraft(setDraft, textareaRef)
   const matchedSlashSkills = useMemo(
     () => filterSlashSkills(installedSkills, draft, slashDismissed),
     [installedSkills, draft, slashDismissed]
@@ -241,6 +239,7 @@ export function CocoCodexComposer(props: {
     if (!clean) {
       return
     }
+    onUserMessageSent?.()
     const fullPrompt = formatPromptWithAttachments(clean, attachedFiles)
     if (embeddedBridge) {
       dispatchEmbeddedPrompt({
@@ -249,9 +248,7 @@ export function CocoCodexComposer(props: {
         rawDraft: clean,
         onClearComposer: () => {
           setDraft('')
-          for (const file of attachedFiles) {
-            removeAttachedFile(file.path)
-          }
+          clearAttachedFiles()
         },
         onRestoreDraft: setDraft,
         onBlocked: (reason) => toast.info(reason),
@@ -294,6 +291,7 @@ export function CocoCodexComposer(props: {
           />
 
           <textarea
+            ref={textareaRef}
             className="coco-v2-composer-textarea"
             rows={2}
             placeholder="随心输入，输入 / 唤出本机技能，Enter 发送，Shift + Enter 换行"

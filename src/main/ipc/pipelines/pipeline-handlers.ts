@@ -1,6 +1,8 @@
 import { dialog, ipcMain } from 'electron'
+import { getCrossModelReviewService } from '../../pipelines/cross-model-review-service'
 import { getBotPipelineService } from '../../pipelines/pipeline-service'
 import type { CustomCliAgentHint } from '../../pipelines/pipeline-model-catalog'
+import type { CrossModelReviewRequest } from '../../../shared/pipelines/cross-model-review-types'
 import type { BotPipelineDefinition } from '../../../shared/pipelines/pipeline-types'
 
 export function registerBotPipelineHandlers(): void {
@@ -82,4 +84,21 @@ export function registerBotPipelineHandlers(): void {
     })
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
+  ipcMain.handle('pipelines:startCrossModelReview', (_event, request: CrossModelReviewRequest) =>
+    getCrossModelReviewService().startReview(request)
+  )
+  ipcMain.handle('pipelines:cancelCrossModelReview', (_event, reviewId: string) =>
+    getCrossModelReviewService().cancelReview(reviewId)
+  )
+  ipcMain.handle(
+    'pipelines:cancelCrossModelReviewByScope',
+    (_event, scope: { workDir: string; sessionKey: string }) =>
+      getCrossModelReviewService().cancelByScope(scope)
+  )
+  ipcMain.handle('pipelines:listCrossModelReviews', (_event, sessionKey?: string) =>
+    getCrossModelReviewService().listReviews(sessionKey)
+  )
+  ipcMain.handle('pipelines:hasWorkspaceGitDiff', (_event, workDir: string) =>
+    getCrossModelReviewService().hasWorkspaceGitDiff(workDir)
+  )
 }

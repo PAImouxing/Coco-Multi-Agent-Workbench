@@ -82,7 +82,7 @@ export async function executePipelineAgentStep(params: {
   artifactsDir: string
   prompt: string
   signal: AbortSignal
-  tokenStore: CustomApiTokenStore
+  tokenStore: Pick<CustomApiTokenStore, 'resolveById'>
   fetchImpl?: PipelineFetchImpl
   customAgentRunner?: PipelineAgentStepRunner
 }): Promise<StepOutcomeInput> {

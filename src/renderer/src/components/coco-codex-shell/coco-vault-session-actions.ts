@@ -1,6 +1,6 @@
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultDeleteSessionResult } from '../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import type { CocoChatMessage, CocoRecentSession } from './coco-codex-shell-types'
+import type { CocoChatMessage, CocoDrawerKind, CocoRecentSession } from './coco-codex-shell-types'
 import type { SidebarSelectionScope } from './coco-sidebar-selection'
 import {
   canDeleteVaultDiskHistory,
@@ -170,14 +170,14 @@ export function applyOpenVaultSession(
 export function applyArchiveVaultSession(
   recentSessions: readonly CocoRecentSession[],
   activeSessionId: string | null,
-  activeDrawer: 'diff' | 'terminal' | 'preview' | 'native-chat' | null,
+  activeDrawer: CocoDrawerKind,
   vaultSession: AiVaultSession,
   mappedAgentId: string,
   label: string
 ): {
   recentSessions: CocoRecentSession[]
   activeSessionId: string | null
-  activeDrawer: 'diff' | 'terminal' | 'preview' | 'native-chat' | null
+  activeDrawer: CocoDrawerKind
 } {
   const entry: CocoRecentSession = {
     ...toRawVaultRecentSession(vaultSession, mappedAgentId, label),
@@ -200,13 +200,13 @@ export function applyHideVaultSessions(
   hiddenVaultKeys: readonly string[],
   vaultSessions: readonly AiVaultSession[],
   activeSessionId: string | null,
-  activeDrawer: 'diff' | 'terminal' | 'preview' | 'native-chat' | null,
+  activeDrawer: CocoDrawerKind,
   keys: readonly string[]
 ): {
   hiddenVaultKeys: string[]
   vaultSessions: AiVaultSession[]
   activeSessionId: string | null
-  activeDrawer: 'diff' | 'terminal' | 'preview' | 'native-chat' | null
+  activeDrawer: CocoDrawerKind
 } | null {
   const cleanKeys = keys.map((k) => k.trim()).filter(Boolean)
   if (cleanKeys.length === 0) {

@@ -29,6 +29,8 @@ import {
   toRawVaultRecentSession
 } from './coco-vault-session-actions'
 import { useCocoShellExecution } from './use-coco-shell-execution'
+import { useCocoCrossModelReview } from './use-coco-cross-model-review'
+import { CocoCrossModelReviewDrawer } from './CocoCrossModelReviewDrawer'
 
 const Terminal = lazy(() => import('@/components/terminal/workbench/Terminal'))
 const TerminalWorkbenchContainer = lazy(() =>
@@ -69,6 +71,7 @@ export function CocoCodexShell(props: {
     [setSidebarWidth]
   )
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
+  const selectedModelByAgent = useCocoCodexShellStore((s) => s.selectedModelByAgent)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
   const activeSessionId = useCocoCodexShellStore((s) => s.activeSessionId)
@@ -197,7 +200,8 @@ export function CocoCodexShell(props: {
     return {
       title: activeSession?.title || `${projectName} · ${currentAgent.name}`,
       projectName,
-      branchName: activeSession?.branch || matchedWt?.wt.branch || 'main'
+      branchName: activeSession?.branch || matchedWt?.wt.branch || 'main',
+      workDir: matchedWt?.wt.path || ''
     }
   }, [activeSession, repos, worktreesByRepo, activeWorktreeId, currentAgent.name])
 
@@ -211,6 +215,16 @@ export function CocoCodexShell(props: {
     liveNativeTab && embeddedBridge && embeddedBridge.tabId === liveNativeTab.id
       ? embeddedBridge
       : null
+
+  const toggleDrawer = useCocoCodexShellStore((s) => s.toggleDrawer)
+  const handleToggleReview = useCallback(() => toggleDrawer('review'), [toggleDrawer])
+  const crossReview = useCocoCrossModelReview({
+    sessionKey: activeSession?.id || liveNativeTab?.id || activeWorktreeId || 'default',
+    workDir: activeContext.workDir,
+    authorAgentId: currentAgent.id,
+    authorModelName: selectedModelByAgent[currentAgent.id],
+    embeddedBridge: activeBridge
+  })
 
   // 仅切到「终端 / 预览」时进入底层工作台；结构化对话直接原位留在 Coco 聊天画布中，绝不跳转
   const showNativeWorkbench =
@@ -287,8 +301,10 @@ export function CocoCodexShell(props: {
                 hasBoundNativeTab={Boolean(activeSession?.nativeTabId)}
                 activeDrawer={activeDrawer}
                 rightSidebarOpen={rightSidebarOpen}
+                reviewChipSummary={crossReview.chipSummary}
                 onBackToChat={() => setActiveSection('chat')}
                 onReturnToNativeChat={execution.returnToChatOrWelcome}
+                onToggleReview={handleToggleReview}
                 onToggleDiff={execution.handleToggleDiff}
                 onToggleTerminal={() => execution.handleOpenTerminal(false)}
                 onTogglePreview={() => execution.handleOpenPreview(undefined, false)}
@@ -330,6 +346,8 @@ export function CocoCodexShell(props: {
                           key={liveNativeTab.id}
                           nativeTabId={liveNativeTab.id}
                           onBridgeChange={setEmbeddedBridge}
+                          onCrossModelReviewMessage={crossReview.openForMessage}
+                          onAssistantTurnCompleted={crossReview.handleAssistantTurnCompleted}
                         />
                       ) : (
                         <CocoChatMessagesList
@@ -351,6 +369,7 @@ export function CocoCodexShell(props: {
                         onOpenTerminal={() => execution.handleOpenTerminal(true)}
                         onOpenDiff={execution.handleToggleDiff}
                         onOpenPreview={() => execution.handleOpenPreview(undefined, true)}
+                        onUserMessageSent={crossReview.handleUserTurnSent}
                         onExecuteAgentPrompt={execution.handleExecuteAgentPrompt}
                       />
                     </div>
@@ -366,6 +385,15 @@ export function CocoCodexShell(props: {
                   />
                 ) : null}
               </div>
+
+              {!showHealthCenter && activeSection === 'chat' && activeDrawer === 'review' ? (
+                <CocoCrossModelReviewDrawer
+                  authorAgentId={currentAgent.id}
+                  authorAgentName={currentAgent.name}
+                  review={crossReview}
+                  onClose={() => setActiveDrawer(null)}
+                />
+              ) : null}
 
               {!showHealthCenter && showDiffSidebar ? (
                 <RecoverableRenderErrorBoundary

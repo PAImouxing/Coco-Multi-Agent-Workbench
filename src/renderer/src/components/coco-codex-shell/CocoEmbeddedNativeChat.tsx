@@ -1,4 +1,4 @@
-import React, { Suspense, useMemo } from 'react'
+import React, { Suspense, useCallback, useMemo, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
@@ -13,7 +13,11 @@ import { NativeChatViewTabContext } from '@/components/native-chat/pane/ownershi
 import { NativeChatPaneLifetime } from '@/components/native-chat/pane/ownership/native-chat-pane-lifetime'
 import { NativeChatHostOutageOwner } from '@/components/native-chat/host-access/native-chat-host-outage-owner'
 import { NativeChatComposerEditorOwner } from '@/components/native-chat/composer/editor/native-chat-composer-editor-owner'
-import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
+import { NativeChatCrossModelReviewContext } from '@/components/native-chat/messages/actions/native-chat-cross-review-context'
+import type {
+  NativeChatCrossModelReviewPayload,
+  NativeChatEmbeddedBridge
+} from '@/components/native-chat/native-chat-view-types'
 
 const NativeChatView = lazy(() => import('@/components/native-chat/NativeChatView'))
 
@@ -101,8 +105,10 @@ export function dispatchEmbeddedPrompt(args: {
 export function CocoEmbeddedNativeChat(props: {
   nativeTabId: string
   onBridgeChange: (bridge: NativeChatEmbeddedBridge | null) => void
+  onCrossModelReviewMessage?: (payload: NativeChatCrossModelReviewPayload) => void
+  onAssistantTurnCompleted?: (payload: NativeChatCrossModelReviewPayload) => void
 }): React.JSX.Element | null {
-  const { nativeTabId, onBridgeChange } = props
+  const { nativeTabId, onBridgeChange, onCrossModelReviewMessage, onAssistantTurnCompleted } = props
   const unifiedTabsByWorktree = useAppStore((s) => s.unifiedTabsByWorktree)
   const tab = useMemo(
     () => findStructuredTabById(unifiedTabsByWorktree, nativeTabId),
@@ -121,13 +127,38 @@ export function CocoEmbeddedNativeChat(props: {
     [tab, conversationKey]
   )
 
+  const latestBridgeRef = useRef<NativeChatEmbeddedBridge | null>(null)
+  const handleBridgeChange = useCallback(
+    (bridge: NativeChatEmbeddedBridge | null) => {
+      latestBridgeRef.current = bridge
+      onBridgeChange(bridge)
+    },
+    [onBridgeChange]
+  )
+  const handleCrossModelReviewRow = useCallback(
+    (payload: { messageId: string; assistantMarkdown: string; authorModel?: string }) => {
+      if (!onCrossModelReviewMessage) {
+        return
+      }
+      onCrossModelReviewMessage({
+        messageId: payload.messageId,
+        assistantMarkdown: payload.assistantMarkdown,
+        userPrompt: latestBridgeRef.current?.getPrecedingUserPrompt?.(payload.messageId) ?? null,
+        authorModel: payload.authorModel
+      })
+    },
+    [onCrossModelReviewMessage]
+  )
+
   const embeddedHost = useMemo(
     () => ({
       hidePaneHeader: true,
       hideComposer: true,
-      onBridgeChange
+      onBridgeChange: handleBridgeChange,
+      onCrossModelReviewMessage,
+      onAssistantTurnCompleted
     }),
-    [onBridgeChange]
+    [handleBridgeChange, onCrossModelReviewMessage, onAssistantTurnCompleted]
   )
 
   if (!tab || !target || !viewTab) {
@@ -147,18 +178,22 @@ export function CocoEmbeddedNativeChat(props: {
           <NativeChatPaneLifetime isVisible={true} conversationKey={conversationKey}>
             <NativeChatHostOutageOwner target={target}>
               <NativeChatComposerEditorOwner>
-                <Suspense fallback={null}>
-                  <NativeChatView
-                    mode="structured"
-                    tabId={tab.id}
-                    sessionId={tab.entityId}
-                    agent={tab.agentSessionAgent}
-                    isVisible={true}
-                    isFocusedGroup={true}
-                    target={target}
-                    embeddedHost={embeddedHost}
-                  />
-                </Suspense>
+                <NativeChatCrossModelReviewContext.Provider
+                  value={onCrossModelReviewMessage ? handleCrossModelReviewRow : null}
+                >
+                  <Suspense fallback={null}>
+                    <NativeChatView
+                      mode="structured"
+                      tabId={tab.id}
+                      sessionId={tab.entityId}
+                      agent={tab.agentSessionAgent}
+                      isVisible={true}
+                      isFocusedGroup={true}
+                      target={target}
+                      embeddedHost={embeddedHost}
+                    />
+                  </Suspense>
+                </NativeChatCrossModelReviewContext.Provider>
               </NativeChatComposerEditorOwner>
             </NativeChatHostOutageOwner>
           </NativeChatPaneLifetime>

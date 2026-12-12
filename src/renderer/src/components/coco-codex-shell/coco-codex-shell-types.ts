@@ -4,6 +4,7 @@ import type {
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { BotPipelineDefinition } from '../../../../shared/pipelines/pipeline-types'
+import type { CrossModelReviewGuardMode } from '../../../../shared/pipelines/cross-model-review-types'
 import type { CocoSettingsTabId } from './coco-settings-helper'
 
 export const DEFAULT_MODEL_SENTINEL = '__cli_default__'
@@ -28,7 +29,7 @@ export type CocoTeamArea = 'group' | 'pipeline'
 export type CocoCustomizeTabId = 'skills' | 'plugins'
 export type CocoAgentKind = 'cli' | 'web'
 export type CocoAgentIconKind = 'claude' | 'codex' | 'antigravity' | 'gemini' | 'custom'
-export type CocoDrawerKind = 'diff' | 'terminal' | 'preview' | 'native-chat' | null
+export type CocoDrawerKind = 'diff' | 'terminal' | 'preview' | 'native-chat' | 'review' | null
 export type CocoThinkingLevel = '低' | '中' | '高'
 export type CocoPermissionMode = 'approve' | 'auto'
 
@@ -91,6 +92,7 @@ export type PersistedShellState = {
   selectedModelByAgent: Record<string, string>
   thinkingLevel: CocoThinkingLevel
   permissionMode: CocoPermissionMode
+  crossReviewGuardMode?: CrossModelReviewGuardMode
 }
 
 export const COCO_TEAM_COMMANDER_FALLBACK_ID = '__commander__'
@@ -118,6 +120,8 @@ export type CocoCodexShellState = {
   selectedModelByAgent: Record<string, string>
   thinkingLevel: CocoThinkingLevel
   permissionMode: CocoPermissionMode
+  crossReviewGuardMode: CrossModelReviewGuardMode
+  pendingComposerDraft: { id: number; text: string } | null
   messagesBySession: Record<string, CocoChatMessage[]>
   vaultSessions: AiVaultSession[]
   attachedFiles: CocoAttachedFile[]
@@ -140,6 +144,9 @@ export type CocoCodexShellState = {
   setAgentModel: (agentId: string, modelId: string) => void
   setThinkingLevel: (level: CocoThinkingLevel) => void
   togglePermissionMode: () => void
+  setCrossReviewGuardMode: (mode: CrossModelReviewGuardMode) => void
+  setPendingComposerDraft: (text: string) => void
+  consumePendingComposerDraft: (id: number) => void
   recordUserMessage: (
     content: string,
     context?: { worktreeId?: string; branch?: string }

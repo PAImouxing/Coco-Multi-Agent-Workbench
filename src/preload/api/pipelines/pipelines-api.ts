@@ -1,4 +1,9 @@
 import type {
+  CrossModelReviewEvent,
+  CrossModelReviewRecord,
+  CrossModelReviewRequest
+} from '../../../shared/pipelines/cross-model-review-types'
+import type {
   BotPipelineDefinition,
   PipelineCatalogSnapshot,
   PipelinePreflightReport,
@@ -45,4 +50,13 @@ export type PipelinesApi = {
   readArtifact: (args: { runId: string; fileName: string }) => Promise<string>
   pickProjectDir: () => Promise<string | null>
   onEvent: (listener: (event: PipelineRunEvent) => void) => () => void
+  startCrossModelReview: (request: CrossModelReviewRequest) => Promise<CrossModelReviewRecord>
+  cancelCrossModelReview: (reviewId: string) => Promise<boolean>
+  cancelCrossModelReviewByScope: (scope: {
+    workDir: string
+    sessionKey: string
+  }) => Promise<boolean>
+  listCrossModelReviews: (sessionKey?: string) => Promise<CrossModelReviewRecord[]>
+  hasWorkspaceGitDiff: (workDir: string) => Promise<boolean>
+  onCrossReviewEvent: (listener: (event: CrossModelReviewEvent) => void) => () => void
 }

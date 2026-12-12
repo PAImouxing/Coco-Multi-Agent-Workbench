@@ -118,7 +118,8 @@ export function persistShellSnapshot(state: CocoCodexShellState): void {
     messagesBySession: state.messagesBySession,
     selectedModelByAgent: state.selectedModelByAgent,
     thinkingLevel: state.thinkingLevel,
-    permissionMode: state.permissionMode
+    permissionMode: state.permissionMode,
+    crossReviewGuardMode: state.crossReviewGuardMode
   })
 }
 
@@ -185,6 +186,12 @@ export function loadInitialShellSlice() {
       : '中'
   const permissionMode: CocoCodexShellState['permissionMode'] =
     persisted.permissionMode === 'auto' ? 'auto' : 'approve'
+  const crossReviewGuardMode: CocoCodexShellState['crossReviewGuardMode'] =
+    persisted.crossReviewGuardMode === 'manual' ||
+    persisted.crossReviewGuardMode === 'auto-repair' ||
+    persisted.crossReviewGuardMode === 'smart-guard'
+      ? persisted.crossReviewGuardMode
+      : 'smart-guard'
   return {
     sidebarCollapsed: persisted.sidebarCollapsed ?? false,
     sidebarWidth:
@@ -200,6 +207,7 @@ export function loadInitialShellSlice() {
     selectedModelByAgent,
     thinkingLevel,
     permissionMode,
+    crossReviewGuardMode,
     messagesBySession
   }
 }
