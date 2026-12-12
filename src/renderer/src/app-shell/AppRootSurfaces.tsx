@@ -26,6 +26,7 @@ import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility
 import { useAppStore } from '../store/index'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
+import { shouldAllowUpstreamAutoPopups } from './root-surfaces/coco-upstream-popup-policy'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
 import {
   usePreloadWorktreeJumpPalette,
@@ -119,8 +120,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   const languageReady = useLanguageReadiness((state) => state.ready)
   const { mountedLazyModalIds, shouldMountAddRepoDialog } = useLazyModalMounts()
   const cocoCodexShellEnabled = useCocoCodexShellStore((s) => s.shellEnabled)
-  usePreloadWorktreeJumpPalette(!cocoCodexShellEnabled)
-  usePrefetchAvatarCapability(!cocoCodexShellEnabled)
+  const allowUpstreamAutoPopups = shouldAllowUpstreamAutoPopups(cocoCodexShellEnabled)
+  usePreloadWorktreeJumpPalette(allowUpstreamAutoPopups)
+  usePrefetchAvatarCapability(allowUpstreamAutoPopups)
   useLocalAgentCliUpdateCheck()
   const activeView = useAppStore((s) => s.activeView)
   const activeModal = useAppStore((s) => s.activeModal)
@@ -251,32 +253,32 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             <WorktreeJumpPalette />
           </ModalBoundary>
         ) : null}
-        {mountedLazyModalIds.has('setup-guide') ? (
+        {allowUpstreamAutoPopups && mountedLazyModalIds.has('setup-guide') ? (
           <ModalBoundary boundaryId="modal.setup-guide" resetKey={activeModal === 'setup-guide'}>
             <SetupGuideModal />
           </ModalBoundary>
         ) : null}
-        {mountedLazyModalIds.has('feature-wall') ? (
+        {allowUpstreamAutoPopups && mountedLazyModalIds.has('feature-wall') ? (
           <ModalBoundary boundaryId="modal.feature-wall" resetKey={activeModal === 'feature-wall'}>
             <FeatureWallModal />
           </ModalBoundary>
         ) : null}
-        {mountedLazyModalIds.has('feature-tips') ? (
+        {allowUpstreamAutoPopups && mountedLazyModalIds.has('feature-tips') ? (
           <ModalBoundary boundaryId="modal.feature-tips" resetKey={activeModal === 'feature-tips'}>
             <FeatureTipsModal />
           </ModalBoundary>
         ) : null}
       </Suspense>
-      {persistedUIReady && (
+      {allowUpstreamAutoPopups && persistedUIReady ? (
         <Suspense fallback={null}>
           <SetupGuideTelemetryObserver />
         </Suspense>
-      )}
-      {activeContextualTourId !== null && (
+      ) : null}
+      {allowUpstreamAutoPopups && activeContextualTourId !== null ? (
         <Suspense fallback={null}>
           <ContextualTourOverlay />
         </Suspense>
-      )}
+      ) : null}
       {/* Wait for UI hydration so default visibility cannot flash a saved-hidden pet. */}
       {renderPetOverlay ? (
         <Suspense fallback={null}>
@@ -288,23 +290,27 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
       <MacosUpdateRequirementHost />
       <AppNotificationCards
         activeView={activeView}
+        allowUpstreamAutoPopups={allowUpstreamAutoPopups}
         shouldMountUpdateCard={shouldMountUpdateCardForStatus(updateStatus)}
         chatUiHereCornerCardOpen={onboardingGate.chatUiHereCornerCardOpen}
         onChatUiHereCornerCardClose={() => onboardingGate.setChatUiHereCornerCardOpen(false)}
       />
       <OverlayBoundary boundaryId="overlay.native-chat-resume-on-restart" resetKey={activeView}>
         <NativeChatResumeToasts />
-        <McpStaleTerminalsStartupOffer />
+        {allowUpstreamAutoPopups ? <McpStaleTerminalsStartupOffer /> : null}
       </OverlayBoundary>
-      <LanguagePackDiscoveryHost
-        onboardingKnown={onboardingGate.onboarding !== null}
-        onboardingVisible={onboardingGate.shouldRender}
-      />
+      {allowUpstreamAutoPopups ? (
+        <LanguagePackDiscoveryHost
+          onboardingKnown={onboardingGate.onboarding !== null}
+          onboardingVisible={onboardingGate.shouldRender}
+        />
+      ) : null}
       <PluginInstallTrustDialogHost />
-      {/* Mount once per session; the internal gate selects pre-telemetry users (telemetry-plan.md §First-launch experience). */}
-      <OverlayBoundary boundaryId="overlay.telemetry-first-launch" resetKey={telemetryOptedIn}>
-        <TelemetryFirstLaunchSurface />
-      </OverlayBoundary>
+      {allowUpstreamAutoPopups ? (
+        <OverlayBoundary boundaryId="overlay.telemetry-first-launch" resetKey={telemetryOptedIn}>
+          <TelemetryFirstLaunchSurface />
+        </OverlayBoundary>
+      ) : null}
       <OverlayBoundary boundaryId="overlay.zoom" resetKey={activeView}>
         <ZoomOverlay />
       </OverlayBoundary>

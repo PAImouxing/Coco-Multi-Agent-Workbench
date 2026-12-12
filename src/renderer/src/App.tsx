@@ -19,6 +19,7 @@ import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
 import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
+import { shouldAllowUpstreamAutoPopups } from './app-shell/root-surfaces/coco-upstream-popup-policy'
 import { CocoCodexShell } from './components/coco-codex-shell/CocoCodexShell'
 import { useCocoCodexShellStore } from './components/coco-codex-shell/coco-codex-shell-store'
 
@@ -63,6 +64,7 @@ const showsDockBadge = isMac && !isWebClientLocation()
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
   const cocoCodexShellEnabled = useCocoCodexShellStore((s) => s.shellEnabled)
+  const allowUpstreamAutoPopups = shouldAllowUpstreamAutoPopups(cocoCodexShellEnabled)
   const tilingWindowMode = useAppStore(
     (s) => supportsLinuxTilingWindowMode && s.settings?.linuxTilingWindowMode === true
   )
@@ -167,7 +169,7 @@ function App(): React.JSX.Element {
       </TooltipProvider>
       {!managedAuthBlocked && (
         <>
-          <SkillFreshnessNudge />
+          {allowUpstreamAutoPopups ? <SkillFreshnessNudge /> : null}
           {/* One account-link confirm at a time, over whatever screen the owner is on. */}
           <WorktreeBaseFallbackDialog />
           <AccountSwitchDialog agent="claude" />

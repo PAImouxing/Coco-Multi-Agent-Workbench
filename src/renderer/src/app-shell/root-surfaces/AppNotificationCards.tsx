@@ -35,25 +35,27 @@ const AGENT_CLI_UPDATE_CARD_ENABLED = false
 /** The bottom-right notification stack and every card that shares it. */
 export function AppNotificationCards({
   activeView,
+  allowUpstreamAutoPopups = true,
   shouldMountUpdateCard,
   chatUiHereCornerCardOpen,
   onChatUiHereCornerCardClose
 }: {
   activeView: TopLevelView
+  allowUpstreamAutoPopups?: boolean
   shouldMountUpdateCard: boolean
   chatUiHereCornerCardOpen: boolean
   onChatUiHereCornerCardClose: () => void
 }): JSX.Element {
   return (
     <NotificationCardStack>
-      {chatUiHereCornerCardOpen ? (
+      {allowUpstreamAutoPopups && chatUiHereCornerCardOpen ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.chat-ui-here-corner-card" resetKey={activeView}>
             <ChatUiHereCornerCard onClose={onChatUiHereCornerCardClose} />
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      {AGENT_CLI_UPDATE_CARD_ENABLED ? (
+      {allowUpstreamAutoPopups && AGENT_CLI_UPDATE_CARD_ENABLED ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.agent-cli-update-card" resetKey={activeView}>
             <AgentCliUpdateCard />
@@ -67,20 +69,26 @@ export function AppNotificationCards({
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      <Suspense fallback={null}>
-        <OverlayBoundary boundaryId="overlay.unexpected-signout" resetKey={activeView}>
-          <UnexpectedSignoutCard />
-        </OverlayBoundary>
-      </Suspense>
+      {allowUpstreamAutoPopups ? (
+        <Suspense fallback={null}>
+          <OverlayBoundary boundaryId="overlay.unexpected-signout" resetKey={activeView}>
+            <UnexpectedSignoutCard />
+          </OverlayBoundary>
+        </Suspense>
+      ) : null}
       <OverlayBoundary boundaryId="overlay.workspace-cleanup-run" resetKey={activeView}>
         <WorkspaceCleanupRunCard />
       </OverlayBoundary>
-      <OverlayBoundary boundaryId="overlay.agent-hook-consent" resetKey={activeView}>
-        <AgentHookConsentCard />
-      </OverlayBoundary>
-      <OverlayBoundary boundaryId="overlay.codex-shared-settings-notice" resetKey={activeView}>
-        <CodexSharedSettingsNoticeCard />
-      </OverlayBoundary>
+      {allowUpstreamAutoPopups ? (
+        <>
+          <OverlayBoundary boundaryId="overlay.agent-hook-consent" resetKey={activeView}>
+            <AgentHookConsentCard />
+          </OverlayBoundary>
+          <OverlayBoundary boundaryId="overlay.codex-shared-settings-notice" resetKey={activeView}>
+            <CodexSharedSettingsNoticeCard />
+          </OverlayBoundary>
+        </>
+      ) : null}
     </NotificationCardStack>
   )
 }

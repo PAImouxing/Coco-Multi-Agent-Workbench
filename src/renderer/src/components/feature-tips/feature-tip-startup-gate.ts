@@ -93,9 +93,14 @@ export function getFeatureTipsAppOpenDecision(args: {
   promptedThisSession: boolean
   settings: FeatureTipSettings | null | undefined
   suppressedByOnboardingThisSession: boolean
+  suppressUpstreamAutoPopups?: boolean
   webClient: boolean
   botsEnabled?: boolean
 }): FeatureTipsAppOpenDecision {
+  if (args.suppressUpstreamAutoPopups) {
+    return { kind: 'skip' }
+  }
+
   if (args.onboarding !== null && shouldShowOnboarding(args.onboarding)) {
     return { kind: 'suppress-for-onboarding' }
   }

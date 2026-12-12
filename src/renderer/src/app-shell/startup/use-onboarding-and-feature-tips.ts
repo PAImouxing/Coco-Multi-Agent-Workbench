@@ -14,6 +14,8 @@ import {
   trackOrcaCliFeatureTipShown
 } from '../../components/feature-tips/feature-tip-telemetry'
 import { useAppStore } from '../../store/index'
+import { useCocoCodexShellStore } from '../../components/coco-codex-shell/coco-codex-shell-store'
+import { shouldAllowUpstreamAutoPopups } from '../root-surfaces/coco-upstream-popup-policy'
 import { isWebClientLocation } from '../platform/web-client-location'
 import { useBotsEnabled, useHasBot } from '../../lib/bot-catalog'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
@@ -30,6 +32,8 @@ export function useOnboardingAndFeatureTips() {
   const suppressedByOnboardingThisSessionRef = useRef(false)
 
   const activeModal = useAppStore((s) => s.activeModal)
+  const cocoCodexShellEnabled = useCocoCodexShellStore((s) => s.shellEnabled)
+  const allowUpstreamAutoPopups = shouldAllowUpstreamAutoPopups(cocoCodexShellEnabled)
   const settings = useAppStore((s) => s.settings)
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
   const featureTipsSeenIds = useAppStore((s) => s.featureTipsSeenIds)
@@ -58,21 +62,35 @@ export function useOnboardingAndFeatureTips() {
   }, [])
 
   useEffect(() => {
-    // Suppress tours during unknown onboarding so first-run users cannot consume them before onboarding.
-    const suppressTours = !onboardingLoaded || shouldShowOnboarding(onboarding)
+    // Suppress tours during unknown onboarding or under Coco shell so upstream tours never fire.
+    const suppressTours =
+      !allowUpstreamAutoPopups || !onboardingLoaded || shouldShowOnboarding(onboarding)
     actions.setContextualToursOnboardingVisible(suppressTours)
-  }, [actions, onboarding, onboardingLoaded])
+  }, [actions, allowUpstreamAutoPopups, onboarding, onboardingLoaded])
 
   useEffect(() => {
+    if (!allowUpstreamAutoPopups) {
+      if (contextualToursAutoEligible !== false) {
+        actions.setContextualToursAutoEligible(false)
+      }
+      return
+    }
     if (!persistedUIReady || !onboardingLoaded || contextualToursAutoEligible !== null) {
       return
     }
     // Classify existing profiles once; auto-tour only first-run onboarding users.
     actions.setContextualToursAutoEligible(shouldShowOnboarding(onboarding))
-  }, [actions, contextualToursAutoEligible, onboarding, onboardingLoaded, persistedUIReady])
+  }, [
+    actions,
+    allowUpstreamAutoPopups,
+    contextualToursAutoEligible,
+    onboarding,
+    onboardingLoaded,
+    persistedUIReady
+  ])
 
   useEffect(() => {
-    if (!persistedUIReady) {
+    if (!allowUpstreamAutoPopups || !persistedUIReady) {
       return
     }
 
@@ -94,10 +112,10 @@ export function useOnboardingAndFeatureTips() {
     return () => {
       cancelled = true
     }
-  }, [persistedUIReady])
+  }, [allowUpstreamAutoPopups, persistedUIReady])
 
   useEffect(() => {
-    if (!persistedUIReady) {
+    if (!allowUpstreamAutoPopups || !persistedUIReady) {
       return
     }
 
@@ -119,7 +137,7 @@ export function useOnboardingAndFeatureTips() {
     return () => {
       cancelled = true
     }
-  }, [actions, persistedUIReady])
+  }, [actions, allowUpstreamAutoPopups, persistedUIReady])
 
   useEffect(() => {
     const featureTipsDecision = getFeatureTipsAppOpenDecision({
@@ -134,6 +152,7 @@ export function useOnboardingAndFeatureTips() {
       promptedThisSession: promptedThisSessionRef.current,
       settings,
       suppressedByOnboardingThisSession: suppressedByOnboardingThisSessionRef.current,
+      suppressUpstreamAutoPopups: !allowUpstreamAutoPopups,
       webClient: isWebClientLocation(),
       botsEnabled
     })
@@ -179,6 +198,7 @@ export function useOnboardingAndFeatureTips() {
   }, [
     activeModal,
     actions,
+    allowUpstreamAutoPopups,
     botsEnabled,
     chatUiLaunchTipVariant,
     featureTipCliInstalled,
