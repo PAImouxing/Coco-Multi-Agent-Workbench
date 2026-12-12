@@ -12,7 +12,7 @@
 <!-- PROFILE_RULES_START -->
 
 - **测试禁令(最高红线)**:**严禁用 Coco 客户端向真实 AI 代理发对话或派真实子代理测试**(限 Vitest/Mock/静态门禁/不发消息只读 UI 实拍);**不限 Antigravity 研发态按上条派受控子代理**。
-- **机械门禁**:收口跑 `corepack pnpm check:changed`;迭代仅精准单测(`--maxWorkers=1`)/`oxfmt`/`oxlint`/`oxlint-design-system`/单端 `typecheck`;禁 `--no-verify`;打包核 `config/electron-builder.config.cjs` 排 `.coco-dev-profile`/`.project-memory`/根文档。
+- **机械门禁**:收口跑 `corepack pnpm check:coco`(脱钩Orca噪声,含6项护栏/合规/记忆严检;发版后跑 `check:coco:release`);迭代跑 `gate:coco`/单测(`--maxWorkers=1`);禁 `--no-verify`;打包核 `electron-builder.config.cjs` 排除项。
 - **设计系统与壳层**:永锁纯净 v2 浅色壳(`src/renderer/src/components/coco-codex-shell/`,`shellEnabled: true`),禁加回"切回经典Orca外壳"或输入托盘"此计算机";色板以 `DESIGN.md`/`coco-codex-shell.css` 为真源,循 `docs/STYLEGUIDE.md` 与 `config/oxlint-design-system.json`。
 - **验真与风格**:单测测高价值不变量;UI/动效无弹窗实拍并 `read_file` 读图;优先复用,1 行注释写 _why_,按领域命名避 `utils`/`misc`。
 
