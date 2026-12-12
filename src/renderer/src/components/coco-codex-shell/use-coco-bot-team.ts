@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { runWithFinally } from './coco-async-finally'
 import {
   createPipelineFromTemplate,
   type PipelineTemplateId
@@ -95,7 +96,9 @@ export function useCocoBotTeam() {
   }, [activePipeline?.id])
 
   const activePipelineRef = useRef<BotPipelineDefinition | null>(activePipeline)
-  activePipelineRef.current = activePipeline
+  useLayoutEffect(() => {
+    activePipelineRef.current = activePipeline
+  }, [activePipeline])
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingSaveRef = useRef<BotPipelineDefinition | null>(null)
   const saveSeqRef = useRef(0)
@@ -236,13 +239,16 @@ export function useCocoBotTeam() {
 
   const runAction = useCallback(async (action: () => Promise<void>, fallbackErr: string) => {
     setBusy(true)
-    try {
-      await action()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : fallbackErr)
-    } finally {
-      setBusy(false)
-    }
+    await runWithFinally(
+      async () => {
+        try {
+          await action()
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : fallbackErr)
+        }
+      },
+      () => setBusy(false)
+    )
   }, [])
 
   return {

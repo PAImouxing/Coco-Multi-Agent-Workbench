@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { runWithFinally } from './coco-async-finally'
 import { useAppStore } from '@/store/index'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type {
@@ -137,18 +138,19 @@ export function useCocoContextDiagnostics(params: {
     }
     setRefreshing(true)
     setGuardrailError(null)
-    try {
-      const [vaultRes] = await Promise.all([
-        window.api.aiVault?.listSessions?.().catch(() => null) ?? Promise.resolve(null),
-        loadDiagnostics(scope)
-      ])
-      if (vaultRes && Array.isArray(vaultRes.sessions)) {
-        setVaultSessions(vaultRes.sessions)
-      }
-      setNowMs(Date.now())
-    } finally {
-      setRefreshing(false)
-    }
+    await runWithFinally(
+      async () => {
+        const [vaultRes] = await Promise.all([
+          window.api.aiVault?.listSessions?.().catch(() => null) ?? Promise.resolve(null),
+          loadDiagnostics(scope)
+        ])
+        if (vaultRes && Array.isArray(vaultRes.sessions)) {
+          setVaultSessions(vaultRes.sessions)
+        }
+        setNowMs(Date.now())
+      },
+      () => setRefreshing(false)
+    )
   }, [refreshing, loadDiagnostics, scope, setVaultSessions])
 
   // 首次挂载仅做一次轻量本地只读采样（零网络请求）
@@ -167,27 +169,31 @@ export function useCocoContextDiagnostics(params: {
 
   const toggleGuardrail = useCallback(
     async (guardrail: ContextGuardrailKind, nextEnabled: boolean) => {
-      if (togglingGuardrail || !window.api.rateLimits?.toggleContextGuardrail) {
+      const toggleFn = window.api.rateLimits?.toggleContextGuardrail
+      if (togglingGuardrail || !toggleFn) {
         return
       }
       setTogglingGuardrail(guardrail)
       setGuardrailError(null)
-      try {
-        const result = await window.api.rateLimits.toggleContextGuardrail({
-          guardrail,
-          enabled: nextEnabled,
-          scope,
-          sessionId: activeConversation.sessionIds[0] ?? null
-        })
-        if (!result.ok) {
-          setGuardrailError(result.error ?? '护栏切换失败。')
-        }
-        await loadDiagnostics(scope)
-      } catch (err) {
-        setGuardrailError(err instanceof Error ? err.message : '护栏切换失败。')
-      } finally {
-        setTogglingGuardrail(null)
-      }
+      await runWithFinally(
+        async () => {
+          try {
+            const result = await toggleFn({
+              guardrail,
+              enabled: nextEnabled,
+              scope,
+              sessionId: activeConversation.sessionIds[0] ?? null
+            })
+            if (!result.ok) {
+              setGuardrailError(result.error ?? '护栏切换失败。')
+            }
+            await loadDiagnostics(scope)
+          } catch (err) {
+            setGuardrailError(err instanceof Error ? err.message : '护栏切换失败。')
+          }
+        },
+        () => setTogglingGuardrail(null)
+      )
     },
     [activeConversation.sessionIds, loadDiagnostics, scope, togglingGuardrail]
   )
@@ -222,18 +228,21 @@ export function useCocoContextDiagnostics(params: {
       return
     }
     setCompacting(true)
-    try {
-      const res = await onCompact()
-      if (res.ok) {
-        toast.success('已发起上下文压缩（/compact）')
-      } else {
-        toast.info(res.error || '当前对话暂不支持压缩上下文')
-      }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '上下文压缩失败')
-    } finally {
-      setCompacting(false)
-    }
+    await runWithFinally(
+      async () => {
+        try {
+          const res = await onCompact()
+          if (res.ok) {
+            toast.success('已发起上下文压缩（/compact）')
+          } else {
+            toast.info(res.error || '当前对话暂不支持压缩上下文')
+          }
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : '上下文压缩失败')
+        }
+      },
+      () => setCompacting(false)
+    )
   }, [compacting, canCompact, onCompact])
 
   return {

@@ -1,8 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process'
-import { createOutputSink } from '@orca/process-host/bounded-output-sink'
-import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import { runProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { admitSelfInitiatedTreeKill } from '../pty/process-retirement/own-chromium-tree-kill-guard'
 import { decodeWindowsShellOutput } from '../windows/windows-shell-output-decoding'
 
 const MAX_SHELL_OUTPUT_CHARS = 16_000
@@ -19,50 +16,16 @@ export type PipelineShellResult = {
   errorMessage: string | null
 }
 
-function decodeTail(sink: ReturnType<typeof createOutputSink>): string {
-  const bytes = sink.buffer()
+function decodeTailBytes(bytes: Buffer | undefined, truncated: boolean | undefined): string {
+  if (!bytes || bytes.length === 0) {
+    return ''
+  }
   let start = 0
-  while (sink.truncated() && start < 3 && (bytes[start] & 0xc0) === 0x80) {
+  while (truncated && start < 3 && (bytes[start] & 0xc0) === 0x80) {
     start += 1
   }
   const decoded = decodeWindowsShellOutput(bytes.subarray(start))
   return decoded.length > MAX_SHELL_OUTPUT_CHARS ? decoded.slice(-MAX_SHELL_OUTPUT_CHARS) : decoded
-}
-
-function killShellProcessTree(child: ChildProcess): void {
-  const pid = child.pid
-  if (!pid || childProcessHasExited(child)) {
-    try {
-      child.kill()
-    } catch {
-      // Ignore already exited child
-    }
-    return
-  }
-  if (process.platform === 'win32') {
-    if (
-      admitSelfInitiatedTreeKill({
-        pid,
-        site: 'pipeline-shell-cancel',
-        scope: 'win-taskkill-tree'
-      })
-    ) {
-      try {
-        spawn(windowsSystem32Binary('taskkill.exe'), ['/PID', String(pid), '/T', '/F'], {
-          windowsHide: true,
-          stdio: 'ignore'
-        })
-        return
-      } catch {
-        // Fallback to direct kill
-      }
-    }
-  }
-  try {
-    child.kill('SIGKILL')
-  } catch {
-    // Ignore
-  }
 }
 
 export async function runPipelineShellGate(params: {
@@ -86,111 +49,79 @@ export async function runPipelineShellGate(params: {
   }
 
   const startedAt = Date.now()
-  const stdoutSink = createOutputSink(MAX_SHELL_OUTPUT_BYTES, 'tail')
-  const stderrSink = createOutputSink(MAX_SHELL_OUTPUT_BYTES, 'tail')
+  const isWin = process.platform === 'win32'
+  // Why: cmd.exe /d /s /c with windowsVerbatimArguments matches Node shell:true without corrupting quoted args.
+  const program = isWin ? windowsSystem32Binary('cmd.exe') : '/bin/sh'
+  const args = isWin ? ['/d', '/s', '/c', `"${trimmed}"`] : ['-c', trimmed]
 
-  return await new Promise<PipelineShellResult>((resolve) => {
-    let settled = false
-    let timedOut = false
-    let cancelled = false
-
-    // Why: shell:true on Windows sets windowsVerbatimArguments so quoted commands (e.g. node -e "...") are not corrupted by libuv escaping.
-    const child = spawn(trimmed, {
-      cwd: params.cwd,
-      env: process.env,
-      shell: true,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe']
-    })
-
-    child.stdout?.on('data', stdoutSink.write)
-    child.stderr?.on('data', stderrSink.write)
-
-    const timer = setTimeout(
-      () => {
-        timedOut = true
-        killShellProcessTree(child)
+  try {
+    const result = await runProcess(
+      {
+        program,
+        args,
+        cwd: params.cwd,
+        env: process.env,
+        timeoutMs: Math.max(1, params.timeoutSec) * 1000,
+        signal: params.signal,
+        maxOutputBytes: MAX_SHELL_OUTPUT_BYTES,
+        captureStdoutAsBytes: true,
+        captureStderrAsBytes: true,
+        windowsVerbatimArguments: isWin
       },
-      Math.max(1, params.timeoutSec) * 1000
+      'tail'
     )
 
-    const onAbort = (): void => {
-      cancelled = true
-      killShellProcessTree(child)
-    }
-    if (params.signal) {
-      if (params.signal.aborted) {
-        onAbort()
-      } else {
-        params.signal.addEventListener('abort', onAbort, { once: true })
-      }
-    }
+    const out = decodeTailBytes(result.stdoutBytes, result.outputTruncated).trim()
+    const err = decodeTailBytes(result.stderrBytes, result.outputTruncated).trim()
+    const combined = [out, err].filter(Boolean).join('\n').slice(-MAX_SHELL_OUTPUT_CHARS)
+    const durationMs = Math.max(0, Date.now() - startedAt)
 
-    const finalize = (exitCode: number | null, spawnError: string | null): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      clearTimeout(timer)
-      params.signal?.removeEventListener('abort', onAbort)
-      const out = decodeTail(stdoutSink).trim()
-      const err = decodeTail(stderrSink).trim()
-      const combined = [out, err].filter(Boolean).join('\n').slice(-MAX_SHELL_OUTPUT_CHARS)
-      const durationMs = Math.max(0, Date.now() - startedAt)
-
-      if (cancelled) {
-        resolve({
-          ok: false,
-          skipped: false,
-          exitCode,
-          timedOut: false,
-          cancelled: true,
-          durationMs,
-          logTail: combined,
-          errorMessage: '门禁步骤已被手动停止并清理子进程树。'
-        })
-        return
-      }
-      if (timedOut) {
-        resolve({
-          ok: false,
-          skipped: false,
-          exitCode,
-          timedOut: true,
-          cancelled: false,
-          durationMs,
-          logTail: combined,
-          errorMessage: `门禁命令执行超过 ${params.timeoutSec} 秒已超时强杀。`
-        })
-        return
-      }
-      if (spawnError) {
-        resolve({
-          ok: false,
-          skipped: false,
-          exitCode: null,
-          timedOut: false,
-          cancelled: false,
-          durationMs,
-          logTail: combined,
-          errorMessage: `门禁进程启动失败：${spawnError}`
-        })
-        return
-      }
-      const passed = exitCode === 0
-      resolve({
-        ok: passed,
+    if (params.signal?.aborted) {
+      return {
+        ok: false,
         skipped: false,
-        exitCode,
+        exitCode: result.code,
         timedOut: false,
+        cancelled: true,
+        durationMs,
+        logTail: combined,
+        errorMessage: '门禁步骤已被手动停止并清理子进程树。'
+      }
+    }
+    if (result.timedOut) {
+      return {
+        ok: false,
+        skipped: false,
+        exitCode: result.code,
+        timedOut: true,
         cancelled: false,
         durationMs,
-        logTail: combined || (passed ? '命令退出码 0（无额外输出）' : `命令退出码 ${exitCode}`),
-        errorMessage: passed ? null : `门禁命令未通过（退出码 ${exitCode ?? '未知'}）。`
-      })
+        logTail: combined,
+        errorMessage: `门禁命令执行超过 ${params.timeoutSec} 秒已超时强杀。`
+      }
     }
-
-    child.on('error', (error) => finalize(null, error.message))
-    child.on('close', (code) => finalize(code, null))
-  })
+    const passed = result.code === 0
+    return {
+      ok: passed,
+      skipped: false,
+      exitCode: result.code,
+      timedOut: false,
+      cancelled: false,
+      durationMs,
+      logTail: combined || (passed ? '命令退出码 0（无额外输出）' : `命令退出码 ${result.code}`),
+      errorMessage: passed ? null : `门禁命令未通过（退出码 ${result.code ?? '未知'}）。`
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return {
+      ok: false,
+      skipped: false,
+      exitCode: null,
+      timedOut: false,
+      cancelled: false,
+      durationMs: Math.max(0, Date.now() - startedAt),
+      logTail: '',
+      errorMessage: `门禁进程启动失败：${message}`
+    }
+  }
 }

@@ -4,6 +4,8 @@ import type { TeamCoreRole } from '../../../../shared/orchestration/multi-model-
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store/index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { runWithFinally } from './coco-async-finally'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { botHostTarget } from '@/lib/bot-hosts'
@@ -43,7 +45,7 @@ export function CocoTeamRoomView(props: {
   const setSelectedTeamMemberId = useCocoCodexShellStore((s) => s.setSelectedTeamMemberId)
 
   const repos = useAppStore((s) => s.repos)
-  const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
+  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const setActiveWorktree = useAppStore((s) => s.setActiveWorktree)
   const openModal = useAppStore((s) => s.openModal)
@@ -82,14 +84,15 @@ export function CocoTeamRoomView(props: {
         : { repo: null, worktrees: [], explicitlyBound: false },
     [activeGroup, repos, worktreesByRepo, activeWorktreeId]
   )
+  const activeNativeBotGroupId = activeGroup?.nativeBotGroupId ?? null
   const activeNativeGroup = useMemo(
     () =>
-      activeGroup?.nativeBotGroupId
+      activeNativeBotGroupId
         ? (nativeBotGroups.find(
-            (g) => g.id === activeGroup.nativeBotGroupId && g.hostId === LOCAL_EXECUTION_HOST_ID
+            (g) => g.id === activeNativeBotGroupId && g.hostId === LOCAL_EXECUTION_HOST_ID
           ) ?? null)
         : null,
-    [activeGroup?.nativeBotGroupId, nativeBotGroups]
+    [activeNativeBotGroupId, nativeBotGroups]
   )
   const agentLabelMap = useMemo(
     () => new Map(team.agentOptions.map((opt) => [opt.id, opt.label])),
@@ -157,25 +160,26 @@ export function CocoTeamRoomView(props: {
       }
       setRoomSyncing(true)
       setRoomSyncError(null)
-      try {
-        const res = await syncTeamGroupNativeRoomOnly({
-          workspace: team.workspace,
-          groupId: activeGroup.id,
-          isSynced,
-          isDirty: team.isActiveGroupDirty,
-          memoryDir: team.memoryPaths?.memoryDir,
-          syncGroupSkill: team.handleApplyAndSync,
-          persistWorkspace: team.persistWorkspace,
-          silent
-        })
-        if (!res.ok) {
-          setRoomSyncError(res.message)
-        } else if (!silent) {
-          toast.success(`已就绪原位指挥群聊「${activeGroup.name}」`)
-        }
-      } finally {
-        setRoomSyncing(false)
-      }
+      await runWithFinally(
+        async () => {
+          const res = await syncTeamGroupNativeRoomOnly({
+            workspace: team.workspace,
+            groupId: activeGroup.id,
+            isSynced,
+            isDirty: team.isActiveGroupDirty,
+            memoryDir: team.memoryPaths?.memoryDir,
+            syncGroupSkill: team.handleApplyAndSync,
+            persistWorkspace: team.persistWorkspace,
+            silent
+          })
+          if (!res.ok) {
+            setRoomSyncError(res.message)
+          } else if (!silent) {
+            toast.success(`已就绪原位指挥群聊「${activeGroup.name}」`)
+          }
+        },
+        () => setRoomSyncing(false)
+      )
     },
     [
       activeGroup,

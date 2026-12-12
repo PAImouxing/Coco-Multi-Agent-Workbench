@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { RefreshCw, Save } from 'lucide-react'
 import { toast } from 'sonner'
+import { runWithFinally } from './coco-async-finally'
 import type {
   MultiModelTeamGroup,
   TeamGroupMemoryPaths
@@ -28,30 +29,33 @@ export function CocoTeamMemoryCard(props: {
   const loadMemory = useCallback(async () => {
     setLoading(true)
     setErrorText(null)
-    try {
-      const res = await window.api.skills.teamGroupReadMemory({
-        groupId: group.id,
-        projectDir: group.projectDir,
-        isolateWithinProject,
-        skillId: group.skillId
-      })
-      if (!res.ok) {
-        setErrorText(res.error)
-        onMemoryPathsChange(null)
-        return
-      }
-      onMemoryPathsChange(res.paths)
-      setInitialized(res.initialized)
-      setBaselineText(res.baseline)
-      setStateLogText(res.stateLog)
-      if (typeof res.skillSynced === 'boolean') {
-        onSkillSyncedChange(res.skillSynced)
-      }
-    } catch (error) {
-      setErrorText(error instanceof Error ? error.message : '读取本群记忆库失败')
-    } finally {
-      setLoading(false)
-    }
+    await runWithFinally(
+      async () => {
+        try {
+          const res = await window.api.skills.teamGroupReadMemory({
+            groupId: group.id,
+            projectDir: group.projectDir,
+            isolateWithinProject,
+            skillId: group.skillId
+          })
+          if (!res.ok) {
+            setErrorText(res.error)
+            onMemoryPathsChange(null)
+            return
+          }
+          onMemoryPathsChange(res.paths)
+          setInitialized(res.initialized)
+          setBaselineText(res.baseline)
+          setStateLogText(res.stateLog)
+          if (typeof res.skillSynced === 'boolean') {
+            onSkillSyncedChange(res.skillSynced)
+          }
+        } catch (error) {
+          setErrorText(error instanceof Error ? error.message : '读取本群记忆库失败')
+        }
+      },
+      () => setLoading(false)
+    )
   }, [
     group.id,
     group.projectDir,
@@ -67,47 +71,49 @@ export function CocoTeamMemoryCard(props: {
 
   const handleInit = async (): Promise<void> => {
     setSaving(true)
-    try {
-      const res = await window.api.skills.teamGroupInitMemory({
-        groupId: group.id,
-        groupName: group.name,
-        projectDir: group.projectDir,
-        isolateWithinProject
-      })
-      if (!res.ok) {
-        toast.error(res.error)
-        return
-      }
-      toast.success(
-        res.gitExcludeUpdated
-          ? '已初始化本群记忆库（BASELINE.md / STATE_LOG.md）并写入 .git/info/exclude'
-          : '已初始化本群记忆库（BASELINE.md / STATE_LOG.md）'
-      )
-      await loadMemory()
-    } finally {
-      setSaving(false)
-    }
+    await runWithFinally(
+      async () => {
+        const res = await window.api.skills.teamGroupInitMemory({
+          groupId: group.id,
+          groupName: group.name,
+          projectDir: group.projectDir,
+          isolateWithinProject
+        })
+        if (!res.ok) {
+          toast.error(res.error)
+          return
+        }
+        toast.success(
+          res.gitExcludeUpdated
+            ? '已初始化本群记忆库（BASELINE.md / STATE_LOG.md）并写入 .git/info/exclude'
+            : '已初始化本群记忆库（BASELINE.md / STATE_LOG.md）'
+        )
+        await loadMemory()
+      },
+      () => setSaving(false)
+    )
   }
 
   const handleSave = async (): Promise<void> => {
     setSaving(true)
-    try {
-      const res = await window.api.skills.teamGroupSaveMemory({
-        groupId: group.id,
-        projectDir: group.projectDir,
-        isolateWithinProject,
-        baseline: baselineText,
-        stateLog: stateLogText
-      })
-      if (!res.ok) {
-        toast.error(res.error)
-        return
-      }
-      setInitialized(true)
-      toast.success('已保存本群记忆库（BASELINE.md / STATE_LOG.md）')
-    } finally {
-      setSaving(false)
-    }
+    await runWithFinally(
+      async () => {
+        const res = await window.api.skills.teamGroupSaveMemory({
+          groupId: group.id,
+          projectDir: group.projectDir,
+          isolateWithinProject,
+          baseline: baselineText,
+          stateLog: stateLogText
+        })
+        if (!res.ok) {
+          toast.error(res.error)
+          return
+        }
+        setInitialized(true)
+        toast.success('已保存本群记忆库（BASELINE.md / STATE_LOG.md）')
+      },
+      () => setSaving(false)
+    )
   }
 
   return (

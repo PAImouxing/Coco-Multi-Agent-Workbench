@@ -1,13 +1,13 @@
 # Coco 热交接卡（开局唯一必读，硬上限 ≤ 4 KB）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-11` | 基线：`v1.4` | 状态：`#103`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-11` | 基线：`v1.4` | 状态：`#104`
 
 ## 1. 当前状态快照
 
-- **基线** 正式版 v1.2.21，`main`/`coco/main` 指向 `debfb5eae00`（#100 收口），旧壁纸在 stash。工作区保留 B+C 全部未提交改动及 `.codex/coco-rules.md`，未提交、安装、打包或推送。
-- **B 完整窗口闭环** 查明 `ERR_CONNECTION_REFUSED` 因 `dev-serve-config.ts` 仅设 `ORCA_DEV_RENDERER_PORT` 时启用 `host: '127.0.0.1'`，已改为 `serve` 默认绑定 `127.0.0.1`。隔离 `run-electron-vite-dev.mjs` 已完成 B 四态完整 Electron 只读实拍并读图（`.tmp/b-electron-live-grid.jpg`，零报错）。
-- **本轮 #103（C 正式封装）** 用户拍板 C 原型、方案 A、左 Rail 入口及 `dev-serve-config.ts` 修复后已本机封装：共享类型与纯状态机（`src/shared/task-center/`）、全异步轻索引与只读 Git 指纹（`src/main/task-center/`，`node:fs/promises` + `@orca/process-host`，无 Git/非 Git 静默降级范围未知）、4 个只读/关联 IPC、评审/工作流/单聊被动脱敏采集，以及纯净浅色 `CocoTaskCenterView`（无原型数据/场景菜单，打开刷新零模型与调度）。
-- **验证** 定向 Vitest（`--maxWorkers=1`，`task-center` 9 + 评审回归 8 = 17/17）全绿；正式任务中心四态隔离 Electron 实拍读图通过（`.tmp/c-electron-live-grid.jpg`，零报错，已清临时索引与进程）；`check:changed --maxWorkers=1` 的 `format`、`oxlint`、`oxlint-design-system`、4 端 `typecheck`、`unit tests` 及 `changed-code quality`（复验 0 findings）均通过，C 在 14 项存量债务中 0 回归（未改基线绕过）。
+- **基线** 线上正式版 v1.2.21（`debfb5eae00`）。本机 `main` 已封存 B+C 本地提交 `d768c0c98d3`（73 文件）及本轮第 1 层高价值清债提交（14 文件，均过 `lint-staged`，零 `--no-verify`）。保留本机未跟踪 `.codex/coco-rules.md`，旧壁纸在 stash。未推送、打包或安装。
+- **B+C 已验收交付** `dev-serve-config.ts` 默认绑定 `127.0.0.1` 解决 Windows 环回连接失败；B 与 C 任务中心均已完成完整隔离 Electron 四态只读实拍并读图（`.tmp/b-electron-live-grid.jpg`、`.tmp/c-electron-live-grid.jpg`，零报错）；C 共享状态机、全异步轻索引、只读 Git 指纹与左 Rail 独立浅色视图全部落地且按干净 Windows 视角兜底。
+- **本轮 #104（第 1 层高价值清债）** 14 文件清零 3 项门禁与 10 个 Coco 壳组件退化：`QuotaDashboardPanel` 迁 `installWindowVisibilityInterval`（防隐藏轮询，加固 ToS）；`pipeline-isolation`/`pipeline-shell-executor` 迁 `@orca/process-host`；`CocoTeamRoomView`/`CocoLandingCommandHub` 改 `selectWorktreesByRepo`；新增 `coco-async-finally.ts` 清零 React Compiler bailout。
+- **验证** `recurring-timer`、`process-host-imports`、`workspace-record-read` 均 exit 0；`changed-code quality` 0 findings；双端 `typecheck`、`oxlint`、设计系统门禁 0 错；Vitest `--maxWorkers=1` 12/12 全过。未改基线与无关模块；后续可选异步化 `main-sync-fs` 或直接 `build:win`。
 
 ## 2. 本项目核心红线（详见 `AGENTS.md`）
 
@@ -28,6 +28,6 @@
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先读 D:\软件\coco\AGENTS.md 和 HANDOFF.md，首行标「已核验 HANDOFF（Coco #103）」。禁预载归档，禁碰正式版 Orca，守 2026 防封 ToS 和干净 Windows 视角。严禁用 Coco 客户端向真实 AI 发对话或派真实子代理测试，仅 Vitest、Mock、静态门禁和不发消息的只读实拍。
-B 完整 Electron 实拍与 C 任务中心本机封装已完成（保留全部未提交更改与 .codex/coco-rules.md）。实拍见 .tmp/b-electron-live-grid.jpg 与 .tmp/c-electron-live-grid.jpg，C 零新增门禁回归，跨仓 14 项存量债务未改基线。当前未提交、安装、打包或推送，待确认下一步。
+请先读 D:\软件\coco\AGENTS.md 和 HANDOFF.md，首行标「已核验 HANDOFF（Coco #104）」。禁预载归档，禁碰正式版 Orca，守 2026 防封 ToS 和干净 Windows 视角。严禁用 Coco 客户端向真实 AI 发对话或派真实子代理测试，仅 Vitest、Mock、静态门禁和不发消息的只读实拍。
+本机 main 已封存 B+C（d768c0c98d3）与第 1 层高价值清债提交（14 文件，3 项仓库门禁与 10 个 Coco 壳 React Compiler 退化清零，工作区干净仅留 .codex/coco-rules.md）。尚未推送、打包或安装，待确认下一步（直接合规校验+build:win 装机，或单开专项异步化主进程 main-sync-fs-ratchet）。
 ```

@@ -63,6 +63,21 @@ const TASK_RECORD_TABS: readonly [TaskCenterRecordTab, string][] = [
   ['proof', '检查记录']
 ]
 
+function resolveActiveRepoProjectId(
+  repos: readonly { id: string; path: string }[],
+  worktreesByRepo: Record<string, readonly { id: string }[] | undefined>,
+  activeWorktreeId: string | null
+): string {
+  if (activeWorktreeId) {
+    for (const repo of repos) {
+      if ((worktreesByRepo[repo.id] ?? []).some((wt) => wt.id === activeWorktreeId)) {
+        return normalizeProjectIsolationKey(repo.id, repo.path)
+      }
+    }
+  }
+  return repos[0] ? normalizeProjectIsolationKey(repos[0].id, repos[0].path) : ''
+}
+
 export function CocoTaskCenterView(props: {
   sidebarCollapsed?: boolean
   onBackToChat: () => void
@@ -96,16 +111,7 @@ export function CocoTaskCenterView(props: {
     return ids
   }, [tc.entries])
 
-  const activeRepoProjectId = useMemo(() => {
-    if (activeWorktreeId) {
-      for (const repo of repos) {
-        if ((worktreesByRepo[repo.id] ?? []).some((wt) => wt.id === activeWorktreeId)) {
-          return normalizeProjectIsolationKey(repo.id, repo.path)
-        }
-      }
-    }
-    return repos[0] ? normalizeProjectIsolationKey(repos[0].id, repos[0].path) : ''
-  }, [repos, worktreesByRepo, activeWorktreeId])
+  const activeRepoProjectId = resolveActiveRepoProjectId(repos, worktreesByRepo, activeWorktreeId)
 
   const linkTargetProjectId = tc.activeEntry?.task.projectId || activeRepoProjectId
 

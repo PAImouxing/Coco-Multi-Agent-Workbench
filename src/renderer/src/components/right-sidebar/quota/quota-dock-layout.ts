@@ -32,3 +32,11 @@ export function readStoredCollapsed(): boolean {
     return false
   }
 }
+
+export function persistQuotaDockStorageKey(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // Ignore storage failures.
+  }
+}

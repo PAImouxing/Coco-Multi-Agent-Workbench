@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { FileDiff, Lock, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
+import { runWithFinally } from './coco-async-finally'
 import type {
   MultiModelTeamGroup,
   TeamBotEmployee
@@ -55,21 +56,24 @@ export function CocoTeamCommandBar(props: {
       return
     }
     setResettingBotId(emp.id)
-    try {
-      await callRuntimeRpc(botHostTarget(LOCAL_EXECUTION_HOST_ID), 'bots.groups.resetMember', {
-        groupId: group.nativeBotGroupId,
-        botId,
-        handoffSummary: baselineSummary || undefined
-      })
-      await refreshBotHostGroups(LOCAL_EXECUTION_HOST_ID).catch(() => {})
-      toast.success(
-        `已为 ${resolveManagedBotShortName(emp.name, emp.agentId)} 换新会话（其余成员保留记忆）`
-      )
-    } catch (error) {
-      toast.error(`换新会话失败：${error instanceof Error ? error.message : String(error)}`)
-    } finally {
-      setResettingBotId(null)
-    }
+    await runWithFinally(
+      async () => {
+        try {
+          await callRuntimeRpc(botHostTarget(LOCAL_EXECUTION_HOST_ID), 'bots.groups.resetMember', {
+            groupId: group.nativeBotGroupId,
+            botId,
+            handoffSummary: baselineSummary || undefined
+          })
+          await refreshBotHostGroups(LOCAL_EXECUTION_HOST_ID).catch(() => {})
+          toast.success(
+            `已为 ${resolveManagedBotShortName(emp.name, emp.agentId)} 换新会话（其余成员保留记忆）`
+          )
+        } catch (error) {
+          toast.error(`换新会话失败：${error instanceof Error ? error.message : String(error)}`)
+        }
+      },
+      () => setResettingBotId(null)
+    )
   }
 
   return (

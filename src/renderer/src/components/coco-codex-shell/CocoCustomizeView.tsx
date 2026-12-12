@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
+import { runWithFinally } from './coco-async-finally'
 import {
   filterByKeyword,
   mapDiscoveredSkills,
@@ -34,37 +35,38 @@ export function CocoCustomizeView(): React.JSX.Element {
     setLoading(true)
     setLoadError(null)
     const errors: string[] = []
-    try {
-      const [pluginsRes, discoveredRes, managedRes] = await Promise.allSettled([
-        window.api.plugins.list(),
-        window.api.skills.discover(refreshSkills ? { refresh: true } : undefined),
-        window.api.skills.listManagedInstalls()
-      ])
+    await runWithFinally(
+      async () => {
+        const [pluginsRes, discoveredRes, managedRes] = await Promise.allSettled([
+          window.api.plugins.list(),
+          window.api.skills.discover(refreshSkills ? { refresh: true } : undefined),
+          window.api.skills.listManagedInstalls()
+        ])
 
-      if (pluginsRes.status === 'fulfilled') {
-        setPlugins(mapRealPlugins(pluginsRes.value))
-      } else {
-        setPlugins([])
-        errors.push('读取本机插件列表失败')
-      }
+        if (pluginsRes.status === 'fulfilled') {
+          setPlugins(mapRealPlugins(pluginsRes.value))
+        } else {
+          setPlugins([])
+          errors.push('读取本机插件列表失败')
+        }
 
-      const discovered =
-        discoveredRes.status === 'fulfilled' ? mapDiscoveredSkills(discoveredRes.value) : []
-      const managed =
-        managedRes.status === 'fulfilled' && managedRes.value?.status === 'ok'
-          ? mapRealSkills(managedRes.value.value)
-          : []
-      setSkills(mergeRealSkills(discovered, managed))
-      if (discoveredRes.status === 'rejected' && managedRes.status === 'rejected') {
-        errors.push('读取本机技能列表失败')
-      }
+        const discovered =
+          discoveredRes.status === 'fulfilled' ? mapDiscoveredSkills(discoveredRes.value) : []
+        const managed =
+          managedRes.status === 'fulfilled' && managedRes.value?.status === 'ok'
+            ? mapRealSkills(managedRes.value.value)
+            : []
+        setSkills(mergeRealSkills(discovered, managed))
+        if (discoveredRes.status === 'rejected' && managedRes.status === 'rejected') {
+          errors.push('读取本机技能列表失败')
+        }
 
-      if (errors.length > 0) {
-        setLoadError(errors.join('；'))
-      }
-    } finally {
-      setLoading(false)
-    }
+        if (errors.length > 0) {
+          setLoadError(errors.join('；'))
+        }
+      },
+      () => setLoading(false)
+    )
   }, [])
 
   useEffect(() => {
@@ -101,18 +103,21 @@ export function CocoCustomizeView(): React.JSX.Element {
       return
     }
     setBusyKey(row.pluginKey)
-    try {
-      const next = await window.api.plugins.setEnabled({
-        pluginKey: row.pluginKey,
-        enabled: !row.enabled
-      })
-      setPlugins(mapRealPlugins(next))
-      toast.success(row.enabled ? `已停用插件「${row.name}」` : `已启用插件「${row.name}」`)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : '切换插件状态失败')
-    } finally {
-      setBusyKey(null)
-    }
+    await runWithFinally(
+      async () => {
+        try {
+          const next = await window.api.plugins.setEnabled({
+            pluginKey: row.pluginKey,
+            enabled: !row.enabled
+          })
+          setPlugins(mapRealPlugins(next))
+          toast.success(row.enabled ? `已停用插件「${row.name}」` : `已启用插件「${row.name}」`)
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : '切换插件状态失败')
+        }
+      },
+      () => setBusyKey(null)
+    )
   }
 
   if (nativeView) {

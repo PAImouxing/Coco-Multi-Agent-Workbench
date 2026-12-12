@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { ChevronDown, Clock, Database, Gauge, RefreshCw, Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { runWithFinally } from './coco-async-finally'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import { useCocoCodexShellStore, type CocoAgentEntry } from './coco-codex-shell-store'
 import type { CocoAgentQuotaSnapshot } from './coco-codex-quota-helper'
@@ -38,13 +39,14 @@ export function useCocoQuotaActions(agentId: string): {
       return
     }
     setRefreshing(true)
-    try {
-      await (agentId === 'claude' || agentId === 'codex'
-        ? refreshRateLimits([agentId])
-        : refreshRateLimits())
-    } finally {
-      setRefreshing(false)
-    }
+    await runWithFinally(
+      async () => {
+        await (agentId === 'claude' || agentId === 'codex'
+          ? refreshRateLimits([agentId])
+          : refreshRateLimits())
+      },
+      () => setRefreshing(false)
+    )
   }
 
   const openAgentSettings = (): void => {

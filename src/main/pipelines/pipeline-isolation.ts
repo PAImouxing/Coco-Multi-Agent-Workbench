@@ -1,7 +1,6 @@
-import { execFile } from 'node:child_process'
+import { runProcess } from '@orca/process-host'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { promisify } from 'node:util'
 import type {
   PipelineDiffFile,
   PipelineIsolationReceipt
@@ -15,26 +14,28 @@ import {
   type SnapshotLimitOptions
 } from './pipeline-snapshot-diff'
 
-const execFileAsync = promisify(execFile)
-
 async function runGit(
   cwd: string,
   args: readonly string[]
 ): Promise<{ ok: boolean; stdout: string; stderr: string }> {
   try {
-    const { stdout, stderr } = await execFileAsync('git', ['-c', 'core.quotepath=false', ...args], {
+    const result = await runProcess({
+      program: 'git',
+      args: ['-c', 'core.quotepath=false', ...args],
       cwd,
-      windowsHide: true,
-      maxBuffer: 8 * 1024 * 1024,
-      encoding: 'utf8'
+      timeoutMs: 30_000,
+      maxOutputBytes: 8 * 1024 * 1024
     })
-    return { ok: true, stdout: stdout ?? '', stderr: stderr ?? '' }
+    return {
+      ok: result.code === 0 && !result.timedOut,
+      stdout: result.stdout,
+      stderr: result.stderr
+    }
   } catch (error) {
-    const err = error as { stdout?: string; stderr?: string; message?: string }
     return {
       ok: false,
-      stdout: typeof err.stdout === 'string' ? err.stdout : '',
-      stderr: typeof err.stderr === 'string' ? err.stderr : (err.message ?? '')
+      stdout: '',
+      stderr: error instanceof Error ? error.message : String(error)
     }
   }
 }

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Gauge, RefreshCw } from 'lucide-react'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useAppStore } from '@/store/index'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { cn } from '@/lib/class-names'
@@ -28,6 +29,7 @@ import { ContextDiagnosticsView } from './ContextDiagnosticsView'
 import { QuotaDockMiniToggle } from './QuotaDockMiniToggle'
 import {
   clampQuotaDockHeight,
+  persistQuotaDockStorageKey,
   QUOTA_DOCK_COLLAPSED_STORAGE_KEY,
   QUOTA_DOCK_HEIGHT_STORAGE_KEY,
   readStoredCollapsed,
@@ -63,9 +65,8 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
       setLocalSessions(result?.sessions ?? [])
     } catch {
       // Keep existing local snapshot on transient scan errors.
-    } finally {
-      setLocalStatsLoaded(true)
     }
+    setLocalStatsLoaded(true)
   }, [])
 
   const activeConversation = useMemo(() => resolveActiveConversationFromTab(frontTab), [frontTab])
@@ -86,13 +87,14 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
 
   const handleToggleGuardrail = useCallback(
     async (guardrail: ContextGuardrailKind, nextEnabled: boolean) => {
-      if (togglingGuardrail || !window.api.rateLimits.toggleContextGuardrail) {
+      const toggleFn = window.api.rateLimits.toggleContextGuardrail
+      if (togglingGuardrail || !toggleFn) {
         return
       }
       setTogglingGuardrail(guardrail)
       setGuardrailError(null)
       try {
-        const result = await window.api.rateLimits.toggleContextGuardrail({
+        const result = await toggleFn({
           guardrail,
           enabled: nextEnabled,
           scope: contextScope,
@@ -104,9 +106,8 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
         await loadContextDiagnostics()
       } catch (err) {
         setGuardrailError(err instanceof Error ? err.message : '护栏切换失败。')
-      } finally {
-        setTogglingGuardrail(null)
       }
+      setTogglingGuardrail(null)
     },
     [activeConversation.sessionIds, contextScope, loadContextDiagnostics, togglingGuardrail]
   )
@@ -117,29 +118,36 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
     void loadContextDiagnostics()
   }, [fetchRateLimits, loadContextDiagnostics, loadLocalSessions])
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 15_000)
-    return () => window.clearInterval(timer)
-  }, [])
+  useEffect(
+    () =>
+      installWindowVisibilityInterval({
+        run: () => setNowMs(Date.now()),
+        intervalMs: 15_000,
+        slowWhileUnfocused: true
+      }),
+    []
+  )
 
   useEffect(() => {
     if (collapsed) {
       return
     }
     const refreshLiveStats = (): void => {
-      if (document.visibilityState !== 'visible') {
-        return
+      if (document.visibilityState === 'visible') {
+        void loadLocalSessions()
+        void loadContextDiagnostics()
       }
-      void loadLocalSessions()
-      void loadContextDiagnostics()
     }
-    const pollTimer = window.setInterval(refreshLiveStats, 45_000)
+    const stopPoll = installWindowVisibilityInterval({
+      run: refreshLiveStats,
+      intervalMs: 45_000,
+      jitterOnVisible: true,
+      slowWhileUnfocused: true
+    })
     window.addEventListener('focus', refreshLiveStats)
-    document.addEventListener('visibilitychange', refreshLiveStats)
     return () => {
-      window.clearInterval(pollTimer)
+      stopPoll()
       window.removeEventListener('focus', refreshLiveStats)
-      document.removeEventListener('visibilitychange', refreshLiveStats)
     }
   }, [collapsed, loadContextDiagnostics, loadLocalSessions])
 
@@ -155,16 +163,10 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
   }, [])
 
   const toggleCollapsed = useCallback(() => {
-    setCollapsed((prev) => {
-      const next = !prev
-      try {
-        window.localStorage.setItem(QUOTA_DOCK_COLLAPSED_STORAGE_KEY, next ? '1' : '0')
-      } catch {
-        // Ignore storage failures.
-      }
-      return next
-    })
-  }, [])
+    const next = !collapsed
+    setCollapsed(next)
+    persistQuotaDockStorageKey(QUOTA_DOCK_COLLAPSED_STORAGE_KEY, next ? '1' : '0')
+  }, [collapsed])
 
   const startHeightResize = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
@@ -191,11 +193,7 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
 
       const onMouseUp = (): void => {
         cleanup()
-        try {
-          window.localStorage.setItem(QUOTA_DOCK_HEIGHT_STORAGE_KEY, String(latestHeight))
-        } catch {
-          // Ignore storage failures.
-        }
+        persistQuotaDockStorageKey(QUOTA_DOCK_HEIGHT_STORAGE_KEY, String(latestHeight))
       }
 
       dragCleanupRef.current = cleanup
@@ -217,9 +215,10 @@ export default function QuotaDashboardPanel(): React.JSX.Element {
         loadContextDiagnostics()
       ])
       setNowMs(Date.now())
-    } finally {
-      setRefreshing(false)
+    } catch {
+      // Refresh errors are surfaced by individual store loaders.
     }
+    setRefreshing(false)
   }, [loadContextDiagnostics, loadLocalSessions, refreshRateLimits, refreshing])
 
   const cards = useMemo(
