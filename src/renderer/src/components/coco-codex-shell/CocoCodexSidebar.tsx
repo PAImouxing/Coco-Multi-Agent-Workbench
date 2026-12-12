@@ -1,11 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   normalizeMultiModelTeamWorkspace,
   type MultiModelTeamGroup
 } from '../../../../shared/orchestration/multi-model-team-groups'
-import { listAutomationsForTarget } from '@/components/automations/hosts/automation-host-client'
 import { useAppStore } from '@/store/index'
 import {
   appendEmployeeToGroup,
@@ -27,6 +26,7 @@ import { CocoSidebarRecentSection } from './CocoSidebarRecentSection'
 import { CocoSidebarCustomizeSection } from './CocoSidebarCustomizeSection'
 import { CocoSidebarSettingsSection } from './CocoSidebarSettingsSection'
 import { CocoSidebarTeamSection } from './CocoSidebarTeamSection'
+import { useCocoSidebarPipelines } from './use-coco-sidebar-pipelines'
 
 export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.JSX.Element | null {
   const sidebarCollapsed = useCocoCodexShellStore((s) => s.sidebarCollapsed)
@@ -60,6 +60,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   const setCustomAgentModalOpen = useCocoCodexShellStore((s) => s.setCustomAgentModalOpen)
   const selectedTeamMemberId = useCocoCodexShellStore((s) => s.selectedTeamMemberId)
   const setSelectedTeamMemberId = useCocoCodexShellStore((s) => s.setSelectedTeamMemberId)
+  const teamPipelines = useCocoSidebarPipelines(activeSection)
 
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
@@ -80,33 +81,9 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   const [renameTarget, setRenameTarget] = useState<CocoRecentSession | null>(null)
   const [newTeamModalOpen, setNewTeamModalOpen] = useState(false)
   const [addBotTargetGroup, setAddBotTargetGroup] = useState<MultiModelTeamGroup | null>(null)
-  const [automationSummary, setAutomationSummary] = useState<{ enabled: number; total: number }>({
-    enabled: 0,
-    total: 0
-  })
   const menuRef = useRef<HTMLDivElement | null>(null)
   const closeRepoMenu = useCallback(() => setRepoMenuOpen(false), [])
-
-  useEffect(() => {
-    if (activeSection !== 'team' && activeSection !== 'automations') {
-      return
-    }
-    let cancelled = false
-    void listAutomationsForTarget({ kind: 'local' })
-      .then((items) => {
-        if (cancelled) {
-          return
-        }
-        const enabled = items.filter((item) => item.enabled).length
-        setAutomationSummary({ enabled, total: items.length })
-      })
-      .catch(() => {
-        // 读取本机定时任务失败时保持现有计数
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [activeSection])
+  const { automationSummary } = teamPipelines
 
   const allAgents = useMemo(() => getAllCocoAgents(customAgents), [customAgents])
   const agentMap = useMemo(() => new Map(allAgents.map((a) => [a.id, a])), [allAgents])
@@ -310,11 +287,26 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
         {activeSection === 'team' || activeSection === 'automations' ? (
           <CocoSidebarTeamSection
             workspace={teamWorkspace}
-            selectedMemberId={activeSection === 'team' ? selectedTeamMemberId : null}
+            activeTeamArea={activeSection === 'team' ? teamPipelines.activeTeamArea : 'group'}
+            selectedMemberId={
+              activeSection === 'team' && teamPipelines.activeTeamArea === 'group'
+                ? selectedTeamMemberId
+                : null
+            }
+            pipelines={teamPipelines.botPipelines}
+            activePipelineId={activeSection === 'team' ? teamPipelines.activePipelineId : null}
             onOpenNewTeamModal={() => setNewTeamModalOpen(true)}
-            onSelectGroup={(groupId) => selectTeamTarget(groupId, null)}
-            onSelectMember={(groupId, memberId) => selectTeamTarget(groupId, memberId)}
-            onOpenAddBotModal={(group) => setAddBotTargetGroup(group)}
+            onSelectGroup={(id) => {
+              teamPipelines.setActiveTeamArea('group')
+              selectTeamTarget(id, null)
+            }}
+            onSelectMember={(id, mid) => {
+              teamPipelines.setActiveTeamArea('group')
+              selectTeamTarget(id, mid)
+            }}
+            onOpenAddBotModal={setAddBotTargetGroup}
+            onSelectPipeline={teamPipelines.selectPipeline}
+            onOpenNewPipelineModal={teamPipelines.openNewPipelineModal}
           />
         ) : null}
 

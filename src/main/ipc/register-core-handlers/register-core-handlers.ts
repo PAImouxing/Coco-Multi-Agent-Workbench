@@ -29,6 +29,7 @@ import { setTrustedBrowserRendererWebContentsId } from '../browser/browser-rende
 import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings/settings'
 import { registerCustomApiTokenHandlers } from '../api-tokens/custom-api-tokens-handlers'
+import { registerBotPipelineHandlers } from '../pipelines/pipeline-handlers'
 import { installFloatingWorkspaceKeybindingSync } from '../../keybindings/floating-workspace-keybinding-sync'
 import {
   registerLazySkillDeleteIpcHandlers,
@@ -126,6 +127,7 @@ export async function registerCoreHandlers(
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
     registerCustomApiTokenHandlers()
+    registerBotPipelineHandlers()
     registerLazySkillsHandlers(store, runtime)
     registerLazySkillDeleteIpcHandlers(store, runtime)
     if (automations) {

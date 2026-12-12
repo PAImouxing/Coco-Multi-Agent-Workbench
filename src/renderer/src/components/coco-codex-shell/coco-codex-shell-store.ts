@@ -7,17 +7,10 @@ import {
   persistShellSnapshot as persistSnapshot,
   type CocoAgentEntry,
   type CocoChatMessage,
-  type CocoCodexShellState,
-  type CocoRecentSession
+  type CocoCodexShellState
 } from './coco-codex-shell-types'
 import { loadInitialShellSlice } from './coco-codex-shell-persistence'
-import {
-  applyArchiveVaultSession,
-  applyDeleteSession,
-  applyHideVaultSessions,
-  applyOpenVaultSession,
-  filterVaultSessionsById
-} from './coco-vault-session-actions'
+import { createCocoShellSessionActions } from './coco-codex-shell-session-actions'
 
 export * from './coco-codex-shell-types'
 
@@ -34,6 +27,10 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   activeSection: 'chat',
   activeCustomizeTab: 'skills',
   activeSettingsTab: 'network',
+  activeTeamArea: 'group',
+  activePipelineId: null,
+  botPipelines: [],
+  newBotTeamModalOpen: false,
   selectedTeamMemberId: null,
   ...initial,
   activeDrawer: null,
@@ -52,6 +49,17 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   setActiveSection: (section) => set({ activeSection: section }),
   setActiveCustomizeTab: (tab) => set({ activeCustomizeTab: tab }),
   setActiveSettingsTab: (tab) => set({ activeSettingsTab: tab }),
+  setActiveTeamArea: (area) => set({ activeTeamArea: area }),
+  setActivePipelineId: (id) => set({ activePipelineId: id }),
+  setBotPipelines: (pipelines) =>
+    set((s) => ({
+      botPipelines: pipelines,
+      activePipelineId:
+        s.activePipelineId && pipelines.some((item) => item.id === s.activePipelineId)
+          ? s.activePipelineId
+          : (pipelines[0]?.id ?? null)
+    })),
+  setNewBotTeamModalOpen: (open) => set({ newBotTeamModalOpen: open }),
   setSelectedTeamMemberId: (memberId) => set({ selectedTeamMemberId: memberId }),
 
   addAttachedFile: (file) => {
@@ -154,146 +162,5 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     persistSnapshot(get())
   },
 
-  createSession: (input) => {
-    const session: CocoRecentSession = {
-      id: `session-${Date.now()}`,
-      title: input?.title?.trim() || '新对话',
-      agentId: get().activeAgentId,
-      worktreeId: input?.worktreeId,
-      branch: input?.branch,
-      updatedAt: Date.now()
-    }
-    set((s) => ({
-      recentSessions: [session, ...s.recentSessions].slice(0, 40),
-      activeSessionId: session.id,
-      activeSection: 'chat',
-      activeDrawer: null
-    }))
-    persistSnapshot(get())
-    return session
-  },
-  openVaultSession: (vaultSession, mappedAgentId) => {
-    set(() => applyOpenVaultSession(vaultSession, mappedAgentId))
-    persistSnapshot(get())
-  },
-  archiveVaultSession: (vaultSession, mappedAgentId, label) => {
-    set((s) =>
-      applyArchiveVaultSession(
-        s.recentSessions,
-        s.activeSessionId,
-        s.activeDrawer,
-        vaultSession,
-        mappedAgentId,
-        label
-      )
-    )
-    persistSnapshot(get())
-  },
-  hideVaultSessions: (keys) => {
-    const next = applyHideVaultSessions(
-      get().hiddenVaultKeys,
-      get().vaultSessions,
-      get().activeSessionId,
-      get().activeDrawer,
-      keys
-    )
-    if (!next) {
-      return
-    }
-    set(next)
-    persistSnapshot(get())
-  },
-  setShowExternalVaultHistory: (show) =>
-    persist(() => set({ showExternalVaultHistory: show }), get),
-  toggleExternalVaultHistory: () =>
-    persist(() => set((s) => ({ showExternalVaultHistory: !s.showExternalVaultHistory })), get),
-  selectSession: (sessionId) => {
-    const found = get().recentSessions.find((item) => item.id === sessionId)
-    set((s) => ({
-      activeSessionId: sessionId,
-      activeSection: 'chat',
-      activeAgentId: found ? found.agentId : s.activeAgentId
-    }))
-    persistSnapshot(get())
-  },
-  renameSession: (sessionId, title) => {
-    const clean = title.trim()
-    if (!clean) {
-      return
-    }
-    persist(
-      () =>
-        set((s) => ({
-          recentSessions: s.recentSessions.map((i) =>
-            i.id === sessionId ? { ...i, title: clean } : i
-          )
-        })),
-      get
-    )
-  },
-  archiveSession: (sessionId) =>
-    persist(
-      () =>
-        set((s) => ({
-          recentSessions: s.recentSessions.map((i) =>
-            i.id === sessionId ? { ...i, archived: true } : i
-          ),
-          activeSessionId: s.activeSessionId === sessionId ? null : s.activeSessionId,
-          activeDrawer: s.activeSessionId === sessionId ? null : s.activeDrawer
-        })),
-      get
-    ),
-  restoreSession: (sessionId) => {
-    const found = get().recentSessions.find((item) => item.id === sessionId)
-    persist(
-      () =>
-        set((s) => ({
-          recentSessions: s.recentSessions.map((i) =>
-            i.id === sessionId ? { ...i, archived: false, updatedAt: Date.now() } : i
-          ),
-          activeSessionId: sessionId,
-          activeAgentId: found ? found.agentId : s.activeAgentId,
-          activeSection: 'chat'
-        })),
-      get
-    )
-  },
-  deleteSession: (sessionId) =>
-    persist(
-      () =>
-        set((s) =>
-          applyDeleteSession(s.recentSessions, s.messagesBySession, s.activeSessionId, sessionId)
-        ),
-      get
-    ),
-  removeVaultSessionById: (vaultId) =>
-    set((s) => ({ vaultSessions: filterVaultSessionsById(s.vaultSessions, vaultId) })),
-  bindSessionNativeTab: (sessionId, nativeTabId) =>
-    persist(
-      () =>
-        set((s) => ({
-          recentSessions: s.recentSessions.map((i) =>
-            i.id === sessionId ? { ...i, nativeTabId } : i
-          )
-        })),
-      get
-    ),
-  bindSessionPtyTab: (sessionId, ptyTabId) =>
-    persist(
-      () =>
-        set((s) => ({
-          recentSessions: s.recentSessions.map((i) => (i.id === sessionId ? { ...i, ptyTabId } : i))
-        })),
-      get
-    ),
-  markSessionPtyStarted: (sessionId) =>
-    persist(
-      () =>
-        set((s) => ({
-          recentSessions: s.recentSessions.map((i) =>
-            i.id === sessionId ? { ...i, ptyStarted: true } : i
-          )
-        })),
-      get
-    )
+  ...createCocoShellSessionActions(set, get)
 }))

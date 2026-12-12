@@ -12,6 +12,7 @@ import { CocoCodexComposer } from './CocoCodexComposer'
 import { CocoChatMessagesList } from './CocoChatMessagesList'
 import { CocoEmbeddedNativeChat, findStructuredTabById } from './CocoEmbeddedNativeChat'
 import { CocoShellTopbar } from './CocoShellTopbar'
+import { CocoShellSubView } from './CocoShellSubView'
 import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
 import { CocoCommandPalette } from './CocoCommandPalette'
 import { getAllCocoAgents, useCocoCodexShellStore } from './coco-codex-shell-store'
@@ -39,18 +40,6 @@ const RightSidebar = lazy(() => import('@/components/right-sidebar/RightSidebar'
 const CocoCustomAgentDialog = lazy(() =>
   import('./CocoCustomAgentDialog').then((m) => ({ default: m.CocoCustomAgentDialog }))
 )
-const CocoTeamRoomView = lazy(() =>
-  import('./CocoTeamRoomView').then((m) => ({ default: m.CocoTeamRoomView }))
-)
-const CocoCustomizeView = lazy(() =>
-  import('./CocoCustomizeView').then((m) => ({ default: m.CocoCustomizeView }))
-)
-const CocoAutomationsView = lazy(() =>
-  import('./CocoAutomationsView').then((m) => ({ default: m.CocoAutomationsView }))
-)
-const CocoSettingsView = lazy(() =>
-  import('./CocoSettingsView').then((m) => ({ default: m.CocoSettingsView }))
-)
 const HealthCenterPage = lazy(() => import('@/components/health-center/HealthCenterPage'))
 
 export function CocoCodexShell(props: {
@@ -61,6 +50,7 @@ export function CocoCodexShell(props: {
   const activeSection = useCocoCodexShellStore((s) => s.activeSection)
   const activeCustomizeTab = useCocoCodexShellStore((s) => s.activeCustomizeTab)
   const activeSettingsTab = useCocoCodexShellStore((s) => s.activeSettingsTab)
+  const activeTeamArea = useCocoCodexShellStore((s) => s.activeTeamArea)
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
   const sidebarCollapsed = useCocoCodexShellStore((s) => s.sidebarCollapsed)
   const sidebarWidth = useCocoCodexShellStore((s) => s.sidebarWidth)
@@ -285,7 +275,7 @@ export function CocoCodexShell(props: {
           data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}
         >
           <main className="coco-v2-canvas">
-            {!showHealthCenter ? (
+            {!showHealthCenter && !(activeSection === 'team' && activeTeamArea === 'pipeline') ? (
               <CocoShellTopbar
                 activeSection={activeSection}
                 activeCustomizeTab={activeCustomizeTab}
@@ -367,28 +357,13 @@ export function CocoCodexShell(props: {
                   )
                 ) : null}
 
-                {!showHealthCenter && activeSection === 'team' ? (
-                  <Suspense fallback={null}>
-                    <CocoTeamRoomView
-                      onOpenDiff={execution.handleToggleDiff}
-                      onOpenTerminal={() => execution.handleOpenTerminal(true)}
-                    />
-                  </Suspense>
-                ) : null}
-                {!showHealthCenter && activeSection === 'automations' ? (
-                  <Suspense fallback={null}>
-                    <CocoAutomationsView />
-                  </Suspense>
-                ) : null}
-                {!showHealthCenter && activeSection === 'customize' ? (
-                  <Suspense fallback={null}>
-                    <CocoCustomizeView />
-                  </Suspense>
-                ) : null}
-                {!showHealthCenter && activeSection === 'settings' ? (
-                  <Suspense fallback={null}>
-                    <CocoSettingsView />
-                  </Suspense>
+                {!showHealthCenter && activeSection !== 'chat' ? (
+                  <CocoShellSubView
+                    activeSection={activeSection}
+                    activeTeamArea={activeTeamArea}
+                    onOpenDiff={execution.handleToggleDiff}
+                    onOpenTerminal={() => execution.handleOpenTerminal(true)}
+                  />
                 ) : null}
               </div>
 

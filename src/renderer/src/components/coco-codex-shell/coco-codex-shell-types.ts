@@ -3,6 +3,7 @@ import type {
   AiVaultSession
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { BotPipelineDefinition } from '../../../../shared/pipelines/pipeline-types'
 import type { CocoSettingsTabId } from './coco-settings-helper'
 
 export const DEFAULT_MODEL_SENTINEL = '__cli_default__'
@@ -23,6 +24,7 @@ export function clampCocoSidebarWidth(width: number, viewportWidth?: number): nu
 }
 
 export type CocoShellSection = 'chat' | 'team' | 'automations' | 'customize' | 'settings'
+export type CocoTeamArea = 'group' | 'pipeline'
 export type CocoCustomizeTabId = 'skills' | 'plugins'
 export type CocoAgentKind = 'cli' | 'web'
 export type CocoAgentIconKind = 'claude' | 'codex' | 'antigravity' | 'gemini' | 'custom'
@@ -98,6 +100,10 @@ export type CocoCodexShellState = {
   activeSection: CocoShellSection
   activeCustomizeTab: CocoCustomizeTabId
   activeSettingsTab: CocoSettingsTabId
+  activeTeamArea: CocoTeamArea
+  activePipelineId: string | null
+  botPipelines: BotPipelineDefinition[]
+  newBotTeamModalOpen: boolean
   selectedTeamMemberId: string | null
   sidebarCollapsed: boolean
   sidebarWidth: number
@@ -123,6 +129,10 @@ export type CocoCodexShellState = {
   setActiveSection: (section: CocoShellSection) => void
   setActiveCustomizeTab: (tab: CocoCustomizeTabId) => void
   setActiveSettingsTab: (tab: CocoSettingsTabId) => void
+  setActiveTeamArea: (area: CocoTeamArea) => void
+  setActivePipelineId: (id: string | null) => void
+  setBotPipelines: (pipelines: BotPipelineDefinition[]) => void
+  setNewBotTeamModalOpen: (open: boolean) => void
   setSelectedTeamMemberId: (memberId: string | null) => void
   toggleSidebarCollapsed: () => void
   setSidebarWidth: (width: number) => void

@@ -1,0 +1,85 @@
+import { dialog, ipcMain } from 'electron'
+import { getBotPipelineService } from '../../pipelines/pipeline-service'
+import type { CustomCliAgentHint } from '../../pipelines/pipeline-model-catalog'
+import type { BotPipelineDefinition } from '../../../shared/pipelines/pipeline-types'
+
+export function registerBotPipelineHandlers(): void {
+  ipcMain.handle('pipelines:list', () => getBotPipelineService().listDefinitions())
+  ipcMain.handle('pipelines:save', (_event, definition: BotPipelineDefinition) =>
+    getBotPipelineService().saveDefinition(definition)
+  )
+  ipcMain.handle('pipelines:delete', (_event, id: string) =>
+    getBotPipelineService().deleteDefinition(id)
+  )
+  ipcMain.handle('pipelines:listRuns', (_event, pipelineId?: string) =>
+    getBotPipelineService().listRuns(pipelineId)
+  )
+  ipcMain.handle('pipelines:catalog', (_event, customAgents?: readonly CustomCliAgentHint[]) =>
+    getBotPipelineService().getCatalog(customAgents)
+  )
+  ipcMain.handle(
+    'pipelines:preflight',
+    (
+      _event,
+      args: { definition: BotPipelineDefinition; customAgents?: readonly CustomCliAgentHint[] }
+    ) => getBotPipelineService().preflight(args.definition, args.customAgents)
+  )
+  ipcMain.handle(
+    'pipelines:startRun',
+    (
+      _event,
+      args: { definition: BotPipelineDefinition; customAgents?: readonly CustomCliAgentHint[] }
+    ) => getBotPipelineService().startRun(args.definition, args.customAgents)
+  )
+  ipcMain.handle(
+    'pipelines:resumeRun',
+    (
+      _event,
+      args: {
+        runId: string
+        definition: BotPipelineDefinition
+        customAgents?: readonly CustomCliAgentHint[]
+      }
+    ) => getBotPipelineService().resumeRun(args.runId, args.definition, args.customAgents)
+  )
+  ipcMain.handle(
+    'pipelines:rejectAndRerun',
+    (
+      _event,
+      args: {
+        runId: string
+        definition: BotPipelineDefinition
+        feedback: string
+        customAgents?: readonly CustomCliAgentHint[]
+      }
+    ) =>
+      getBotPipelineService().rejectAndRerun(
+        args.runId,
+        args.definition,
+        args.feedback,
+        args.customAgents
+      )
+  )
+  ipcMain.handle('pipelines:stopRun', (_event, runId: string) =>
+    getBotPipelineService().stopRun(runId)
+  )
+  ipcMain.handle('pipelines:approveDiff', (_event, runId: string) =>
+    getBotPipelineService().approveAndApplyDiff(runId)
+  )
+  ipcMain.handle('pipelines:keepBranch', (_event, runId: string) =>
+    getBotPipelineService().keepRunBranch(runId)
+  )
+  ipcMain.handle('pipelines:discardDiff', (_event, runId: string) =>
+    getBotPipelineService().discardRunDiff(runId)
+  )
+  ipcMain.handle('pipelines:readArtifact', (_event, args: { runId: string; fileName: string }) =>
+    getBotPipelineService().readArtifact(args.runId, args.fileName)
+  )
+  ipcMain.handle('pipelines:pickProjectDir', async () => {
+    const result = await dialog.showOpenDialog({
+      properties: ['openDirectory'],
+      title: '选择 Bot 团队目标工作目录'
+    })
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  })
+}

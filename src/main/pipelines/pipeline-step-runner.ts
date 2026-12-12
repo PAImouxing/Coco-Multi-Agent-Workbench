@@ -1,0 +1,187 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { CustomApiTokenStore } from '../api-tokens/custom-api-token-store'
+import type { StepOutcomeInput } from '../../shared/pipelines/pipeline-state-machine'
+import type {
+  BotPipelineDefinition,
+  BotPipelineStep,
+  PipelineFailureClass,
+  PipelineModelOption,
+  PipelineRunRecord
+} from '../../shared/pipelines/pipeline-types'
+import { runPipelineApiTokenStep, type PipelineFetchImpl } from './pipeline-api-executor'
+import { runPipelineCliStep } from './pipeline-cli-executor'
+
+export type PipelineAgentStepRunner = (params: {
+  step: BotPipelineStep
+  model: PipelineModelOption
+  workDir: string
+  artifactsDir: string
+  prompt: string
+  signal: AbortSignal
+}) => Promise<{
+  ok: boolean
+  outputText: string
+  logTail: string
+  exitCode?: number | null
+  durationMs: number
+  failureClass: PipelineFailureClass | null
+  errorMessage: string | null
+}>
+
+export function buildPipelineStepPrompt(params: {
+  definition: BotPipelineDefinition
+  step: BotPipelineStep
+  run: PipelineRunRecord
+  artifactsDir: string
+}): string {
+  const { definition, step, run, artifactsDir } = params
+  const sections: string[] = [
+    `# 本次任务目标\n${definition.goal.trim() || definition.name}`,
+    `# 当前步骤：${step.name}（权限：${step.permission === 'workspace-write' ? '隔离沙箱写码' : '只读分析'}）\n${step.prompt.trim() || step.description}`
+  ]
+
+  for (const artifactName of step.inputArtifacts) {
+    const filePath = join(artifactsDir, artifactName)
+    if (existsSync(filePath)) {
+      try {
+        sections.push(
+          `# 输入契约文件：${artifactName}\n${readFileSync(filePath, 'utf8').slice(0, 24_000)}`
+        )
+      } catch {
+        // Skip unreadable artifact
+      }
+    }
+  }
+
+  const failedGate = run.steps
+    .toReversed()
+    .find((item) => item.kind === 'shell' && item.logTail && run.retryNotice)
+  if (step.permission === 'workspace-write' && run.retryNotice && failedGate) {
+    sections.push(
+      `# 上一轮门禁失败反馈（请针对性修复，不要做无关改动）\n${run.retryNotice}\n\n\`\`\`\n${failedGate.logTail.slice(-6000)}\n\`\`\``
+    )
+  }
+
+  if (step.permission === 'workspace-write' && run.rejectionFeedback) {
+    sections.push(`# 人工审阅打回意见（请按以下要求调整实现）\n${run.rejectionFeedback}`)
+  }
+
+  return sections.join('\n\n')
+}
+
+export async function executePipelineAgentStep(params: {
+  step: BotPipelineStep
+  model: PipelineModelOption
+  workDir: string
+  artifactsDir: string
+  prompt: string
+  signal: AbortSignal
+  tokenStore: CustomApiTokenStore
+  fetchImpl?: PipelineFetchImpl
+  customAgentRunner?: PipelineAgentStepRunner
+}): Promise<StepOutcomeInput> {
+  if (params.customAgentRunner) {
+    const res = await params.customAgentRunner({
+      step: params.step,
+      model: params.model,
+      workDir: params.workDir,
+      artifactsDir: params.artifactsDir,
+      prompt: params.prompt,
+      signal: params.signal
+    })
+    if (!res.ok) {
+      return {
+        ok: false,
+        failureClass: res.failureClass ?? 'agent_error',
+        errorMessage: res.errorMessage ?? '代理步骤执行失败',
+        exitCode: res.exitCode ?? null,
+        durationMs: res.durationMs,
+        logTail: res.logTail
+      }
+    }
+    const artifactPath = join(params.artifactsDir, params.step.outputArtifact)
+    writeFileSync(artifactPath, res.outputText, 'utf8')
+    return {
+      ok: true,
+      exitCode: res.exitCode ?? 0,
+      durationMs: res.durationMs,
+      outputArtifactPath: artifactPath,
+      outputPreview: res.outputText.slice(0, 2000),
+      logTail: res.logTail
+    }
+  }
+
+  if (params.model.channel === 'api-token') {
+    const token = params.model.tokenId ? params.tokenStore.resolveById(params.model.tokenId) : null
+    if (!token) {
+      return {
+        ok: false,
+        failureClass: 'auth_blocked',
+        errorMessage: '无法解密所选自定义 API 令牌，请在「设置 → 代理与 API Key」检查令牌状态。',
+        durationMs: 0
+      }
+    }
+    const res = await runPipelineApiTokenStep({
+      token,
+      modelOverride: params.step.modelOverride || params.model.modelName,
+      permission: params.step.permission,
+      workDir: params.workDir,
+      prompt: params.prompt,
+      timeoutSec: params.step.timeoutSec,
+      signal: params.signal,
+      fetchImpl: params.fetchImpl
+    })
+    if (!res.ok) {
+      return {
+        ok: false,
+        failureClass: res.failureClass ?? 'agent_error',
+        errorMessage: res.errorMessage ?? 'API 令牌步骤执行失败',
+        durationMs: res.durationMs,
+        logTail: res.logTail
+      }
+    }
+    const artifactPath = join(params.artifactsDir, params.step.outputArtifact)
+    writeFileSync(artifactPath, res.outputText, 'utf8')
+    return {
+      ok: true,
+      exitCode: 0,
+      durationMs: res.durationMs,
+      outputArtifactPath: artifactPath,
+      outputPreview: res.outputText.slice(0, 2000),
+      logTail: res.logTail
+    }
+  }
+
+  const res = await runPipelineCliStep({
+    cliId: params.model.cliId || 'custom-cli',
+    cliCommand: params.model.cliCommand || params.model.provider,
+    permission: params.step.permission,
+    cwd: params.workDir,
+    artifactsDir: params.artifactsDir,
+    stepId: params.step.id,
+    prompt: params.prompt,
+    timeoutSec: params.step.timeoutSec,
+    signal: params.signal
+  })
+  if (!res.ok) {
+    return {
+      ok: false,
+      failureClass: res.failureClass ?? 'agent_error',
+      errorMessage: res.errorMessage ?? 'CLI 步骤执行失败',
+      exitCode: res.exitCode,
+      durationMs: res.durationMs,
+      logTail: res.logTail
+    }
+  }
+  const artifactPath = join(params.artifactsDir, params.step.outputArtifact)
+  writeFileSync(artifactPath, res.outputText, 'utf8')
+  return {
+    ok: true,
+    exitCode: 0,
+    durationMs: res.durationMs,
+    outputArtifactPath: artifactPath,
+    outputPreview: res.outputText.slice(0, 2000),
+    logTail: res.logTail
+  }
+}

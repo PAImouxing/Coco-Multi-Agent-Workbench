@@ -5,9 +5,10 @@ import type {
   MultiModelTeamWorkspaceState,
   TeamBotEmployee
 } from '../../../../shared/orchestration/multi-model-team-groups'
+import type { BotPipelineDefinition } from '../../../../shared/pipelines/pipeline-types'
 import { CocoAgentIconById } from './CocoAgentIcons'
 import { CocoBotAvatar } from './CocoBotAvatar'
-import { COCO_TEAM_COMMANDER_FALLBACK_ID } from './coco-codex-shell-types'
+import { COCO_TEAM_COMMANDER_FALLBACK_ID, type CocoTeamArea } from './coco-codex-shell-types'
 
 function resolveMemberShortTag(emp: TeamBotEmployee): string {
   if (emp.roleTag?.trim()) {
@@ -27,19 +28,29 @@ function resolveMemberShortTag(emp: TeamBotEmployee): string {
 
 export function CocoSidebarTeamSection(props: {
   workspace: MultiModelTeamWorkspaceState
+  activeTeamArea: CocoTeamArea
   selectedMemberId: string | null
+  pipelines: readonly BotPipelineDefinition[]
+  activePipelineId: string | null
   onOpenNewTeamModal: () => void
   onSelectGroup: (groupId: string) => void
   onSelectMember: (groupId: string, memberId: string) => void
   onOpenAddBotModal: (group: MultiModelTeamGroup) => void
+  onSelectPipeline: (pipelineId: string) => void
+  onOpenNewPipelineModal: () => void
 }): React.JSX.Element {
   const {
     workspace,
+    activeTeamArea,
     selectedMemberId,
+    pipelines,
+    activePipelineId,
     onOpenNewTeamModal,
     onSelectGroup,
     onSelectMember,
-    onOpenAddBotModal
+    onOpenAddBotModal,
+    onSelectPipeline,
+    onOpenNewPipelineModal
   } = props
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(() =>
     workspace.activeGroupId ? { [workspace.activeGroupId]: true } : {}
@@ -62,19 +73,23 @@ export function CocoSidebarTeamSection(props: {
 
   return (
     <>
-      <button type="button" className="coco-v2-add-agent-btn" onClick={onOpenNewTeamModal}>
-        <Plus size={14} strokeWidth={1.8} />
-        <span>新建协同群组</span>
-      </button>
-      <div className="coco-v2-section-label">
-        <span>多 Bot 协同群组</span>
-        <span>{workspace.groups.length}</span>
+      <div className="coco-v2-bt-side-head">
+        <span>多模型协作群组（{workspace.groups.length}）</span>
+        <button
+          type="button"
+          className="coco-v2-bt-side-add"
+          title="新建多模型协作群组"
+          aria-label="新建多模型协作群组"
+          onClick={onOpenNewTeamModal}
+        >
+          <Plus size={13} strokeWidth={2} />
+        </button>
       </div>
       {workspace.groups.length === 0 ? (
-        <div className="coco-v2-popover-note">当前暂无协同群组，点击上方按钮新建。</div>
+        <div className="coco-v2-popover-note">当前暂无协作群组，点击上方 + 新建。</div>
       ) : (
         workspace.groups.map((group) => {
-          const isSelected = group.id === workspace.activeGroupId
+          const isSelected = activeTeamArea === 'group' && group.id === workspace.activeGroupId
           const isOpen = Boolean(expandedIds[group.id])
           const members = group.memberEmployeeIds
             .map((id) => employeeMap.get(id))
@@ -188,6 +203,48 @@ export function CocoSidebarTeamSection(props: {
             </div>
           )
         })
+      )}
+
+      <div className="coco-v2-bt-side-divider" />
+      <div className="coco-v2-bt-side-head">
+        <span>Bot 团队（{pipelines.length}）</span>
+        <button
+          type="button"
+          className="coco-v2-bt-side-add"
+          title="新建 Bot 团队（独立无状态机械流水线）"
+          aria-label="新建 Bot 团队"
+          onClick={onOpenNewPipelineModal}
+        >
+          <Plus size={13} strokeWidth={2} />
+        </button>
+      </div>
+      {pipelines.length === 0 ? (
+        <button
+          type="button"
+          className="coco-v2-bt-side-item"
+          data-active={activeTeamArea === 'pipeline' ? 'true' : 'false'}
+          onClick={onOpenNewPipelineModal}
+        >
+          <span className="coco-v2-status-dot" data-ready="false" />
+          <span className="coco-v2-bt-side-item-name">新建首条机械流水线…</span>
+        </button>
+      ) : (
+        pipelines.map((pipe) => (
+          <button
+            key={pipe.id}
+            type="button"
+            className="coco-v2-bt-side-item"
+            data-active={
+              activeTeamArea === 'pipeline' && activePipelineId === pipe.id ? 'true' : 'false'
+            }
+            title={`${pipe.name}（${pipe.steps.length} 步）`}
+            onClick={() => onSelectPipeline(pipe.id)}
+          >
+            <span className="coco-v2-status-dot" data-ready={pipe.projectDir ? 'true' : 'false'} />
+            <span className="coco-v2-bt-side-item-name">{pipe.name}</span>
+            <span className="coco-v2-bt-side-item-meta">{pipe.steps.length}步</span>
+          </button>
+        ))
       )}
     </>
   )
