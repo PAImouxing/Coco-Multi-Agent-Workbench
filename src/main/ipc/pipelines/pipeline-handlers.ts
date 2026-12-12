@@ -1,9 +1,15 @@
 import { dialog, ipcMain } from 'electron'
 import { getCrossModelReviewService } from '../../pipelines/cross-model-review-service'
 import { getBotPipelineService } from '../../pipelines/pipeline-service'
+import { getTaskCenterStore } from '../../task-center/task-center-store'
 import type { CustomCliAgentHint } from '../../pipelines/pipeline-model-catalog'
 import type { CrossModelReviewRequest } from '../../../shared/pipelines/cross-model-review-types'
 import type { BotPipelineDefinition } from '../../../shared/pipelines/pipeline-types'
+import type {
+  TaskManualLinkRequest,
+  TaskManualUnlinkRequest,
+  TaskRecordEventInput
+} from '../../../shared/task-center/task-center-types'
 
 export function registerBotPipelineHandlers(): void {
   ipcMain.handle('pipelines:list', () => getBotPipelineService().listDefinitions())
@@ -98,7 +104,22 @@ export function registerBotPipelineHandlers(): void {
   ipcMain.handle('pipelines:listCrossModelReviews', (_event, sessionKey?: string) =>
     getCrossModelReviewService().listReviews(sessionKey)
   )
-  ipcMain.handle('pipelines:hasWorkspaceGitDiff', (_event, workDir: string) =>
-    getCrossModelReviewService().hasWorkspaceGitDiff(workDir)
+  ipcMain.handle('pipelines:beginReviewTurn', (_event, workDir: string) =>
+    getCrossModelReviewService().beginReviewTurn(workDir)
+  )
+  ipcMain.handle('pipelines:hasWorkspaceGitDiff', (_event, workDir: string, baselineId?: string) =>
+    getCrossModelReviewService().hasWorkspaceGitDiff(workDir, baselineId)
+  )
+  ipcMain.handle('pipelines:listTaskCenter', (_event, options?: { checkLiveVersions?: boolean }) =>
+    getTaskCenterStore().listSnapshot(options)
+  )
+  ipcMain.handle('pipelines:recordTaskEvidence', (_event, input: TaskRecordEventInput) =>
+    getTaskCenterStore().recordEvent(input)
+  )
+  ipcMain.handle('pipelines:linkTaskSession', (_event, request: TaskManualLinkRequest) =>
+    getTaskCenterStore().linkSessionManually(request)
+  )
+  ipcMain.handle('pipelines:unlinkTaskSession', (_event, request: TaskManualUnlinkRequest) =>
+    getTaskCenterStore().unlinkSessionManually(request)
   )
 }

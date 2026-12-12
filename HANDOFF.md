@@ -1,15 +1,13 @@
 # Coco 热交接卡（开局唯一必读，硬上限 ≤ 4 KB）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-11` | 基线：`v1.4` | 状态：`#100`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-11` | 基线：`v1.4` | 状态：`#103`
 
 ## 1. 当前状态快照
 
-- **版本与工作区**：线上为 **`v1.2.21`（Latest，`PAImouxing/Coco-Releases`）**，本机已装 **`1.2.21`**；`coco/main` 已推至 **`840773d68ab`**（含方案 A+B+C，工作区干净）；旧壁纸在 `git stash`。
-- **本轮落地与发布（`#100` / 方案 A+B+C 统一发版 `v1.2.21`）**：
-  - **方案 C（`9a73a70aa58`，单聊一键跨模型评审 + 三档零点击托管）**：零重复复用 A+B `executePipelineAgentStep` 与只读护栏（`cross-model-review-types/rules/prompt/git/service`，全异步 `fs/promises` + 零 `as` 断言 + 4K/16K/8K 上下文裁剪 + 单并发锁 + `AbortController` 取消）；上游 `NativeChatStructuredSession.tsx` 零改动，通过嵌入桥接注入消息行评审图标与顶栏动态把关 chip（兼兜底 PTY/工作区 `git diff`）。
-  - **三档托管与熔断**：支持「手动点审 / 智能护航（默认）/ 全自动托管」——本地 0 Token 规则仅在代码改动或长方案时触发异模型只读评审；智能护航遇 P0/P1 自动备好修补草稿，全自动托管遇 P0/P1 自动打回主模型修补硬限 1 轮防死循环；干净 Windows 单引擎自动暂停托管并提示配置第 2 模型。
-  - **验真与发版（`840773d68ab`）**：原型四态实拍 + Vitest 6 套 27/27 + `check:code-quality:changed` + `oxlint` 0 错 + 双端 typecheck 0 错 + `coco-silent-gate --full --online` 全绿；`build:win` 全量构建通过（`161,155,632 B`），静默覆盖装机 `1.2.21` 并发布 `Coco-Releases v1.2.21`。
-- **下一步**：真机日常使用验真 `v1.2.21`（方案 A+B+C），按需规划下一迭代功能或缺陷修复。
+- **基线** 正式版 v1.2.21，`main`/`coco/main` 指向 `debfb5eae00`（#100 收口），旧壁纸在 stash。工作区保留 B+C 全部未提交改动及 `.codex/coco-rules.md`，未提交、安装、打包或推送。
+- **B 完整窗口闭环** 查明 `ERR_CONNECTION_REFUSED` 因 `dev-serve-config.ts` 仅设 `ORCA_DEV_RENDERER_PORT` 时启用 `host: '127.0.0.1'`，已改为 `serve` 默认绑定 `127.0.0.1`。隔离 `run-electron-vite-dev.mjs` 已完成 B 四态完整 Electron 只读实拍并读图（`.tmp/b-electron-live-grid.jpg`，零报错）。
+- **本轮 #103（C 正式封装）** 用户拍板 C 原型、方案 A、左 Rail 入口及 `dev-serve-config.ts` 修复后已本机封装：共享类型与纯状态机（`src/shared/task-center/`）、全异步轻索引与只读 Git 指纹（`src/main/task-center/`，`node:fs/promises` + `@orca/process-host`，无 Git/非 Git 静默降级范围未知）、4 个只读/关联 IPC、评审/工作流/单聊被动脱敏采集，以及纯净浅色 `CocoTaskCenterView`（无原型数据/场景菜单，打开刷新零模型与调度）。
+- **验证** 定向 Vitest（`--maxWorkers=1`，`task-center` 9 + 评审回归 8 = 17/17）全绿；正式任务中心四态隔离 Electron 实拍读图通过（`.tmp/c-electron-live-grid.jpg`，零报错，已清临时索引与进程）；`check:changed --maxWorkers=1` 的 `format`、`oxlint`、`oxlint-design-system`、4 端 `typecheck`、`unit tests` 及 `changed-code quality`（复验 0 findings）均通过，C 在 14 项存量债务中 0 回归（未改基线绕过）。
 
 ## 2. 本项目核心红线（详见 `AGENTS.md`）
 
@@ -23,14 +21,13 @@
 
 ## 3. 速查命令与指针
 
-- **静音门禁(首选)**：`node config/scripts/preflight/coco-silent-gate.mjs`（收口加 `--full` 聚合全检；`pnpm run gate:coco`）；**多态拼图实拍**：`node config/scripts/preflight/coco-visual-grid.mjs`（`--preset=core|bot-team|subpages` 或 `--images=...` 拼成 1 图单读）
+- **静音门禁(首选)**：`node config/scripts/preflight/coco-silent-gate.mjs`（收口另跑 `corepack pnpm check:changed --maxWorkers=1`）；**多态拼图实拍**：`node config/scripts/preflight/coco-visual-grid.mjs`（`--preset=core|bot-team|subpages` 或 `--images=...` 拼成 1 图单读）
 - **单跑兜底**：`node config/scripts/compliance/coco-compliance-check.mjs --online`；`node .project-memory/compact-memory.mjs --check --strict`
 - **打包装机**：导 `vcvars64.bat` 与 `pnpm.cmd` shim 后 `pnpm run build:win`；停 `*\Programs\coco\*` 后 `dist\coco-windows-setup.exe /S`。
 
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先读 D:\软件\coco\HANDOFF.md（禁预载归档），首行标「已核验 HANDOFF（Coco #100）」，守防封 ToS、严禁用 Coco 客户端向真实代理发对话/派真实子代理测试（研发用 research(flash) 瘦调研，原型拍板后切窗保额度）、干净 Windows 视角与全局三卡口。
-进度：线上与本机均为 v1.2.21（PAImouxing/Coco-Releases Latest，coco/main 已推至 840773d68ab + #100 收口），已统一交付方案 A+B+C（TS 原生 ACP 14 CLI 注册表 + CLI 只读护栏 + 单聊三档零点击跨模型评审与 1 轮熔断）。
-下一步：由我提出下一轮新需求或真机反馈修复。
+请先读 D:\软件\coco\AGENTS.md 和 HANDOFF.md，首行标「已核验 HANDOFF（Coco #103）」。禁预载归档，禁碰正式版 Orca，守 2026 防封 ToS 和干净 Windows 视角。严禁用 Coco 客户端向真实 AI 发对话或派真实子代理测试，仅 Vitest、Mock、静态门禁和不发消息的只读实拍。
+B 完整 Electron 实拍与 C 任务中心本机封装已完成（保留全部未提交更改与 .codex/coco-rules.md）。实拍见 .tmp/b-electron-live-grid.jpg 与 .tmp/c-electron-live-grid.jpg，C 零新增门禁回归，跨仓 14 项存量债务未改基线。当前未提交、安装、打包或推送，待确认下一步。
 ```

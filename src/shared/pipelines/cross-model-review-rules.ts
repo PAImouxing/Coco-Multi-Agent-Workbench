@@ -35,8 +35,15 @@ export function normalizeReviewEngineFamily(raw: string | undefined | null): str
   return value.replace(/[^a-z0-9]+/g, '')
 }
 
+function knownModelFamily(name?: string): string {
+  return name && ENGINE_FAMILY_ALIASES.some(([pattern]) => pattern.test(name))
+    ? normalizeReviewEngineFamily(name)
+    : ''
+}
+
 export function getModelEngineFamily(model: PipelineModelOption): string {
   return (
+    knownModelFamily(model.modelName) ||
     normalizeReviewEngineFamily(model.cliId) ||
     normalizeReviewEngineFamily(model.provider) ||
     normalizeReviewEngineFamily(model.modelName) ||
@@ -47,10 +54,12 @@ export function getModelEngineFamily(model: PipelineModelOption): string {
 export function selectCrossModelReviewer(params: {
   models: readonly PipelineModelOption[]
   authorAgentId: string
+  authorModelName?: string
   preferredModelId?: string
 }): CrossModelReviewerSelection {
   const candidates = params.models.filter((m) => m.available && m.channel !== 'web')
-  const authorFamily = normalizeReviewEngineFamily(params.authorAgentId)
+  const authorFamily =
+    knownModelFamily(params.authorModelName) || normalizeReviewEngineFamily(params.authorAgentId)
   const families = new Set(candidates.map((m) => getModelEngineFamily(m)).filter(Boolean))
 
   if (params.preferredModelId) {

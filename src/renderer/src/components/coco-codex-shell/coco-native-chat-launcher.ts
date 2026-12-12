@@ -211,15 +211,19 @@ export function dispatchCustomCliPtyInput(args: {
 export async function resumeVaultSessionInNativeChat(
   vaultSession: AiVaultSession,
   worktreeId: string
-): Promise<'structured' | 'terminal-only'> {
+): Promise<string | null> {
   if (!adoptsCliConversations(vaultSession.agent)) {
     return 'terminal-only'
   }
-  await resumeAiVaultSessionInNewChat(
-    vaultSession,
-    vaultSession.agent,
-    worktreeId,
-    createNonSecureContextUuid()
-  )
-  return 'structured'
+  const agent = vaultSession.agent
+  return new Promise((accept, reject) => {
+    void resumeAiVaultSessionInNewChat(
+      vaultSession,
+      agent,
+      worktreeId,
+      createNonSecureContextUuid(),
+      undefined,
+      (settlement) => accept(settlement?.kind === 'structured' ? settlement.sessionId : null)
+    ).catch(reject)
+  })
 }

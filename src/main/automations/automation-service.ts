@@ -1,12 +1,8 @@
+import { checkManualRun, stopFailedSchedule } from './coco-scheduled-api'
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import type { Store } from '../persistence/loading-store/store'
-import {
-  isFinalAutomationRunStatus,
-  type AutomationDispatchResult,
-  type AutomationPrecheckResult,
-  type AutomationRun
-} from '../../shared/automations/history/automation-run'
+import * as Runs from '../../shared/automations/history/automation-run'
 import type { Automation } from '../../shared/automations/automation-definition'
 import {
   captureLegacyRunTarget,
@@ -33,10 +29,7 @@ import {
 } from './dispatch/dispatch-refusal'
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
 import { AutomationWakeGate } from './dispatch/automation-wake-settle'
-import type {
-  AutomationsChangedPayload,
-  PublishAutomationsChanged
-} from '../../shared/remote-runtime/session-graph/runtime-client-events'
+import type * as Events from '../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import {
   latestAutomationEvent,
@@ -74,7 +67,7 @@ export class AutomationService {
   once: AutomationOnceEffects | null = null
   /** Other schedules on this tick, such as bots' Look around; called while the scheduler runs. */
   onTick: (() => void) | null = null
-  private readonly publish: PublishAutomationsChanged | null
+  private readonly publish: Events.PublishAutomationsChanged | null
   private readonly runs: AutomationRunWriter
   private readonly completionWatcher: AutomationRunCompletionWatcher | null
   /** Desktop automation traffic holds this lease to defer queued external probes. */
@@ -106,7 +99,7 @@ export class AutomationService {
     this.runTerminalRetention = opts.runTerminalRetention?.(this) ?? null
   }
 
-  publishAutomationsChanged(payload: AutomationsChangedPayload = {}): void {
+  publishAutomationsChanged(payload: Events.AutomationsChangedPayload = {}): void {
     this.publish?.(payload)
   }
 
@@ -138,12 +131,13 @@ export class AutomationService {
     this.timer = null
   }
 
-  async runNow(automationId: string): Promise<AutomationRun> {
+  async runNow(automationId: string): Promise<Runs.AutomationRun> {
     const generation = this.dispatchGeneration
     const listed = this.store.listAutomations().find((entry) => entry.id === automationId)
     if (!listed) {
       throw new Error('Automation not found.')
     }
+    await checkManualRun(this.store, listed)
     const automation = captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling)
     const target = this.resolveTarget(automation)
     const event = latestAutomationEvent(this.store, automation)
@@ -156,7 +150,7 @@ export class AutomationService {
   /** Detached so due runs start together; every failure after createRun settles the row. */
   private launchInLane(
     automation: Automation,
-    run: AutomationRun,
+    run: Runs.AutomationRun,
     target: AutomationRunTargetResult,
     generation: number,
     afterCreate?: () => Promise<unknown>
@@ -173,7 +167,7 @@ export class AutomationService {
   }
 
   /** Only an unlaunched run of this generation fails; a flush error after launch is not a launch failure. */
-  private async recordFailedLaunch(run: AutomationRun, generation: number, error: unknown) {
+  private async recordFailedLaunch(run: Runs.AutomationRun, generation: number, error: unknown) {
     const current = this.store.listAutomationRuns(run.automationId).find((r) => r.id === run.id)
     const unlaunched = current?.status === 'pending' || current?.status === 'dispatching'
     const active = !this.stopped && generation === this.dispatchGeneration
@@ -200,26 +194,30 @@ export class AutomationService {
     }
   }
 
-  async runPrecheck(automationId: string, runId: string): Promise<AutomationPrecheckResult | null> {
+  async runPrecheck(
+    automationId: string,
+    runId: string
+  ): Promise<Runs.AutomationPrecheckResult | null> {
     const { runAutomationRequestPrecheck } = await import('./dispatch/automation-dispatch-request')
     return runAutomationRequestPrecheck(this.store, automationId, runId, (automation) =>
       this.resolveTarget(automation)
     )
   }
 
-  async markDispatchResult(result: AutomationDispatchResult): Promise<AutomationRun> {
+  async markDispatchResult(result: Runs.AutomationDispatchResult): Promise<Runs.AutomationRun> {
     const { run, committed } = await this.runs.commitRun(result)
     if (!committed) {
       return run
     }
     clearAutomationDispatchTokens(run.automationId, run.id)
-    if (!isFinalAutomationRunStatus(run.status)) {
+    if (!Runs.isFinalAutomationRunStatus(run.status)) {
       if (run.status === 'dispatched') {
         this.completionWatcher?.watch(run)
       }
       return run
     }
     this.completionWatcher?.forget(run.id)
+    await stopFailedSchedule(this.store, run, () => this.publishAutomationsChanged())
     // Duplicate completion effects must not recalculate usage with a later attribution window.
     if (run.usage) {
       return run
@@ -302,13 +300,13 @@ export class AutomationService {
 
   private requestDispatch(
     automation: Automation,
-    run: AutomationRun,
+    run: Runs.AutomationRun,
     target: AutomationRunTargetResult,
     generation: number
-  ): Promise<AutomationRun> {
+  ): Promise<Runs.AutomationRun> {
     return this.runInAutomationLane(automation.id, async () => {
       const { requestAutomationDispatch } = await import('./dispatch/automation-dispatch-request')
-      return requestAutomationDispatch(
+      const dispatched = await requestAutomationDispatch(
         {
           store: this.store,
           runs: this.runs,
@@ -328,6 +326,8 @@ export class AutomationService {
         run,
         target
       )
+      await stopFailedSchedule(this.store, dispatched, () => this.publishAutomationsChanged())
+      return dispatched
     })
   }
 }

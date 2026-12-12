@@ -129,6 +129,13 @@ export const AutomationCreate = lazyZodSchema(() =>
       rrule: AutomationSchedule,
       dtstart: requiredNumber('Missing trigger start time'),
       enabled: OptionalBoolean,
+      cocoGuard: z
+        .object({
+          requireApiKey: z.literal(true),
+          maxTurns: z.number().int().min(1).max(30),
+          maxConsecutiveFailures: z.number().int().min(1).max(10)
+        })
+        .optional(),
       missedRunGraceMinutes: OptionalPositiveInt,
       destination: Destination,
       // The native chat whose agent ran the command, to show the saved automation there.

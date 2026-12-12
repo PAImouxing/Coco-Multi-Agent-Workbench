@@ -22,7 +22,10 @@ export type CrossModelReviewFinding = {
   suggestion: string
 }
 
+export type ReviewCoverage = { included: string[]; excluded: string[]; scope: string }
+
 export type CrossModelReviewRequest = {
+  baselineId?: string
   /** 会话键（用于结果留存与并发隔离） */
   sessionKey: string
   /** 工作区绝对路径（可选，空则仅审纯文本且跳过工作区指纹与 git diff） */
@@ -52,6 +55,8 @@ export type CrossModelReviewRequest = {
 }
 
 export type CrossModelReviewRecord = {
+  coverage?: ReviewCoverage
+  baselineId?: string
   reviewId: string
   sessionKey: string
   workDir: string

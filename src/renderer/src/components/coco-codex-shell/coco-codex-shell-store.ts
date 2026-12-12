@@ -93,7 +93,8 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
       get
     ),
   setCrossReviewGuardMode: (mode) => persist(() => set({ crossReviewGuardMode: mode }), get),
-  setPendingComposerDraft: (text) => set({ pendingComposerDraft: { id: Date.now(), text } }),
+  setPendingComposerDraft: (text, key) =>
+    set({ pendingComposerDraft: { id: Date.now(), text, key } }),
   consumePendingComposerDraft: (id) =>
     set((s) => (s.pendingComposerDraft?.id === id ? { pendingComposerDraft: null } : s)),
 
@@ -108,6 +109,14 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     const agent = allAgents.find((a) => a.id === state.activeAgentId) ?? allAgents[0]
     const model = state.selectedModelByAgent[agent.id] || DEFAULT_MODEL_SENTINEL
     let session = state.recentSessions.find((item) => item.id === state.activeSessionId) ?? null
+    if (
+      agent.kind === 'web' ||
+      agent.id !== state.activeAgentId ||
+      (state.activeSessionId && !session) ||
+      (session && (session.agentId !== agent.id || session.worktreeId !== context?.worktreeId))
+    ) {
+      return null
+    }
     if (!session) {
       session = get().createSession({
         title: Array.from(clean).slice(0, 18).join(''),

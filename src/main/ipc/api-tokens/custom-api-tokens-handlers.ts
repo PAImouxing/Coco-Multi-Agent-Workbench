@@ -1,3 +1,4 @@
+import { bindScheduledKeyStore } from '../../automations/coco-scheduled-api'
 import { ipcMain } from 'electron'
 import { getCustomApiTokenStore } from '../../api-tokens/custom-api-token-store'
 import type {
@@ -6,6 +7,7 @@ import type {
 } from '../../../shared/api-tokens/custom-api-tokens'
 
 export function registerCustomApiTokenHandlers(): void {
+  bindScheduledKeyStore(getCustomApiTokenStore)
   ipcMain.handle('customApiTokens:list', () => getCustomApiTokenStore().listSummaries())
   ipcMain.handle('customApiTokens:save', (_event, input: SaveCustomApiTokenInput) =>
     getCustomApiTokenStore().save(input)

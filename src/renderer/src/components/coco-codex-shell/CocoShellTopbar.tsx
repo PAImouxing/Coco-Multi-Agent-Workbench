@@ -54,14 +54,16 @@ export function CocoShellTopbar(props: {
     activeSection === 'chat'
       ? title
       : activeSection === 'team'
-        ? '多模型协同'
-        : activeSection === 'automations'
-          ? '定时任务'
-          : activeSection === 'customize'
-            ? activeCustomizeTab === 'skills'
-              ? '自定义 / 技能'
-              : '自定义 / 插件与主题'
-            : `设置 / ${getCocoSettingsTabMeta(activeSettingsTab).name}`
+        ? '群聊'
+        : activeSection === 'tasks'
+          ? '任务中心'
+          : activeSection === 'automations'
+            ? '定时任务'
+            : activeSection === 'customize'
+              ? activeCustomizeTab === 'skills'
+                ? '自定义 / 技能'
+                : '自定义 / 插件与主题'
+              : `设置 / ${getCocoSettingsTabMeta(activeSettingsTab).name}`
 
   // 空白欢迎页且未开启抽屉时隐藏右上角工程按钮，保持首屏纯净；进入对话或手动唤出抽屉后展示
   const showCanvasActions =

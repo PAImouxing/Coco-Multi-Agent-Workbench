@@ -17,6 +17,14 @@ import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-ses
 import { ensureStructuredAgentSessionHost } from '../runtime/agent-session/installation/structured-agent-session-runtime'
 import { installOnJournal } from '../runtime/agent-session/installation/structured-agent-session-host-assembly'
 
+// 生命周期用例只使用离线凭据，不读取本机令牌或联网。
+vi.mock('../api-tokens/custom-api-token-store', () => ({
+  getCustomApiTokenStore: () => ({ listSummaries: () => [] })
+}))
+vi.mock('../pipelines/pipeline-api-executor', () => ({
+  runPipelineApiTokenStep: vi.fn(() => new Promise(() => {}))
+}))
+
 vi.mock('electron', () => ({
   app: {
     getPath: () => testState.dir
@@ -146,6 +154,8 @@ async function botAutomationService(
 
 describe('a run that never launches', () => {
   beforeEach(() => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'offline-fixture')
+    vi.stubEnv('OPENAI_API_KEY', 'offline-fixture')
     testState.dir = mkdtempSync(join(tmpdir(), 'orca-automations-hang-test-'))
     // The step limits count awake time, which reads the monotonic clock too.
     vi.useFakeTimers({
@@ -155,6 +165,7 @@ describe('a run that never launches', () => {
   })
 
   afterEach(async () => {
+    vi.unstubAllEnvs()
     await closeTestStores()
     vi.useRealTimers()
     vi.restoreAllMocks()

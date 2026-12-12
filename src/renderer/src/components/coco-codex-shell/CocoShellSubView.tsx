@@ -17,20 +17,37 @@ const CocoAutomationsView = lazy(() =>
 const CocoSettingsView = lazy(() =>
   import('./CocoSettingsView').then((m) => ({ default: m.CocoSettingsView }))
 )
+const CocoTaskCenterView = lazy(() =>
+  import('./CocoTaskCenterView').then((m) => ({ default: m.CocoTaskCenterView }))
+)
 
 export function CocoShellSubView(props: {
   activeSection: CocoShellSection
   activeTeamArea: CocoTeamArea
+  sidebarCollapsed?: boolean
+  onBackToChat?: () => void
   onOpenDiff: () => void
   onOpenTerminal: () => void
 }): React.JSX.Element | null {
-  const { activeSection, activeTeamArea, onOpenDiff, onOpenTerminal } = props
+  const {
+    activeSection,
+    activeTeamArea,
+    sidebarCollapsed,
+    onBackToChat,
+    onOpenDiff,
+    onOpenTerminal
+  } = props
   if (activeSection === 'chat') {
     return null
   }
   return (
     <Suspense fallback={null}>
-      {activeSection === 'team' ? (
+      {activeSection === 'tasks' ? (
+        <CocoTaskCenterView
+          sidebarCollapsed={sidebarCollapsed}
+          onBackToChat={onBackToChat ?? (() => {})}
+        />
+      ) : activeSection === 'team' ? (
         activeTeamArea === 'pipeline' ? (
           <CocoBotTeamView />
         ) : (

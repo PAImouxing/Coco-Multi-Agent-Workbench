@@ -16,32 +16,23 @@ export function createDevServeConfig(
   return withBundledRendererDev(
     {
       ...config,
-      renderer:
-        config.renderer && (hasPort || stripsRuntimeEnv)
-          ? {
-              ...config.renderer,
-              ...(hasPort
-                ? {
-                    server: {
-                      ...config.renderer.server,
-                      port: rendererPort,
-                      strictPort: true,
-                      // Why: on this host localhost resolves ::1 first; binding IPv4 loopback
-                      // keeps Electron/Chromium (which prefers 127.0.0.1) able to connect.
-                      host: '127.0.0.1'
-                    }
-                  }
-                : {}),
-              ...(stripsRuntimeEnv
-                ? {
-                    plugins: [
-                      ...(config.renderer.plugins ?? []),
-                      createDevRolldownRuntimeEnvPlugin()
-                    ]
-                  }
-                : {})
-            }
-          : config.renderer,
+      renderer: config.renderer
+        ? {
+            ...config.renderer,
+            server: {
+              ...config.renderer.server,
+              // Why: on Windows localhost can resolve ::1 first; binding IPv4 loopback
+              // keeps Electron/Chromium able to connect even without ORCA_DEV_RENDERER_PORT.
+              host: '127.0.0.1',
+              ...(hasPort ? { port: rendererPort, strictPort: true } : {})
+            },
+            ...(stripsRuntimeEnv
+              ? {
+                  plugins: [...(config.renderer.plugins ?? []), createDevRolldownRuntimeEnvPlugin()]
+                }
+              : {})
+          }
+        : config.renderer,
       main: {
         ...config.main,
         build: {

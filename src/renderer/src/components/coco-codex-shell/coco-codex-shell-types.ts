@@ -24,7 +24,7 @@ export function clampCocoSidebarWidth(width: number, viewportWidth?: number): nu
   return Math.round(Math.max(MIN_SIDEBAR_WIDTH, Math.min(upper, width)))
 }
 
-export type CocoShellSection = 'chat' | 'team' | 'automations' | 'customize' | 'settings'
+export type CocoShellSection = 'chat' | 'team' | 'tasks' | 'automations' | 'customize' | 'settings'
 export type CocoTeamArea = 'group' | 'pipeline'
 export type CocoCustomizeTabId = 'skills' | 'plugins'
 export type CocoAgentKind = 'cli' | 'web'
@@ -121,7 +121,7 @@ export type CocoCodexShellState = {
   thinkingLevel: CocoThinkingLevel
   permissionMode: CocoPermissionMode
   crossReviewGuardMode: CrossModelReviewGuardMode
-  pendingComposerDraft: { id: number; text: string } | null
+  pendingComposerDraft: { id: number; text: string; key: string } | null
   messagesBySession: Record<string, CocoChatMessage[]>
   vaultSessions: AiVaultSession[]
   attachedFiles: CocoAttachedFile[]
@@ -145,7 +145,7 @@ export type CocoCodexShellState = {
   setThinkingLevel: (level: CocoThinkingLevel) => void
   togglePermissionMode: () => void
   setCrossReviewGuardMode: (mode: CrossModelReviewGuardMode) => void
-  setPendingComposerDraft: (text: string) => void
+  setPendingComposerDraft: (text: string, key: string) => void
   consumePendingComposerDraft: (id: number) => void
   recordUserMessage: (
     content: string,

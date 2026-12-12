@@ -1,27 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useReviewActions } from './use-coco-review-actions'
+import { useCocoReviewSession } from './use-coco-review-session'
+import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type {
   NativeChatCrossModelReviewPayload,
   NativeChatEmbeddedBridge
 } from '../native-chat/native-chat-view-types'
 import {
-  buildCrossModelRepairDraft,
   selectCrossModelReviewer,
   shouldAutoTriggerCrossModelReview
 } from '../../../../shared/pipelines/cross-model-review-rules'
 import type {
   CrossModelReviewFocus,
-  CrossModelReviewGuardMode,
-  CrossModelReviewRecord,
   CrossModelReviewTargetMode
 } from '../../../../shared/pipelines/cross-model-review-types'
 import {
   buildCrossModelReviewRequest,
   buildReviewChipSummary,
-  dispatchAutoReviewFollowUp,
-  formatGuardModeToast,
   usePipelineReviewerCatalog,
-  useReviewElapsedSeconds,
   type CocoReviewChipSummary
 } from './coco-cross-review-helpers'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
@@ -29,6 +25,7 @@ import { useCocoCodexShellStore } from './coco-codex-shell-store'
 export type { CocoReviewChipSummary }
 
 export function useCocoCrossModelReview(params: {
+  worktreeId?: string
   sessionKey: string
   workDir: string
   authorAgentId: string
@@ -38,11 +35,7 @@ export function useCocoCrossModelReview(params: {
   const { sessionKey, workDir, authorAgentId, authorModelName, embeddedBridge } = params
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
   const guardMode = useCocoCodexShellStore((s) => s.crossReviewGuardMode)
-  const setGuardMode = useCocoCodexShellStore((s) => s.setCrossReviewGuardMode)
   const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
-  const setPendingComposerDraft = useCocoCodexShellStore((s) => s.setPendingComposerDraft)
-  const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
-  const setActiveSettingsTab = useCocoCodexShellStore((s) => s.setActiveSettingsTab)
 
   const catalog = usePipelineReviewerCatalog(customAgents)
   const [targetMode, setTargetMode] = useState<CrossModelReviewTargetMode>('message')
@@ -51,75 +44,41 @@ export function useCocoCrossModelReview(params: {
   const [preferredReviewerId, setPreferredReviewerId] = useState('')
   const [focus, setFocus] = useState<CrossModelReviewFocus>('code-defects')
   const [includeGitDiff, setIncludeGitDiff] = useState(true)
-  const [activeRecord, setActiveRecord] = useState<CrossModelReviewRecord | null>(null)
-  const elapsedSec = useReviewElapsedSeconds(activeRecord)
-  const [startError, setStartError] = useState<string | null>(null)
-  const [autoRepairTriggeredId, setAutoRepairTriggeredId] = useState<string | null>(null)
-
-  const autoRepairRoundsUsedRef = useRef(0)
-  const nextTurnIsAutoRepairRef = useRef(false)
-  const handledAutoEventIdsRef = useRef<Set<string>>(new Set())
-  const bridgeRef = useRef(embeddedBridge)
-  bridgeRef.current = embeddedBridge
-  const guardModeRef = useRef(guardMode)
-  guardModeRef.current = guardMode
-
+  const {
+    scope,
+    turn,
+    isHere,
+    activeRecord,
+    setActiveRecord,
+    elapsedSec,
+    startError,
+    setStartError,
+    autoRepairTriggeredId,
+    claimAssistantTurn,
+    guardModeRef,
+    preparing,
+    setPreparing,
+    repairReply,
+    handleUserTurnSent
+  } = useCocoReviewSession(params, setTargetPayload, setCustomSnippet)
   const reviewerSelection = useMemo(
     () =>
       selectCrossModelReviewer({
         models: catalog.models,
         authorAgentId,
+        authorModelName: targetPayload?.authorModel || authorModelName,
         preferredModelId: preferredReviewerId || undefined
       }),
-    [catalog.models, authorAgentId, preferredReviewerId]
+    [
+      catalog.models,
+      authorAgentId,
+      targetPayload?.authorModel,
+      authorModelName,
+      preferredReviewerId
+    ]
   )
-
-  useEffect(() => {
-    const api = window.api?.pipelines
-    if (!api?.listCrossModelReviews) {
-      return
-    }
-    let cancelled = false
-    void api.listCrossModelReviews(sessionKey).then((rows) => {
-      if (!cancelled) {
-        setActiveRecord(rows[0] ?? null)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [sessionKey])
-
-  useEffect(() => {
-    const api = window.api?.pipelines
-    if (!api?.onCrossReviewEvent) {
-      return
-    }
-    return api.onCrossReviewEvent((event) => {
-      if (event.record.sessionKey !== sessionKey) {
-        return
-      }
-      setActiveRecord(event.record)
-      if (
-        event.type !== 'completed' ||
-        !event.record.triggeredAutomatically ||
-        handledAutoEventIdsRef.current.has(event.record.reviewId)
-      ) {
-        return
-      }
-      handledAutoEventIdsRef.current.add(event.record.reviewId)
-      dispatchAutoReviewFollowUp({
-        guardMode: guardModeRef.current,
-        record: event.record,
-        bridge: bridgeRef.current,
-        autoRepairRoundsUsedRef,
-        nextTurnIsAutoRepairRef,
-        onAutoRepairTriggered: setAutoRepairTriggeredId,
-        setPendingComposerDraft
-      })
-    })
-  }, [sessionKey, setPendingComposerDraft])
-
+  const selectedId = reviewerSelection.selected?.id
+  const { hints } = catalog
   const startReview = useCallback(
     async (overrides?: {
       targetMode?: CrossModelReviewTargetMode
@@ -132,29 +91,41 @@ export function useCocoCrossModelReview(params: {
         setStartError('当前环境未加载跨模型评审通道。')
         return null
       }
+      if (!isHere()) {
+        return null
+      }
+      const origin = turn.current
+      const payload = overrides?.payload !== undefined ? overrides.payload : targetPayload
+      setPreparing(true)
       setStartError(null)
       try {
-        const record = await api.startCrossModelReview(
-          buildCrossModelReviewRequest({
+        const record = await api.startCrossModelReview({
+          baselineId:
+            origin && origin.messageId === payload?.messageId ? origin.baselineId : undefined,
+          ...buildCrossModelReviewRequest({
             sessionKey,
             workDir,
             targetMode: overrides?.targetMode ?? targetMode,
             payload: overrides?.payload !== undefined ? overrides.payload : targetPayload,
             authorAgentId,
             authorModelName,
-            reviewerModelId: overrides?.reviewerModelId ?? reviewerSelection.selected?.id,
+            reviewerModelId: overrides?.reviewerModelId ?? selectedId,
             focus,
             includeGitDiff,
             customSnippet,
             triggeredAutomatically: overrides?.triggeredAutomatically,
-            customAgents: catalog.hints
+            customAgents: hints
           })
-        )
-        setActiveRecord(record)
+        })
+        if (isHere() && turn.current === origin) {
+          setPreparing(false)
+          setActiveRecord(record)
+        }
         return record
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
-        if (!overrides?.triggeredAutomatically) {
+        if (isHere() && turn.current === origin) {
+          setPreparing(false)
           setStartError(message)
           toast.error(message)
         }
@@ -162,17 +133,22 @@ export function useCocoCrossModelReview(params: {
       }
     },
     [
+      isHere,
+      setPreparing,
+      setActiveRecord,
+      turn,
+      setStartError,
       sessionKey,
       workDir,
       targetMode,
       targetPayload,
       authorAgentId,
       authorModelName,
-      reviewerSelection.selected?.id,
+      selectedId,
       focus,
       includeGitDiff,
       customSnippet,
-      catalog.hints
+      hints
     ]
   )
 
@@ -194,98 +170,88 @@ export function useCocoCrossModelReview(params: {
       setActiveDrawer('review')
       void catalog.refresh()
     },
-    [setActiveDrawer, catalog]
+    [setActiveDrawer, catalog, setStartError]
   )
-
-  const handleUserTurnSent = useCallback(() => {
-    autoRepairRoundsUsedRef.current = 0
-    nextTurnIsAutoRepairRef.current = false
-    void window.api?.pipelines?.cancelCrossModelReviewByScope?.({ workDir, sessionKey })
-  }, [workDir, sessionKey])
 
   const handleAssistantTurnCompleted = useCallback(
     (payload: NativeChatCrossModelReviewPayload) => {
+      const origin = claimAssistantTurn(payload)
+      if (!origin) {
+        return
+      }
       setTargetPayload(payload)
-      const isAutoRepairTurn = nextTurnIsAutoRepairRef.current
-      nextTurnIsAutoRepairRef.current = false
-      const currentGuard = guardModeRef.current
+      const selected = selectCrossModelReviewer({
+        models: catalog.models,
+        authorAgentId,
+        authorModelName: payload.authorModel || authorModelName,
+        preferredModelId: preferredReviewerId
+      })
       if (
-        currentGuard === 'manual' ||
-        isAutoRepairTurn ||
-        reviewerSelection.distinctEngineCount < 2
+        origin.guard === 'manual' ||
+        origin.guard !== guardModeRef.current ||
+        selected.sameEngineFallback ||
+        selected.distinctEngineCount < 2
       ) {
         return
       }
-      const api = window.api?.pipelines
-      if (!api?.hasWorkspaceGitDiff) {
-        return
-      }
-      void api.hasWorkspaceGitDiff(workDir).then((hasGitDiff) => {
-        const decision = shouldAutoTriggerCrossModelReview({
-          guardMode: currentGuard,
-          isAutoRepairTurn,
-          distinctEngineCount: reviewerSelection.distinctEngineCount,
-          assistantMarkdown: payload.assistantMarkdown,
-          hasGitDiff
+      void window.api.pipelines
+        ?.hasWorkspaceGitDiff(workDir, origin.baselineId)
+        .then((hasGitDiff) => {
+          if (!isHere() || turn.current !== origin || guardModeRef.current !== origin.guard) {
+            return
+          }
+          if (
+            shouldAutoTriggerCrossModelReview({
+              guardMode: origin.guard,
+              isAutoRepairTurn: false,
+              distinctEngineCount: selected.distinctEngineCount,
+              assistantMarkdown: payload.assistantMarkdown,
+              hasGitDiff
+            }).shouldTrigger
+          ) {
+            void startReview({
+              targetMode: 'message',
+              payload,
+              triggeredAutomatically: true,
+              reviewerModelId: selected.selected?.id
+            })
+          }
         })
-        if (decision.shouldTrigger) {
-          void startReview({ targetMode: 'message', payload, triggeredAutomatically: true })
-        }
-      })
+        .catch(() => {
+          if (isHere() && turn.current === origin) {
+            setStartError('无法确认本轮范围，请手动复核')
+          }
+        })
     },
-    [reviewerSelection.distinctEngineCount, workDir, startReview]
-  )
-
-  const applyDraftToComposer = useCallback(() => {
-    if (activeRecord) {
-      setPendingComposerDraft(buildCrossModelRepairDraft(activeRecord))
-      toast.success('已填入主输入框草稿，请核对后发送')
-    }
-  }, [activeRecord, setPendingComposerDraft])
-
-  const copyReport = useCallback(() => {
-    if (activeRecord) {
-      void navigator.clipboard?.writeText(buildCrossModelRepairDraft(activeRecord))
-      toast.success('已复制结构化跨模型评审报告')
-    }
-  }, [activeRecord])
-
-  const openModelSettings = useCallback(() => {
-    setActiveSection('settings')
-    setActiveSettingsTab('agents')
-  }, [setActiveSection, setActiveSettingsTab])
-
-  const updateGuardMode = useCallback(
-    (mode: CrossModelReviewGuardMode) => {
-      setGuardMode(mode)
-      toast.success(formatGuardModeToast(mode))
-    },
-    [setGuardMode]
-  )
-
-  const chipSummary = useMemo(
-    () =>
-      buildReviewChipSummary({
-        guardMode,
-        catalogLoaded: catalog.loaded,
-        distinctEngineCount: reviewerSelection.distinctEngineCount,
-        activeRecord,
-        elapsedSec,
-        autoRepairTriggeredId
-      }),
     [
-      guardMode,
-      catalog.loaded,
-      reviewerSelection.distinctEngineCount,
-      activeRecord,
-      elapsedSec,
-      autoRepairTriggeredId
+      isHere,
+      claimAssistantTurn,
+      turn,
+      guardModeRef,
+      setStartError,
+      authorAgentId,
+      authorModelName,
+      preferredReviewerId,
+      catalog.models,
+      workDir,
+      startReview
     ]
   )
 
+  const actions = useReviewActions(activeRecord, scope, isHere)
+  const chipSummary = buildReviewChipSummary({
+    guardMode,
+    catalogLoaded: catalog.loaded,
+    distinctEngineCount: reviewerSelection.sameEngineFallback
+      ? 0
+      : reviewerSelection.distinctEngineCount,
+    activeRecord,
+    elapsedSec,
+    autoRepairTriggeredId
+  })
   return {
     guardMode,
-    updateGuardMode,
+    ...actions,
     targetMode,
     setTargetMode,
     targetPayload,
@@ -303,15 +269,15 @@ export function useCocoCrossModelReview(params: {
     elapsedSec,
     startError,
     autoRepairTriggeredId,
+    preparing,
+    repairReply,
+    repairWorking: Boolean(embeddedBridge?.isWorking),
     chipSummary,
     startReview,
     cancelReview,
     openForMessage,
     handleUserTurnSent,
     handleAssistantTurnCompleted,
-    applyDraftToComposer,
-    copyReport,
-    openModelSettings,
     refreshCatalog: catalog.refresh
   }
 }

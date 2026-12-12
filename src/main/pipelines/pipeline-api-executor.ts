@@ -1,4 +1,3 @@
-import { net } from 'electron'
 import type { ResolvedCustomApiToken } from '../../shared/api-tokens/custom-api-tokens'
 import {
   PIPELINE_MAX_API_TOOL_ROUNDS,
@@ -52,7 +51,8 @@ function defaultModelForProvider(token: ResolvedCustomApiToken): string {
   return 'gpt-4o'
 }
 
-const defaultFetch: PipelineFetchImpl = (input, init) => net.fetch(input, init)
+const defaultFetch: PipelineFetchImpl = (input, init) =>
+  fetch(input, { ...init, redirect: 'error' })
 
 export async function runPipelineApiTokenStep(params: {
   token: ResolvedCustomApiToken

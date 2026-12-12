@@ -26,6 +26,14 @@ import {
   TURN_ENDED
 } from './automation-launch.test-fixture'
 
+// 生命周期用例只使用离线凭据，不读取本机令牌或联网。
+vi.mock('../api-tokens/custom-api-token-store', () => ({
+  getCustomApiTokenStore: () => ({ listSummaries: () => [] })
+}))
+vi.mock('../pipelines/pipeline-api-executor', () => ({
+  runPipelineApiTokenStep: vi.fn(() => new Promise(() => {}))
+}))
+
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
   safeStorage: {
@@ -224,6 +232,8 @@ function groupRoom(): BotGroupRuntime {
 
 describe('a launch counts as taken once its agent has the prompt', () => {
   beforeEach(() => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'offline-fixture')
+    vi.stubEnv('OPENAI_API_KEY', 'offline-fixture')
     testState.dir = mkdtempSync(join(tmpdir(), 'orca-automations-acceptance-test-'))
     vi.useFakeTimers({
       toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'performance']
@@ -232,6 +242,7 @@ describe('a launch counts as taken once its agent has the prompt', () => {
   })
 
   afterEach(async () => {
+    vi.unstubAllEnvs()
     setStructuredAgentSessionHost(null)
     await closeTestStores()
     vi.useRealTimers()
@@ -370,7 +381,7 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     service.stop()
   })
 
-  it('reports a new workspace whose agent terminal started as started when its setup lookup outlives the limit', async () => {
+  it('reports a new workspace whose official API request started as started when its setup lookup outlives the limit', async () => {
     const { store, automation } = await storeWith({
       workspaceMode: 'new_per_run',
       workspaceId: null,
@@ -381,7 +392,7 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a new-workspace launch and its setup lookup read only these
     const runtime = {
       createManagedWorktree: async () => ({
-        worktree: { id: 'r1::wt2', displayName: 'wt2' },
+        worktree: { id: 'r1::wt2', displayName: 'wt2', path: '/repo/wt2' },
         startupTerminal: { handle: 'terminal-1', paneKey: 'tab-1:1' }
       }),
       // The setup lookup after the agent terminal started outlives the launch's limit.

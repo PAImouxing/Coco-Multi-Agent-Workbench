@@ -11,6 +11,7 @@ export type CocoAutomationGuardConfig = {
   /** 主进程调度前强校验对应厂商官方 API Key，禁消费订阅无人值守 */
   requireApiKey: boolean
   /** 单次运行最大轮数上限（默认 8） */
+  resetAt?: number
   maxTurns: number
   /** 连续失败达到阈值时主进程硬熔断（默认 3） */
   maxConsecutiveFailures: number
@@ -32,7 +33,7 @@ const REQUIRED_API_KEY_ENV_BY_AGENT: Readonly<Record<string, readonly string[]>>
   agy: ['GEMINI_API_KEY', 'GOOGLE_API_KEY']
 }
 
-const OFFICIAL_TOKEN_PROVIDER_BY_AGENT: Readonly<Record<string, CustomApiTokenProvider>> = {
+export const OFFICIAL_TOKEN_PROVIDER_BY_AGENT: Readonly<Record<string, CustomApiTokenProvider>> = {
   claude: 'anthropic',
   codex: 'openai',
   gemini: 'google',
@@ -124,6 +125,13 @@ export function evaluateCocoAutomationLaunchGuard(params: {
 
   if (guard.requireApiKey) {
     const requiredEnvNames = getRequiredApiKeyEnvNames(agentId)
+    if (!requiredEnvNames.length) {
+      return {
+        allowed: false,
+        reason: 'missing_api_key',
+        message: '该代理没有受支持的官方 API 通道'
+      }
+    }
     if (requiredEnvNames.length > 0) {
       const hasEnvKey = requiredEnvNames.some((envName) => Boolean(env[envName]?.trim()))
       const mappedProvider = OFFICIAL_TOKEN_PROVIDER_BY_AGENT[String(agentId || '').toLowerCase()]
@@ -140,7 +148,10 @@ export function evaluateCocoAutomationLaunchGuard(params: {
   }
 
   const maxFailures = normalizeCocoAutomationMaxFailures(guard.maxConsecutiveFailures)
-  const consecutiveFailures = countRecentConsecutiveFailures(recentRuns, currentRunId)
+  const consecutiveFailures = countRecentConsecutiveFailures(
+    recentRuns.filter((run) => run.createdAt > (guard.resetAt ?? 0)),
+    currentRunId
+  )
   if (consecutiveFailures >= maxFailures) {
     return {
       allowed: false,

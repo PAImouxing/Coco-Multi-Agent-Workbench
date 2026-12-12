@@ -1,3 +1,5 @@
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { CocoCollaborationTabs } from './CocoCollaborationTabs'
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
@@ -63,7 +65,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   const teamPipelines = useCocoSidebarPipelines(activeSection)
 
   const repos = useAppStore((s) => s.repos)
-  const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
+  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const setActiveWorktree = useAppStore((s) => s.setActiveWorktree)
   const setActiveView = useAppStore((s) => s.setActiveView)
@@ -285,29 +287,37 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
         ) : null}
 
         {activeSection === 'team' || activeSection === 'automations' ? (
-          <CocoSidebarTeamSection
-            workspace={teamWorkspace}
-            activeTeamArea={activeSection === 'team' ? teamPipelines.activeTeamArea : 'group'}
-            selectedMemberId={
-              activeSection === 'team' && teamPipelines.activeTeamArea === 'group'
-                ? selectedTeamMemberId
-                : null
-            }
-            pipelines={teamPipelines.botPipelines}
-            activePipelineId={activeSection === 'team' ? teamPipelines.activePipelineId : null}
-            onOpenNewTeamModal={() => setNewTeamModalOpen(true)}
-            onSelectGroup={(id) => {
-              teamPipelines.setActiveTeamArea('group')
-              selectTeamTarget(id, null)
-            }}
-            onSelectMember={(id, mid) => {
-              teamPipelines.setActiveTeamArea('group')
-              selectTeamTarget(id, mid)
-            }}
-            onOpenAddBotModal={setAddBotTargetGroup}
-            onSelectPipeline={teamPipelines.selectPipeline}
-            onOpenNewPipelineModal={teamPipelines.openNewPipelineModal}
-          />
+          <>
+            <CocoCollaborationTabs />
+            {activeSection === 'team' ? (
+              <CocoSidebarTeamSection
+                workspace={teamWorkspace}
+                activeTeamArea={teamPipelines.activeTeamArea}
+                selectedMemberId={
+                  teamPipelines.activeTeamArea === 'group' ? selectedTeamMemberId : null
+                }
+                pipelines={teamPipelines.botPipelines}
+                activePipelineId={teamPipelines.activePipelineId}
+                onOpenNewTeamModal={() => setNewTeamModalOpen(true)}
+                onSelectGroup={(id) => {
+                  teamPipelines.setActiveTeamArea('group')
+                  selectTeamTarget(id, null)
+                }}
+                onSelectMember={(id, mid) => {
+                  teamPipelines.setActiveTeamArea('group')
+                  selectTeamTarget(id, mid)
+                }}
+                onOpenAddBotModal={setAddBotTargetGroup}
+                onSelectPipeline={teamPipelines.selectPipeline}
+                onOpenNewPipelineModal={teamPipelines.openNewPipelineModal}
+              />
+            ) : (
+              <div className="coco-v2-popover-note">
+                已启用 {automationSummary.enabled} 项，共 {automationSummary.total}{' '}
+                项。执行结果见任务列表。
+              </div>
+            )}
+          </>
         ) : null}
 
         {activeSection === 'settings' ? (
@@ -320,12 +330,12 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
         {activeSection === 'customize' ? <CocoSidebarCustomizeSection /> : null}
       </div>
 
-      {activeSection === 'team' || activeSection === 'automations' ? (
+      {teamPipelines.activeTeamArea === 'group' ? (
         <div className="coco-v2-sidebar-footer">
           <button
             type="button"
             className="coco-v2-sched-footer-btn"
-            data-active={activeSection === 'automations' ? 'true' : 'false'}
+            data-active="false"
             onClick={() => setActiveSection('automations')}
             title="全局定时任务总控（仅允许官方 API Key）"
           >
@@ -334,7 +344,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
                 className="coco-v2-status-dot"
                 data-ready={automationSummary.enabled > 0 ? 'true' : 'false'}
               />
-              <span>定时运行中</span>
+              <span>定时已启用</span>
             </span>
             <span className="coco-v2-sched-footer-count">
               {automationSummary.enabled}/{automationSummary.total}

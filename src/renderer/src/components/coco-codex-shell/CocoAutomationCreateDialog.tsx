@@ -213,7 +213,7 @@ export function CocoAutomationCreateDialog(props: {
                 (opt) => opt.id === event.target.value
               )
               if (found) {
-                onChange({ ...draft, agentId: found.id })
+                onChange({ ...draft, agentId: found.id, tosApiKeyConfirmed: false })
               }
             }}
           >
@@ -241,7 +241,7 @@ export function CocoAutomationCreateDialog(props: {
           <span className="coco-v2-field-label">
             主进程安全硬熔断（调度前强制校验官方 API Key 并防止无人值守死循环）
           </span>
-          <div className="coco-v2-field-row">
+          <div className="coco-v2-form-row-2">
             <label className="coco-v2-field-label" htmlFor="coco-auto-max-turns">
               单次轮数上限
               <input
@@ -283,9 +283,8 @@ export function CocoAutomationCreateDialog(props: {
             onChange={(event) => onChange({ ...draft, tosApiKeyConfirmed: event.target.checked })}
           />
           <span>
-            <strong>防封合规确认（必填）</strong>
-            ：我确认所选代理在后台定时任务中仅通过官方 API Key 计费运行，绝未使用消费订阅 OAuth
-            登录态自动轮询。
+            <strong>启用时确认计费</strong>
+            。我同意按官方 API 用量付费。保存为暂停无需确认，启用与执行前由主进程检查密钥。
           </span>
         </label>
 

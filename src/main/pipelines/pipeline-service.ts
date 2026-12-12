@@ -31,6 +31,7 @@ import { runPipelinePreflight } from './pipeline-preflight'
 import { drivePipelineRunLoop } from './pipeline-run-driver'
 import type { PipelineAgentStepRunner } from './pipeline-step-runner'
 import { BotPipelineStore } from './pipeline-store'
+import { projectPipelineRunToTaskCenter } from '../task-center/task-center-projectors'
 
 export type { PipelineAgentStepRunner }
 
@@ -107,6 +108,9 @@ export class BotPipelineService {
   private emitAndPersist(run: PipelineRunRecord): void {
     this.store.saveRun(run)
     this.emitEvent({ type: 'run-updated', run })
+    if (!process.env.VITEST) {
+      void projectPipelineRunToTaskCenter(run).catch(() => {})
+    }
   }
 
   private launchDriver(

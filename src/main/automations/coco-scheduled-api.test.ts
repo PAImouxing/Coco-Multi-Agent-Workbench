@@ -1,0 +1,80 @@
+import { expect, it, vi } from 'vitest'
+import {
+  resolveScheduledKey,
+  scheduledGuard,
+  admitScheduledRun,
+  checkScheduleWrite,
+  checkScheduleUpdate,
+  checkScheduleBatch
+} from './coco-scheduled-api'
+import type { ResolvedCustomApiToken } from '../../shared/api-tokens/custom-api-tokens'
+it('无密钥、未知代理、自定义端点、禁用或无法解密的凭证均不能调度', () => {
+  const token: ResolvedCustomApiToken = {
+    provider: 'openai',
+    id: 'mock',
+    name: 'mock',
+    enabled: true,
+    apiKey: 'unit-test',
+    models: [],
+    defaultModel: '',
+    baseUrl: 'https://api.openai.com/v1',
+    updatedAt: 0
+  }
+  const store = {
+    listSummaries: () => [{ ...token, maskedApiKey: '***' }],
+    resolveById: vi.fn<() => ResolvedCustomApiToken | null>()
+  }
+  for (const value of [
+    null,
+    { ...token, enabled: false },
+    { ...token, baseUrl: 'https://example.invalid/v1' },
+    { ...token, apiKey: ' ' }
+  ]) {
+    store.resolveById.mockReturnValue(value)
+    expect(() => resolveScheduledKey('codex', {}, store)).toThrow()
+  }
+  store.resolveById.mockReturnValue(token)
+  expect(resolveScheduledKey('codex', {}, store)).toEqual(token)
+  expect(() => resolveScheduledKey('unknown', {}, store)).toThrow()
+  expect(() => resolveScheduledKey('claude', {}, store)).toThrow()
+  expect(resolveScheduledKey('claude', { ANTHROPIC_API_KEY: 'mock' }, null).provider).toBe(
+    'anthropic'
+  )
+  expect(
+    scheduledGuard({ requireApiKey: false, maxTurns: 999, maxConsecutiveFailures: 999 })
+  ).toMatchObject({ requireApiKey: true, maxTurns: 30, maxConsecutiveFailures: 10 })
+})
+
+it('创建、恢复、批量启用以及执行分别检查官方密钥，暂停无需凭证', async () => {
+  vi.stubEnv('OPENAI_API_KEY', '')
+  try {
+    const task = { agentId: 'codex', enabled: false, dtstart: 1 } as const
+    expect(() => checkScheduleWrite('codex', false, false, 1)).not.toThrow()
+    expect(() => checkScheduleWrite('codex', false, true, 1)).toThrow(/API Key/)
+    expect(() => checkScheduleUpdate(task, { enabled: true })).toThrow(/API Key/)
+    expect(() => checkScheduleBatch([{ id: 'a', updates: { enabled: true } }], () => task)).toThrow(
+      /API Key/
+    )
+    vi.stubEnv('OPENAI_API_KEY', 'mock')
+    checkScheduleUpdate(task, { enabled: true })
+    const failed = [1, 2].map((createdAt) => ({
+      id: String(createdAt),
+      createdAt,
+      status: 'dispatch_failed' as const
+    }))
+    const guard = { maxConsecutiveFailures: 2, requireApiKey: true, maxTurns: 1 }
+    await expect(admitScheduledRun({ ...task, cocoGuard: guard }, failed)).rejects.toThrow(/熔断/)
+    await expect(
+      admitScheduledRun({ ...task, cocoGuard: { ...guard, resetAt: 2 } }, failed)
+    ).resolves.toMatchObject({ provider: 'openai' })
+    vi.stubEnv('OPENAI_API_KEY', '')
+    await expect(admitScheduledRun(task, [])).rejects.toThrow(/API Key/)
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+it('无法使用官方 API 的 Bot 定时入口拒绝降级，纯事件保持可用', () => {
+  expect(() => checkScheduleWrite('codex', true, true, 1)).toThrow(/Bot/)
+  expect(() => checkScheduleWrite('codex', true, true, Number.MAX_SAFE_INTEGER)).not.toThrow()
+})

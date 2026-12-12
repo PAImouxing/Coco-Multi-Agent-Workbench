@@ -1,4 +1,6 @@
-import { useCallback, useState } from 'react'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { useCocoVaultResume } from './use-coco-vault-resume'
+import { useCallback } from 'react'
 import { toast } from 'sonner'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { useAppStore } from '@/store/index'
@@ -7,13 +9,12 @@ import {
   type CocoAgentEntry,
   type CocoRecentSession
 } from './coco-codex-shell-store'
-import { findLatestStructuredTabInWorktree } from './CocoEmbeddedNativeChat'
 import {
+  normalizeValidHttpUrl,
   buildStructuredLaunchOptions,
   dispatchCustomCliPtyInput,
   launchStructuredChatForCoco,
-  resolveTuiAgentForCocoEntry,
-  resumeVaultSessionInNativeChat
+  resolveTuiAgentForCocoEntry
 } from './coco-native-chat-launcher'
 
 export function useCocoShellExecution(params: {
@@ -21,7 +22,7 @@ export function useCocoShellExecution(params: {
   currentAgent: CocoAgentEntry
   matchedRawVault: AiVaultSession | null
 }) {
-  const { activeSession, currentAgent, matchedRawVault } = params
+  const { activeSession, currentAgent } = params
   const activeDrawer = useCocoCodexShellStore((s) => s.activeDrawer)
   const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
@@ -33,8 +34,6 @@ export function useCocoShellExecution(params: {
   const createBrowserTab = useAppStore((s) => s.createBrowserTab)
   const setActiveView = useAppStore((s) => s.setActiveView)
   const openModal = useAppStore((s) => s.openModal)
-
-  const [resumingVault, setResumingVault] = useState(false)
 
   const promptAddRepo = useCallback(
     (actionLabel: string): void => {
@@ -50,7 +49,7 @@ export function useCocoShellExecution(params: {
       return appState.activeWorktreeId
     }
     for (const repo of appState.repos) {
-      const first = (appState.worktreesByRepo[repo.id] ?? [])[0]
+      const first = (selectWorktreesByRepo(appState)[repo.id] ?? [])[0]
       if (first) {
         appState.setActiveWorktree(first.id)
         return first.id
@@ -135,18 +134,18 @@ export function useCocoShellExecution(params: {
           : 'http://localhost:5173')
       const wtId = resolveEffectiveWorktreeId()
       if (!wtId) {
-        if (currentAgent.kind === 'web' || Boolean(targetUrl)) {
-          void window.api.shell?.openUrl?.(url)
-          toast.info('当前未导入本地项目，已为你使用浏览器打开目标网页')
-          return
-        }
         promptAddRepo('打开内置预览')
         return
       }
       setActiveView('terminal')
       const existingBrowsers = useAppStore.getState().browserTabsByWorktree[wtId] ?? []
-      if (targetUrl || existingBrowsers.length === 0) {
-        createBrowserTab(wtId, url)
+      if (targetUrl || currentAgent.kind === 'web' || existingBrowsers.length === 0) {
+        const safeUrl = normalizeValidHttpUrl(url)
+        if (!safeUrl) {
+          toast.error('网页地址无效')
+          return
+        }
+        createBrowserTab(wtId, safeUrl)
       }
       setActiveSection('chat')
       setActiveDrawer('preview')
@@ -176,6 +175,15 @@ export function useCocoShellExecution(params: {
         return
       }
       const shellState = useCocoCodexShellStore.getState()
+      if (
+        !session ||
+        shellState.activeSessionId !== session.id ||
+        shellState.activeAgentId !== agent.id ||
+        session.agentId !== agent.id ||
+        session.worktreeId !== wtId
+      ) {
+        return
+      }
       const tuiAgent = resolveTuiAgentForCocoEntry(agent)
       const launchCustomPty = (): void => {
         setActiveView('terminal')
@@ -189,7 +197,12 @@ export function useCocoShellExecution(params: {
         }
         useAppStore.getState().setActiveTab(tab.id)
         dispatchCustomCliPtyInput({
-          getTabs: () => useAppStore.getState().tabsByWorktree[wtId] ?? [],
+          getTabs: () =>
+            useAppStore.getState().activeWorktreeId === wtId &&
+            useCocoCodexShellStore.getState().activeSessionId === session.id &&
+            useCocoCodexShellStore.getState().activeAgentId === agent.id
+              ? (useAppStore.getState().tabsByWorktree[wtId] ?? [])
+              : [],
           tabId: tab.id,
           agent,
           prompt,
@@ -240,63 +253,11 @@ export function useCocoShellExecution(params: {
     ]
   )
 
-  const handleResumeVaultChat = useCallback((): void => {
-    if (!matchedRawVault || resumingVault) {
-      return
-    }
-    const wtId = resolveEffectiveWorktreeId()
-    if (!wtId) {
-      promptAddRepo('恢复历史对话')
-      return
-    }
-    setResumingVault(true)
-    setActiveView('terminal')
-    void resumeVaultSessionInNativeChat(matchedRawVault, wtId)
-      .then((mode) => {
-        if (mode === 'structured') {
-          const resumedTab = findLatestStructuredTabInWorktree(useAppStore.getState(), wtId)
-          if (resumedTab) {
-            const shellStore = useCocoCodexShellStore.getState()
-            const targetSession =
-              shellStore.recentSessions.find((s) => s.id === shellStore.activeSessionId) ??
-              shellStore.createSession({
-                title: activeSession?.title || matchedRawVault.title || currentAgent.name,
-                worktreeId: wtId,
-                branch: activeSession?.branch || 'main'
-              })
-            shellStore.bindSessionNativeTab(targetSession.id, resumedTab.id)
-          }
-          setActiveDrawer(null)
-          return
-        }
-        const tab = createTab(wtId)
-        useAppStore.getState().setActiveTab(tab.id)
-        if (activeSession?.resumeCommand) {
-          dispatchCustomCliPtyInput({
-            getTabs: () => useAppStore.getState().tabsByWorktree[wtId] ?? [],
-            tabId: tab.id,
-            agent: currentAgent,
-            prompt: activeSession.resumeCommand,
-            alreadyStarted: true
-          })
-        }
-        setActiveDrawer('terminal')
-      })
-      .finally(() => {
-        setResumingVault(false)
-      })
-  }, [
-    matchedRawVault,
-    resumingVault,
+  const { resumingVault, handleResumeVaultChat } = useCocoVaultResume(
+    params,
     resolveEffectiveWorktreeId,
-    promptAddRepo,
-    setActiveView,
-    setActiveDrawer,
-    createTab,
-    activeSession,
-    currentAgent
-  ])
-
+    promptAddRepo
+  )
   return {
     resumingVault,
     returnToChatOrWelcome,

@@ -1,5 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, Blocks, Clock, Globe, Home, Network, RefreshCw, Settings } from 'lucide-react'
+import {
+  Activity,
+  Blocks,
+  ClipboardCheck,
+  Clock,
+  Globe,
+  Home,
+  Network,
+  RefreshCw,
+  Settings
+} from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import {
   getAllCocoAgents,
@@ -139,11 +149,22 @@ export function CocoCodexRail(): React.JSX.Element {
           data-active={
             activeSection === 'team' || activeSection === 'automations' ? 'true' : 'false'
           }
-          data-tooltip="多 Bot 协同"
-          aria-label="多 Bot 协同"
+          data-tooltip="协作"
+          aria-label="协作"
           onClick={() => handleSelectSection('team')}
         >
           <Network size={18} strokeWidth={1.75} />
+        </button>
+
+        <button
+          type="button"
+          className="coco-v2-rail-btn"
+          data-active={activeSection === 'tasks' ? 'true' : 'false'}
+          data-tooltip="任务中心"
+          aria-label="任务中心"
+          onClick={() => handleSelectSection('tasks')}
+        >
+          <ClipboardCheck size={18} strokeWidth={1.75} />
         </button>
 
         <button

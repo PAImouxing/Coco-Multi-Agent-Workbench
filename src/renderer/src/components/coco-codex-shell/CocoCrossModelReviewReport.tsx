@@ -1,5 +1,5 @@
 import React from 'react'
-import { AlertTriangle, CheckCircle2 } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 import { countUrgentFindings } from '../../../../shared/pipelines/cross-model-review-rules'
 import type {
   CrossModelReviewGuardMode,
@@ -32,7 +32,9 @@ export function CocoCrossModelReviewReport(props: {
           <span>正在由 {record.reviewerLabel} 执行只读评审…</span>
         </div>
         <p className="coco-v2-review-muted">
-          已清洗 7 项父会话环境变量 · COCO_PIPELINE_ACTIVE=1 · 工作区指纹基线已锁定
+          {record.gitDiffIncluded
+            ? '本次评审包含代码差异，完成后可查看范围。'
+            : '本次评审未附加 Git 差异。'}
         </p>
       </section>
     )
@@ -40,7 +42,7 @@ export function CocoCrossModelReviewReport(props: {
   if (record.status === 'cancelled') {
     return (
       <section className="coco-v2-review-card">
-        <p className="coco-v2-review-muted">本次跨模型评审已手动取消并释放子进程句柄。</p>
+        <p className="coco-v2-review-muted">评审已取消。</p>
       </section>
     )
   }
@@ -50,7 +52,7 @@ export function CocoCrossModelReviewReport(props: {
         <div className="coco-v2-review-warn-title">
           <AlertTriangle size={14} />
           <span>
-            {record.workspaceMutationWarning ? '只读防篡改护栏已拦截越权改盘' : '评审未能完成'}
+            {record.workspaceMutationWarning ? '评审期间检测到工作区变化，请核对' : '评审未能完成'}
           </span>
         </div>
         <p className="coco-v2-review-error-text">
@@ -77,12 +79,25 @@ export function CocoCrossModelReviewReport(props: {
         </span>
       </div>
 
+      <details className="coco-v2-review-muted">
+        <summary>
+          覆盖范围 ·{' '}
+          {record.gitDiffIncluded
+            ? (record.coverage?.scope ?? '部分差异')
+            : record.targetMode === 'message'
+              ? '仅回复'
+              : '仅片段'}
+        </summary>
+        {record.coverage?.included.map((path) => (
+          <div key={path}>已纳入 · {path}</div>
+        ))}
+        {record.coverage?.excluded.map((path) => (
+          <div key={path}>已排除 · {path}</div>
+        ))}
+      </details>
       <p className="coco-v2-review-summary">{record.summary}</p>
 
-      <div className="coco-v2-review-fingerprint-ok">
-        <CheckCircle2 size={13} />
-        <span>工作区指纹核验通过（0 文件被越权修改）</span>
-      </div>
+      <p className="coco-v2-review-muted">只读评审 · 未执行修补验证</p>
 
       {record.truncatedSections.length > 0 ? (
         <p className="coco-v2-review-meta">已按上限裁剪：{record.truncatedSections.join('、')}</p>
@@ -123,7 +138,11 @@ export function CocoCrossModelReviewReport(props: {
           ))}
         </div>
       ) : (
-        <p className="coco-v2-review-muted">未检出需修补问题。</p>
+        <p className="coco-v2-review-muted">
+          {record.verdict === 'pass'
+            ? '未检出需修补问题。'
+            : '没有结构化问题明细，请核对评审摘要。'}
+        </p>
       )}
     </section>
   )

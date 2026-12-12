@@ -1,10 +1,11 @@
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { useCocoChatSend } from './use-coco-chat-send'
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { Plus, ShieldCheck, Zap } from 'lucide-react'
-import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTeamAgentModelCatalog } from '@/components/team-preset/useTeamAgentModelCatalog'
-import { usePendingComposerDraft } from './coco-cross-review-helpers'
+import { useSessionDraft } from './coco-composer-session'
 import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
 import {
   DEFAULT_MODEL_SENTINEL,
@@ -16,7 +17,6 @@ import {
 import { buildComposerUsageMetrics, resolveCocoAgentQuota } from './coco-codex-quota-helper'
 import { buildComposerContextChip } from './coco-codex-context-helper'
 import {
-  formatPromptWithAttachments,
   mapCocoPermissionToChatMode,
   mapThinkingLevelToEffort,
   resolveAttachedFileEntry,
@@ -27,7 +27,6 @@ import {
   CocoComposerRightControls,
   CocoComposerTray
 } from './CocoComposerTray'
-import { dispatchEmbeddedPrompt } from './CocoEmbeddedNativeChat'
 import {
   CocoComposerMetricsStrip,
   useCocoQuotaActions,
@@ -56,7 +55,8 @@ export function CocoCodexComposer(props: {
   onOpenTerminal: () => void
   onOpenDiff: () => void
   onOpenPreview: () => void
-  onUserMessageSent?: () => void
+  onUserMessageSent: (sessionKey: string, baselineId: string, prompt: string) => void
+  workDir: string
   onExecuteAgentPrompt: (
     agent: CocoAgentEntry,
     prompt: string,
@@ -64,8 +64,7 @@ export function CocoCodexComposer(props: {
   ) => void
 }): React.JSX.Element {
   const { projectName, branchName, worktreeId, embeddedBridge = null } = props
-  const { onOpenTerminal, onOpenDiff, onOpenPreview, onUserMessageSent, onExecuteAgentPrompt } =
-    props
+  const { onOpenTerminal, onOpenDiff, onOpenPreview } = props
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
@@ -76,14 +75,9 @@ export function CocoCodexComposer(props: {
   const permissionMode = useCocoCodexShellStore((s) => s.permissionMode)
   const togglePermissionMode = useCocoCodexShellStore((s) => s.togglePermissionMode)
   const vaultSessions = useCocoCodexShellStore((s) => s.vaultSessions)
-  const attachedFiles = useCocoCodexShellStore((s) => s.attachedFiles)
-  const addAttachedFile = useCocoCodexShellStore((s) => s.addAttachedFile)
-  const removeAttachedFile = useCocoCodexShellStore((s) => s.removeAttachedFile)
-  const clearAttachedFiles = useCocoCodexShellStore((s) => s.clearAttachedFiles)
-  const recordUserMessage = useCocoCodexShellStore((s) => s.recordUserMessage)
 
   const repos = useAppStore((s) => s.repos)
-  const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
+  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const setActiveWorktree = useAppStore((s) => s.setActiveWorktree)
   const openModal = useAppStore((s) => s.openModal)
   const rateLimits = useAppStore((s) => s.rateLimits)
@@ -91,7 +85,10 @@ export function CocoCodexComposer(props: {
   const codexSummary = useAppStore((s) => s.codexUsageSummary)
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
 
-  const [draft, setDraft] = useState('')
+  const sessionId = useCocoCodexShellStore((s) => s.activeSessionId)
+  const draftKey = JSON.stringify([worktreeId, sessionId, activeAgentId])
+  const { draft, setDraft, attachedFiles, addAttachedFile, removeAttachedFile } =
+    useSessionDraft(draftKey)
   const [openMenu, setOpenMenu] = useState<DropdownKind>(null)
   const [quotaTab, setQuotaTab] = useState<CocoQuotaPopoverTab>('quota')
   const [menuPos, setMenuPos] = useState<{ left: number; bottom: number }>({ left: 0, bottom: 0 })
@@ -101,7 +98,15 @@ export function CocoCodexComposer(props: {
   const menuRef = useRef<HTMLDivElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
-  usePendingComposerDraft(setDraft, textareaRef)
+  const pending = useCocoCodexShellStore((s) => s.pendingComposerDraft)
+  React.useEffect(() => {
+    const store = useCocoCodexShellStore.getState()
+    if (!pending || pending.key !== draftKey || store.pendingComposerDraft !== pending) {
+      return
+    }
+    store.consumePendingComposerDraft(pending.id)
+    setDraft(draft ? `${draft}\n\n${pending.text}` : pending.text)
+  }, [draft, draftKey, pending, setDraft])
   const matchedSlashSkills = useMemo(
     () => filterSlashSkills(installedSkills, draft, slashDismissed),
     [installedSkills, draft, slashDismissed]
@@ -234,36 +239,16 @@ export function CocoCodexComposer(props: {
     }
   }
 
-  const handleSend = (): void => {
-    const clean = draft.trim()
-    if (!clean) {
-      return
-    }
-    onUserMessageSent?.()
-    const fullPrompt = formatPromptWithAttachments(clean, attachedFiles)
-    if (embeddedBridge) {
-      dispatchEmbeddedPrompt({
-        bridge: embeddedBridge,
-        fullPrompt,
-        rawDraft: clean,
-        onClearComposer: () => {
-          setDraft('')
-          clearAttachedFiles()
-        },
-        onRestoreDraft: setDraft,
-        onBlocked: (reason) => toast.info(reason),
-        onAfterAccepted: () => void fetchRateLimits()
-      })
-      return
-    }
-    if (!worktreeId && allWorktrees.length === 0) {
-      onExecuteAgentPrompt(currentAgent, fullPrompt, null)
-      return
-    }
-    const session = recordUserMessage(fullPrompt, { worktreeId, branch: branchName })
-    setDraft('')
-    onExecuteAgentPrompt(currentAgent, fullPrompt, session)
-    void fetchRateLimits()
+  const handleSend = useCocoChatSend(props, currentAgent, draftKey)
+  if (currentAgent.kind === 'web') {
+    return (
+      <div className="coco-v2-msg-actions">
+        <span>仅限人工访问，不转发文字或附件</span>
+        <button className="coco-v2-btn-primary" type="button" onClick={onOpenPreview}>
+          在内置浏览器打开
+        </button>
+      </div>
+    )
   }
 
   return (
@@ -353,17 +338,15 @@ export function CocoCodexComposer(props: {
                 <Plus size={15} />
               </button>
 
-              {currentAgent.kind !== 'web' ? (
-                <button
-                  type="button"
-                  className="coco-v2-select-trigger"
-                  onClick={handleTogglePermissionMode}
-                  title="点击切换执行审批模式（确认后执行 / 自动执行）"
-                >
-                  {permissionMode === 'approve' ? <ShieldCheck size={13} /> : <Zap size={13} />}
-                  <span>{permissionMode === 'approve' ? '帮我批准' : '自动执行'}</span>
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className="coco-v2-select-trigger"
+                onClick={handleTogglePermissionMode}
+                title="点击切换执行审批模式（确认后执行 / 自动执行）"
+              >
+                {permissionMode === 'approve' ? <ShieldCheck size={13} /> : <Zap size={13} />}
+                <span>{permissionMode === 'approve' ? '帮我批准' : '自动执行'}</span>
+              </button>
 
               <CocoComposerMetricsStrip
                 tokenLabel={metrics.tokenLabel}
@@ -375,7 +358,7 @@ export function CocoCodexComposer(props: {
             </div>
 
             <CocoComposerRightControls
-              isWebAgent={currentAgent.kind === 'web'}
+              isWebAgent={false}
               openMenu={openMenu}
               currentModelLabel={currentModelLabel}
               thinkingLevel={thinkingLevel}

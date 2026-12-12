@@ -214,3 +214,49 @@ describe('CrossModelReviewService', () => {
     ).rejects.toThrow(/暂无 git diff/)
   })
 })
+
+describe('评审准备与身份边界', () => {
+  const request = {
+    workDir: 'D:/mock',
+    sessionKey: 'a',
+    authorAgentId: 'claude',
+    targetMode: 'message',
+    assistantMarkdown: '正文',
+    focus: 'code-defects',
+    includeGitDiff: true
+  } as const
+  const deps = {
+    tokenStore: createMockTokenStore(),
+    detectCli: (cmd: string) => (['claude', 'codex'].includes(cmd) ? cmd : null),
+    emitEvent: vi.fn(),
+    agentRunner: vi.fn(async () => {
+      throw new Error('模拟启动失败')
+    })
+  }
+  it('读取范围前占锁，其他会话无法取消，取消或异常后均释放', async () => {
+    const reader = vi
+      .fn<() => Promise<string>>()
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockRejectedValueOnce(new Error('模拟读取失败'))
+      .mockResolvedValue('')
+    const service = new CrossModelReviewService({ ...deps, gitDiffReader: reader })
+    const initial = service.startReview(request)
+    await expect(service.startReview({ ...request, workDir: 'd:/mock/.' })).rejects.toThrow(
+      '正在运行'
+    )
+    expect(service.cancelByScope({ ...request, sessionKey: 'b' })).toBe(false)
+    expect(service.cancelByScope(request)).toBe(true)
+    await expect(initial).rejects.toThrow()
+    await expect(service.startReview(request)).rejects.toThrow('模拟读取失败')
+    expect((await service.startReview(request)).status).toBe('failed')
+    expect((await service.startReview(request)).status).toBe('failed')
+  })
+  it('存在两个引擎时也以实际模型及用户选择判断同源', async () => {
+    const service = new CrossModelReviewService({ ...deps, gitDiffReader: async () => '' })
+    const same = { ...request, authorModelName: 'gpt-5', reviewerModelId: 'cli:codex:default' }
+    await expect(service.startReview({ ...same, triggeredAutomatically: true })).rejects.toThrow(
+      '仅允许手动'
+    )
+    expect((await service.startReview(same)).sameEngineFallback).toBe(true)
+  })
+})

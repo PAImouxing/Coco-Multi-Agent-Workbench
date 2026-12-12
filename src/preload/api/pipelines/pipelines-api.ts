@@ -10,6 +10,13 @@ import type {
   PipelineRunEvent,
   PipelineRunRecord
 } from '../../../shared/pipelines/pipeline-types'
+import type {
+  TaskCenterListResponse,
+  TaskManualLinkRequest,
+  TaskManualUnlinkRequest,
+  TaskRecord,
+  TaskRecordEventInput
+} from '../../../shared/task-center/task-center-types'
 
 export type PipelineCustomAgentHint = {
   id: string
@@ -57,6 +64,11 @@ export type PipelinesApi = {
     sessionKey: string
   }) => Promise<boolean>
   listCrossModelReviews: (sessionKey?: string) => Promise<CrossModelReviewRecord[]>
-  hasWorkspaceGitDiff: (workDir: string) => Promise<boolean>
+  beginReviewTurn: (workDir: string) => Promise<string>
+  hasWorkspaceGitDiff: (workDir: string, baselineId?: string) => Promise<boolean>
   onCrossReviewEvent: (listener: (event: CrossModelReviewEvent) => void) => () => void
+  listTaskCenter: (options?: { checkLiveVersions?: boolean }) => Promise<TaskCenterListResponse>
+  recordTaskEvidence: (input: TaskRecordEventInput) => Promise<TaskRecord>
+  linkTaskSession: (request: TaskManualLinkRequest) => Promise<TaskRecord>
+  unlinkTaskSession: (request: TaskManualUnlinkRequest) => Promise<TaskRecord | null>
 }

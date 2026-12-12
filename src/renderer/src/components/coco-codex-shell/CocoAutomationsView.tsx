@@ -1,14 +1,17 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { useCocoAutomationList } from './use-coco-automation-list'
+import React, { Suspense, useState } from 'react'
 import { Play, Plus, RefreshCw, ShieldAlert, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Automation } from '../../../../shared/automations/automation-definition'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store/index'
-import { getAutomationListTarget } from '@/components/automations/hosts/automation-host-client'
 import {
-  COCO_AUTOMATION_TEMPLATES,
+  countRecentConsecutiveFailures,
+  normalizeCocoAutomationMaxFailures
+} from '../../../../shared/automations/coco-automation-guard'
+import {
   createCocoAutomationFromDraft,
-  defaultCocoAutomationRpcDeps,
   formatCocoAutomationScheduleSummary,
   resolveCocoAutomationAgentLabel,
   resolveCocoAutomationRepoName,
@@ -24,51 +27,34 @@ import { CocoAutomationTemplatesGrid } from './CocoAutomationTemplatesGrid'
 const AutomationsPage = lazy(() => import('@/components/automations/AutomationsPage'))
 
 export function CocoAutomationsView(): React.JSX.Element {
-  const settings = useAppStore((s) => s.settings)
   const repos = useAppStore((s) => s.repos)
-  const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
+  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const openModal = useAppStore((s) => s.openModal)
 
-  const hostTarget = useMemo(() => getAutomationListTarget(settings), [settings])
-
   const [showNative, setShowNative] = useState(false)
-  const [automations, setAutomations] = useState<Automation[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [busyId, setBusyId] = useState<string | null>(null)
+  const {
+    hostTarget,
+    automations,
+    setAutomations,
+    history,
+    confirm,
+    setConfirm,
+    loading,
+    loadError,
+    busyId,
+    loadAutomations,
+    requestAction,
+    handleToggleEnabled,
+    handleRunNow,
+    handleConfirmDelete
+  } = useCocoAutomationList()
   const [createDraft, setCreateDraft] = useState<CocoAutomationCreateModalState | null>(null)
   const [deleteCandidate, setDeleteCandidate] = useState<Automation | null>(null)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
 
-  const loadAutomations = useCallback(async () => {
-    setLoading(true)
-    setLoadError(null)
-    try {
-      const list = await defaultCocoAutomationRpcDeps.listAutomations(hostTarget)
-      setAutomations(list)
-    } catch (error) {
-      setLoadError(error instanceof Error ? error.message : '读取宿主定时任务列表失败')
-    } finally {
-      setLoading(false)
-    }
-  }, [hostTarget])
-
-  useEffect(() => {
-    void loadAutomations()
-  }, [loadAutomations])
-
-  useEffect(() => {
-    const unsubscribe = window.api.automations?.onChanged?.(() => {
-      void loadAutomations()
-    })
-    return () => {
-      unsubscribe?.()
-    }
-  }, [loadAutomations])
-
-  const defaultRepoAndWorktree = useMemo(() => {
+  const getDefaultRepoAndWorktree = () => {
     if (activeWorktreeId) {
       for (const repo of repos) {
         const hit = (worktreesByRepo[repo.id] ?? []).find((wt) => wt.id === activeWorktreeId)
@@ -81,10 +67,11 @@ export function CocoAutomationsView(): React.JSX.Element {
     const firstWts = firstRepo ? (worktreesByRepo[firstRepo.id] ?? []) : []
     const mainWt = firstWts.find((wt) => wt.isMainWorktree) ?? firstWts[0]
     return { repoId: firstRepo?.id ?? '', workspaceId: mainWt?.id ?? '' }
-  }, [repos, worktreesByRepo, activeWorktreeId])
+  }
 
   const openCreateModalFromTemplate = (tpl?: CocoAutomationTemplate): void => {
     setCreateError(null)
+    const defaultRepoAndWorktree = getDefaultRepoAndWorktree()
     setCreateDraft({
       name: tpl?.title ?? '',
       prompt: tpl?.prompt ?? '',
@@ -100,62 +87,6 @@ export function CocoAutomationsView(): React.JSX.Element {
       tosApiKeyConfirmed: false
     })
   }
-
-  const runRowAction = async (
-    id: string,
-    action: () => Promise<void>,
-    fallbackError: string
-  ): Promise<void> => {
-    if (busyId) {
-      return
-    }
-    setBusyId(id)
-    try {
-      await action()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : fallbackError)
-    } finally {
-      setBusyId(null)
-    }
-  }
-
-  const handleToggleEnabled = (item: Automation): Promise<void> =>
-    runRowAction(
-      item.id,
-      async () => {
-        const updated = await defaultCocoAutomationRpcDeps.updateAutomation(
-          item,
-          { enabled: !item.enabled },
-          hostTarget
-        )
-        setAutomations((prev) => prev.map((row) => (row.id === updated.id ? updated : row)))
-        toast.success(updated.enabled ? `已启用「${updated.name}」` : `已暂停「${updated.name}」`)
-      },
-      '更新定时任务状态失败'
-    )
-
-  const handleRunNow = (item: Automation): Promise<void> =>
-    runRowAction(
-      item.id,
-      async () => {
-        await defaultCocoAutomationRpcDeps.runAutomationNow(item, hostTarget)
-        toast.success(`已触发「${item.name}」立即运行`)
-        await loadAutomations()
-      },
-      '触发定时任务运行失败'
-    )
-
-  const handleConfirmDelete = (item: Automation): Promise<void> =>
-    runRowAction(
-      item.id,
-      async () => {
-        await defaultCocoAutomationRpcDeps.deleteAutomation(item, hostTarget)
-        setAutomations((prev) => prev.filter((row) => row.id !== item.id))
-        setDeleteCandidate(null)
-        toast.success(`已删除定时任务「${item.name}」`)
-      },
-      '删除定时任务失败'
-    )
 
   const handleSubmitCreate = async (enableImmediately: boolean): Promise<void> => {
     if (!createDraft || creating) {
@@ -177,9 +108,8 @@ export function CocoAutomationsView(): React.JSX.Element {
       )
     } catch (error) {
       setCreateError(error instanceof Error ? error.message : '创建定时任务失败')
-    } finally {
-      setCreating(false)
     }
+    setCreating(false)
   }
 
   if (showNative) {
@@ -215,7 +145,7 @@ export function CocoAutomationsView(): React.JSX.Element {
             <div className="coco-v2-auto-title-row">
               <h1 className="coco-v2-page-title">定时任务</h1>
               <span className="coco-v2-tag">
-                {enabledCount} 运行中 · 共 {automations.length} 个
+                {enabledCount} 已启用 · 共 {automations.length} 个
               </span>
             </div>
             <p className="coco-v2-page-subtitle">
@@ -242,7 +172,7 @@ export function CocoAutomationsView(): React.JSX.Element {
             <button
               type="button"
               className="coco-v2-btn-primary"
-              onClick={() => openCreateModalFromTemplate(COCO_AUTOMATION_TEMPLATES[0])}
+              onClick={() => openCreateModalFromTemplate()}
             >
               <Plus size={14} />
               <span>新建任务</span>
@@ -254,8 +184,8 @@ export function CocoAutomationsView(): React.JSX.Element {
           <span className="coco-v2-item-main">
             <ShieldAlert size={15} />
             <span>
-              防封合规红线（2026 ToS）：后台定时任务仅允许使用各平台官方 API Key（OPENAI_API_KEY /
-              ANTHROPIC_API_KEY 等），严禁绑定消费订阅 OAuth 会话自动轮询。
+              项目任务仅通过官方 API Key
+              按量计费。启用及每次执行前检查密钥，仅读取本机项目，不使用订阅。
             </span>
           </span>
         </div>
@@ -282,7 +212,7 @@ export function CocoAutomationsView(): React.JSX.Element {
                 <button
                   type="button"
                   className="coco-v2-btn-primary"
-                  onClick={() => openCreateModalFromTemplate(COCO_AUTOMATION_TEMPLATES[0])}
+                  onClick={() => openCreateModalFromTemplate()}
                 >
                   <Plus size={14} />
                   <span>从模板创建</span>
@@ -299,6 +229,29 @@ export function CocoAutomationsView(): React.JSX.Element {
           ) : (
             <div className="coco-v2-auto-list">
               {automations.map((item) => {
+                const runs = history[item.id]
+                const last = runs?.[0]
+                const stopped =
+                  !item.enabled &&
+                  runs &&
+                  countRecentConsecutiveFailures(
+                    runs.filter((row) => row.createdAt > (item.cocoGuard?.resetAt ?? 0))
+                  ) >= normalizeCocoAutomationMaxFailures(item.cocoGuard?.maxConsecutiveFailures)
+                const execution = !runs
+                  ? '记录不可用'
+                  : !last
+                    ? '尚未执行'
+                    : last.status === 'completed'
+                      ? '上次成功'
+                      : last.status === 'dispatch_failed'
+                        ? '上次失败'
+                        : last.status === 'pending'
+                          ? '等待执行'
+                          : last.status === 'dispatching'
+                            ? '提交中'
+                            : last.status === 'dispatched'
+                              ? '执行中'
+                              : '上次跳过'
                 const isBusy = busyId === item.id
                 const repoName = resolveCocoAutomationRepoName(item, repos)
                 const agentLabel = resolveCocoAutomationAgentLabel(item.agentId)
@@ -322,6 +275,7 @@ export function CocoAutomationsView(): React.JSX.Element {
                       </div>
                       <div className="coco-v2-auto-meta-row">
                         <span>{scheduleText}</span>
+                        <span>{execution}</span>
                         {item.rrule ? (
                           <span className="coco-v2-rrule-code" title={item.rrule}>
                             {item.rrule}
@@ -330,40 +284,70 @@ export function CocoAutomationsView(): React.JSX.Element {
                         <span>
                           {item.enabled && item.nextRunAt
                             ? `下次运行：${new Date(item.nextRunAt).toLocaleString()}`
-                            : '已暂停'}
+                            : stopped
+                              ? '连续失败已停止'
+                              : item.enabled
+                                ? '等待调度'
+                                : '已暂停'}
                         </span>
                       </div>
                     </div>
 
-                    <div className="coco-v2-canvas-actions">
-                      <button
-                        type="button"
-                        className="coco-v2-switch-pill"
-                        data-enabled={item.enabled ? 'true' : 'false'}
-                        disabled={isBusy}
-                        onClick={() => void handleToggleEnabled(item)}
-                      >
-                        {item.enabled ? '运行中' : '已暂停'}
-                      </button>
-                      <button
-                        type="button"
-                        className="coco-v2-btn-secondary coco-v2-btn-compact"
-                        disabled={isBusy}
-                        onClick={() => void handleRunNow(item)}
-                      >
-                        <Play size={11} />
-                        <span>立即运行</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="coco-v2-btn-ghost-danger"
-                        disabled={isBusy}
-                        onClick={() => setDeleteCandidate(item)}
-                        aria-label={`删除 ${item.name}`}
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
+                    {confirm?.id === item.id && confirm.version === item.updatedAt ? (
+                      <div className="coco-v2-canvas-actions">
+                        <span>官方 API 按量计费</span>
+                        <button
+                          type="button"
+                          className="coco-v2-btn-secondary"
+                          onClick={() => setConfirm(null)}
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          className="coco-v2-btn-primary"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setConfirm(null)
+                            void (confirm.action === 'run'
+                              ? handleRunNow(item)
+                              : handleToggleEnabled(item))
+                          }}
+                        >
+                          确认{confirm.action === 'run' ? '运行' : '启用'}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="coco-v2-canvas-actions">
+                        <button
+                          type="button"
+                          className="coco-v2-switch-pill"
+                          data-enabled={item.enabled ? 'true' : 'false'}
+                          disabled={isBusy}
+                          onClick={() => requestAction(item, 'enable')}
+                        >
+                          {item.enabled ? '已启用' : stopped ? '恢复' : '启用'}
+                        </button>
+                        <button
+                          type="button"
+                          className="coco-v2-btn-secondary coco-v2-btn-compact"
+                          disabled={isBusy}
+                          onClick={() => requestAction(item, 'run')}
+                        >
+                          <Play size={11} />
+                          <span>{last?.status === 'dispatch_failed' ? '重跑' : '立即运行'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="coco-v2-btn-ghost-danger"
+                          disabled={isBusy}
+                          onClick={() => setDeleteCandidate(item)}
+                          aria-label={`删除 ${item.name}`}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )
               })}
@@ -379,7 +363,9 @@ export function CocoAutomationsView(): React.JSX.Element {
           name={deleteCandidate.name}
           busy={busyId === deleteCandidate.id}
           onCancel={() => setDeleteCandidate(null)}
-          onConfirm={() => void handleConfirmDelete(deleteCandidate)}
+          onConfirm={() =>
+            void handleConfirmDelete(deleteCandidate).then(() => setDeleteCandidate(null))
+          }
         />
       ) : null}
 

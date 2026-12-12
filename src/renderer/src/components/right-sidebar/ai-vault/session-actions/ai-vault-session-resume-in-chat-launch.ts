@@ -52,7 +52,8 @@ export async function resumeAiVaultSessionInNewChat(
   rowAgent: CliConversationRowAgent,
   worktreeId: string,
   requestId: string,
-  replacing?: AiVaultChatReplacement
+  replacing?: AiVaultChatReplacement,
+  onResolved?: (result: StructuredAgentLaunchSettlement | null) => void
 ): Promise<void> {
   try {
     const recordingHost = parseRoutableExecutionHostId(session.executionHostId)
@@ -100,6 +101,7 @@ export async function resumeAiVaultSessionInNewChat(
           }
     })
     if (!launch) {
+      onResolved?.(null)
       replacing?.onSettled(null)
       return
     }
@@ -119,6 +121,7 @@ export async function resumeAiVaultSessionInNewChat(
       ) {
         activateAiVaultResumeWorkspace(worktreeId, executionHostId)
       }
+      onResolved?.(settlement)
       const handled = replacing?.onSettled(settlement) === true
       if (settlement.kind === 'failed' && !settlement.notified && !handled) {
         notifyAiVaultSessionResumeInChatFailure(settlement.error, rowAgent)
@@ -126,6 +129,7 @@ export async function resumeAiVaultSessionInNewChat(
     })
   } catch (error) {
     notifyAiVaultSessionResumeInChatFailure(error, rowAgent)
+    onResolved?.(null)
     replacing?.onSettled(null)
   }
 }

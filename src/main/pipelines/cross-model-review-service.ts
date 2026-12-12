@@ -1,5 +1,11 @@
+import {
+  getConcurrencyKey,
+  resolveReviewer,
+  prepareRecord,
+  pathExists
+} from './cross-model-review-preparation'
 import { randomUUID } from 'node:crypto'
-import { access, mkdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BrowserWindow } from 'electron'
@@ -7,7 +13,6 @@ import {
   getCustomApiTokenStore,
   type CustomApiTokenStore
 } from '../api-tokens/custom-api-token-store'
-import { selectCrossModelReviewer } from '../../shared/pipelines/cross-model-review-rules'
 import {
   CROSS_MODEL_REVIEW_LIMITS,
   type CrossModelReviewEvent,
@@ -16,13 +21,13 @@ import {
 } from '../../shared/pipelines/cross-model-review-types'
 import type { BotPipelineStep } from '../../shared/pipelines/pipeline-types'
 import type { PipelineFetchImpl } from './pipeline-api-executor'
-import { buildPipelineModelCatalog } from './pipeline-model-catalog'
 import { executePipelineAgentStep, type PipelineAgentStepRunner } from './pipeline-step-runner'
 import {
   buildCrossModelReviewPrompt,
   parseCrossModelReviewOutput
 } from './cross-model-review-prompt'
-import { hasWorkspaceGitDiffReadOnly, readWorkspaceGitDiffReadOnly } from './cross-model-review-git'
+import * as reviewGit from './cross-model-review-git'
+import { scheduleReviewTaskCenterProjection } from '../task-center/task-center-projectors'
 
 const MAX_STORED_REVIEWS_PER_SESSION = 20
 
@@ -37,18 +42,6 @@ export type CrossModelReviewServiceDeps = {
   emitEvent?: (event: CrossModelReviewEvent) => void
 }
 
-async function pathExists(target: string): Promise<boolean> {
-  if (!target) {
-    return false
-  }
-  try {
-    await access(target)
-    return true
-  } catch {
-    return false
-  }
-}
-
 function broadcastCrossModelReviewEvent(event: CrossModelReviewEvent): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) {
@@ -57,23 +50,16 @@ function broadcastCrossModelReviewEvent(event: CrossModelReviewEvent): void {
   }
 }
 
-function getConcurrencyKey(
-  request: Pick<CrossModelReviewRequest, 'workDir' | 'sessionKey'>
-): string {
-  const normalizedDir = request.workDir.trim().toLowerCase()
-  return normalizedDir || `session:${request.sessionKey}`
-}
-
 export class CrossModelReviewService {
   private readonly tokenStore: CrossModelReviewTokenStore
   private readonly detectCli?: (command: string) => string | null
   private readonly fetchImpl?: PipelineFetchImpl
   private readonly customAgentRunner?: PipelineAgentStepRunner
-  private readonly gitDiffReader: (workDir: string) => Promise<string>
+  private readonly gitDiffReader?: (workDir: string) => Promise<string>
   private readonly emitEvent: (event: CrossModelReviewEvent) => void
   private readonly activeByReviewId = new Map<
     string,
-    { controller: AbortController; concurrencyKey: string }
+    { controller: AbortController; concurrencyKey: string; sessionKey: string }
   >()
   private readonly activeReviewIdByScope = new Map<string, string>()
   private readonly recordsBySession = new Map<string, CrossModelReviewRecord[]>()
@@ -83,7 +69,7 @@ export class CrossModelReviewService {
     this.detectCli = deps.detectCli
     this.fetchImpl = deps.fetchImpl
     this.customAgentRunner = deps.agentRunner
-    this.gitDiffReader = deps.gitDiffReader ?? readWorkspaceGitDiffReadOnly
+    this.gitDiffReader = deps.gitDiffReader
     this.emitEvent = deps.emitEvent ?? broadcastCrossModelReviewEvent
   }
 
@@ -110,14 +96,15 @@ export class CrossModelReviewService {
   cancelByScope(scope: { workDir: string; sessionKey: string }): boolean {
     const key = getConcurrencyKey(scope)
     const activeId = this.activeReviewIdByScope.get(key)
-    if (!activeId) {
+    if (!activeId || this.activeByReviewId.get(activeId)?.sessionKey !== scope.sessionKey) {
       return false
     }
     return this.cancelReview(activeId)
   }
 
-  async hasWorkspaceGitDiff(workDir: string): Promise<boolean> {
-    return hasWorkspaceGitDiffReadOnly(workDir)
+  beginReviewTurn = reviewGit.beginReviewTurn
+  async hasWorkspaceGitDiff(workDir: string, baselineId?: string): Promise<boolean> {
+    return reviewGit.hasWorkspaceGitDiffReadOnly(workDir, baselineId)
   }
 
   private upsertRecord(record: CrossModelReviewRecord): void {
@@ -127,6 +114,7 @@ export class CrossModelReviewService {
       MAX_STORED_REVIEWS_PER_SESSION
     )
     this.recordsBySession.set(record.sessionKey, next)
+    scheduleReviewTaskCenterProjection(record)
   }
 
   async startReview(request: CrossModelReviewRequest): Promise<CrossModelReviewRecord> {
@@ -135,119 +123,116 @@ export class CrossModelReviewService {
       throw new Error('当前工作区已有跨模型评审正在运行，请等待完成或先取消后再试。')
     }
 
-    const catalog = buildPipelineModelCatalog({
-      tokens: this.tokenStore.listSummaries(),
-      customAgents: request.customAgents,
+    const { chosenModel, sameEngineFallback } = resolveReviewer(request, {
+      tokenStore: this.tokenStore,
       detectCli: this.detectCli
     })
-    const selection = selectCrossModelReviewer({
-      models: catalog.models,
-      authorAgentId: request.authorAgentId,
-      preferredModelId: request.reviewerModelId
-    })
-    if (!selection.selected) {
-      throw new Error(
-        '当前本机未检测到可用的 CLI 引擎或官方 API Key，请先在「设置 → 代理与 API Key」配置。'
-      )
-    }
-
-    const chosenModel = selection.selected
     const reviewId = `cmr_${randomUUID().slice(0, 12)}`
     const startedAt = Date.now()
     const shouldReadDiff = request.targetMode === 'workspace-diff' || request.includeGitDiff
-    const gitDiffText = shouldReadDiff ? await this.gitDiffReader(request.workDir) : ''
-
-    if (
-      request.targetMode === 'workspace-diff' &&
-      !gitDiffText.trim() &&
-      !(request.customSnippet ?? '').trim()
-    ) {
-      throw new Error('当前工作区暂无 git diff，且未粘贴待审代码片段。')
-    }
-    if (
-      request.targetMode === 'message' &&
-      !(request.assistantMarkdown ?? '').trim() &&
-      !gitDiffText.trim()
-    ) {
-      throw new Error('未读取到可评审的回复正文。')
-    }
-
-    const { prompt, truncatedSections, gitDiffIncluded } = buildCrossModelReviewPrompt({
-      request,
-      gitDiffText
-    })
-
-    const initialRecord: CrossModelReviewRecord = {
-      reviewId,
-      sessionKey: request.sessionKey,
-      workDir: request.workDir,
-      targetMode: request.targetMode,
-      messageId: request.messageId,
-      authorAgentId: request.authorAgentId,
-      reviewerModelId: chosenModel.id,
-      reviewerLabel: chosenModel.label,
-      reviewerTransport:
-        chosenModel.channel === 'api-token'
-          ? '官方 API'
-          : chosenModel.cliProtocol === 'acp'
-            ? 'ACP 只读'
-            : 'CLI 无头',
-      focus: request.focus,
-      includeGitDiff: request.includeGitDiff,
-      triggeredAutomatically: Boolean(request.triggeredAutomatically),
-      sameEngineFallback: selection.sameEngineFallback,
-      status: 'running',
-      verdict: null,
-      summary: '',
-      findings: [],
-      rawMarkdown: '',
-      truncatedSections,
-      gitDiffIncluded,
-      workspaceClean: true,
-      workspaceMutationWarning: null,
-      failureClass: null,
-      errorMessage: null,
-      startedAt,
-      finishedAt: null,
-      durationMs: 0
-    }
-
     const controller = new AbortController()
-    this.activeByReviewId.set(reviewId, { controller, concurrencyKey })
-    this.activeReviewIdByScope.set(concurrencyKey, reviewId)
-    this.upsertRecord(initialRecord)
-    this.emitEvent({ type: 'started', record: initialRecord })
-
     const artifactsDir = join(tmpdir(), 'coco-cross-review', reviewId)
-    await mkdir(artifactsDir, { recursive: true })
-    const effectiveWorkDir = (await pathExists(request.workDir)) ? request.workDir : artifactsDir
-
-    const step: BotPipelineStep = {
-      id: reviewId,
-      kind: 'agent',
-      permission: 'read-only',
-      slotRole: 'reviewer',
-      name: '单聊跨模型只读评审',
-      description: '单聊单步只读跨模型评审',
-      modelId: chosenModel.id,
-      prompt,
-      inputArtifacts: [],
-      outputArtifact: 'review.md',
-      timeoutSec: request.timeoutSec ?? CROSS_MODEL_REVIEW_LIMITS.defaultTimeoutSec
-    }
-
-    try {
-      const outcome = await executePipelineAgentStep({
-        step,
-        model: chosenModel,
-        workDir: effectiveWorkDir,
-        artifactsDir,
-        prompt,
-        signal: controller.signal,
-        tokenStore: this.tokenStore,
-        fetchImpl: this.fetchImpl,
-        customAgentRunner: this.customAgentRunner
+    this.activeByReviewId.set(reviewId, {
+      controller,
+      concurrencyKey,
+      sessionKey: request.sessionKey
+    })
+    this.activeReviewIdByScope.set(concurrencyKey, reviewId)
+    const timeout = setTimeout(
+      () => controller.abort(new Error('评审超时')),
+      Math.max(1, request.timeoutSec ?? CROSS_MODEL_REVIEW_LIMITS.defaultTimeoutSec) * 1000
+    )
+    let running: CrossModelReviewRecord | undefined
+    const wait = <T>(work: Promise<T>): Promise<T> =>
+      new Promise((accept, reject) => {
+        const signal = controller.signal
+        const cancel = () => reject(signal.reason)
+        signal.addEventListener('abort', cancel, { once: true })
+        work.then(accept, reject).finally(() => signal.removeEventListener('abort', cancel))
+        if (signal.aborted) {
+          cancel()
+        }
       })
+    try {
+      const scope =
+        shouldReadDiff && !this.gitDiffReader
+          ? await wait(
+              reviewGit.collectReviewDiff(
+                request.workDir,
+                request.targetMode === 'message' ? request.baselineId || 'missing' : undefined
+              )
+            )
+          : undefined
+      const gitDiffText =
+        shouldReadDiff && this.gitDiffReader
+          ? await wait(this.gitDiffReader(request.workDir))
+          : (scope?.text ?? '')
+
+      if (
+        request.targetMode === 'workspace-diff' &&
+        !gitDiffText.trim() &&
+        !(request.customSnippet ?? '').trim()
+      ) {
+        throw new Error('当前工作区暂无 git diff，且未粘贴待审代码片段。')
+      }
+      if (
+        request.targetMode === 'message' &&
+        !(request.assistantMarkdown ?? '').trim() &&
+        !gitDiffText.trim()
+      ) {
+        throw new Error('未读取到可评审的回复正文。')
+      }
+
+      const { prompt, truncatedSections, gitDiffIncluded } = buildCrossModelReviewPrompt({
+        request,
+        gitDiffText
+      })
+
+      const initialRecord = prepareRecord(
+        request,
+        chosenModel,
+        sameEngineFallback,
+        reviewId,
+        startedAt,
+        truncatedSections,
+        gitDiffIncluded,
+        scope?.coverage
+      )
+      await wait(mkdir(artifactsDir, { recursive: true }))
+      running = initialRecord
+      this.upsertRecord(initialRecord)
+      this.emitEvent({ type: 'started', record: initialRecord })
+
+      const effectiveWorkDir = (await pathExists(request.workDir)) ? request.workDir : artifactsDir
+
+      const step: BotPipelineStep = {
+        id: reviewId,
+        kind: 'agent',
+        permission: 'read-only',
+        slotRole: 'reviewer',
+        name: '单聊跨模型只读评审',
+        description: '单聊单步只读跨模型评审',
+        modelId: chosenModel.id,
+        prompt,
+        inputArtifacts: [],
+        outputArtifact: 'review.md',
+        timeoutSec: request.timeoutSec ?? CROSS_MODEL_REVIEW_LIMITS.defaultTimeoutSec
+      }
+
+      controller.signal.throwIfAborted()
+      const outcome = await wait(
+        executePipelineAgentStep({
+          step,
+          model: chosenModel,
+          workDir: effectiveWorkDir,
+          artifactsDir,
+          prompt,
+          signal: controller.signal,
+          tokenStore: this.tokenStore,
+          fetchImpl: this.fetchImpl,
+          customAgentRunner: this.customAgentRunner
+        })
+      )
 
       const finishedAt = Date.now()
       const durationMs = Math.max(1, outcome.durationMs || finishedAt - startedAt)
@@ -276,6 +261,7 @@ export class CrossModelReviewService {
         outcome.outputArtifactPath && (await pathExists(outcome.outputArtifactPath))
           ? await readFile(outcome.outputArtifactPath, 'utf8')
           : (outcome.outputPreview ?? '')
+      controller.signal.throwIfAborted()
       const parsed = parseCrossModelReviewOutput(rawMarkdown)
 
       const completedRecord: CrossModelReviewRecord = {
@@ -293,7 +279,28 @@ export class CrossModelReviewService {
       this.upsertRecord(completedRecord)
       this.emitEvent({ type: 'completed', record: completedRecord })
       return completedRecord
+    } catch (error) {
+      if (!running) {
+        throw error
+      }
+      const cancelled = controller.signal.aborted && controller.signal.reason?.name === 'AbortError'
+      const failed: CrossModelReviewRecord = {
+        ...running,
+        status: cancelled ? 'cancelled' : 'failed',
+        failureClass: cancelled ? 'cancelled' : 'agent_error',
+        errorMessage: cancelled
+          ? '评审已取消'
+          : error instanceof Error
+            ? error.message
+            : '评审失败',
+        finishedAt: Date.now(),
+        durationMs: Date.now() - startedAt
+      }
+      this.upsertRecord(failed)
+      this.emitEvent({ type: cancelled ? 'cancelled' : 'failed', record: failed })
+      return failed
     } finally {
+      clearTimeout(timeout)
       this.activeByReviewId.delete(reviewId)
       if (this.activeReviewIdByScope.get(concurrencyKey) === reviewId) {
         this.activeReviewIdByScope.delete(concurrencyKey)

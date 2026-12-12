@@ -204,6 +204,15 @@ export function mergeAutomationUpdate(
     ...updatedAutomationSchedule(current, definedUpdates, operations.storageAuthority),
     updatedAt: Date.now()
   }
+  if (!current.bot && updates.enabled === true && !current.enabled) {
+    merged.cocoGuard = {
+      maxTurns: 8,
+      maxConsecutiveFailures: 3,
+      ...current.cocoGuard,
+      requireApiKey: true,
+      resetAt: Date.now()
+    }
+  }
   if (retainContexts && !Object.hasOwn(current, 'sourceContext')) {
     delete merged.sourceContext
   }

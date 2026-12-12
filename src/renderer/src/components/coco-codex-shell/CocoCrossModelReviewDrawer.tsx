@@ -25,7 +25,7 @@ const GUARD_MODE_OPTIONS: readonly {
   {
     id: 'smart-guard',
     label: '智能护航',
-    desc: '改代码/长方案自动后台评审，通过静默绿勾，遇 P0/P1 自动备好修补草稿等你确认。'
+    desc: '改代码/长方案自动后台评审，通过静默绿勾，遇 P0/P1 保留建议，由你决定是否追加。'
   },
   {
     id: 'auto-repair',
@@ -77,7 +77,7 @@ export function CocoCrossModelReviewDrawer(props: {
   const activeGuardMeta =
     GUARD_MODE_OPTIONS.find((item) => item.id === guardMode) ?? GUARD_MODE_OPTIONS[1]
   const isSingleEngine = catalogLoaded && reviewerSelection.distinctEngineCount < 2
-  const isRunning = activeRecord?.status === 'running'
+  const isRunning = review.preparing || activeRecord?.status === 'running'
   const urgentCount = activeRecord ? countUrgentFindings(activeRecord) : 0
 
   return (
@@ -200,7 +200,7 @@ export function CocoCrossModelReviewDrawer(props: {
               <span>
                 {reviewerSelection.candidates.length === 0
                   ? '暂未检测到可用评委引擎'
-                  : '单引擎静默降级提示（同源盲区）'}
+                  : '自动评审已暂停 · 可手动复核'}
               </span>
             </div>
             <p className="coco-v2-review-warn-desc">
@@ -218,7 +218,13 @@ export function CocoCrossModelReviewDrawer(props: {
           <section className="coco-v2-review-auto-banner">
             <div className="coco-v2-review-auto-title">
               <Sparkles size={13} />
-              <span>已自动打回主模型修补 1/1 轮（熔断止步）</span>
+              <span>
+                {review.repairReply
+                  ? '已收到修补回复 · 待验证'
+                  : review.repairWorking
+                    ? '修补中 · 1/1'
+                    : '修补请求已提交 · 尚未验证'}
+              </span>
             </div>
             <p className="coco-v2-review-auto-desc">
               检出 {urgentCount} 项 P0/P1
@@ -298,7 +304,9 @@ export function CocoCrossModelReviewDrawer(props: {
               className="coco-v2-review-cancel-btn"
               onClick={() => void cancelReview()}
             >
-              取消评审（已耗时 {elapsedSec}s）
+              {review.preparing && !activeRecord
+                ? '准备中 · 取消评审'
+                : `取消评审 · ${elapsedSec}s`}
             </button>
           ) : (
             <button
@@ -328,7 +336,7 @@ export function CocoCrossModelReviewDrawer(props: {
       {activeRecord?.status === 'done' ? (
         <div className="coco-v2-review-footer">
           <button type="button" className="coco-v2-review-start-btn" onClick={applyDraftToComposer}>
-            填入主输入框修补
+            追加建议到草稿
           </button>
           <button type="button" className="coco-v2-pill-btn" onClick={copyReport}>
             <Copy size={13} />

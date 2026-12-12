@@ -1,3 +1,4 @@
+import * as billing from '../../../automations/coco-scheduled-api'
 import { hostQualifiedRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AutomationService } from '../../../automations/automation-service'
@@ -10,23 +11,12 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { AutomationRunEvent } from '../../../../shared/automation-event-triggers'
 import { AutomationWebhookSaves } from '../../../webhooks/automation-webhook-saves'
-import type {
-  AutomationListParams,
-  AutomationListResult
-} from '../../../../shared/automations/ownership/automation-list-scope'
-import type {
-  AutomationOwnerFenceOperation,
-  AutomationOwnerPrecondition,
-  AutomationDestination,
-  AutomationUpdatePreconditions
-} from '../../../../shared/automations/ownership/automation-owner-precondition'
+import type * as Scope from '../../../../shared/automations/ownership/automation-list-scope'
+import type * as Owner from '../../../../shared/automations/ownership/automation-owner-precondition'
 import type { EventRunOptions } from '../../../automations/automation-trigger-runs'
 import { paginateAutomationRuns } from '../../../../shared/automations/history/automation-run-cursor'
 import * as BatchUpdate from './runtime-automation-batch-update'
-import type {
-  RuntimeAutomationCreateInput,
-  RuntimeAutomationUpdateInput
-} from './runtime-automation-run-context'
+import type * as Inputs from './runtime-automation-run-context'
 import type { ConnectorRefResolver } from '../../../connector-cloud/connector-ref-resolution'
 import type { Bot } from '../../../../shared/bot-types'
 import type { TriggerPeopleSearch } from '../../../automations/bot-trigger-people'
@@ -98,14 +88,14 @@ export class RuntimeAutomationController {
     return paginateAutomationRuns(this.listRuns(automationId), limit, cursor)
   }
 
-  listForScope(params: AutomationListParams = {}): AutomationListResult {
+  listForScope(params: Scope.AutomationListParams = {}): Scope.AutomationListResult {
     if (!this.store?.listAutomationsForScope) {
       throw new Error('runtime_unavailable')
     }
     return this.store.listAutomationsForScope(params)
   }
 
-  ownerPrecondition(id: string): AutomationOwnerPrecondition | null {
+  ownerPrecondition(id: string): Owner.AutomationOwnerPrecondition | null {
     return this.store?.automationOwnerPrecondition?.(id) ?? null
   }
 
@@ -118,8 +108,8 @@ export class RuntimeAutomationController {
   }
 
   async create(
-    input: RuntimeAutomationCreateInput,
-    destination?: AutomationDestination,
+    input: Inputs.RuntimeAutomationCreateInput,
+    destination?: Owner.AutomationDestination,
     /** Runs after the target resolves, right before the write; a throw refuses it (a plugin
      *  creator that lost its approval meanwhile). */
     beforeWrite?: () => void
@@ -159,6 +149,7 @@ export class RuntimeAutomationController {
     const chosen = destination ?? input.destination
     return await this.webhooks.save(bot && { botId: bot.id }, rules, async (on, id) => {
       assertAutomationBotAtWrite(store, botTarget)
+      billing.checkScheduleCreate(input, Boolean(bot))
       const automation = createAutomation(
         {
           creationKey: input.creationKey,
@@ -185,6 +176,7 @@ export class RuntimeAutomationController {
           rrule: input.rrule,
           dtstart: input.dtstart,
           enabled: input.enabled,
+          ...(!bot ? { cocoGuard: billing.scheduledGuard(input.cocoGuard) } : {}),
           missedRunGraceMinutes: input.missedRunGraceMinutes,
           createdBy: input.createdBy
         },
@@ -197,8 +189,8 @@ export class RuntimeAutomationController {
 
   async update(
     id: string,
-    updates: RuntimeAutomationUpdateInput,
-    options?: AutomationUpdatePreconditions
+    updates: Inputs.RuntimeAutomationUpdateInput,
+    options?: Owner.AutomationUpdatePreconditions
   ): Promise<Automation> {
     const store = this.store
     if (!store?.updateAutomation) {
@@ -270,6 +262,7 @@ export class RuntimeAutomationController {
       // Checked with the write, so a pass that read it earlier never overwrites a newer edit.
       assertBotPlacesUnchanged(this.show(id), options?.unchangedSince)
       assertAutomationBotAtWrite(store, updates.bot)
+      billing.checkScheduleUpdate(current, patch)
       const automation = updateAutomation(id, on ? { ...patch, on } : patch, {
         ...options,
         resolvedRepo
@@ -281,12 +274,13 @@ export class RuntimeAutomationController {
 
   /** `update` for many automations with one store write and one flush; moves need `update`. */
   updateMany(entries: readonly BatchUpdate.RuntimeAutomationBatchUpdate[]) {
+    billing.checkScheduleBatch(entries, (id) => this.show(id))
     return BatchUpdate.updateRuntimeAutomations(this.store, entries)
   }
 
   async delete(
     id: string,
-    expectedOwner?: AutomationOwnerPrecondition
+    expectedOwner?: Owner.AutomationOwnerPrecondition
   ): Promise<{ removed: boolean; id: string }> {
     if (!this.store?.deleteAutomation) {
       throw new Error('runtime_unavailable')
@@ -297,7 +291,10 @@ export class RuntimeAutomationController {
     return { removed: true, id }
   }
 
-  async runNow(id: string, expectedOwner?: AutomationOwnerPrecondition): Promise<AutomationRun> {
+  async runNow(
+    id: string,
+    expectedOwner?: Owner.AutomationOwnerPrecondition
+  ): Promise<AutomationRun> {
     if (!this.service) {
       throw new Error('runtime_unavailable')
     }
@@ -319,8 +316,8 @@ export class RuntimeAutomationController {
 
   assertOwner(
     id: string,
-    expectedOwner: AutomationOwnerPrecondition | undefined,
-    operation: AutomationOwnerFenceOperation
+    expectedOwner: Owner.AutomationOwnerPrecondition | undefined,
+    operation: Owner.AutomationOwnerFenceOperation
   ): void {
     if (!this.store?.assertAutomationOwnerFence) {
       if (expectedOwner) {

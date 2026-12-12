@@ -35,6 +35,14 @@ import {
   storeWith
 } from './automation-launch.test-fixture'
 
+// 生命周期用例只使用离线凭据，不读取本机令牌或联网。
+vi.mock('../api-tokens/custom-api-token-store', () => ({
+  getCustomApiTokenStore: () => ({ listSummaries: () => [] })
+}))
+vi.mock('../pipelines/pipeline-api-executor', () => ({
+  runPipelineApiTokenStep: vi.fn(() => new Promise(() => {}))
+}))
+
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
   safeStorage: {
@@ -78,6 +86,8 @@ vi.mock('./observation/runtime-terminal-run-observer', () => ({
 
 describe('a launch step that timed out is withdrawn', () => {
   beforeEach(() => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'offline-fixture')
+    vi.stubEnv('OPENAI_API_KEY', 'offline-fixture')
     testState.dir = mkdtempSync(join(tmpdir(), 'orca-automations-withdrawal-test-'))
     vi.useFakeTimers({
       toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'performance']
@@ -87,6 +97,7 @@ describe('a launch step that timed out is withdrawn', () => {
   })
 
   afterEach(async () => {
+    vi.unstubAllEnvs()
     await closeTestStores()
     vi.useRealTimers()
     vi.restoreAllMocks()

@@ -1,3 +1,4 @@
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type {
@@ -17,7 +18,7 @@ import type {
   CrossModelReviewTargetMode
 } from '../../../../shared/pipelines/cross-model-review-types'
 import type { PipelineModelOption } from '../../../../shared/pipelines/pipeline-types'
-import { useCocoCodexShellStore, type CocoAgentEntry } from './coco-codex-shell-store'
+import type { CocoAgentEntry } from './coco-codex-shell-store'
 
 export type CocoReviewChipSummary = {
   label: string
@@ -43,17 +44,17 @@ export function buildReviewChipSummary(params: {
   const prefix =
     guardMode === 'auto-repair' ? '托管' : guardMode === 'smart-guard' ? '护航' : '评审'
   if (catalogLoaded && distinctEngineCount < 2 && guardMode !== 'manual') {
-    return { label: `${prefix} · 单引擎待配`, tone: 'idle' }
+    return { label: `${prefix} · 自动暂停`, tone: 'idle' }
   }
   if (activeRecord?.status === 'running') {
     return { label: `${prefix} · 评审中 ${elapsedSec}s`, tone: 'running' }
   }
   if (activeRecord?.status === 'done') {
     if (activeRecord.verdict === 'pass') {
-      return { label: `${prefix} · 已复核 ✓`, tone: 'pass' }
+      return { label: `${prefix} · 已复核所选范围`, tone: 'pass' }
     }
     if (autoRepairTriggeredId && autoRepairTriggeredId === activeRecord.reviewId) {
-      return { label: `${prefix} · 已自动修补 1/1`, tone: 'auto-repaired' }
+      return { label: `${prefix} · 已提交 1/1 · 待验证`, tone: 'auto-repaired' }
     }
     const urgent = countUrgentFindings(activeRecord)
     return {
@@ -68,11 +69,11 @@ export function buildReviewChipSummary(params: {
 export function dispatchAutoReviewFollowUp(params: {
   guardMode: CrossModelReviewGuardMode
   record: CrossModelReviewRecord
-  bridge: NativeChatEmbeddedBridge | null
+  bridge: Pick<NativeChatEmbeddedBridge, 'canSend' | 'isWorking' | 'send'> | null
   autoRepairRoundsUsedRef: React.MutableRefObject<number>
   nextTurnIsAutoRepairRef: React.MutableRefObject<boolean>
   onAutoRepairTriggered: (reviewId: string) => void
-  setPendingComposerDraft: (text: string) => void
+  isCurrent: () => boolean
 }): void {
   const {
     guardMode,
@@ -81,7 +82,7 @@ export function dispatchAutoReviewFollowUp(params: {
     autoRepairRoundsUsedRef,
     nextTurnIsAutoRepairRef,
     onAutoRepairTriggered,
-    setPendingComposerDraft
+    isCurrent
   } = params
   const urgentCount = countUrgentFindings(record)
   if (
@@ -90,28 +91,36 @@ export function dispatchAutoReviewFollowUp(params: {
       record,
       autoRepairRoundsUsed: autoRepairRoundsUsedRef.current
     }) &&
-    bridge?.canSend
+    !record.sameEngineFallback &&
+    bridge?.canSend &&
+    !bridge.isWorking
   ) {
     // 1-round hard fuse prevents auto-repair -> auto-review infinite loops.
     autoRepairRoundsUsedRef.current += 1
     nextTurnIsAutoRepairRef.current = true
-    onAutoRepairTriggered(record.reviewId)
     const repairDraft = buildCrossModelRepairDraft(record)
-    void Promise.resolve(bridge.send(repairDraft)).then((ok) => {
-      if (!ok) {
-        nextTurnIsAutoRepairRef.current = false
-        setPendingComposerDraft(repairDraft)
-        toast.warning('全自动修补发送受阻，已将修补意见备入输入框草稿')
-      } else {
-        toast.info(`跨模型检出 ${urgentCount} 项 P0/P1，已自动打回主模型修补（1/1 轮）`)
+    void (async () => {
+      let accepted = false
+      try {
+        accepted = Boolean(await bridge.send(repairDraft))
+      } catch {
+        accepted = false
       }
-    })
+      if (!isCurrent()) {
+        return
+      }
+      if (!accepted) {
+        nextTurnIsAutoRepairRef.current = false
+        toast.warning('修补提交失败，建议保留在评审报告中，可手动追加')
+        return
+      }
+      onAutoRepairTriggered(record.reviewId)
+      toast.info('修补请求已提交，尚未验证')
+    })()
     return
   }
-
-  if (guardMode === 'smart-guard' && urgentCount > 0) {
-    setPendingComposerDraft(buildCrossModelRepairDraft(record))
-    toast.warning(`智能护航检出 ${urgentCount} 项 P0/P1，已为你备好修补草稿`)
+  if (guardMode !== 'manual' && urgentCount > 0) {
+    toast.warning('有待处理的评审建议，可在评审中追加至草稿')
   }
 }
 
@@ -147,10 +156,9 @@ export function usePipelineReviewerCatalog(customAgents: readonly CocoAgentEntry
       const snap = await api.catalog(hints)
       setModels(snap.models ?? [])
     } catch {
-      // Catalog load failure falls back to empty model list
-    } finally {
-      setLoaded(true)
+      setModels([])
     }
+    setLoaded(true)
   }, [hints])
   useEffect(() => {
     void refresh()
@@ -167,8 +175,7 @@ export function useReviewElapsedSeconds(record: CrossModelReviewRecord | null): 
     const tick = (): void =>
       setElapsedSec(Math.max(1, Math.floor((Date.now() - record.startedAt) / 1000)))
     tick()
-    const timer = window.setInterval(tick, 1000)
-    return () => window.clearInterval(timer)
+    return installWindowVisibilityInterval({ run: tick, intervalMs: 1000 })
   }, [record?.status, record?.startedAt])
   return elapsedSec
 }
@@ -203,21 +210,4 @@ export function buildCrossModelReviewRequest(params: {
     triggeredAutomatically: Boolean(params.triggeredAutomatically),
     customAgents: params.customAgents
   }
-}
-
-/** 将评审抽屉派发的修补草稿注入主输入框并聚焦，绝不替用户自动发送。 */
-export function usePendingComposerDraft(
-  setDraft: (value: string) => void,
-  textareaRef: React.RefObject<HTMLTextAreaElement | null>
-): void {
-  const pending = useCocoCodexShellStore((s) => s.pendingComposerDraft)
-  const consume = useCocoCodexShellStore((s) => s.consumePendingComposerDraft)
-  useEffect(() => {
-    if (!pending) {
-      return
-    }
-    setDraft(pending.text)
-    consume(pending.id)
-    window.requestAnimationFrame(() => textareaRef.current?.focus())
-  }, [pending, consume, setDraft, textareaRef])
 }

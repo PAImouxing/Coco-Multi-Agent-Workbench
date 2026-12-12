@@ -17,22 +17,7 @@ import {
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
 import { runtimeBotRunsNotLaunched } from '../bots/bot-run-results'
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
-import type { AutomationLaunch, AutomationLauncher } from './launch/automation-launch'
-import type { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
-import type { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
-import type { automationRunSetupSkip } from './launch/automation-run-setup-skip'
-
-const MAX_REMEMBERED_LAUNCHES = 256
-
-type ChatLaunchDeps = {
-  launchAutomationChatAgent: typeof launchAutomationChatAgent
-  automationRunSetupSkip: typeof automationRunSetupSkip
-}
-
-type TerminalLaunchDeps = {
-  launchAutomationTerminalAgent: typeof launchAutomationTerminalAgent
-  automationRunSetupSkip: typeof automationRunSetupSkip
-}
+import type { AutomationLauncher } from './launch/automation-launch'
 
 export function createRuntimeAutomationService(input: {
   store: Store
@@ -44,91 +29,10 @@ export function createRuntimeAutomationService(input: {
   isHostQuitting?: () => boolean
 }): AutomationService {
   const { store, runtime, claudeUsage, codexUsage } = input
-  // Launch handles remain usable before pane-key lookup resolves.
-  const launchedHandles = new Map<string, string>()
-  let chatLaunchDeps: ChatLaunchDeps | null = null
-  let terminalLaunchDeps: TerminalLaunchDeps | null = null
-  const loadChatLaunchDeps = async (): Promise<ChatLaunchDeps> => {
-    if (chatLaunchDeps) {
-      return chatLaunchDeps
-    }
-    const [{ launchAutomationChatAgent: launch }, { automationRunSetupSkip: setupSkip }] =
-      await Promise.all([
-        import('./launch/automation-chat-agent-launch'),
-        import('./launch/automation-run-setup-skip')
-      ])
-    chatLaunchDeps = { launchAutomationChatAgent: launch, automationRunSetupSkip: setupSkip }
-    return chatLaunchDeps
+  const scheduledApi: AutomationLauncher = async (request) => {
+    const { createScheduledApiLauncher } = await import('./launch/coco-api-launch')
+    return createScheduledApiLauncher(runtime, store)(request)
   }
-  const loadTerminalLaunchDeps = async (): Promise<TerminalLaunchDeps> => {
-    if (terminalLaunchDeps) {
-      return terminalLaunchDeps
-    }
-    const [{ launchAutomationTerminalAgent: launch }, { automationRunSetupSkip: setupSkip }] =
-      await Promise.all([
-        import('./launch/automation-terminal-launch'),
-        import('./launch/automation-run-setup-skip')
-      ])
-    terminalLaunchDeps = {
-      launchAutomationTerminalAgent: launch,
-      automationRunSetupSkip: setupSkip
-    }
-    return terminalLaunchDeps
-  }
-  /** The agent started: the run keeps it even if the step limit ends during the setup lookup. */
-  const finishLaunch = async (
-    deps: Pick<ChatLaunchDeps, 'automationRunSetupSkip'>,
-    request: Parameters<AutomationLauncher>[0],
-    { terminalHandle, ...launched }: AutomationLaunch & { terminalHandle: string | null }
-  ): Promise<AutomationLaunch> => {
-    if (launched.terminalPaneKey && terminalHandle) {
-      launchedHandles.set(launched.terminalPaneKey, terminalHandle)
-      if (launchedHandles.size > MAX_REMEMBERED_LAUNCHES) {
-        launchedHandles.delete(launchedHandles.keys().next().value ?? '')
-      }
-    }
-    request.gate.accept(launched)
-    return {
-      ...launched,
-      ...(await deps.automationRunSetupSkip(
-        runtime,
-        request.automation,
-        request.target.repo,
-        launched.workspaceId
-      ))
-    }
-  }
-  const chatDispatcher: AutomationLauncher = Object.assign(
-    async (request: Parameters<AutomationLauncher>[0]) => {
-      const deps = chatLaunchDeps ?? (await loadChatLaunchDeps())
-      const opened = await deps.launchAutomationChatAgent(runtime, {
-        ...request,
-        runs: store.listAutomationRuns(request.automation.id)
-      })
-      return finishLaunch(deps, request, opened)
-    },
-    {
-      prepare: async () => {
-        await loadChatLaunchDeps()
-      }
-    }
-  )
-  const launchTerminal: AutomationLauncher = Object.assign(
-    async (request: Parameters<AutomationLauncher>[0]) => {
-      const deps = terminalLaunchDeps ?? (await loadTerminalLaunchDeps())
-      const opened = await deps.launchAutomationTerminalAgent(runtime, {
-        ...request,
-        runs: store.listAutomationRuns(request.automation.id)
-      })
-      // Let the watcher retry wait timeouts until completion or its observation deadline.
-      return finishLaunch(deps, request, opened)
-    },
-    {
-      prepare: async () => {
-        await loadTerminalLaunchDeps()
-      }
-    }
-  )
   const observer = createRuntimeAutomationRunTerminalObserver(runtime, {
     getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
     getAcceptedReply: (paneKey, leadTurnKey) => runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
@@ -167,10 +71,7 @@ export function createRuntimeAutomationService(input: {
           // An unconfirmed terminal prompt is never resumed after restart; the run strands.
           return null
         }
-        return (
-          (run.terminalPaneKey ? launchedHandles.get(run.terminalPaneKey) : undefined) ??
-          observer.resolveRunTerminal(run)
-        )
+        return observer.resolveRunTerminal(run)
       },
       observeCompletion: async (handle, options) => {
         let run = options.run
@@ -284,10 +185,10 @@ export function createRuntimeAutomationService(input: {
     onAutomationsChanged: (payload) => runtime.notifyAutomationsChanged(payload),
     allowRemoteHostScheduling: input.allowRemoteHostScheduling,
     ...botAutomationServiceOptions(runtime),
-    chatDispatcher,
+    chatDispatcher: scheduledApi,
     terminalLauncher: {
-      launch: launchTerminal,
-      available: () => runtime.canOpenRunTerminals()
+      launch: scheduledApi,
+      available: () => true
     },
     runTerminalRetention: (owner) => createRuntimeRunTerminalRetention(owner, store, runtime)
   })

@@ -36,7 +36,9 @@ export const pipelinesApi: PipelinesApi = {
     ipcRenderer.invoke('pipelines:cancelCrossModelReviewByScope', scope),
   listCrossModelReviews: (sessionKey) =>
     ipcRenderer.invoke('pipelines:listCrossModelReviews', sessionKey),
-  hasWorkspaceGitDiff: (workDir) => ipcRenderer.invoke('pipelines:hasWorkspaceGitDiff', workDir),
+  beginReviewTurn: (workDir) => ipcRenderer.invoke('pipelines:beginReviewTurn', workDir),
+  hasWorkspaceGitDiff: (workDir, baselineId) =>
+    ipcRenderer.invoke('pipelines:hasWorkspaceGitDiff', workDir, baselineId),
   onCrossReviewEvent: (listener) => {
     const wrapped = (_event: Electron.IpcRendererEvent, payload: CrossModelReviewEvent): void => {
       listener(payload)
@@ -45,5 +47,9 @@ export const pipelinesApi: PipelinesApi = {
     return () => {
       ipcRenderer.removeListener('pipelines:crossReviewEvent', wrapped)
     }
-  }
+  },
+  listTaskCenter: (options) => ipcRenderer.invoke('pipelines:listTaskCenter', options),
+  recordTaskEvidence: (input) => ipcRenderer.invoke('pipelines:recordTaskEvidence', input),
+  linkTaskSession: (request) => ipcRenderer.invoke('pipelines:linkTaskSession', request),
+  unlinkTaskSession: (request) => ipcRenderer.invoke('pipelines:unlinkTaskSession', request)
 }

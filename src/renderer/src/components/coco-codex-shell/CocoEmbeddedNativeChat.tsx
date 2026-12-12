@@ -62,46 +62,6 @@ export function findLatestStructuredTabInWorktree(
   return latest ? (latest as StructuredSessionTabMatch) : null
 }
 
-export function dispatchEmbeddedPrompt(args: {
-  bridge: NativeChatEmbeddedBridge
-  fullPrompt: string
-  rawDraft: string
-  onClearComposer: () => void
-  onRestoreDraft: (raw: string) => void
-  onBlocked: (reason: string) => void
-  onAfterAccepted: () => void
-}): void {
-  const {
-    bridge,
-    fullPrompt,
-    rawDraft,
-    onClearComposer,
-    onRestoreDraft,
-    onBlocked,
-    onAfterAccepted
-  } = args
-  const blockedMsg = bridge.sendBlockedReason || '当前会话暂不可发送，请先处理上方提示后重试'
-  const result = bridge.send(fullPrompt)
-  if (result instanceof Promise) {
-    onClearComposer()
-    void result.then((ok) => {
-      if (!ok) {
-        onRestoreDraft(rawDraft)
-        onBlocked(blockedMsg)
-      } else {
-        onAfterAccepted()
-      }
-    })
-    return
-  }
-  if (!result) {
-    onBlocked(blockedMsg)
-    return
-  }
-  onClearComposer()
-  onAfterAccepted()
-}
-
 export function CocoEmbeddedNativeChat(props: {
   nativeTabId: string
   onBridgeChange: (bridge: NativeChatEmbeddedBridge | null) => void
@@ -109,12 +69,9 @@ export function CocoEmbeddedNativeChat(props: {
   onAssistantTurnCompleted?: (payload: NativeChatCrossModelReviewPayload) => void
 }): React.JSX.Element | null {
   const { nativeTabId, onBridgeChange, onCrossModelReviewMessage, onAssistantTurnCompleted } = props
-  const unifiedTabsByWorktree = useAppStore((s) => s.unifiedTabsByWorktree)
-  const tab = useMemo(
-    () => findStructuredTabById(unifiedTabsByWorktree, nativeTabId),
-    [unifiedTabsByWorktree, nativeTabId]
+  const tab = useAppStore((state) =>
+    findStructuredTabById(state.unifiedTabsByWorktree, nativeTabId)
   )
-
   const owner = useAppStore((state) => (tab ? structuredAgentSessionOwnerForTab(state, tab) : null))
   const target = useMemo(() => (owner ? structuredAgentSessionTargetForHost(owner) : null), [owner])
 

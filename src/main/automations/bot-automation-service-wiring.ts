@@ -1,3 +1,4 @@
+import { checkBotSchedule } from './coco-scheduled-api'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AutomationService } from './automation-service'
@@ -64,10 +65,14 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
     return pendingDispatcher
   }
   const botDispatcher: AutomationBotLauncher = Object.assign(
-    (request: Parameters<AutomationBotLauncher>[0]) =>
-      loadedDispatcher
+    async (request: Parameters<AutomationBotLauncher>[0]) => {
+      if (request.run.trigger !== 'event') {
+        checkBotSchedule(request.automation)
+      }
+      return loadedDispatcher
         ? loadedDispatcher(request)
-        : loadBotDispatcher().then((dispatcher) => dispatcher(request)),
+        : loadBotDispatcher().then((dispatcher) => dispatcher(request))
+    },
     {
       prepare: async () => {
         await loadBotDispatcher()

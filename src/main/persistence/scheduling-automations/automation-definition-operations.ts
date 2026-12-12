@@ -143,6 +143,7 @@ export function createAutomation(
     rrule: canonicalAutomationSchedule(input.rrule),
     dtstart: input.dtstart,
     enabled: input.enabled ?? true,
+    ...(input.cocoGuard ? { cocoGuard: input.cocoGuard } : {}),
     nextRunAt: firstAutomationRunAt(input, operations.storageAuthority, now),
     missedRunPolicy: 'run_once_within_grace',
     missedRunGraceMinutes: input.missedRunGraceMinutes ?? 720,
