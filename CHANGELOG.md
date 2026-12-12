@@ -2,6 +2,12 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.2.20 (2026-12-11)
+
+- **净屏热修：全面屏蔽 Coco 外壳下 12 类上游自动弹窗与推广浮卡**：
+  - **白名单总闸治理**：新增 `coco-upstream-popup-policy`，在 Coco 外壳下统一抑制上游 6 连发功能推广大弹窗（`FeatureTipsModal`：含「搜索所有智能体会话」/`agent-session-search`、`bots-teammate`、`orca-cli`、`cmd-j-palette`、`chat-ui-here`、`voice-dictation` 及右下角 `ChatUiHereCornerCard`）、`FeatureWallModal`、`SetupGuideModal`、`ContextualTourOverlay`、`TelemetryFirstLaunchSurface`、`SkillFreshnessNudge`（带 `Orca` 字样的持久技能过期提示）、`AgentHookConsentCard`、`CodexSharedSettingsNoticeCard`、`McpStaleTerminalsStartupOffer`、`LanguagePackDiscoveryHost` 与 `UnexpectedSignoutCard`；
+  - **精准保留**：完整保留已完成 Coco 定制的首次引导（`OnboardingFlow`）、Coco-Releases 自动更新提示（`UpdateCard`）、关窗确认（`CocoWindowCloseDialog`）及所有用户主动点击触发的业务弹窗，并跳过多余的上游启动探测调用。
+
 ## v1.2.19 (2026-12-11)
 
 - **方向 3 · 阶段二：Bot 团队无状态机械流水线、DPAPI 加密令牌与防封补漏**：
