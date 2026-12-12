@@ -44,8 +44,12 @@ export type PipelineModelOption = {
   provider: string
   /** CLI 命令名（仅 channel === 'cli'） */
   cliCommand?: string
-  /** CLI 内建标识（如 claude / codex / gemini / antigravity / custom-cli） */
+  /** CLI 内建标识（如 claude / codex / gemini / antigravity / qwen-code / kimi / custom-cli） */
   cliId?: string
+  /** CLI 驱动协议（默认 headless，支持标准 ACP JSON-RPC stdio） */
+  cliProtocol?: 'headless' | 'acp'
+  /** ACP 启动参数（如 ['--acp'] / ['acp'] / ['--profile', 'acp']） */
+  acpArgs?: string[]
   /** 自定义 API 令牌 ID（仅 channel === 'api-token'） */
   tokenId?: string
   /** 自定义 API 令牌协议 */

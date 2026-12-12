@@ -1,14 +1,16 @@
 import React, { useEffect } from 'react'
 import { Play, Plus, RefreshCw, Square } from 'lucide-react'
 import {
+  PIPELINE_GOAL_STRUCTURED_TEMPLATE,
   PIPELINE_TEMPLATES,
   type PipelineTemplateId
 } from '../../../../shared/pipelines/pipeline-templates'
-import type {
-  BotPipelineDefinition,
-  PipelineCatalogSnapshot,
-  PipelinePreflightReport,
-  PipelineRunRecord
+import {
+  PIPELINE_MAX_STEPS,
+  type BotPipelineDefinition,
+  type PipelineCatalogSnapshot,
+  type PipelinePreflightReport,
+  type PipelineRunRecord
 } from '../../../../shared/pipelines/pipeline-types'
 import { describeIsolationKind, describePipelineRunStatus } from './coco-bot-team-helper'
 
@@ -236,6 +238,45 @@ export function CocoBotTeamRunsList(props: {
           </div>
         ))
       )}
+    </div>
+  )
+}
+
+export function CocoBotTeamGoalBox(props: {
+  goal: string
+  disabled: boolean
+  onChangeGoal: (nextGoal: string) => void
+}): React.JSX.Element {
+  return (
+    <div className="coco-v2-bt-goal-box">
+      <div className="coco-v2-bt-goal-label">
+        <span>本次机械流水线任务目标（第 1 步唯一初始输入，无聊天室历史杂音）</span>
+        <span className="coco-v2-bt-goal-hint">
+          上限 {PIPELINE_MAX_STEPS} 步 · 修复回路 ≤2 次 · API 工具 ≤12 轮 ·{' '}
+          <button
+            type="button"
+            className="coco-v2-bt-link-btn"
+            disabled={props.disabled}
+            onClick={() => {
+              const trimmed = props.goal.trim()
+              const next = trimmed
+                ? `${trimmed}\n\n${PIPELINE_GOAL_STRUCTURED_TEMPLATE}`
+                : PIPELINE_GOAL_STRUCTURED_TEMPLATE
+              props.onChangeGoal(next)
+            }}
+          >
+            插入结构化目标模板
+          </button>
+        </span>
+      </div>
+      <textarea
+        className="coco-v2-bt-goal-input"
+        rows={3}
+        disabled={props.disabled}
+        placeholder="描述清晰的任务目标、边界条件与验收要求…"
+        value={props.goal}
+        onChange={(event) => props.onChangeGoal(event.target.value)}
+      />
     </div>
   )
 }

@@ -9,6 +9,7 @@ import type {
   PipelineCatalogSnapshot,
   PipelineModelOption
 } from '../../shared/pipelines/pipeline-types'
+import { BUILTIN_PIPELINE_CLIS } from './pipeline-cli-registry'
 
 export type CustomCliAgentHint = {
   id: string
@@ -16,64 +17,6 @@ export type CustomCliAgentHint = {
   kind: 'cli' | 'web'
   commandOrUrl?: string
 }
-
-type BuiltinCliSpec = {
-  cliId: string
-  command: string
-  label: string
-  modeNote: string
-}
-
-const BUILTIN_HEADLESS_CLIS: readonly BuiltinCliSpec[] = [
-  {
-    cliId: 'claude',
-    command: 'claude',
-    label: 'Claude Code CLI',
-    modeNote: '本机 CLI · 无头单次（支持 plan 只读 / 隔离写码）'
-  },
-  {
-    cliId: 'codex',
-    command: 'codex',
-    label: 'Codex CLI',
-    modeNote: '本机 CLI · 无头单次（codex exec --ephemeral）'
-  },
-  {
-    cliId: 'gemini',
-    command: 'gemini',
-    label: 'Gemini CLI',
-    modeNote: '本机 CLI · 无头单次（gemini -p）'
-  },
-  {
-    cliId: 'antigravity',
-    command: 'agy',
-    label: 'Antigravity (agy) CLI',
-    modeNote: '本机 CLI · 无头单次（agy -p）'
-  },
-  {
-    cliId: 'opencode',
-    command: 'opencode',
-    label: 'OpenCode CLI',
-    modeNote: '本机 CLI · 无头单次'
-  },
-  {
-    cliId: 'kimi',
-    command: 'kimi',
-    label: 'Kimi CLI',
-    modeNote: '本机 CLI · 无头单次'
-  },
-  {
-    cliId: 'qwen-code',
-    command: 'qwen',
-    label: 'Qwen Code CLI',
-    modeNote: '本机 CLI · 无头单次'
-  },
-  {
-    cliId: 'aider',
-    command: 'aider',
-    label: 'Aider CLI',
-    modeNote: '本机 CLI · 无头单次'
-  }
-]
 
 function isCommandAvailable(
   command: string,
@@ -98,17 +41,22 @@ export function buildPipelineModelCatalog(params: {
   const models: PipelineModelOption[] = []
   const seenCliCommands = new Set<string>()
 
-  // 1. 本机内建可无头执行的官方/第三方 CLI（仅展示已就绪的 CLI，零假设新用户装齐）
-  for (const spec of BUILTIN_HEADLESS_CLIS) {
-    seenCliCommands.add(spec.command.toLowerCase())
-    if (isCommandAvailable(spec.command, params.detectCli)) {
+  // 1. 本机内建可无头/ACP 执行的官方与开源 CLI（仅展示当前电脑已安装的，零假设新用户装齐）
+  for (const spec of BUILTIN_PIPELINE_CLIS) {
+    for (const cmd of spec.commands) {
+      seenCliCommands.add(cmd.toLowerCase())
+    }
+    const detectedCommand = spec.commands.find((cmd) => isCommandAvailable(cmd, params.detectCli))
+    if (detectedCommand) {
       models.push({
         id: `cli:${spec.cliId}:default`,
         label: spec.label,
         channel: 'cli',
         provider: spec.cliId,
         cliId: spec.cliId,
-        cliCommand: spec.command,
+        cliCommand: detectedCommand,
+        cliProtocol: spec.protocol,
+        ...(spec.acpArgs ? { acpArgs: [...spec.acpArgs] } : {}),
         available: true,
         supportsWrite: true,
         modeNote: spec.modeNote

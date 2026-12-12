@@ -9,8 +9,13 @@ import type {
   PipelineModelOption,
   PipelineRunRecord
 } from '../../shared/pipelines/pipeline-types'
+import { runPipelineAcpStep } from './pipeline-acp-executor'
 import { runPipelineApiTokenStep, type PipelineFetchImpl } from './pipeline-api-executor'
 import { runPipelineCliStep } from './pipeline-cli-executor'
+import {
+  captureWorkspaceFingerprint,
+  detectReadOnlyWorkspaceMutations
+} from './pipeline-cli-guardrails'
 
 export type PipelineAgentStepRunner = (params: {
   step: BotPipelineStep
@@ -153,17 +158,32 @@ export async function executePipelineAgentStep(params: {
     }
   }
 
-  const res = await runPipelineCliStep({
-    cliId: params.model.cliId || 'custom-cli',
-    cliCommand: params.model.cliCommand || params.model.provider,
-    permission: params.step.permission,
-    cwd: params.workDir,
-    artifactsDir: params.artifactsDir,
-    stepId: params.step.id,
-    prompt: params.prompt,
-    timeoutSec: params.step.timeoutSec,
-    signal: params.signal
-  })
+  const readOnlyFingerprint =
+    params.step.permission === 'read-only' ? captureWorkspaceFingerprint(params.workDir) : null
+
+  const res =
+    params.model.cliProtocol === 'acp'
+      ? await runPipelineAcpStep({
+          cliId: params.model.cliId || 'custom-cli',
+          cliCommand: params.model.cliCommand || params.model.provider,
+          acpArgs: params.model.acpArgs ?? [],
+          permission: params.step.permission,
+          cwd: params.workDir,
+          prompt: params.prompt,
+          timeoutSec: params.step.timeoutSec,
+          signal: params.signal
+        })
+      : await runPipelineCliStep({
+          cliId: params.model.cliId || 'custom-cli',
+          cliCommand: params.model.cliCommand || params.model.provider,
+          permission: params.step.permission,
+          cwd: params.workDir,
+          artifactsDir: params.artifactsDir,
+          stepId: params.step.id,
+          prompt: params.prompt,
+          timeoutSec: params.step.timeoutSec,
+          signal: params.signal
+        })
   if (!res.ok) {
     return {
       ok: false,
@@ -172,6 +192,19 @@ export async function executePipelineAgentStep(params: {
       exitCode: res.exitCode,
       durationMs: res.durationMs,
       logTail: res.logTail
+    }
+  }
+  if (readOnlyFingerprint) {
+    const mutated = detectReadOnlyWorkspaceMutations(params.workDir, readOnlyFingerprint)
+    if (mutated.length > 0) {
+      return {
+        ok: false,
+        failureClass: 'agent_error',
+        errorMessage: `只读步骤越权改动了目标目录文件（${mutated.slice(0, 6).join('、')}${mutated.length > 6 ? ` 等 ${mutated.length} 个` : ''}），已按护栏拦截。`,
+        exitCode: 0,
+        durationMs: res.durationMs,
+        logTail: res.logTail
+      }
     }
   }
   const artifactPath = join(params.artifactsDir, params.step.outputArtifact)

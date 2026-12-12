@@ -4,6 +4,11 @@ import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { spawnSourceControlAgent } from '../text-generation/execution/source-control-agent-launch'
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
 import { decodeWindowsShellOutput } from '../windows/windows-shell-output-decoding'
+import {
+  formatCliAuthBlockedMessage,
+  isAuthBlockedErrorText,
+  sanitizePipelineChildEnv
+} from './pipeline-cli-guardrails'
 import type {
   PipelineFailureClass,
   PipelineStepPermission
@@ -170,7 +175,7 @@ export async function runPipelineCliStep(params: {
       cwd: params.cwd,
       useCwdForNative: true,
       stdinMode: invocation.feedPromptViaStdin ? 'pipe' : 'ignore',
-      ...(params.env ? { env: params.env } : {})
+      env: sanitizePipelineChildEnv(process.env, params.env)
     })
 
     if (invocation.feedPromptViaStdin && child.stdin) {
@@ -253,8 +258,7 @@ export async function runPipelineCliStep(params: {
         return
       }
       if (exitCode !== 0) {
-        const authLikely =
-          /401|403|unauthorized|invalid api key|not logged in|login required/i.test(combinedTail)
+        const authLikely = isAuthBlockedErrorText(combinedTail)
         resolve({
           ok: false,
           outputText: stdout,
@@ -263,7 +267,7 @@ export async function runPipelineCliStep(params: {
           durationMs,
           failureClass: authLikely ? 'auth_blocked' : 'agent_error',
           errorMessage: authLikely
-            ? `本机 CLI 鉴权未通过（退出码 ${exitCode}），请先完成登录或检查 API Key 配置。`
+            ? formatCliAuthBlockedMessage(params.cliId, `退出码 ${exitCode}`)
             : `本机 CLI 执行失败（退出码 ${exitCode}）。`
         })
         return

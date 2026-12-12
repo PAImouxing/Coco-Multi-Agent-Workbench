@@ -54,4 +54,22 @@ describe('pipeline-model-catalog', () => {
     })
     expect(res.models.find((m) => m.id === 'cli:custom:c-nope')?.available).toBe(false)
   })
+
+  it('auto-detects installed domestic and open-source ACP CLIs with standard protocol metadata', () => {
+    const installed = new Set(['qwen', 'kimi', 'dsh', 'cbc', 'mcode', 'opencode', 'gemini'])
+    const catalog = buildPipelineModelCatalog({
+      tokens: [],
+      detectCli: (cmd) => (installed.has(cmd) ? `C:\\bin\\${cmd}.cmd` : null)
+    })
+
+    expect(catalog.cliCount).toBe(7)
+    const qwen = catalog.models.find((m) => m.id === 'cli:qwen-code:default')
+    const dsh = catalog.models.find((m) => m.id === 'cli:deepseek-harness:default')
+    const cb = catalog.models.find((m) => m.id === 'cli:codebuddy:default')
+    expect(qwen?.cliProtocol).toBe('acp')
+    expect(qwen?.acpArgs).toEqual(['--acp'])
+    expect(dsh?.acpArgs).toEqual(['--profile', 'acp'])
+    expect(cb?.cliCommand).toBe('cbc')
+    expect(cb?.cliProtocol).toBe('acp')
+  })
 })

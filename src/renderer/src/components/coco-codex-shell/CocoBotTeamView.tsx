@@ -12,6 +12,7 @@ import { createAppendedPipelineStep, describeIsolationKind } from './coco-bot-te
 import { CocoBotTeamDeliveryPanel } from './CocoBotTeamDeliveryPanel'
 import {
   CocoBotTeamDeleteDialog,
+  CocoBotTeamGoalBox,
   CocoBotTeamRunsList,
   CocoBotTeamTemplateEmptyState,
   CocoBotTeamTemplateGrid,
@@ -196,24 +197,11 @@ export function CocoBotTeamView(): React.JSX.Element {
                 </div>
               ) : null}
 
-              <div className="coco-v2-bt-goal-box">
-                <div className="coco-v2-bt-goal-label">
-                  <span>本次机械流水线任务目标（第 1 步唯一初始输入，无聊天室历史杂音）</span>
-                  <span className="coco-v2-bt-goal-hint">
-                    上限 {PIPELINE_MAX_STEPS} 步 · 修复回路 ≤2 次 · API 工具 ≤12 轮
-                  </span>
-                </div>
-                <textarea
-                  className="coco-v2-bt-goal-input"
-                  rows={2}
-                  disabled={isRunning}
-                  placeholder="描述清晰的任务目标、边界条件与验收要求…"
-                  value={activePipeline.goal}
-                  onChange={(event) =>
-                    void bt.persistPipeline({ ...activePipeline, goal: event.target.value })
-                  }
-                />
-              </div>
+              <CocoBotTeamGoalBox
+                goal={activePipeline.goal}
+                disabled={isRunning}
+                onChangeGoal={(goal) => void bt.persistPipeline({ ...activePipeline, goal })}
+              />
 
               <div className="coco-v2-bt-steps-list">
                 {activePipeline.steps.map((step, idx) => (
