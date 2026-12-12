@@ -1,44 +1,49 @@
-import { useState } from 'react'
-import { Eye, EyeOff, KeyRound, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Eye, EyeOff, KeyRound, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import {
+  CUSTOM_API_TOKEN_DEFAULT_BASE_URL,
+  CUSTOM_API_TOKEN_PROVIDER_LABELS,
+  CUSTOM_API_TOKEN_PROVIDERS,
+  isCustomApiTokenProvider,
+  normalizeCustomApiTokenModels,
+  type CustomApiTokenProvider,
+  type CustomApiTokenSummary,
+  type LegacyLocalCustomApiToken
+} from '../../../../../shared/api-tokens/custom-api-tokens'
 
-export type CustomApiTokenProvider = 'openai' | 'anthropic' | 'google' | 'openai-compatible'
+export type { CustomApiTokenProvider, CustomApiTokenSummary }
 
-export type CustomApiTokenEntry = {
-  id: string
+const LEGACY_STORAGE_KEY = 'coco:custom-api-tokens:v1'
+
+type DraftState = {
+  editingId: string | null
   name: string
   provider: CustomApiTokenProvider
   baseUrl: string
   apiKey: string
-  defaultModel: string
-  enabled: boolean
+  modelsText: string
 }
 
-const STORAGE_KEY = 'coco:custom-api-tokens:v1'
-
-const PROVIDER_LABELS: Record<CustomApiTokenProvider, string> = {
-  openai: 'OpenAI 官方 API',
-  anthropic: 'Anthropic 官方 API',
-  google: 'Google Gemini 官方 API',
-  'openai-compatible': 'OpenAI 兼容官方端点'
+function createEmptyDraft(): DraftState {
+  return {
+    editingId: null,
+    name: '',
+    provider: 'openai',
+    baseUrl: CUSTOM_API_TOKEN_DEFAULT_BASE_URL.openai,
+    apiKey: '',
+    modelsText: ''
+  }
 }
 
-const PROVIDER_DEFAULT_BASE_URL: Record<CustomApiTokenProvider, string> = {
-  openai: 'https://api.openai.com/v1',
-  anthropic: 'https://api.anthropic.com',
-  google: 'https://generativelanguage.googleapis.com',
-  'openai-compatible': ''
-}
-
-function loadTokens(): CustomApiTokenEntry[] {
+function readLegacyTokens(): LegacyLocalCustomApiToken[] {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
+    const raw = window.localStorage.getItem(LEGACY_STORAGE_KEY)
     if (!raw) {
       return []
     }
@@ -47,155 +52,162 @@ function loadTokens(): CustomApiTokenEntry[] {
       return []
     }
     return parsed.filter(
-      (item): item is CustomApiTokenEntry =>
+      (item): item is LegacyLocalCustomApiToken =>
         typeof item === 'object' &&
         item !== null &&
-        typeof (item as CustomApiTokenEntry).id === 'string' &&
-        typeof (item as CustomApiTokenEntry).name === 'string'
+        typeof (item as LegacyLocalCustomApiToken).name === 'string' &&
+        typeof (item as LegacyLocalCustomApiToken).apiKey === 'string' &&
+        isCustomApiTokenProvider((item as LegacyLocalCustomApiToken).provider)
     )
   } catch {
     return []
   }
 }
 
-function saveTokens(tokens: CustomApiTokenEntry[]): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tokens))
-  } catch {
-    // Ignore storage quota or access errors.
-  }
-}
-
-function maskApiKey(key: string): string {
-  const trimmed = key.trim()
-  if (trimmed.length <= 8) {
-    return '••••••••'
-  }
-  return `${trimmed.slice(0, 4)}••••${trimmed.slice(-4)}`
-}
-
-type DraftState = {
-  editingId: string | null
-  name: string
-  provider: CustomApiTokenProvider
-  baseUrl: string
-  apiKey: string
-  defaultModel: string
-}
-
-function createEmptyDraft(): DraftState {
-  return {
-    editingId: null,
-    name: '',
-    provider: 'openai',
-    baseUrl: PROVIDER_DEFAULT_BASE_URL.openai,
-    apiKey: '',
-    defaultModel: ''
-  }
-}
-
 export function CustomApiTokensSection(): React.JSX.Element {
-  const [tokens, setTokens] = useState<CustomApiTokenEntry[]>(() => loadTokens())
+  const [tokens, setTokens] = useState<CustomApiTokenSummary[]>([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [draft, setDraft] = useState<DraftState | null>(null)
   const [showKey, setShowKey] = useState(false)
 
-  const commitTokens = (next: CustomApiTokenEntry[]): void => {
-    setTokens(next)
-    saveTokens(next)
-  }
+  useEffect(() => {
+    let active = true
+    const api = window.api?.customApiTokens
+    if (!api) {
+      setLoading(false)
+      return
+    }
+    void (async () => {
+      try {
+        const legacy = readLegacyTokens()
+        const loaded = legacy.length > 0 ? await api.migrateLegacy(legacy) : await api.list()
+        if (legacy.length > 0) {
+          try {
+            window.localStorage.removeItem(LEGACY_STORAGE_KEY)
+          } catch {
+            // Ignore storage cleanup errors after migration succeeded.
+          }
+        }
+        if (active) {
+          setTokens(loaded)
+        }
+      } catch (error) {
+        if (active) {
+          toast.error(error instanceof Error ? error.message : '读取加密 API 令牌失败')
+        }
+      } finally {
+        if (active) {
+          setLoading(false)
+        }
+      }
+    })()
+    return () => {
+      active = false
+    }
+  }, [])
 
   const handleOpenAdd = (): void => {
     setShowKey(false)
     setDraft(createEmptyDraft())
   }
 
-  const handleOpenEdit = (entry: CustomApiTokenEntry): void => {
+  const handleOpenEdit = (entry: CustomApiTokenSummary): void => {
     setShowKey(false)
     setDraft({
       editingId: entry.id,
       name: entry.name,
       provider: entry.provider,
       baseUrl: entry.baseUrl,
-      apiKey: entry.apiKey,
-      defaultModel: entry.defaultModel
+      apiKey: '',
+      modelsText: entry.models.join(', ')
     })
   }
 
-  const handleSaveDraft = (): void => {
-    if (!draft) {
+  const handleSaveDraft = async (): Promise<void> => {
+    if (!draft || saving) {
+      return
+    }
+    const api = window.api?.customApiTokens
+    if (!api) {
+      toast.error('当前运行环境未挂载主进程加密密钥库')
       return
     }
     const name = draft.name.trim()
     const apiKey = draft.apiKey.trim()
     const baseUrl = draft.baseUrl.trim()
-    const defaultModel = draft.defaultModel.trim()
+    const { defaultModel, models } = normalizeCustomApiTokenModels(draft.modelsText)
     if (!name) {
       toast.error('请填写配置名称')
       return
     }
-    if (!apiKey) {
+    if (!draft.editingId && !apiKey) {
       toast.error('请填写 API 令牌')
       return
     }
-
-    if (draft.editingId) {
-      const next = tokens.map((item) =>
-        item.id === draft.editingId
-          ? {
-              ...item,
-              name,
-              provider: draft.provider,
-              baseUrl,
-              apiKey,
-              defaultModel
-            }
-          : item
+    setSaving(true)
+    try {
+      const saved = await api.save({
+        ...(draft.editingId ? { id: draft.editingId } : {}),
+        name,
+        provider: draft.provider,
+        baseUrl,
+        ...(apiKey ? { apiKey } : {}),
+        defaultModel,
+        models
+      })
+      setTokens((prev) =>
+        draft.editingId
+          ? prev.map((item) => (item.id === saved.id ? saved : item))
+          : [...prev, saved]
       )
-      commitTokens(next)
-      toast.success(`已更新自定义 API 令牌「${name}」`)
-    } else {
-      const id = createNonSecureContextUuid()
-      commitTokens([
-        ...tokens,
-        {
-          id,
-          name,
-          provider: draft.provider,
-          baseUrl,
-          apiKey,
-          defaultModel,
-          enabled: true
-        }
-      ])
-      toast.success(`已添加自定义 API 令牌「${name}」`)
-    }
-    setDraft(null)
-  }
-
-  const handleToggle = (id: string, enabled: boolean): void => {
-    commitTokens(tokens.map((item) => (item.id === id ? { ...item, enabled } : item)))
-  }
-
-  const handleDelete = (entry: CustomApiTokenEntry): void => {
-    commitTokens(tokens.filter((item) => item.id !== entry.id))
-    if (draft?.editingId === entry.id) {
+      toast.success(
+        draft.editingId ? `已更新加密 API 令牌「${name}」` : `已加密保存 API 令牌「${name}」`
+      )
       setDraft(null)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '保存自定义 API 令牌失败')
+    } finally {
+      setSaving(false)
     }
-    toast.success(`已删除「${entry.name}」`)
+  }
+
+  const handleToggle = async (id: string, enabled: boolean): Promise<void> => {
+    const api = window.api?.customApiTokens
+    if (!api) {
+      return
+    }
+    try {
+      const next = await api.toggle(id, enabled)
+      setTokens(next)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '更新令牌状态失败')
+    }
+  }
+
+  const handleDelete = async (entry: CustomApiTokenSummary): Promise<void> => {
+    const api = window.api?.customApiTokens
+    if (!api) {
+      return
+    }
+    try {
+      const next = await api.delete(entry.id)
+      setTokens(next)
+      if (draft?.editingId === entry.id) {
+        setDraft(null)
+      }
+      toast.success(`已删除「${entry.name}」`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '删除令牌失败')
+    }
   }
 
   return (
     <SettingsGroup
       title="自定义 API 令牌"
-      description="仅支持官方公开 API / SDK 或标准 OpenAI 兼容官方端点，令牌仅保存在本机。"
+      description="支持官方公开 API 或标准 OpenAI 兼容端点（如 DeepSeek、Qwen、本地 Ollama）。密钥由主进程系统密钥库（Windows DPAPI）加密落盘，可供 Bot 团队流水线直接调用。"
       action={
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={handleOpenAdd}
-          className="gap-1.5"
-        >
+        <Button type="button" variant="outline" size="sm" onClick={handleOpenAdd}>
           <Plus className="size-3.5" />
           添加自定义 API 令牌
         </Button>
@@ -210,7 +222,7 @@ export function CustomApiTokensSection(): React.JSX.Element {
                 id="coco-api-token-name"
                 value={draft.name}
                 onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-                placeholder="例如：OpenAI 个人令牌"
+                placeholder="例如：DeepSeek 个人令牌 / OpenAI 官方"
               />
             </div>
             <div className="space-y-1.5">
@@ -223,14 +235,14 @@ export function CustomApiTokensSection(): React.JSX.Element {
                   setDraft({
                     ...draft,
                     provider: nextProvider,
-                    baseUrl: PROVIDER_DEFAULT_BASE_URL[nextProvider]
+                    baseUrl: CUSTOM_API_TOKEN_DEFAULT_BASE_URL[nextProvider]
                   })
                 }}
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {(Object.keys(PROVIDER_LABELS) as CustomApiTokenProvider[]).map((key) => (
+                {CUSTOM_API_TOKEN_PROVIDERS.map((key) => (
                   <option key={key} value={key}>
-                    {PROVIDER_LABELS[key]}
+                    {CUSTOM_API_TOKEN_PROVIDER_LABELS[key]}
                   </option>
                 ))}
               </select>
@@ -248,18 +260,20 @@ export function CustomApiTokensSection(): React.JSX.Element {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="coco-api-token-model">默认模型 ID（可选）</Label>
+              <Label htmlFor="coco-api-token-model">可用模型 ID（支持逗号分隔多个）</Label>
               <Input
                 id="coco-api-token-model"
-                value={draft.defaultModel}
-                onChange={(event) => setDraft({ ...draft, defaultModel: event.target.value })}
-                placeholder="例如：gpt-5 / claude-sonnet-4-6"
+                value={draft.modelsText}
+                onChange={(event) => setDraft({ ...draft, modelsText: event.target.value })}
+                placeholder="例如：deepseek-chat, deepseek-reasoner 或 gpt-5"
               />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="coco-api-token-key">API 令牌</Label>
+            <Label htmlFor="coco-api-token-key">
+              {draft.editingId ? 'API 令牌（留空则保留当前已加密密钥）' : 'API 令牌'}
+            </Label>
             <div className="relative flex items-center">
               <Input
                 id="coco-api-token-key"
@@ -267,8 +281,7 @@ export function CustomApiTokensSection(): React.JSX.Element {
                 autoComplete="off"
                 value={draft.apiKey}
                 onChange={(event) => setDraft({ ...draft, apiKey: event.target.value })}
-                placeholder="sk-..."
-                className="pr-10"
+                placeholder={draft.editingId ? '留空保持不变，或输入新令牌替换' : 'sk-...'}
               />
               <button
                 type="button"
@@ -285,21 +298,36 @@ export function CustomApiTokensSection(): React.JSX.Element {
             <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>
               取消
             </Button>
-            <Button type="button" size="sm" onClick={handleSaveDraft}>
-              {draft.editingId ? '保存修改' : '保存令牌'}
+            <Button
+              type="button"
+              size="sm"
+              disabled={saving}
+              onClick={() => void handleSaveDraft()}
+            >
+              {draft.editingId ? '保存修改' : '加密保存令牌'}
             </Button>
           </div>
         </div>
       ) : null}
 
-      {tokens.length === 0 && !draft ? (
+      {loading ? (
+        <div
+          data-settings-row=""
+          className="flex items-center gap-2.5 py-4 text-sm text-muted-foreground"
+        >
+          <KeyRound className="size-4 shrink-0 text-muted-foreground/80" />
+          <span>正在读取本机加密 API 令牌…</span>
+        </div>
+      ) : tokens.length === 0 && !draft ? (
         <div
           data-settings-row=""
           className="flex items-center justify-between gap-3 py-4 text-sm text-muted-foreground"
         >
           <div className="flex items-center gap-2.5">
             <KeyRound className="size-4 shrink-0 text-muted-foreground/80" />
-            <span>尚未添加自定义 API 令牌，点击右上角按钮即可新增。</span>
+            <span>
+              尚未添加自定义 API 令牌，点击右上角按钮即可新增（零 CLI 也能运行 Bot 团队）。
+            </span>
           </div>
         </div>
       ) : (
@@ -310,22 +338,26 @@ export function CustomApiTokensSection(): React.JSX.Element {
             className="flex items-center justify-between gap-3 py-3.5"
           >
             <div className="min-w-0 flex-1 space-y-0.5">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="truncate text-sm font-medium text-foreground">{entry.name}</span>
                 <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                  {PROVIDER_LABELS[entry.provider]}
+                  {CUSTOM_API_TOKEN_PROVIDER_LABELS[entry.provider]}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                  <ShieldCheck className="size-3" />
+                  DPAPI 加密
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                <span className="font-mono">{maskApiKey(entry.apiKey)}</span>
-                {entry.defaultModel ? <span>模型：{entry.defaultModel}</span> : null}
+                <span className="font-mono">{entry.maskedApiKey}</span>
+                {entry.models.length > 0 ? <span>模型：{entry.models.join(' · ')}</span> : null}
                 {entry.baseUrl ? <span className="truncate">{entry.baseUrl}</span> : null}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <Switch
                 checked={entry.enabled}
-                onCheckedChange={(checked) => handleToggle(entry.id, checked)}
+                onCheckedChange={(checked) => void handleToggle(entry.id, checked)}
                 aria-label={`启用 ${entry.name}`}
               />
               <Button
@@ -341,7 +373,7 @@ export function CustomApiTokensSection(): React.JSX.Element {
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                onClick={() => handleDelete(entry)}
+                onClick={() => void handleDelete(entry)}
                 aria-label={`删除 ${entry.name}`}
               >
                 <Trash2 className="size-3.5 text-destructive" />

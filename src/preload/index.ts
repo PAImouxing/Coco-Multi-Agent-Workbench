@@ -95,6 +95,7 @@ import { sshApi } from './api/ssh/ssh-bridge'
 import { plainSshTerminalApi } from './api/terminal/plain-ssh-terminal-bridge'
 import { legacyRelayBridgeApi } from './api/mobile/legacy-relay-bridge-api'
 import { automationsApi } from './api/automations/automations-bridge'
+import { customApiTokensApi } from './api/api-tokens/custom-api-tokens-bridge'
 import { e2eApi } from './api/diagnostics/e2e-bridge'
 import { mobileApi } from './api/mobile/mobile-bridge'
 import { agentStatusApi } from './api/agent-status/agent-status-bridge'
@@ -211,6 +212,7 @@ const api = {
   plainSsh: plainSshTerminalApi,
   legacyRelayBridge: legacyRelayBridgeApi,
   automations: automationsApi,
+  customApiTokens: customApiTokensApi,
   e2e: e2eApi,
   mobile: mobileApi,
   agentStatus: agentStatusApi,

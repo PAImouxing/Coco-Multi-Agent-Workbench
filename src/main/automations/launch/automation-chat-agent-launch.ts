@@ -18,6 +18,19 @@ import { automationRunOperationId, AUTOMATION_AGENT_CALLER } from './automation-
 import { createAutomationDispatchToken } from '../ownership/dispatch-tokens'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { evaluateCocoAutomationLaunchGuard } from '../../../shared/automations/coco-automation-guard'
+import { getCustomApiTokenStore } from '../../api-tokens/custom-api-token-store'
+import type { CustomApiTokenProvider } from '../../../shared/api-tokens/custom-api-tokens'
+
+function listConfiguredOfficialProviders(): CustomApiTokenProvider[] {
+  try {
+    return getCustomApiTokenStore()
+      .listSummaries()
+      .filter((entry) => entry.enabled)
+      .map((entry) => entry.provider)
+  } catch {
+    return []
+  }
+}
 
 export type AutomationChatAgentLaunch = AutomationLaunch & {
   terminalHandle: string | null
@@ -66,7 +79,8 @@ async function launchChat(
     guard: automation.cocoGuard,
     recentRuns: request.runs,
     currentRunId: run.id,
-    env: process.env
+    env: process.env,
+    configuredOfficialProviders: listConfiguredOfficialProviders()
   })
   if (!guardResult.allowed) {
     throw new AutomationRunLaunchError(guardResult.message)

@@ -68,4 +68,25 @@ describe('coco-automation-guard', () => {
     ).toBe('--max-turns 12 --verbose')
     expect(buildGuardedExtraAgentArgs({ agentId: 'codex', maxTurns: 6 })).toBeUndefined()
   })
+
+  it('覆盖 antigravity/agy 校验，并支持识别主进程已启用的加密官方 API 令牌', () => {
+    const blocked = evaluateCocoAutomationLaunchGuard({
+      agentId: 'antigravity',
+      guard: { requireApiKey: true, maxTurns: 8, maxConsecutiveFailures: 3 },
+      env: {}
+    })
+    expect(blocked.allowed).toBe(false)
+    if (!blocked.allowed) {
+      expect(blocked.reason).toBe('missing_api_key')
+      expect(blocked.message).toContain('GEMINI_API_KEY')
+    }
+
+    const allowedByStoredToken = evaluateCocoAutomationLaunchGuard({
+      agentId: 'antigravity',
+      guard: { requireApiKey: true, maxTurns: 8, maxConsecutiveFailures: 3 },
+      env: {},
+      configuredOfficialProviders: ['google']
+    })
+    expect(allowedByStoredToken).toEqual({ allowed: true })
+  })
 })

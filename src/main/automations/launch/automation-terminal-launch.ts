@@ -12,6 +12,20 @@ import { findReusableAutomationRun } from '../../../shared/automations/history/a
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { deliverTerminalAgentLaunchPrompt } from '../../runtime/rpc/methods/agent-launch/agent-launch-terminal-prompt'
 import { AutomationRunLaunchError, type AutomationLaunch } from './automation-launch'
+import { evaluateCocoAutomationLaunchGuard } from '../../../shared/automations/coco-automation-guard'
+import { getCustomApiTokenStore } from '../../api-tokens/custom-api-token-store'
+import type { CustomApiTokenProvider } from '../../../shared/api-tokens/custom-api-tokens'
+
+function listConfiguredOfficialProviders(): CustomApiTokenProvider[] {
+  try {
+    return getCustomApiTokenStore()
+      .listSummaries()
+      .filter((entry) => entry.enabled)
+      .map((entry) => entry.provider)
+  } catch {
+    return []
+  }
+}
 import { requireWorkspaceId, resolveLocalExistingWorkspace } from './automation-existing-workspace'
 import { buildAutomationWorktreeCreateArgs } from './automation-workspace-create'
 import type { AutomationLaunchGate } from './automation-launch-gate'
@@ -41,6 +55,17 @@ export async function launchAutomationTerminalAgent(
   }
 ): Promise<AutomationTerminalAgentLaunch> {
   const { automation, run, target, gate } = request
+  const guardResult = evaluateCocoAutomationLaunchGuard({
+    agentId: automation.agentId,
+    guard: automation.cocoGuard,
+    recentRuns: request.runs,
+    currentRunId: run.id,
+    env: process.env,
+    configuredOfficialProviders: listConfiguredOfficialProviders()
+  })
+  if (!guardResult.allowed) {
+    throw new AutomationRunLaunchError(guardResult.message)
+  }
   const agent = automation.agentId
   const selectedTarget =
     automation.workspaceMode === 'existing'

@@ -1,4 +1,5 @@
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
+import type { CustomApiTokenProvider } from '../api-tokens/custom-api-tokens'
 import type { AutomationRun } from './history/automation-run'
 
 export const DEFAULT_COCO_AUTOMATION_MAX_TURNS = 8
@@ -26,7 +27,17 @@ export type CocoAutomationGuardEvaluation =
 const REQUIRED_API_KEY_ENV_BY_AGENT: Readonly<Record<string, readonly string[]>> = {
   claude: ['ANTHROPIC_API_KEY'],
   codex: ['OPENAI_API_KEY'],
-  gemini: ['GEMINI_API_KEY', 'GOOGLE_API_KEY']
+  gemini: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
+  antigravity: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
+  agy: ['GEMINI_API_KEY', 'GOOGLE_API_KEY']
+}
+
+const OFFICIAL_TOKEN_PROVIDER_BY_AGENT: Readonly<Record<string, CustomApiTokenProvider>> = {
+  claude: 'anthropic',
+  codex: 'openai',
+  gemini: 'google',
+  antigravity: 'google',
+  agy: 'google'
 }
 
 export function normalizeCocoAutomationMaxTurns(value: unknown): number {
@@ -97,8 +108,16 @@ export function evaluateCocoAutomationLaunchGuard(params: {
   recentRuns?: readonly Pick<AutomationRun, 'id' | 'status' | 'createdAt'>[]
   currentRunId?: string
   env?: Readonly<Record<string, string | undefined>>
+  configuredOfficialProviders?: readonly CustomApiTokenProvider[]
 }): CocoAutomationGuardEvaluation {
-  const { agentId, guard, recentRuns = [], currentRunId, env = {} } = params
+  const {
+    agentId,
+    guard,
+    recentRuns = [],
+    currentRunId,
+    env = {},
+    configuredOfficialProviders = []
+  } = params
   if (!guard) {
     return { allowed: true }
   }
@@ -106,12 +125,15 @@ export function evaluateCocoAutomationLaunchGuard(params: {
   if (guard.requireApiKey) {
     const requiredEnvNames = getRequiredApiKeyEnvNames(agentId)
     if (requiredEnvNames.length > 0) {
-      const hasKey = requiredEnvNames.some((envName) => Boolean(env[envName]?.trim()))
-      if (!hasKey) {
+      const hasEnvKey = requiredEnvNames.some((envName) => Boolean(env[envName]?.trim()))
+      const mappedProvider = OFFICIAL_TOKEN_PROVIDER_BY_AGENT[String(agentId || '').toLowerCase()]
+      const hasStoredOfficialToken =
+        Boolean(mappedProvider) && configuredOfficialProviders.includes(mappedProvider)
+      if (!hasEnvKey && !hasStoredOfficialToken) {
         return {
           allowed: false,
           reason: 'missing_api_key',
-          message: `已熔断：后台定时任务必须配置官方 API Key（${requiredEnvNames.join(' 或 ')}）以遵守防封 ToS 红线，禁止使用消费订阅态无人值守运行。`
+          message: `已熔断：后台定时任务必须配置官方 API Key（${requiredEnvNames.join(' 或 ')}，或在「设置 → 代理与 API Key」启用对应官方 API 令牌）以遵守防封 ToS 红线，禁止使用消费订阅态无人值守运行。`
         }
       }
     }
