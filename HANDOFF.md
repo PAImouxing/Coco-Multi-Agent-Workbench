@@ -1,15 +1,15 @@
 # Coco 热交接卡（开局唯一必读，硬上限 ≤ 4 KB）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-11` | 基线：`v1.4` | 状态：`#99`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-11` | 基线：`v1.4` | 状态：`#100`
 
 ## 1. 当前状态快照
 
-- **版本与工作区**：线上为 **`v1.2.20`（Latest）**，本机已装 `1.2.20.0`；`coco/main` 已推至 **`98c473a3803`**（含方案 A+B 待发 `v1.2.21`，工作区干净）；旧壁纸在 `git stash`。
-- **本轮落地（`#99` / 方案 A+B，已推 `coco/main` 待发版）**：
-  - **CLI 护栏与只读双保险（`98c473a3803`）**：`pipeline-cli-guardrails.ts` 清洗 7 项父会话环境变量 + `COCO_PIPELINE_ACTIVE=1` 防递归 + 鉴权登录引导 + 只读步骤前后工作区指纹比对防越权篡改。
-  - **TS 原生 ACP 与 14 CLI 注册表**：零 Python 依赖 `pipeline-acp-executor.ts`（JSON-RPC 2.0 stdio + 只读拦截写权限 + `await` 释放 Windows 句柄锁）；`pipeline-cli-registry.ts` 按本机实装动态支持 Gemini/Qwen/Kimi/DeepSeek Harness/CodeBuddy/MiniMax/OpenCode/Grok/Hermes/pi 等 10 个 ACP CLI 与 4 个无头 CLI。
-  - **模板与目标助手**：`pipeline-templates.ts` 融入分级审查/二轮禁翻旧账/防 `.skip` 红线，`CocoBotTeamGoalBox` 新增「插入结构化目标模板」按钮；8 套 Vitest（26/26，含真实 Node stdio Mock ACP）与 `coco-silent-gate --full --online` 全绿。
-- **下一步**：决定是否直接升版打包发布 **`v1.2.21`**，或继续叠加方案 C（单聊一键跨模型评审）后再统一发版。
+- **版本与工作区**：线上为 **`v1.2.21`（Latest，`PAImouxing/Coco-Releases`）**，本机已装 **`1.2.21`**；`coco/main` 已推至 **`840773d68ab`**（含方案 A+B+C，工作区干净）；旧壁纸在 `git stash`。
+- **本轮落地与发布（`#100` / 方案 A+B+C 统一发版 `v1.2.21`）**：
+  - **方案 C（`9a73a70aa58`，单聊一键跨模型评审 + 三档零点击托管）**：零重复复用 A+B `executePipelineAgentStep` 与只读护栏（`cross-model-review-types/rules/prompt/git/service`，全异步 `fs/promises` + 零 `as` 断言 + 4K/16K/8K 上下文裁剪 + 单并发锁 + `AbortController` 取消）；上游 `NativeChatStructuredSession.tsx` 零改动，通过嵌入桥接注入消息行评审图标与顶栏动态把关 chip（兼兜底 PTY/工作区 `git diff`）。
+  - **三档托管与熔断**：支持「手动点审 / 智能护航（默认）/ 全自动托管」——本地 0 Token 规则仅在代码改动或长方案时触发异模型只读评审；智能护航遇 P0/P1 自动备好修补草稿，全自动托管遇 P0/P1 自动打回主模型修补硬限 1 轮防死循环；干净 Windows 单引擎自动暂停托管并提示配置第 2 模型。
+  - **验真与发版（`840773d68ab`）**：原型四态实拍 + Vitest 6 套 27/27 + `check:code-quality:changed` + `oxlint` 0 错 + 双端 typecheck 0 错 + `coco-silent-gate --full --online` 全绿；`build:win` 全量构建通过（`161,155,632 B`），静默覆盖装机 `1.2.21` 并发布 `Coco-Releases v1.2.21`。
+- **下一步**：真机日常使用验真 `v1.2.21`（方案 A+B+C），按需规划下一迭代功能或缺陷修复。
 
 ## 2. 本项目核心红线（详见 `AGENTS.md`）
 
@@ -30,7 +30,7 @@
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先读 D:\软件\coco\HANDOFF.md（禁预载归档），首行标「已核验 HANDOFF（Coco #99）」，守防封 ToS、严禁用 Coco 客户端向真实代理发对话/派真实子代理测试（研发用 research(flash) 瘦调研，原型拍板后切窗保额度）、干净 Windows 视角与全局三卡口。
-进度：线上为 v1.2.20；coco/main 已推至 98c473a3803（落地 TS 原生 ACP 10+ 国产/开源 CLI 引擎 + CLI 环境清洗/防递归/只读防篡改护栏 + 分级审查与结构化目标模板，全门禁与 8 套 Vitest 26/26 全绿）。
-下一步：由我决定是否直接升版打包发布 v1.2.21，或先叠加方案 C（单聊一键跨模型评审）后再统一发版。
+请先读 D:\软件\coco\HANDOFF.md（禁预载归档），首行标「已核验 HANDOFF（Coco #100）」，守防封 ToS、严禁用 Coco 客户端向真实代理发对话/派真实子代理测试（研发用 research(flash) 瘦调研，原型拍板后切窗保额度）、干净 Windows 视角与全局三卡口。
+进度：线上与本机均为 v1.2.21（PAImouxing/Coco-Releases Latest，coco/main 已推至 840773d68ab + #100 收口），已统一交付方案 A+B+C（TS 原生 ACP 14 CLI 注册表 + CLI 只读护栏 + 单聊三档零点击跨模型评审与 1 轮熔断）。
+下一步：由我提出下一轮新需求或真机反馈修复。
 ```
