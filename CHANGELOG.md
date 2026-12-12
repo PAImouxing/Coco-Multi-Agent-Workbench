@@ -2,6 +2,14 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.2.19 (2026-12-11)
+
+- **方向 3 · 阶段二：Bot 团队无状态机械流水线、DPAPI 加密令牌与防封补漏**：
+  - **Bot 团队机械流水线与侧栏上下分区**：左侧栏正式拆分为上「多模型协作群组」与下「Bot 团队」，原位挂载 `CocoBotTeamView`；新增 3 套按本机就绪模型自动装配的角色槽位模板（零硬编码厂商）、单步清零上下文的顺序状态机与断点续跑，并按 2026 防封红线在通道层禁用网页端直连流水线；
+  - **写码强制隔离与干净 Windows 沙箱保护**：含写码步骤时优先创建隔离 `git-worktree`，非 Git 目录自动降级为异步 `snapshot-sandbox`（内置 2,000 文件 / 64 MB 体积上限保护与失败自动清理、Windows 权限目录容错），所有改动均需人工审阅 Diff 后再选择应用、保留分支、丢弃或打回重跑；支持 `resolveExecutableCommand` 本机 CLI 与 4 协议自定义 API（5 个受限文件工具 ≤12 轮）以及 Shell 门禁失败自动回退修复（硬上限 2 次）与 Windows `shell: true` 引号修复；
+  - **交互体验与防误触加固**：删除流水线补齐二次确认弹窗与运行中禁用保护；任务目标与门禁命令编辑采用 260ms 防抖写盘与递增序列号防竞态覆盖，并收敛预检依赖签名避免高频输入触发多余 `git` 预检；
+  - **DPAPI 加密自定义 API 令牌与定时任务防封补漏**：新增系统级 DPAPI 子目录加密存储（支持多模型 ID 管理与首次自动迁移清除旧 `localStorage` 明文），同步在定时任务终端与聊天启动链补齐 `evaluateCocoAutomationLaunchGuard` 及 `antigravity`/`agy` 合规校验，强制定时任务仅走官方 API Key。
+
 ## v1.2.18 (2026-12-11)
 
 - **方向 3 · 阶段一：多模型协同群升级原位指挥室与防失控护栏**：
