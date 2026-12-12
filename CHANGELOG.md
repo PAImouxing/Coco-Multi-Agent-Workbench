@@ -2,6 +2,13 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.2.21 (2026-12-11)
+
+- **方案 A + B + C 统一交付：TS 原生 ACP 多引擎、CLI 只读防篡改护栏与单聊三档零点击跨模型评审**：
+  - **TS 原生 ACP 与 14 CLI 动态注册表（方案 A）**：零 Python 依赖的 `pipeline-acp-executor`（JSON-RPC 2.0 stdio、只读阶段拦截写权限请求、`await` 释放 Windows 句柄锁），配合 `pipeline-cli-registry` 按本机实装动态装配 Gemini / Qwen / Kimi / DeepSeek Harness / CodeBuddy / MiniMax / OpenCode / Grok / Hermes / pi 等 10 个 ACP CLI 与 4 个无头 CLI；
+  - **CLI 护栏、分级审查与结构化目标助手（方案 B）**：`pipeline-cli-guardrails` 自动清洗 7 项父会话环境变量 + `COCO_PIPELINE_ACTIVE=1` 防递归 + 鉴权登录引导 + 只读步骤前后工作区指纹比对拦截越权篡改；`pipeline-templates` 融入分级审查、二轮禁翻旧账与防 `.skip` 红线，`CocoBotTeamGoalBox` 新增「插入结构化目标模板」快捷入口；
+  - **单聊一键跨模型评审与三档零点击托管（方案 C）**：结构化单聊消息行注入轻量评审图标（上游 `NativeChatStructuredSession` 零改动），顶栏同步提供动态把关状态 chip 与 PTY / 工作区只读 `git diff` 兜底入口；右侧评审抽屉提供**手动点审 / 智能护航（默认）/ 全自动托管**三档模式——基于本地 0 Token 确定性规则识别代码改动或长方案后自动拉起异模型只读评审，智能护航无坑静默绿勾、遇 P0/P1 自动备好修补草稿，全自动托管遇 P0/P1 自动打回主模型修补并硬熔断为每问 1 轮防死循环；干净 Windows 单引擎环境自动暂停托管防同源耗额，保留手动红队自审与跳转配置模型入口。
+
 ## v1.2.20 (2026-12-11)
 
 - **净屏热修：全面屏蔽 Coco 外壳下 12 类上游自动弹窗与推广浮卡**：
