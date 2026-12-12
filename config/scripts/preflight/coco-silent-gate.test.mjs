@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  COCO_CURATED_GUARDS,
   discoverSiblingTests,
   extractFailureSnippet,
   formatGateReport,
@@ -29,10 +30,22 @@ describe('coco-silent-gate', () => {
     ])
     expect(parsed.full).toBe(true)
     expect(parsed.compliance).toBe(true)
+    expect(parsed.guards).toBe(true)
     expect(parsed.files).toEqual(['src/a.ts', 'src/b.tsx'])
     expect(parsed.tests).toEqual(['src/a.test.ts'])
     expect(parsed.typecheck).toBe('web')
     expect(parsed.maxErrLines).toBe(15)
+
+    expect(parseGateArgs(['--full', '--no-guards']).guards).toBe(false)
+    expect(parseGateArgs(['--guards']).guards).toBe(true)
+    expect(COCO_CURATED_GUARDS.map((item) => item.name)).toEqual([
+      'changed-quality',
+      'main-sync-fs',
+      'main-sync-spawn',
+      'process-host',
+      'recurring-timer',
+      'workspace-read'
+    ])
 
     expect(() => parseGateArgs(['--typecheck=bogus'])).toThrow(/Invalid --typecheck/)
     expect(() => parseGateArgs(['--unknown-flag'])).toThrow(/Unknown option/)

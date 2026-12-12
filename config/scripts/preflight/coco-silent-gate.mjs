@@ -14,6 +14,39 @@ const TS_EXT = /\.[cm]?tsx?$/i
 const TEST_FILE_PATTERN = /\.test\.[cm]?[jt]sx?$/i
 const ANSI_PATTERN = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, 'g')
 
+// Curated Coco engineering guards kept from the repo's static checks; intentionally excludes
+// upstream Orca branding/CI/mobile/legacy-baseline noise (localization, test-file-runners, etc.).
+export const COCO_CURATED_GUARDS = [
+  {
+    name: 'changed-quality',
+    script: 'config/scripts/preflight/changed-checks/check-changed-code-quality.mjs',
+    requiresChangedFiles: true
+  },
+  {
+    name: 'main-sync-fs',
+    script:
+      'config/scripts/static-analysis/ratchets/runtime-lifecycle/check-main-sync-fs-ratchet.mjs'
+  },
+  {
+    name: 'main-sync-spawn',
+    script: 'config/scripts/static-analysis/process-boundaries/check-main-sync-spawn-ratchet.mjs'
+  },
+  {
+    name: 'process-host',
+    script: 'config/scripts/static-analysis/process-boundaries/check-process-host-imports.mjs'
+  },
+  {
+    name: 'recurring-timer',
+    script:
+      'config/scripts/static-analysis/ratchets/runtime-lifecycle/check-recurring-timer-ratchet.mjs'
+  },
+  {
+    name: 'workspace-read',
+    script:
+      'config/scripts/static-analysis/ratchets/renderer-state/check-workspace-record-read-ratchet.mjs'
+  }
+]
+
 export function parseGateArgs(argv) {
   const files = []
   const tests = []
@@ -21,6 +54,8 @@ export function parseGateArgs(argv) {
   let full = false
   let compliance = false
   let online = false
+  let guards = false
+  let guardsExplicit = false
   let memory = true
   let maxErrLines = DEFAULT_MAX_ERR_LINES
 
@@ -31,11 +66,20 @@ export function parseGateArgs(argv) {
     if (arg === '--full') {
       full = true
       compliance = true
+      if (!guardsExplicit) {
+        guards = true
+      }
     } else if (arg === '--compliance') {
       compliance = true
     } else if (arg === '--online') {
       compliance = true
       online = true
+    } else if (arg === '--guards') {
+      guards = true
+      guardsExplicit = true
+    } else if (arg === '--no-guards') {
+      guards = false
+      guardsExplicit = true
     } else if (arg === '--no-memory') {
       memory = false
     } else if (arg.startsWith('--files=')) {
@@ -66,14 +110,14 @@ export function parseGateArgs(argv) {
       maxErrLines = parsed
     } else if (arg.startsWith('--')) {
       throw new Error(
-        `Unknown option "${arg}". Supported: --full, --compliance, --online, --no-memory, --files=..., --tests=..., --typecheck=auto|node|web|all|none, --max-err-lines=N.`
+        `Unknown option "${arg}". Supported: --full, --compliance, --online, --guards, --no-guards, --no-memory, --files=..., --tests=..., --typecheck=auto|node|web|all|none, --max-err-lines=N.`
       )
     } else if (arg.trim()) {
       files.push(arg.trim())
     }
   }
 
-  return { files, tests, typecheck, full, compliance, online, memory, maxErrLines }
+  return { files, tests, typecheck, full, compliance, online, guards, memory, maxErrLines }
 }
 
 function normalizeRel(filePath, root) {
@@ -408,7 +452,27 @@ function runGate(argv) {
     })
   }
 
-  // 6. compliance check (enabled with --compliance, --online, or --full)
+  // 6. curated Coco engineering guards (enabled with --guards or --full; skips Orca noise checks)
+  if (!options.guards) {
+    results.push({ name: 'coco-guards', status: 'SKIP', detail: 'pass --guards or --full' })
+  } else {
+    for (const guard of COCO_CURATED_GUARDS) {
+      if (guard.requiresChangedFiles && changedFiles.length === 0) {
+        results.push({ name: guard.name, status: 'SKIP', detail: 'no changed files' })
+        continue
+      }
+      const scriptPath = path.join(root, ...guard.script.split('/'))
+      const run = runSubprocess(process.execPath, [scriptPath], root)
+      results.push({
+        name: guard.name,
+        status: run.ok ? 'PASS' : 'FAIL',
+        detail: `${run.elapsedSec}s`,
+        output: run.output
+      })
+    }
+  }
+
+  // 7. compliance check (enabled with --compliance, --online, or --full)
   if (!options.compliance) {
     results.push({ name: 'compliance', status: 'SKIP', detail: 'pass --compliance or --full' })
   } else {
@@ -429,7 +493,7 @@ function runGate(argv) {
     })
   }
 
-  // 7. strict memory budget & link hygiene
+  // 8. strict memory budget & link hygiene
   if (!options.memory) {
     results.push({ name: 'memory', status: 'SKIP', detail: '--no-memory' })
   } else {

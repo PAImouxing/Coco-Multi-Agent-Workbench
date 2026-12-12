@@ -25,6 +25,8 @@
     "audit:react-doctor": "node config/scripts/dependency-security/audit-tools/run-audit-tool.mjs react-doctor . --yes --no-supply-chain --no-telemetry --blocking none",
     "audit:dead-code": "node config/scripts/dependency-security/audit-tools/run-audit-tool.mjs knip --config config/knip.json",
     "check:changed": "node config/scripts/preflight/changed-checks/check-changed.mjs",
+    "check:coco": "node config/scripts/preflight/coco-silent-gate.mjs --full",
+    "check:coco:release": "node config/scripts/preflight/coco-silent-gate.mjs --full --online",
     "gate:coco": "node config/scripts/preflight/coco-silent-gate.mjs",
     "gate:coco:full": "node config/scripts/preflight/coco-silent-gate.mjs --full",
     "visual:proto": "node config/scripts/preflight/coco-visual-grid.mjs",
