@@ -1,15 +1,15 @@
 # Coco 热交接卡（开局唯一必读，硬上限 ≤ 4 KB）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-11` | 基线：`v1.4` | 状态：`#98`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-11` | 基线：`v1.4` | 状态：`#99`
 
 ## 1. 当前状态快照
 
-- **版本与工作区**：线上已发 **`v1.2.20`（Latest）**，本机已静默重装 `1.2.20.0`；`coco/main` 已推至 **`774c2f2bddd`**（干净）；旧壁纸在 `git stash`。
-- **本轮落地（`#98` / `v1.2.20` 净屏热修正式发版）**：
-  - **上游自动弹窗白名单总闸（`a0be92613e5`）**：新增 `coco-upstream-popup-policy.ts` 及单测；Coco 外壳下屏蔽全部 12 类上游自动弹窗/浮卡（6 个 `FeatureTipsModal` 含「搜索所有智能体会话」与 `ChatUiHereCornerCard`、`FeatureWallModal`、`SetupGuideModal`、`ContextualTourOverlay`、`TelemetryFirstLaunchSurface`、`SkillFreshnessNudge`、`AgentHookConsentCard`、`CodexSharedSettingsNoticeCard`、`McpStaleTerminalsStartupOffer`、`LanguagePackDiscoveryHost`、`UnexpectedSignoutCard`）；保留 Coco 首次引导、`UpdateCard`、关窗确认与主动业务弹窗。
-  - **打包与发版（`774c2f2bddd`）**：`coco-silent-gate --full --online` 全绿；`build:win`（`161,140,529 B`）静默装机 `1.2.20.0` + 隔离冷启动验真；发布 `Coco-Releases v1.2.20` Latest（3 资产 SHA256 一致）。
-- **上轮基线（`#96` / `v1.2.19`）**：方向 3 · 阶段二（Bot 团队无状态流水线 + DPAPI 加密令牌 + 定时任务防封 + 侧栏上下分区）。
-- **下一步**：由你拍板下阶段方向（Bot 团队后续增强 / 方向 3 下阶段 / 真机体验反馈修复）。
+- **版本与工作区**：线上为 **`v1.2.20`（Latest）**，本机已装 `1.2.20.0`；`coco/main` 已推至 **`98c473a3803`**（含方案 A+B 待发 `v1.2.21`，工作区干净）；旧壁纸在 `git stash`。
+- **本轮落地（`#99` / 方案 A+B，已推 `coco/main` 待发版）**：
+  - **CLI 护栏与只读双保险（`98c473a3803`）**：`pipeline-cli-guardrails.ts` 清洗 7 项父会话环境变量 + `COCO_PIPELINE_ACTIVE=1` 防递归 + 鉴权登录引导 + 只读步骤前后工作区指纹比对防越权篡改。
+  - **TS 原生 ACP 与 14 CLI 注册表**：零 Python 依赖 `pipeline-acp-executor.ts`（JSON-RPC 2.0 stdio + 只读拦截写权限 + `await` 释放 Windows 句柄锁）；`pipeline-cli-registry.ts` 按本机实装动态支持 Gemini/Qwen/Kimi/DeepSeek Harness/CodeBuddy/MiniMax/OpenCode/Grok/Hermes/pi 等 10 个 ACP CLI 与 4 个无头 CLI。
+  - **模板与目标助手**：`pipeline-templates.ts` 融入分级审查/二轮禁翻旧账/防 `.skip` 红线，`CocoBotTeamGoalBox` 新增「插入结构化目标模板」按钮；8 套 Vitest（26/26，含真实 Node stdio Mock ACP）与 `coco-silent-gate --full --online` 全绿。
+- **下一步**：决定是否直接升版打包发布 **`v1.2.21`**，或继续叠加方案 C（单聊一键跨模型评审）后再统一发版。
 
 ## 2. 本项目核心红线（详见 `AGENTS.md`）
 
@@ -30,7 +30,7 @@
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先读 D:\软件\coco\HANDOFF.md（禁预载归档），首行标「已核验 HANDOFF（Coco #98）」，守防封 ToS、严禁用 Coco 客户端向真实代理发对话/派真实子代理测试（研发用 research(flash) 瘦调研，原型拍板后切窗保额度）、干净 Windows 视角与全局三卡口。
-进度：Coco v1.2.20 净屏热修版（Coco 壳 12 类上游自动弹窗白名单总闸）已提交推送 coco/main（774c2f2bddd）、静默重装 1.2.20.0 并发布 Coco-Releases v1.2.20 Latest（3 资产 SHA256 一致）。
-下一步：由我定下一阶段方向（Bot 团队后续增强 / 方向 3 下一阶段 / 真机体验反馈修复）。
+请先读 D:\软件\coco\HANDOFF.md（禁预载归档），首行标「已核验 HANDOFF（Coco #99）」，守防封 ToS、严禁用 Coco 客户端向真实代理发对话/派真实子代理测试（研发用 research(flash) 瘦调研，原型拍板后切窗保额度）、干净 Windows 视角与全局三卡口。
+进度：线上为 v1.2.20；coco/main 已推至 98c473a3803（落地 TS 原生 ACP 10+ 国产/开源 CLI 引擎 + CLI 环境清洗/防递归/只读防篡改护栏 + 分级审查与结构化目标模板，全门禁与 8 套 Vitest 26/26 全绿）。
+下一步：由我决定是否直接升版打包发布 v1.2.21，或先叠加方案 C（单聊一键跨模型评审）后再统一发版。
 ```
