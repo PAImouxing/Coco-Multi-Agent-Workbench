@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.24-2563EB?style=flat" alt="最新版本：v1.2.24" /></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.25-2563EB?style=flat" alt="最新版本：v1.2.25" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-4493F8?style=flat" alt="支持平台：Windows x64" />
   <img src="https://img.shields.io/badge/ToS--Compliant-2026%20%E5%90%88%E8%A7%84-10B981?style=flat" alt="2026 合规" />
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="许可证：MIT" /></a>
@@ -23,7 +23,7 @@
 </p>
 
 <h3 align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>下载 Windows 安装包（v1.2.24）</ins></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>下载 Windows 安装包（v1.2.25）</ins></a>
 </h3>
 
 <p align="center">
@@ -128,6 +128,7 @@ node config/scripts/static-analysis/repository-layout/check-readme-local-links.m
 
 ## 近期版本亮点
 
+- **v1.2.25** — 完成 Phase 3 任务中心因果时间线封装：将 `TimelineDialect` 中死方言 `'connector'` 清理为 `'task-audit'`，新增 `buildTaskAuditTimelineGraph` 构图器并补齐跨节点 `broken` 红色虚线失效断弧（`×` + `已过期` 胶囊，保留自环短断弧兼容）；任务中心接入常驻 2-Tab「因果轨 | 来源详情」壳层，支持零写盘只读回跳、缺失会话诚实降级与全路径/凭据二次清洗的只读脱敏复核清单导出（`buildTaskRedactedAuditMarkdown`）。
 - **v1.2.24** — 协作三大模块全面接入统一右侧常驻可拉伸时间线壳层（`CocoTimelineInspectorShell`）：群聊补齐持久化实测耗时/取消态/零误报重试弧与无蓝框极简视觉精修；工作流接入 2-Tab「时间线 | 交付」（8 态 + 门禁回退三节点）；定时任务接入 2-Tab「运行轨 | 护栏」+ 运行卡片流与主进程零明文 API Key 布尔探针（`customApiTokens:inspectScheduledKey`）。
 - **v1.2.23** — 清理永锁 Coco v2 壳层后 4 个渲染入口的 15 处不可达经典壳与死弹窗分支，渲染器产物实测减少 **376 个冗余 JS chunk（-20.7%）与 5.67 MB（-10.4%）**；统一流水线 26 键父会话环境清洗（含 Windows 大小写归一）、Windows 输出解码与 ACP 动态版本，接入 `clampPipelineTimeout` 保存/执行双层超时上下限与 `NaN` 护栏，并将双语 README 版本一致性纳入离线合规门禁。
 - **v1.2.22** — 新增 `coco-async-file-io`（按路径串行写队列、原子临时文件替换与 Windows `EPERM`/`EBUSY` 退避重试）彻底清零主进程 21 个文件 155 处同步 FS 调用，默认将本地开发服务绑定至 `127.0.0.1`，深化任务中心共享状态机与异步轻索引，并将额度刷新迁至窗口可见性调度、流水线执行器统一迁至 `@orca/process-host`。

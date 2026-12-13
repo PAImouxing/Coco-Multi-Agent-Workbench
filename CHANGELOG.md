@@ -2,6 +2,13 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.2.25 (2026-12-13)
+
+- **任务中心统一因果时间线封装（Phase 3）与只读点审边界加固**：
+  - **清理死方言并落地 `task-audit` 因果构图**：将 `TimelineDialect` 中死字面量 `'connector'` 清理替换为 `'task-audit'`，新增 `buildTaskAuditTimelineGraph` 构图器（8 类审计节点、3 档筛选与 `retry`/`pending`/`roundtrip`/`broken` 4 类跨节点因果弧），并在 `CocoTimelineRailLayer` / `coco-timeline-svg-helper` 中补齐跨节点 `broken` 红色虚线失效断弧（`4 3` + `×` + `已过期` 胶囊，无后续变更时保留自环短断弧兼容）；
+  - **任务中心右栏 2-Tab 封装与零写盘只读回跳**：`CocoTaskCenterView` 接入常驻 `CocoTimelineInspectorShell` 2-Tab「因果轨 | 来源详情」（`use-coco-task-center-audit` 与任务 ID 绑定零闪烁状态推导、左行 ⇄ 因果轨 ⇄ 来源详情 ⇄ `Esc` 双向联动），补通跨模型评审投影与修补回执的 `sourceSessionId`/`reviewVerdict`/`relatedReviewId`；实现纯内存零写盘只读回跳（`navigateFromTaskCenterReadOnly`），对已删除会话及 `verify`/`clock` 节点诚实降级不伪造跳转；
+  - **只读脱敏复核清单与只读点审加固**：新增 `buildTaskRedactedAuditMarkdown`（覆盖 Windows 盘符正/反斜杠、UNC 路径、POSIX 用户绝对路径及 `Authorization: Basic`/Bearer/API Key 凭据二次清洗，异常时间戳安全降级 `'—'`，剪贴板异步拒绝不误报「已复制」），完成 4 态无弹窗只读实拍与全量门禁验真。
+
 ## v1.2.24 (2026-12-13)
 
 - **统一右侧常驻时间线壳层（Phase 1 + Phase 2 全覆盖协作三大模块）与边界加固**：
