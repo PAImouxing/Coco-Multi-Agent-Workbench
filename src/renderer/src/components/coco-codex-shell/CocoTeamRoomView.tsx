@@ -16,10 +16,12 @@ import { syncTeamGroupNativeRoomOnly } from '@/components/team-preset/teamGroupN
 import { TeamGroupCreateDialog } from '@/components/team-preset/TeamGroupCreateDialog'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
 import { COCO_TEAM_COMMANDER_FALLBACK_ID } from './coco-codex-shell-types'
-import { extractBaselineAnchor, matchGroupRepoAndWorktrees } from './coco-team-room-helper'
-import { CocoTeamMemberDrawer } from './CocoTeamMemberDrawer'
+import { matchGroupRepoAndWorktrees } from './coco-team-room-helper'
+import type { GroupInspectorTabKey } from './CocoGroupTimelineInspector'
+import { useGroupBaselineAnchor, useGroupTimelineMirror } from './use-group-timeline-mirror'
 import {
   CocoTeamEmptyWorkspace,
+  CocoTeamNativeManagerShell,
   CocoTeamRoomTopbar,
   type TeamRoomViewTab
 } from './CocoTeamRoomHeader'
@@ -27,6 +29,7 @@ import {
   CocoTeamChatPanel,
   CocoTeamMemoryPanel,
   CocoTeamOverviewPanel,
+  CocoTeamRightPanel,
   CocoTeamRolePopover
 } from './CocoTeamRoomPanels'
 import { useComposerMenuDismiss } from './CocoComposerMenus'
@@ -52,11 +55,11 @@ export function CocoTeamRoomView(props: {
   const nativeBotGroups = useBotGroups()
 
   const [viewTab, setViewTab] = useState<TeamRoomViewTab>('chat')
+  const [inspectorTab, setInspectorTab] = useState<GroupInspectorTabKey>('timeline')
   const [showNativeManager, setShowNativeManager] = useState(false)
   const [createGroupOpen, setCreateGroupOpen] = useState(false)
   const [roomSyncing, setRoomSyncing] = useState(false)
   const [roomSyncError, setRoomSyncError] = useState<string | null>(null)
-  const [baselineAnchor, setBaselineAnchor] = useState<string | null>(null)
   const [roleMenu, setRoleMenu] = useState<{
     role: TeamCoreRole
     left: number
@@ -67,6 +70,13 @@ export function CocoTeamRoomView(props: {
 
   const activeGroup = team.activeGroup
   const activeGroupId = activeGroup?.id ?? null
+  const {
+    chatHostRef,
+    timelineSnapshot,
+    observedTurnDurationsMs,
+    handleTimelineSnapshot,
+    handleJumpToTimelineAnchor
+  } = useGroupTimelineMirror(activeGroupId)
   const activeProjectDir = activeGroup?.projectDir ?? null
   const activeSkillId = activeGroup?.skillId ?? null
   const closeRoleMenu = useCallback(() => setRoleMenu(null), [])
@@ -119,39 +129,20 @@ export function CocoTeamRoomView(props: {
       : null
   }, [activeCommanderMember, activeGroup, selectedTeamMemberId, team.inGroupEmployees])
 
-  const isSynced = activeGroup
-    ? activeGroup.projectDir
+  const isSynced = Boolean(
+    activeGroup &&
+    (activeGroup.projectDir
       ? team.activeGroupSkillSynced
-      : team.syncedSkillIds.has(activeGroup.skillId) || team.activeGroupSkillSynced
-    : false
+      : team.syncedSkillIds.has(activeGroup.skillId) || team.activeGroupSkillSynced)
+  )
 
-  useEffect(() => {
-    if (!activeGroupId || !activeSkillId) {
-      setBaselineAnchor(null)
-      return
-    }
-    let cancelled = false
-    void window.api.skills
-      .teamGroupReadMemory({
-        groupId: activeGroupId,
-        projectDir: activeProjectDir,
-        isolateWithinProject: team.isolateWithinProject,
-        skillId: activeSkillId
-      })
-      .then((res) => {
-        if (!cancelled) {
-          setBaselineAnchor(res.ok && res.initialized ? extractBaselineAnchor(res.baseline) : null)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setBaselineAnchor(null)
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [activeGroupId, activeProjectDir, activeSkillId, team.isolateWithinProject, viewTab])
+  const baselineAnchor = useGroupBaselineAnchor({
+    groupId: activeGroupId,
+    projectDir: activeProjectDir,
+    isolateWithinProject: team.isolateWithinProject,
+    skillId: activeSkillId,
+    viewTab
+  })
 
   const handleSyncInPlaceRoom = useCallback(
     async (silent = false): Promise<void> => {
@@ -259,21 +250,11 @@ export function CocoTeamRoomView(props: {
 
   if (showNativeManager) {
     return (
-      <div className="coco-v2-embedded-surface">
-        <div className="coco-v2-compliance-banner">
-          <span>正在使用宿主完整多模型协同群管理视图</span>
-          <button
-            type="button"
-            className="coco-v2-btn-secondary"
-            onClick={() => setShowNativeManager(false)}
-          >
-            返回协同指挥室
-          </button>
-        </div>
+      <CocoTeamNativeManagerShell onBack={() => setShowNativeManager(false)}>
         <Suspense fallback={null}>
           <MultiModelTeamPage />
         </Suspense>
-      </div>
+      </CocoTeamNativeManagerShell>
     )
   }
 
@@ -330,6 +311,8 @@ export function CocoTeamRoomView(props: {
             onOpenOverview={() => setViewTab('overview')}
             onSelectMember={(memberId) => setSelectedTeamMemberId(memberId)}
             onSyncRoom={() => void handleSyncInPlaceRoom(false)}
+            chatHostRef={chatHostRef}
+            onTimelineSnapshot={handleTimelineSnapshot}
           />
         ) : viewTab === 'overview' ? (
           <CocoTeamOverviewPanel
@@ -393,29 +376,37 @@ export function CocoTeamRoomView(props: {
         />
       </div>
 
-      {drawerTarget ? (
-        <CocoTeamMemberDrawer
-          key={drawerTarget.key}
-          group={activeGroup}
-          member={drawerTarget.member}
-          isCommanderFallback={drawerTarget.isCommanderFallback}
-          agentOptions={team.agentOptions}
-          isDirty={team.isActiveGroupDirty}
-          busy={team.busy}
-          onClose={() => setSelectedTeamMemberId(null)}
-          onSave={(payload) => {
-            team.handleSaveEmployee(payload)
-            if (drawerTarget.isCommanderFallback) {
-              team.handleSelectCoreRoleAgent('commander', payload.agentId)
-            }
-          }}
-          onRemoveFromGroup={(employeeId) => {
-            team.handleToggleEmployeeInGroup(employeeId, false)
-            setSelectedTeamMemberId(null)
-          }}
-          onSyncGroup={() => void handleSyncInPlaceRoom(false)}
-        />
-      ) : null}
+      <CocoTeamRightPanel
+        group={activeGroup}
+        nativeGroupId={activeNativeGroup?.id ?? null}
+        viewTab={viewTab}
+        drawerTarget={drawerTarget}
+        commanderMember={activeCommanderMember}
+        commanderLabel={agentLabelMap.get(activeGroup.commanderAgent) ?? activeGroup.commanderAgent}
+        agentOptions={team.agentOptions}
+        isDirty={team.isActiveGroupDirty}
+        busy={team.busy}
+        timelineSnapshot={timelineSnapshot}
+        observedTurnDurationsMs={observedTurnDurationsMs}
+        matchedWorktrees={matchedWorktrees}
+        activeWorktreeId={activeWorktreeId}
+        inspectorTab={inspectorTab}
+        onSelectInspectorTab={setInspectorTab}
+        onJumpToAnchor={handleJumpToTimelineAnchor}
+        onWorktreeAction={handleWorktreeAction}
+        onCloseDrawer={() => setSelectedTeamMemberId(null)}
+        onSaveMember={(payload) => {
+          team.handleSaveEmployee(payload)
+          if (drawerTarget?.isCommanderFallback) {
+            team.handleSelectCoreRoleAgent('commander', payload.agentId)
+          }
+        }}
+        onRemoveMember={(employeeId) => {
+          team.handleToggleEmployeeInGroup(employeeId, false)
+          setSelectedTeamMemberId(null)
+        }}
+        onSyncGroup={() => void handleSyncInPlaceRoom(false)}
+      />
     </div>
   )
 }

@@ -4,6 +4,23 @@ import type { MultiModelTeamGroup } from '../../../../shared/orchestration/multi
 
 export type TeamRoomViewTab = 'chat' | 'overview' | 'memory'
 
+export function CocoTeamNativeManagerShell(props: {
+  onBack: () => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className="coco-v2-embedded-surface">
+      <div className="coco-v2-compliance-banner">
+        <span>正在使用宿主完整多模型协同群管理视图</span>
+        <button type="button" className="coco-v2-btn-secondary" onClick={props.onBack}>
+          返回协同指挥室
+        </button>
+      </div>
+      {props.children}
+    </div>
+  )
+}
+
 export function CocoTeamEmptyWorkspace(props: {
   onOpenCreate: () => void
   onOpenNativeManager: () => void

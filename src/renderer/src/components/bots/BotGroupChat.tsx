@@ -47,21 +47,19 @@ import type { NativeChatComposerHandle } from '../native-chat/composer/native-ch
 
 const EMPTY_MESSAGES: BotGroupMessage[] = []
 
+import {
+  useBotGroupTimelineSnapshot,
+  type BotGroupChatProps
+} from './use-bot-group-timeline-snapshot'
+
 export function BotGroupChat({
   roomId,
   tabId,
   isVisible,
   isFocusedGroup,
-  embeddedInCocoShell = false
-}: {
-  /** The room tab's entity: the group's id, or one of its threads'. */
-  roomId: string
-  tabId: string
-  isVisible: boolean
-  isFocusedGroup: boolean
-  /** True when mounted in-place inside Coco's team command room without legacy tab jumps. */
-  embeddedInCocoShell?: boolean
-}): React.JSX.Element {
+  embeddedInCocoShell = false,
+  onTimelineSnapshot
+}: BotGroupChatProps): React.JSX.Element {
   const t = useTranslate()
   const groups = useBotGroups()
   const place = findBotGroupRoom(groups, roomId)
@@ -153,6 +151,7 @@ export function BotGroupChat({
   const composerRef = useRef<NativeChatComposerHandle>(null)
   const working =
     group?.members.some((member) => sessions.get(member.sessionId)?.isWorking) ?? false
+  useBotGroupTimelineSnapshot(messages, sessions, onTimelineSnapshot)
   const [rows] = useState(() => new BotGroupTranscriptRows())
   const ownerRows = useMemo(
     () =>
@@ -349,7 +348,7 @@ export function BotGroupChat({
                   </div>
                 ) : (
                   messages.map((message) => (
-                    <div key={message.id} className="space-y-5">
+                    <div key={message.id} data-tl-anchor={message.id} className="space-y-5">
                       {ownerRows.has(message.id) ? (
                         <MessageRow
                           message={ownerRows.get(message.id)!}

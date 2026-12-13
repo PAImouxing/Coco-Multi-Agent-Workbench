@@ -9,10 +9,13 @@ import type {
 } from '../../../../shared/orchestration/multi-model-team-groups'
 import type { SelectableAgentOption } from '@/components/team-preset/TeamRoleCard'
 import { BotGroupChat } from '@/components/bots/BotGroupChat'
+import type { BotGroupTimelineSnapshot } from '@/components/bots/use-bot-group-timeline-snapshot'
 import { CocoTeamRolesCard } from './CocoTeamRolesCard'
 import { CocoTeamWorktreesCard } from './CocoTeamWorktreesCard'
 import { CocoTeamMemoryCard } from './CocoTeamMemoryCard'
 import { CocoTeamCommandBar } from './CocoTeamCommandBar'
+import { CocoTeamMemberDrawer } from './CocoTeamMemberDrawer'
+import { CocoGroupTimelineInspector, type GroupInspectorTabKey } from './CocoGroupTimelineInspector'
 import type { MatchedGroupWorktrees } from './coco-team-room-helper'
 
 export function CocoTeamChatPanel(props: {
@@ -28,6 +31,8 @@ export function CocoTeamChatPanel(props: {
   onOpenOverview: () => void
   onSelectMember: (memberId: string) => void
   onSyncRoom: () => void
+  chatHostRef?: React.RefObject<HTMLDivElement | null>
+  onTimelineSnapshot?: (snapshot: BotGroupTimelineSnapshot) => void
 }): React.JSX.Element {
   const {
     group,
@@ -41,7 +46,9 @@ export function CocoTeamChatPanel(props: {
     onOpenDiff,
     onOpenOverview,
     onSelectMember,
-    onSyncRoom
+    onSyncRoom,
+    chatHostRef,
+    onTimelineSnapshot
   } = props
   return (
     <div className="coco-v2-team-chat-stage">
@@ -55,7 +62,7 @@ export function CocoTeamChatPanel(props: {
         onSelectMember={onSelectMember}
         onOpenOverview={onOpenOverview}
       />
-      <div className="coco-v2-team-chat-host">
+      <div ref={chatHostRef} className="coco-v2-team-chat-host">
         {activeNativeGroup ? (
           <BotGroupChat
             key={activeNativeGroup.id}
@@ -64,6 +71,7 @@ export function CocoTeamChatPanel(props: {
             isVisible
             isFocusedGroup
             embeddedInCocoShell
+            onTimelineSnapshot={onTimelineSnapshot}
           />
         ) : (
           <div className="coco-v2-team-chat-empty">
@@ -229,5 +237,94 @@ export function CocoTeamRolePopover(props: {
         </button>
       ))}
     </div>
+  )
+}
+
+export function CocoTeamRightPanel(props: {
+  group: MultiModelTeamGroup
+  nativeGroupId: string | null
+  viewTab: 'chat' | 'overview' | 'memory'
+  drawerTarget: {
+    key: string
+    member: TeamBotEmployee | null
+    isCommanderFallback: boolean
+  } | null
+  commanderMember: TeamBotEmployee | null
+  commanderLabel: string
+  agentOptions: readonly SelectableAgentOption[]
+  isDirty: boolean
+  busy: boolean
+  timelineSnapshot: BotGroupTimelineSnapshot
+  observedTurnDurationsMs: ReadonlyMap<string, number>
+  matchedWorktrees: MatchedGroupWorktrees
+  activeWorktreeId: string | null
+  inspectorTab: GroupInspectorTabKey
+  onSelectInspectorTab: (tab: GroupInspectorTabKey) => void
+  onJumpToAnchor: (anchorId: string, messageId?: string) => void
+  onWorktreeAction: (worktreeId: string, action: 'chat' | 'terminal' | 'diff') => void
+  onCloseDrawer: () => void
+  onSaveMember: (payload: Omit<TeamBotEmployee, 'id'> & { id?: string }) => void
+  onRemoveMember: (employeeId: string) => void
+  onSyncGroup: () => void
+}): React.JSX.Element | null {
+  const {
+    group,
+    nativeGroupId,
+    viewTab,
+    drawerTarget,
+    commanderMember,
+    commanderLabel,
+    agentOptions,
+    isDirty,
+    busy,
+    timelineSnapshot,
+    observedTurnDurationsMs,
+    matchedWorktrees,
+    activeWorktreeId,
+    inspectorTab,
+    onSelectInspectorTab,
+    onJumpToAnchor,
+    onWorktreeAction,
+    onCloseDrawer,
+    onSaveMember,
+    onRemoveMember,
+    onSyncGroup
+  } = props
+  if (drawerTarget) {
+    return (
+      <CocoTeamMemberDrawer
+        key={drawerTarget.key}
+        group={group}
+        member={drawerTarget.member}
+        isCommanderFallback={drawerTarget.isCommanderFallback}
+        agentOptions={agentOptions}
+        isDirty={isDirty}
+        busy={busy}
+        onClose={onCloseDrawer}
+        onSave={onSaveMember}
+        onRemoveFromGroup={onRemoveMember}
+        onSyncGroup={onSyncGroup}
+      />
+    )
+  }
+  if (viewTab !== 'chat') {
+    return null
+  }
+  return (
+    <CocoGroupTimelineInspector
+      key={`${group.id}:${nativeGroupId ?? 'pending'}`}
+      commanderAgentId={group.commanderAgent}
+      commanderBotId={commanderMember?.id}
+      commanderName={commanderMember?.name ?? commanderLabel}
+      messages={timelineSnapshot.messages}
+      activeOperationIds={timelineSnapshot.activeOperationIds}
+      observedTurnDurationsMs={observedTurnDurationsMs}
+      matchedWorktrees={matchedWorktrees}
+      activeWorktreeId={activeWorktreeId}
+      activeTab={inspectorTab}
+      onSelectTab={onSelectInspectorTab}
+      onJumpToAnchor={onJumpToAnchor}
+      onWorktreeAction={onWorktreeAction}
+    />
   )
 }
