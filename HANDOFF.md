@@ -1,13 +1,13 @@
 # Coco 热交接卡（开局唯一必读，硬上限 ≤ 4 KB）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-12` | 基线：`v1.4` | 状态：`#107`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-12` | 基线：`v1.4` | 状态：`#108`
 
 ## 1. 当前状态快照
 
-- **基线与发版** 线上 `PAImouxing/Coco-Releases` Latest 为 **`v1.2.22`**（`coco/main` 停在 `0d9b57f9c09`，本机已装 `Coco.exe` `1.2.22.0`）。本机 `main` 领先 `coco/main` 2 项架构精简提交（`2b87a13e2cc` 方案 1 + `c867c3e8a18` 方案 2，待后续发 `v1.2.23` 或按需推送）。
-- **本轮 #107（架构体检方案 1+2 隔离实测合入）** ① `pipelines` 复用上游 23 键清洗（合 26 键+win32 大小写归一）、收敛 3 处输出解码、ACP 动态读版本；② 4 个渲染入口清理 15 处死弹窗/双轨（净删 175 行），`out/renderer/assets` 实测减少 376 个死 JS chunk（-20.7%）与 5.67 MB（-10.4%）；工作区洁净，旧壁纸仍在 `stash@{0}`。
-- **研发外挂** 已开源 `PAImouxing/geminidock-win`（零抢焦+任务模式），4 条 Coco 铁律已置顶 `GemBridge`。
-- **下一步** 可选推进方案 3（3 处死导出 + `package.json` 重复命令 + `README.md` 版本同步）或推送/打包 `v1.2.23`（推送时如遇 `10809` 代理冲突，用 `-c remote.coco.proxy=http://127.0.0.1:10810`）。
+- **基线与发版** 线上 `PAImouxing/Coco-Releases` Latest 为 **`v1.2.23`**（`coco/main` 已推至 `3f38fccd866` 及本记忆收口提交，本机已装 `Coco.exe` `1.2.23.0`，安装包 `159,437,273 B` / `152.05 MB`，较 `v1.2.22` 减重 `1.67 MB`）。
+- **本轮 #108（方案 3 精修 + v1.2.23 发版）** ① 删 2 处真死导出（`readWorkspaceGitDiffReadOnly`、`findLatestStructuredTabInWorktree`）与 `gate:coco:full`；② 接活 `clampPipelineTimeout` 至保存/执行双层入口并补边界单测；③ 同步双语 README 至 `v1.2.23` 并纳入 `coco-compliance-check.mjs`；④ 完成 `build:win`、静默装机、三件套发布与 `check:coco:release` 线上验收。工作区洁净，旧壁纸仍在 `stash@{0}`。
+- **研发外挂** `PAImouxing/geminidock-win`（零抢焦+任务模式）实测稳定，4 条铁律已置顶 `GemBridge`。
+- **下一步备选** 可评估 `settings/appearance/themes/` 遗留 `v1.1.x` 零引用组件（关联 `stash@{0}` 旧壁纸需先确认去留），或直接进入新需求（推送如遇 `10809` 代理冲突，用 `-c remote.coco.proxy=http://127.0.0.1:10810`）。
 
 ## 2. 本项目核心红线（详见 `AGENTS.md`）
 
@@ -29,6 +29,6 @@
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先读 D:\软件\coco\AGENTS.md 和 HANDOFF.md，首行标「已核验 HANDOFF（Coco #107）」。禁预载归档，禁碰正式版 Orca，守 2026 防封 ToS 和干净 Windows 视角。严禁用 Coco 客户端向真实 AI 发对话或派真实子代理测试，仅 Vitest、Mock、静态门禁和不发消息的只读实拍。
-线上 Coco-Releases Latest 为 v1.2.22（coco/main=0d9b57f9c09）；本机 main 已合入架构体检方案 1（2b87a13e2cc，Pipelines 26键清洗复用+解码收敛+动态版本）与方案 2（c867c3e8a18，4 渲染入口去死双轨，renderer 产物 -376 JS chunks / -5.67 MB），均已过 check:coco 与全量单测，工作区干净，旧壁纸仍在 stash@{0}，请待命接收下一阶段任务。
+请先读 D:\软件\coco\AGENTS.md 和 HANDOFF.md，首行标「已核验 HANDOFF（Coco #108）」。禁预载归档，禁碰正式版 Orca，守 2026 防封 ToS 和干净 Windows 视角。严禁用 Coco 客户端向真实 AI 发对话或派真实子代理测试，仅 Vitest、Mock、静态门禁和不发消息的只读实拍。
+线上 Coco-Releases Latest 为 v1.2.23（已合入架构体检方案 1+2+3，安装包 152.05 MB，本机已装 Coco.exe 1.2.23.0，双语 README 版本一致性已纳入离线合规门禁，均已过 check:coco:release 线上全项验收），工作区干净，旧壁纸仍在 stash@{0}，请待命接收下一阶段任务。
 ```
