@@ -8,7 +8,15 @@ import {
   validatePipelineDefinition
 } from './pipeline-state-machine'
 import { autoBindPipelineModels, createPipelineFromTemplate } from './pipeline-templates'
-import { PIPELINE_MAX_STEPS, type PipelineModelOption } from './pipeline-types'
+import {
+  clampPipelineTimeout,
+  PIPELINE_DEFAULT_AGENT_TIMEOUT_SEC,
+  PIPELINE_DEFAULT_SHELL_TIMEOUT_SEC,
+  PIPELINE_MAX_AGENT_TIMEOUT_SEC,
+  PIPELINE_MAX_SHELL_TIMEOUT_SEC,
+  PIPELINE_MAX_STEPS,
+  type PipelineModelOption
+} from './pipeline-types'
 
 const apiOnlyModels: PipelineModelOption[] = [
   {
@@ -220,5 +228,24 @@ describe('pipeline-templates & pipeline-state-machine', () => {
       }))
     }
     expect(validatePipelineDefinition(tooMany).join(' ')).toContain(String(PIPELINE_MAX_STEPS))
+  })
+
+  it('clamps pipeline step timeouts across approval, agent, and shell boundaries', () => {
+    expect(clampPipelineTimeout('approval', 120)).toBe(0)
+    expect(clampPipelineTimeout('approval', Number.NaN)).toBe(0)
+
+    expect(clampPipelineTimeout('agent', 3)).toBe(10)
+    expect(clampPipelineTimeout('agent', 99999)).toBe(PIPELINE_MAX_AGENT_TIMEOUT_SEC)
+    expect(clampPipelineTimeout('agent', Number.NaN)).toBe(PIPELINE_DEFAULT_AGENT_TIMEOUT_SEC)
+    expect(clampPipelineTimeout('agent', Number.POSITIVE_INFINITY)).toBe(
+      PIPELINE_DEFAULT_AGENT_TIMEOUT_SEC
+    )
+    expect(clampPipelineTimeout('agent', undefined)).toBe(PIPELINE_DEFAULT_AGENT_TIMEOUT_SEC)
+    expect(clampPipelineTimeout('agent', 42.9)).toBe(42)
+
+    expect(clampPipelineTimeout('shell', 5)).toBe(10)
+    expect(clampPipelineTimeout('shell', 99999)).toBe(PIPELINE_MAX_SHELL_TIMEOUT_SEC)
+    expect(clampPipelineTimeout('shell', Number.NaN)).toBe(PIPELINE_DEFAULT_SHELL_TIMEOUT_SEC)
+    expect(clampPipelineTimeout('shell', 180.7)).toBe(180)
   })
 })

@@ -6,10 +6,11 @@ import {
   markStepRunning,
   type StepOutcomeInput
 } from '../../shared/pipelines/pipeline-state-machine'
-import type {
-  BotPipelineDefinition,
-  PipelineModelOption,
-  PipelineRunRecord
+import {
+  clampPipelineTimeout,
+  type BotPipelineDefinition,
+  type PipelineModelOption,
+  type PipelineRunRecord
 } from '../../shared/pipelines/pipeline-types'
 import type { PipelineFetchImpl } from './pipeline-api-executor'
 import { collectIsolationDiffs } from './pipeline-isolation'
@@ -76,7 +77,7 @@ export async function drivePipelineRunLoop(params: {
         const shellRes = await runPipelineShellGate({
           command: step.command ?? '',
           cwd: workDir,
-          timeoutSec: step.timeoutSec,
+          timeoutSec: clampPipelineTimeout('shell', step.timeoutSec),
           signal: controller.signal
         })
         const logPath = join(run.artifactsDir, step.outputArtifact)

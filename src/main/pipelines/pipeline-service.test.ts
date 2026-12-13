@@ -136,4 +136,60 @@ describe('BotPipelineService (end-to-end with Fake Runner + Snapshot Sandbox)', 
     expect(applied.status).toBe('applied')
     expect(readFileSync(join(projectDir, 'flag.txt'), 'utf8')).toBe('fixed')
   })
+
+  it('normalizes abnormal step timeouts on saveDefinition without mutating input', async () => {
+    const dataDir = makeTempDir('coco-pipe-timeout-data-')
+    const projectDir = makeTempDir('coco-pipe-timeout-project-')
+    const tokenStore = new CustomApiTokenStore(dataDir, mockCrypto)
+    await tokenStore.save({
+      name: 'DeepSeek',
+      provider: 'openai-compatible',
+      baseUrl: 'https://api.example.test/v1',
+      apiKey: 'sk-fake-token-123456',
+      models: ['deepseek-chat']
+    })
+
+    const service = new BotPipelineService({
+      store: new BotPipelineStore(dataDir),
+      tokenStore,
+      detectCli: () => null,
+      emitEvent: () => {}
+    })
+    const catalog = await service.getCatalog()
+    const base = createPipelineFromTemplate({
+      id: 'pipe-timeout-clamp',
+      templateId: 'plan-code-gate-review',
+      projectDir,
+      goal: '校验超时规范化',
+      models: catalog.models
+    })
+
+    const input = {
+      ...base,
+      steps: [
+        { ...base.steps[0], timeoutSec: 99999 },
+        {
+          ...base.steps[0],
+          id: 'step-agent-nan',
+          outputArtifact: '01b-nan.md',
+          timeoutSec: Number.NaN
+        },
+        { ...base.steps[1], timeoutSec: 3 },
+        { ...base.steps[2], timeoutSec: 99999 },
+        { ...base.steps[3], timeoutSec: 120 }
+      ]
+    }
+
+    await service.saveDefinition(input)
+
+    // 入参不得被原地修改
+    expect(input.steps[0].timeoutSec).toBe(99999)
+    expect(Number.isNaN(input.steps[1].timeoutSec)).toBe(true)
+    expect(input.steps[2].timeoutSec).toBe(3)
+    expect(input.steps[3].timeoutSec).toBe(99999)
+    expect(input.steps[4].timeoutSec).toBe(120)
+
+    const saved = (await service.listDefinitions()).find((item) => item.id === input.id)
+    expect(saved?.steps.map((step) => step.timeoutSec)).toEqual([900, 300, 10, 600, 0])
+  })
 })

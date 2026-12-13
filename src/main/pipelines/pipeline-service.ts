@@ -13,12 +13,13 @@ import {
   prepareResumeFromFailedStep,
   validatePipelineDefinition
 } from '../../shared/pipelines/pipeline-state-machine'
-import type {
-  BotPipelineDefinition,
-  PipelineCatalogSnapshot,
-  PipelinePreflightReport,
-  PipelineRunEvent,
-  PipelineRunRecord
+import {
+  clampPipelineTimeout,
+  type BotPipelineDefinition,
+  type PipelineCatalogSnapshot,
+  type PipelinePreflightReport,
+  type PipelineRunEvent,
+  type PipelineRunRecord
 } from '../../shared/pipelines/pipeline-types'
 import type { PipelineFetchImpl } from './pipeline-api-executor'
 import {
@@ -80,7 +81,15 @@ export class BotPipelineService {
     if (errors.length > 0) {
       throw new Error(errors[0])
     }
-    return this.store.saveDefinition(definition)
+    // 落盘前统一收口超时上下限与 NaN 兜底，避免原地修改入参
+    const normalized: BotPipelineDefinition = {
+      ...definition,
+      steps: definition.steps.map((step) => ({
+        ...step,
+        timeoutSec: clampPipelineTimeout(step.kind, step.timeoutSec)
+      }))
+    }
+    return this.store.saveDefinition(normalized)
   }
 
   async deleteDefinition(id: string): Promise<BotPipelineDefinition[]> {

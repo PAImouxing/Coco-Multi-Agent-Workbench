@@ -28,7 +28,6 @@
     "check:coco": "node config/scripts/preflight/coco-silent-gate.mjs --full",
     "check:coco:release": "node config/scripts/preflight/coco-silent-gate.mjs --full --online",
     "gate:coco": "node config/scripts/preflight/coco-silent-gate.mjs",
-    "gate:coco:full": "node config/scripts/preflight/coco-silent-gate.mjs --full",
     "visual:proto": "node config/scripts/preflight/coco-visual-grid.mjs",
     "compliance:check": "node config/scripts/compliance/coco-compliance-check.mjs",
     "check:code-quality:changed": "node config/scripts/preflight/changed-checks/check-changed-code-quality.mjs",

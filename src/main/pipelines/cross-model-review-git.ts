@@ -176,9 +176,6 @@ export async function collectReviewDiff(workDir: string, baselineId?: string) {
   }
   return { text, coverage }
 }
-export async function readWorkspaceGitDiffReadOnly(workDir: string) {
-  return (await collectReviewDiff(workDir)).text
-}
 export async function hasWorkspaceGitDiffReadOnly(workDir: string, baselineId?: string) {
   return Boolean((await collectReviewDiff(workDir, baselineId)).text)
 }

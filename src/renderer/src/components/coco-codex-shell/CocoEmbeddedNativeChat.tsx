@@ -45,23 +45,6 @@ export function findStructuredTabById(
   return null
 }
 
-export function findLatestStructuredTabInWorktree(
-  state: ReturnType<typeof useAppStore.getState>,
-  worktreeId: string
-): StructuredSessionTabMatch | null {
-  const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
-  const activeGroupId = state.activeGroupIdByWorktree[worktreeId]
-  const activeGroup = (state.groupsByWorktree[worktreeId] ?? []).find((g) => g.id === activeGroupId)
-  const activeMatch = tabs.find(
-    (t) => t.id === activeGroup?.activeTabId && isStructuredTab(t) && Boolean(t.agentSessionAgent)
-  )
-  if (activeMatch) {
-    return activeMatch as StructuredSessionTabMatch
-  }
-  const latest = tabs.toReversed().find((t) => isStructuredTab(t) && Boolean(t.agentSessionAgent))
-  return latest ? (latest as StructuredSessionTabMatch) : null
-}
-
 export function CocoEmbeddedNativeChat(props: {
   nativeTabId: string
   onBridgeChange: (bridge: NativeChatEmbeddedBridge | null) => void

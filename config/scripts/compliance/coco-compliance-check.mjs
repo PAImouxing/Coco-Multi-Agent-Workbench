@@ -120,6 +120,21 @@ const checks = [
       if (!readText('HANDOFF.md')?.includes(`v${version}`)) {
         issues.push(`HANDOFF 未提及 v${version}`)
       }
+      const escapedVersion = version.replaceAll('.', '\\.')
+      const downloadLinkRe = new RegExp(`<ins>[^<]*v${escapedVersion}[^<]*</ins>`)
+      for (const readmePath of ['README.md', 'docs/readme/README.zh-CN.md']) {
+        const readme = readText(readmePath)
+        if (!readme) {
+          issues.push(`缺少 ${readmePath}`)
+          continue
+        }
+        if (!readme.includes(`release-v${version}`)) {
+          issues.push(`${readmePath} Release 徽标未同步至 release-v${version}`)
+        }
+        if (!downloadLinkRe.test(readme)) {
+          issues.push(`${readmePath} 下载链接文案未同步至 v${version}`)
+        }
+      }
       const yml = readText('dist/latest.yml')
       if (yml) {
         const ymlVersion = yml.match(/^version:\s*([0-9]+\.[0-9]+\.[0-9]+)/m)?.[1]

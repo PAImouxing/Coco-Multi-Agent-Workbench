@@ -3,12 +3,13 @@ import { join } from 'node:path'
 import { pathExists } from '../storage/coco-async-file-io'
 import type { CustomApiTokenStore } from '../api-tokens/custom-api-token-store'
 import type { StepOutcomeInput } from '../../shared/pipelines/pipeline-state-machine'
-import type {
-  BotPipelineDefinition,
-  BotPipelineStep,
-  PipelineFailureClass,
-  PipelineModelOption,
-  PipelineRunRecord
+import {
+  clampPipelineTimeout,
+  type BotPipelineDefinition,
+  type BotPipelineStep,
+  type PipelineFailureClass,
+  type PipelineModelOption,
+  type PipelineRunRecord
 } from '../../shared/pipelines/pipeline-types'
 import { runPipelineAcpStep } from './pipeline-acp-executor'
 import { runPipelineApiTokenStep, type PipelineFetchImpl } from './pipeline-api-executor'
@@ -118,6 +119,8 @@ export async function executePipelineAgentStep(params: {
     }
   }
 
+  const safeTimeoutSec = clampPipelineTimeout('agent', params.step.timeoutSec)
+
   if (params.model.channel === 'api-token') {
     const token = params.model.tokenId
       ? await params.tokenStore.resolveById(params.model.tokenId)
@@ -136,7 +139,7 @@ export async function executePipelineAgentStep(params: {
       permission: params.step.permission,
       workDir: params.workDir,
       prompt: params.prompt,
-      timeoutSec: params.step.timeoutSec,
+      timeoutSec: safeTimeoutSec,
       signal: params.signal,
       fetchImpl: params.fetchImpl
     })
@@ -175,7 +178,7 @@ export async function executePipelineAgentStep(params: {
           permission: params.step.permission,
           cwd: params.workDir,
           prompt: params.prompt,
-          timeoutSec: params.step.timeoutSec,
+          timeoutSec: safeTimeoutSec,
           signal: params.signal
         })
       : await runPipelineCliStep({
@@ -186,7 +189,7 @@ export async function executePipelineAgentStep(params: {
           artifactsDir: params.artifactsDir,
           stepId: params.step.id,
           prompt: params.prompt,
-          timeoutSec: params.step.timeoutSec,
+          timeoutSec: safeTimeoutSec,
           signal: params.signal
         })
   if (!res.ok) {

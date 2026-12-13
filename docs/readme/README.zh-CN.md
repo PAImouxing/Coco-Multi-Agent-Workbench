@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.17-2563EB?style=flat" alt="最新版本：v1.2.17" /></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.22-2563EB?style=flat" alt="最新版本：v1.2.22" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-4493F8?style=flat" alt="支持平台：Windows x64" />
   <img src="https://img.shields.io/badge/ToS--Compliant-2026%20%E5%90%88%E8%A7%84-10B981?style=flat" alt="2026 合规" />
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="许可证：MIT" /></a>
@@ -23,7 +23,7 @@
 </p>
 
 <h3 align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>下载 Windows 安装包（v1.2.17）</ins></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>下载 Windows 安装包（v1.2.22）</ins></a>
 </h3>
 
 <p align="center">
@@ -128,6 +128,10 @@ node config/scripts/static-analysis/repository-layout/check-readme-local-links.m
 
 ## 近期版本亮点
 
+- **v1.2.22** — 新增 `coco-async-file-io`（按路径串行写队列、原子临时文件替换与 Windows `EPERM`/`EBUSY` 退避重试）彻底清零主进程 21 个文件 155 处同步 FS 调用，默认将本地开发服务绑定至 `127.0.0.1`，深化任务中心共享状态机与异步轻索引，并将额度刷新迁至窗口可见性调度、流水线执行器统一迁至 `@orca/process-host`。
+- **v1.2.21** — 交付零 Python 依赖的 TS 原生 ACP 多引擎（14 CLI 动态注册表）、CLI 环境变量清洗与只读工作区指纹防篡改护栏，以及单聊一键跨模型评审（支持手动点审 / 智能护航 / 全自动托管三档模式、本地 0 Token 确定性触发与每问 1 轮防死循环熔断）。
+- **v1.2.20** — 新增 `coco-upstream-popup-policy` 白名单总闸，全面屏蔽 Coco 外壳下 12 类上游自动弹窗与推广浮卡，同时精准保留 Coco 首次引导、自动更新提示、关窗确认与所有用户主动触发弹窗。
+- **v1.2.18–v1.2.19** — 多模型协同群升级原位指挥室并补齐 3 轮自动 `@` 熔断与总指挥接管闭环；上线无状态 Bot 团队机械流水线（写码强制 `git-worktree` / `snapshot-sandbox` 隔离与人工 Diff 审阅应用）、系统级 DPAPI 加密自定义 API 令牌存储与定时任务防封补漏。
 - **v1.2.17** — 结构化对话（Antigravity / Claude Code / Codex）一镜到底留在 Coco 画布内原位承接消息流与审批卡片，唯一底部双层胶囊输入框接管续发、停止、中途参数同步与实时上下文占用；底栏补齐「上下文」入口并升级共享浮层为 `额度 | 上下文与统计` 双 Tab（含底座说明、分项拆解与一键 `/compact` 压缩），同时为 Claude Code 默认开启 `ENABLE_TOOL_SEARCH=auto` 官方 MCP 延迟加载并精简宿主提示。
 - **v1.2.16** — 重构输入框底栏额度为统一可点击 `5h / 周` 胶囊并原地展开全量模型池进度条与重置倒计时，打通离线历史统计并消除无历史噪音，补齐全站 8 处暗色穿帮，统一左侧代理状态口径、解除两处静默截断，并完成仓库瘦身与专属 `Coco Verify` CI。
 - **v1.2.15** — 完成干净 Windows 首次引导同步（默认代理与打开方式直通 Coco v2）、亮/暗双模式视觉与滚动条清零、账户菜单与关于页双入口接入环境体检中心、全新默认工作区迁移至 `%USERPROFILE%\coco\workspaces` 以及仓库合规门禁收口。
