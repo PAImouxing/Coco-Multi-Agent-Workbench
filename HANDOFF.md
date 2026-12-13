@@ -1,13 +1,13 @@
 # Coco 热交接卡（开局唯一必读，硬上限 ≤ 4 KB）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-12` | 基线：`v1.4` | 状态：`#105`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-12` | 基线：`v1.4` | 状态：`#106`
 
 ## 1. 当前状态快照
 
-- **基线与装机** 线上 v1.2.21（`debfb5eae00`）。本机 `main` 已封存 B+C（`d768c0c98d3`）、#104（`b5d5413c24c`）、#105 异步化与 v1.2.22（`21ea3d8c876`）及门禁脱钩（`068274bb33a`，均过 `lint-staged`）。已出 `dist/coco-windows-setup.exe`（153.72 MB）并静默装机 `Coco.exe` `1.2.22.0`。仅留 `.codex/coco-rules.md`，旧壁纸在 stash。**未推送或发 Release**。
-- **本轮 #105（主进程 21 文件 sync-fs 归零 + v1.2.22）** 新增 `coco-async-file-io.ts`（路径串行写队列 + 唯一 tmp 原子替换 + Windows `EPERM`/`EBUSY` 重试）；`coco-credential-dir` 拆为纯路径 + 启动早期单飞异步迁移（零改 10 个上游凭证模块）；`pipelines`(11)、`skills/marketplace`(4)、`team-group`/`rate-limits`(3)、`custom-api-token-store`、`browser-cookie-detection` 全量异步化并修跨模型评审占锁竞态。
-- **验证** `check-main-sync-fs-ratchet` exit 0（基线收紧至 1912，155 处超额 + 2 处基线归零）；`changed-code quality` 0 findings；`coco-silent-gate --full --online` 全绿（21 Vitest/在线合规/记忆严检）；`build:win` 全量校验绿并静默装机验收。
-- **未决与后续** 如需公开发版，待确认后执行 `git push` 与 `PAImouxing/Coco-Releases` 发布；或开启下一阶段专项。
+- **基线与发版** 线上与本机 `main` 已同步（含 B+C/`#104`/`#105` v1.2.22 `21ea3d8c876`/门禁脱钩 `068274bb33a`/防污规则 `a2730caf5cc`）。`PAImouxing/Coco-Releases` 已公开发布 **`v1.2.22`（Latest）**（含 `coco-windows-setup.exe` 153.72 MB / `.blockmap` / `latest.yml`），本机已装 `Coco.exe` `1.2.22.0`。
+- **本轮 #106（v1.2.22 正式发版与收口）** `.codex/` 与 `.gemini-task/` 已纳入 `.gitignore` 及打包防污；推送 `coco/main` 并发布 `Coco-Releases v1.2.22`；工作区洁净，旧壁纸仍在 `stash@{0}`。
+- **研发外挂** 已开源 `PAImouxing/geminidock-win`（零抢焦+任务模式），4 条 Coco 铁律已置顶 `GemBridge`。
+- **下一步** 随时可开启下一阶段需求或专项优化（注意 `.git/config` 中 `remote.coco.proxy` 指向 `10809`，若与本机活跃 HTTP 代理端口 `10810` 冲突，推送时用 `-c remote.coco.proxy=http://127.0.0.1:10810` 或按需更新）。
 
 ## 2. 本项目核心红线（详见 `AGENTS.md`）
 
@@ -22,12 +22,13 @@
 ## 3. 速查命令与指针
 
 - **Coco 独立门禁(收口唯一真源)**：`corepack pnpm check:coco`（含 6 项白名单护栏 + 离线合规 + 记忆严检，已脱钩上游 Orca 噪声；发版后核验线上 Release 跑 `corepack pnpm check:coco:release`）；快检：`corepack pnpm gate:coco`；**多态拼图实拍**：`node config/scripts/preflight/coco-visual-grid.mjs`（`--preset=core|bot-team|subpages`）
+- **研发派活**：≥3文件/重活先 `geminidock-win:check` → 派桌面2 Gemini(`GemBridge`) → 主窗审 `diff`+`check:coco`。
 - **单跑兜底**：`node config/scripts/compliance/coco-compliance-check.mjs --online`；`node .project-memory/compact-memory.mjs --check --strict`
 - **打包装机**：导 `vcvars64.bat` 与 `pnpm.cmd` shim 后 `pnpm run build:win`；停 `*\Programs\coco\*` 后 `dist\coco-windows-setup.exe /S`。
 
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先读 D:\软件\coco\AGENTS.md 和 HANDOFF.md，首行标「已核验 HANDOFF（Coco #105）」。禁预载归档，禁碰正式版 Orca，守 2026 防封 ToS 和干净 Windows 视角。严禁用 Coco 客户端向真实 AI 发对话或派真实子代理测试，仅 Vitest、Mock、静态门禁和不发消息的只读实拍。
-本机 main 已封存 B+C（d768c0c98d3）、#104 清债（b5d5413c24c）、#105 主进程 21 文件 sync-fs 全量异步化与 v1.2.22 发版（21ea3d8c876）及 Coco 独立门禁脱钩（068274bb33a），corepack pnpm check:coco 全项 PASS，已完成 build:win 并本机静默装机落盘 Coco.exe 1.2.22.0。工作区干净仅留 .codex/coco-rules.md，尚未推送远端或发布 GitHub Release，请待命确认下一步。
+请先读 D:\软件\coco\AGENTS.md 和 HANDOFF.md，首行标「已核验 HANDOFF（Coco #106）」。禁预载归档，禁碰正式版 Orca，守 2026 防封 ToS 和干净 Windows 视角。严禁用 Coco 客户端向真实 AI 发对话或派真实子代理测试，仅 Vitest、Mock、静态门禁和不发消息的只读实拍。
+Coco v1.2.22 已完成正式发版（coco/main 已同步，PAImouxing/Coco-Releases Latest 为 v1.2.22，corepack pnpm check:coco:release 验收通过，本机已装 Coco.exe 1.2.22.0，旧壁纸仍在 stash@{0}），工作区干净，请待命接收下一阶段任务。
 ```
