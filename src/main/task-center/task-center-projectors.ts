@@ -38,6 +38,7 @@ export async function projectCrossModelReviewToTaskCenter(
   const projectName = resolveFolderLabel(record.workDir)
   const workspaceId = projectId
   const title = sanitizeTaskSummaryText(record.summary || '跨模型评审任务', 72)
+  const sourceSessionId = record.sessionKey?.trim() || undefined
   let resolvedTaskId: string | undefined
 
   if (
@@ -71,7 +72,9 @@ export async function projectCrossModelReviewToTaskCenter(
             ? safeIncluded.slice(0, 3).join('、')
             : '仅检测到受限或排除范围文件',
         refId: `D-${record.reviewId.slice(0, 8)}`,
-        summaryLines: lines.length > 0 ? lines : ['未检测到可纳入评审的文件变更。']
+        summaryLines: lines.length > 0 ? lines : ['未检测到可纳入评审的文件变更。'],
+        relatedReviewId: `review:${record.reviewId}`,
+        sourceSessionId
       }
     })
     resolvedTaskId = fileTask.id
@@ -99,6 +102,9 @@ export async function projectCrossModelReviewToTaskCenter(
       : [])
   ]
 
+  const resolvedVerdict =
+    record.verdict ?? (record.status === 'failed' || highCount > 0 ? 'blocked' : null)
+
   await store.recordEvent({
     taskId: resolvedTaskId,
     projectId,
@@ -117,7 +123,8 @@ export async function projectCrossModelReviewToTaskCenter(
       detail: `${record.reviewerLabel || record.reviewerModelId} · ${record.summary || '已完成跨模型检查'}`,
       refId: `R-${record.reviewId.slice(0, 8)}`,
       summaryLines: reviewLines,
-      reviewVerdict: record.verdict
+      reviewVerdict: resolvedVerdict,
+      sourceSessionId
     }
   })
 }

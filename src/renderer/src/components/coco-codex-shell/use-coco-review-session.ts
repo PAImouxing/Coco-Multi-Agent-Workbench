@@ -52,6 +52,8 @@ export function useCocoReviewSession(
 
   const autoRepairRoundsUsedRef = useRef(0)
   const nextTurnIsAutoRepairRef = useRef(false)
+  const lastAutoRepairReviewIdRef = useRef<string | null>(null)
+  const activeRecordRef = useRef<CrossModelReviewRecord | null>(null)
   const handledAutoEventIdsRef = useRef<Set<string>>(new Set())
   const bridgeRef = useRef(embeddedBridge)
 
@@ -59,7 +61,8 @@ export function useCocoReviewSession(
   useLayoutEffect(() => {
     bridgeRef.current = embeddedBridge
     guardModeRef.current = guardMode
-  }, [embeddedBridge, guardMode])
+    activeRecordRef.current = activeRecord
+  }, [embeddedBridge, guardMode, activeRecord])
 
   const [preparing, setPreparing] = useState(false)
   const [repairReply, setRepairReply] = useState(false)
@@ -76,6 +79,8 @@ export function useCocoReviewSession(
     setRepairReply(false)
     setPreparing(false)
     nextTurnIsAutoRepairRef.current = false
+    lastAutoRepairReviewIdRef.current = null
+    activeRecordRef.current = null
     handledAutoEventIdsRef.current.clear()
     return () => {
       currentScope.current = ''
@@ -161,6 +166,7 @@ export function useCocoReviewSession(
         nextTurnIsAutoRepairRef,
         onAutoRepairTriggered: (reviewId) => {
           setAutoRepairTriggeredId(reviewId)
+          lastAutoRepairReviewIdRef.current = reviewId
           recordSessionTaskEvidence({
             worktreeId: id,
             workDir,
@@ -179,7 +185,8 @@ export function useCocoReviewSession(
                 '自动修补额度  1 / 1'
               ],
               repairState: 'submitted',
-              relatedReviewId: reviewId
+              relatedReviewId: `review:${reviewId}`,
+              sourceSessionId: sessionKey
             }
           })
         },
@@ -199,6 +206,8 @@ export function useCocoReviewSession(
       setPreparing(false)
       autoRepairRoundsUsedRef.current = 0
       nextTurnIsAutoRepairRef.current = false
+      lastAutoRepairReviewIdRef.current = null
+      activeRecordRef.current = null
       setActiveRecord(null)
       setTargetPayload(null)
       setAutoRepairTriggeredId(null)
@@ -220,6 +229,9 @@ export function useCocoReviewSession(
         const repairSession = useCocoCodexShellStore
           .getState()
           .recentSessions.find((row) => row.id === sessionKey)
+        const linkedReviewId =
+          lastAutoRepairReviewIdRef.current ?? activeRecordRef.current?.reviewId ?? undefined
+        lastAutoRepairReviewIdRef.current = null
         recordSessionTaskEvidence({
           worktreeId: params.worktreeId,
           workDir,
@@ -233,7 +245,9 @@ export function useCocoReviewSession(
             detail: `${authorAgentId} · 已返回修补执行结果`,
             refId: `F-${(payload.messageId || sessionKey).slice(0, 8)}`,
             summaryLines: ['已收到执行回执。', '执行结果与验证记录分开保存，仍需核对检查。'],
-            repairState: 'applied'
+            repairState: 'applied',
+            relatedReviewId: linkedReviewId ? `review:${linkedReviewId}` : undefined,
+            sourceSessionId: sessionKey
           }
         })
         return

@@ -2,7 +2,7 @@ export const TIMELINE_DEFAULT_WIDTH = 276
 export const TIMELINE_MIN_WIDTH = 208
 export const TIMELINE_MAX_WIDTH = 580
 
-export type TimelineDialect = 'group' | 'pipeline' | 'connector' | 'automation'
+export type TimelineDialect = 'group' | 'pipeline' | 'task-audit' | 'automation'
 
 export type TimelineTrack = 'trunk' | 'sub'
 
@@ -21,6 +21,14 @@ export type TimelineNodeKind =
   | 'auto-ok'
   | 'auto-skip'
   | 'auto-err'
+  | 'audit-chat'
+  | 'audit-flow'
+  | 'audit-file'
+  | 'audit-review'
+  | 'audit-repair'
+  | 'audit-verify'
+  | 'audit-clock'
+  | 'audit-link'
 
 export type TimelineNodeState = 'done' | 'running' | 'waiting' | 'error' | 'skipped' | 'cancelled'
 
@@ -41,6 +49,7 @@ export type TimelineFilterDef = {
   key: TimelineFilterKey
   label: string
   count: number
+  isErr?: boolean
 }
 
 export type TimelineNode = {
@@ -61,6 +70,7 @@ export type TimelineNode = {
   provenUnsent?: boolean
   jumpLabel?: string
   jumpTargetId?: string
+  sourceRoute?: string
   foldBadge?: string
   messageId?: string
   operationId?: string

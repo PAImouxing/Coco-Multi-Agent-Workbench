@@ -5734,15 +5734,27 @@
   flex: 1;
 }
 
-/* ─── 任务中心（C 阶段纯净浅色只读视图） ─── */
+/* ─── 任务中心（Phase 3 浅/深令牌 + 统一右侧因果轨 2-Tab 壳层） ─── */
 [data-ct='root'] {
+  --ct-shell-bg: var(--coco-bg-surface, #f8f9fa);
+  --ct-sheet-bg: var(--coco-bg-canvas, #ffffff);
+  --ct-text: var(--coco-text-primary, #202126);
+  --ct-text-2: var(--coco-text-secondary, #515762);
+  --ct-text-3: var(--coco-text-muted, #666e7c);
+  --ct-muted: var(--coco-text-muted, #747882);
+  --ct-border: var(--coco-border-subtle, #e7e8ec);
+  --ct-border-soft: var(--coco-border-hairline, #eeeef0);
+  --ct-hover: var(--coco-bg-hover, #eef0f2);
+  --ct-card-bg: var(--coco-bg-elevated, #fafbfc);
+  --ct-btn-primary-bg: var(--coco-primary-bg, #252932);
+  --ct-btn-primary-fg: var(--coco-primary-fg, #ffffff);
   display: flex;
   flex: 1;
   min-width: 0;
   min-height: 0;
   height: 100%;
-  background: #f8f9fa;
-  color: #202126;
+  background: var(--ct-shell-bg);
+  color: var(--ct-text);
   overflow: hidden;
   position: relative;
 }
@@ -5751,7 +5763,9 @@
   box-sizing: border-box;
 }
 
-[data-ct='root'] button {
+[data-ct='list'] button,
+[data-ct='sheet'] button,
+[data-ct='detail'] button {
   cursor: pointer;
   background: none;
   border: 0;
@@ -5762,18 +5776,32 @@
   border-radius: 7px;
 }
 
-[data-ct='root'] button:hover {
-  background: #eef0f2;
+[data-ct='list'] button:hover,
+[data-ct='sheet'] button:hover,
+[data-ct='detail'] button:hover {
+  background: var(--ct-hover);
 }
 
-[data-ct='root'] button:focus-visible {
-  outline: 2px solid #437ede;
+[data-ct='list'] button:focus-visible,
+[data-ct='sheet'] button:focus-visible,
+[data-ct='detail'] button:focus-visible {
+  outline: 2px solid var(--coco-tl-user-dot, #437ede);
   outline-offset: -2px;
 }
 
-[data-ct='root'] button:disabled {
+[data-ct='list'] button:disabled,
+[data-ct='sheet'] button:disabled,
+[data-ct='detail'] button:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+[data-ct='split'] {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
 }
 
 [data-ct='list'] {
@@ -6128,68 +6156,142 @@
 }
 
 [data-ct='detail'] {
-  width: 288px;
-  flex: none;
-  background: #ffffff;
-  padding: 20px 22px;
-  border-left: 1px solid #eaecf0;
-  overflow: auto;
+  width: 100%;
+  padding: 14px 16px 20px;
+  background: transparent;
+  color: var(--ct-text);
 }
 
 [data-ct='detail-head'] {
   justify-content: space-between;
+  font-size: 12.5px;
   font-weight: 600;
-  margin-bottom: 24px;
-  color: #1e2026;
+  margin-bottom: 14px;
+  color: var(--ct-text-3);
 }
 
 [data-ct='detail-title'] {
   margin: 0;
-  font-size: 17px;
+  font-size: 15.5px;
   font-weight: 600;
-  color: #1e2026;
+  line-height: 1.4;
+  color: var(--ct-text);
 }
 
 [data-ct='detail-meta'] {
   display: grid;
-  grid-template-columns: 76px 1fr;
-  gap: 11px 0;
-  font-size: 13px;
-  margin: 20px 0;
-  padding-bottom: 20px;
-  border-bottom: 1px solid #eeeeee;
+  grid-template-columns: 68px 1fr;
+  gap: 9px 8px;
+  font-size: 12.5px;
+  margin: 14px 0 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ct-border-soft);
 }
 
 [data-ct='detail-meta'] dt {
-  color: #777e8a;
+  color: var(--ct-muted);
 }
 
 [data-ct='detail-meta'] dd {
   margin: 0;
-  color: #202126;
+  color: var(--ct-text);
   word-break: break-word;
 }
 
 [data-ct='detail-section'] {
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
-  color: #202126;
+  color: var(--ct-text-3);
 }
 
 [data-ct='detail-body'],
 [data-ct='empty-text'] {
-  margin: 10px 0;
-  font-size: 13px;
+  margin: 8px 0;
+  font-size: 12.5px;
   line-height: 1.65;
-  color: #626975;
+  color: var(--ct-text-2);
   white-space: pre-wrap;
 }
 
+[data-ct='detail-actions'] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+[data-ct='detail-actions'] [data-ct='action-btn'] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  white-space: nowrap;
+}
+
+[data-ct='detail-hint'] {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ct-card-bg);
+  border: 1px solid var(--ct-border-soft);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ct-text-3);
+}
+
 [data-ct='detail-footer'] {
-  margin-top: 26px;
+  margin-top: 18px;
   font-size: 11px;
-  color: #777e8a;
+  color: var(--ct-muted);
+}
+
+[data-ct='export-box'] {
+  margin: 14px 0 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--ct-card-bg);
+  border: 1px solid var(--ct-border);
+}
+
+[data-ct='export-head'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ct-text-2);
+}
+
+[data-ct='export-actions'] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-ct='export-actions'] [data-ct='action-btn'] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+[data-ct='export-pre'] {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--ct-sheet-bg);
+  border: 1px solid var(--ct-border-soft);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ct-text-2);
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 [data-ct='link-box'] {
@@ -6650,6 +6752,10 @@
   color: var(--coco-tl-arc-alt);
 }
 
+.coco-tl-dur-pill[data-tone='err'] {
+  color: var(--coco-tl-arc-err);
+}
+
 .coco-tl-dur-pill[data-estimated='true'] {
   border-style: dashed;
   opacity: 0.82;
@@ -6849,8 +6955,26 @@
 .coco-tl-node-status-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
   margin-top: 2px;
+}
+
+.coco-tl-node-jump-link {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--coco-tl-user-dot);
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.coco-tl-node-jump-link:hover {
+  background: var(--coco-bg-hover);
+  text-decoration: underline;
 }
 
 .coco-tl-status-text {

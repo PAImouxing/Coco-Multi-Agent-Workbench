@@ -65,6 +65,8 @@ export type TaskDerivedStatus =
 
 export type TaskStatusTone = 'ok' | 'warn' | 'muted'
 
+export type TaskAuditSourceRoute = 'chat' | 'timeline-pipeline' | 'cross-review'
+
 export type TaskTimelineViewItem = {
   id: string
   kind: TaskTimelineGlyphKind
@@ -77,6 +79,11 @@ export type TaskTimelineViewItem = {
   stale: boolean
   isChangeEvidence: boolean
   isProofEvidence: boolean
+  repairState?: TaskRepairState
+  relatedReviewId?: string
+  reviewVerdict?: string
+  sourceRoute?: TaskAuditSourceRoute
+  sourceLabel?: string
   sourceSessionId?: string
   manuallyLinked?: boolean
 }

@@ -1,6 +1,7 @@
 import React, { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { CocoShellSection, CocoTeamArea } from './coco-codex-shell-types'
+import type { TaskCenterSourceNavTarget } from './CocoTaskCenterView'
 
 const CocoTeamRoomView = lazy(() =>
   import('./CocoTeamRoomView').then((m) => ({ default: m.CocoTeamRoomView }))
@@ -26,6 +27,7 @@ export function CocoShellSubView(props: {
   activeTeamArea: CocoTeamArea
   sidebarCollapsed?: boolean
   onBackToChat?: () => void
+  onNavigateFromTaskCenter?: (target: TaskCenterSourceNavTarget) => void
   onOpenDiff: () => void
   onOpenTerminal: () => void
 }): React.JSX.Element | null {
@@ -34,6 +36,7 @@ export function CocoShellSubView(props: {
     activeTeamArea,
     sidebarCollapsed,
     onBackToChat,
+    onNavigateFromTaskCenter,
     onOpenDiff,
     onOpenTerminal
   } = props
@@ -46,6 +49,7 @@ export function CocoShellSubView(props: {
         <CocoTaskCenterView
           sidebarCollapsed={sidebarCollapsed}
           onBackToChat={onBackToChat ?? (() => {})}
+          onNavigateSource={onNavigateFromTaskCenter}
         />
       ) : activeSection === 'team' ? (
         activeTeamArea === 'pipeline' ? (

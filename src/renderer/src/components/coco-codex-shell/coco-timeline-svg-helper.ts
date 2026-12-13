@@ -29,6 +29,7 @@ export type ArcPathGeometry = {
   dashed?: string
   overlayX: number
   overlayY: number
+  secondaryOverlayY?: number
 }
 
 export function readStoredTimelineWidth(): number {
@@ -181,9 +182,27 @@ export function buildArcPathGeometry(
   }
   if (arc.kind === 'broken') {
     const bx = laneXs[arc.lane] ?? laneXs[0]
+    // 跨节点失效断弧（如 stale verify -> 后续代码变更）走虚线主弧并在中点上下分排 × 与「已过期」胶囊
+    if (arc.toNodeId !== arc.fromNodeId && y2 > y1 + 4) {
+      const bend = Math.min(18, (y2 - y1) * 0.28)
+      const d = `M ${trunkX} ${y1} C ${bx} ${y1 + 2}, ${bx} ${y1 + bend}, ${bx} ${y1 + bend + 2} L ${bx} ${y2 - bend - 2} C ${bx} ${y2 - bend}, ${bx} ${y2 - 2}, ${trunkX} ${y2}`
+      const midY = (y1 + y2) / 2
+      return {
+        d,
+        dashed: '4 3',
+        overlayX: bx,
+        overlayY: Math.max(y1 + 14, midY - 12),
+        secondaryOverlayY: midY + 11
+      }
+    }
     const by = y1 + 18
     const d = `M ${trunkX} ${y1} C ${bx - 9} ${y1 + 1}, ${bx} ${y1 + 6}, ${bx} ${by}`
-    return { d, overlayX: bx, overlayY: by }
+    return {
+      d,
+      overlayX: bx,
+      overlayY: by,
+      secondaryOverlayY: arc.durationText ? by + 18 : undefined
+    }
   }
   if (arc.kind === 'inbound') {
     const ix = laneXs[0]

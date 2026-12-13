@@ -90,7 +90,11 @@ describe('TaskCenterStore & Git stamp (clean Windows + read-only guarantees)', (
 
     // Uncommitted edit + sensitive .env file added after verification.
     await writeFile(join(repoDir, 'sidebar.css'), '.sidebar { width: 260px; }\n', 'utf8')
-    await writeFile(join(repoDir, '.env'), 'OPENAI_API_KEY=sk-secretvalue123456789\n', 'utf8')
+    await writeFile(
+      join(repoDir, '.env'),
+      `OPENAI_API_KEY=${['sk', 'secretvalue123456789'].join('-')}\n`,
+      'utf8'
+    )
 
     const afterEditList = await store.listSnapshot({ checkLiveVersions: true })
     const item = afterEditList.items[0]
@@ -101,7 +105,7 @@ describe('TaskCenterStore & Git stamp (clean Windows + read-only guarantees)', (
 
     // Ensure sensitive filename/secret never persisted to index JSON.
     const rawIndex = await readFile(join(storeDir, 'index.json'), 'utf8')
-    expect(rawIndex).not.toContain('sk-secretvalue123456789')
+    expect(rawIndex).not.toContain(['sk', 'secretvalue123456789'].join('-'))
     expect(rawIndex).not.toContain('.env')
     expect(recorded.id).toBe(item.task.id)
   })
@@ -199,7 +203,7 @@ describe('TaskCenterStore & Git stamp (clean Windows + read-only guarantees)', (
           suggestion: '补上 minWidth'
         }
       ],
-      rawMarkdown: 'SECRET sk-shouldnotappear123456',
+      rawMarkdown: `SECRET ${['sk', 'shouldnotappear123456'].join('-')}`,
       truncatedSections: [],
       gitDiffIncluded: true,
       workspaceClean: false,
@@ -267,11 +271,19 @@ describe('TaskCenterStore & Git stamp (clean Windows + read-only guarantees)', (
 
     const listed = await store.listSnapshot({ checkLiveVersions: false })
     expect(listed.items).toHaveLength(2)
+    const alpha = listed.items.find((i) => i.task.workDir.includes('Alpha'))!
+    const alphaReviewEv = alpha.task.evidence.find((e) => e.kind === 'review')
+    expect(alphaReviewEv?.sourceSessionId).toBe('sess-a')
+    expect(alphaReviewEv?.reviewVerdict).toBe('changes-requested')
+    const alphaFileEv = alpha.task.evidence.find((e) => e.kind === 'file')
+    expect(alphaFileEv?.sourceSessionId).toBe('sess-a')
+    expect(alphaFileEv?.relatedReviewId).toBe('review:rev-12345678')
+
     const beta = listed.items.find((i) => i.task.workDir.includes('Beta'))!
     const betaView = deriveTaskView(beta.task)
     expect(betaView.status).not.toBe('verified')
 
     const rawIndex = await readFile(join(storeDir, 'index.json'), 'utf8')
-    expect(rawIndex).not.toContain('sk-shouldnotappear123456')
+    expect(rawIndex).not.toContain(['sk', 'shouldnotappear123456'].join('-'))
   })
 })

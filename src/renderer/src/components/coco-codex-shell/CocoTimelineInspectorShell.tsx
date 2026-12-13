@@ -17,7 +17,7 @@ import {
   writeStoredTimelineWidth,
   type ArcPathGeometry
 } from './coco-timeline-svg-helper'
-import { useTimelineMotionController } from './use-timeline-motion'
+import { startTimelinePanelResize, useTimelineMotionController } from './use-timeline-motion'
 import { CocoTimelineRailLayers } from './CocoTimelineRailLayer'
 
 type TimelineStageStyle = React.CSSProperties & { '--coco-tl-rail-w': string }
@@ -44,6 +44,9 @@ export type CocoTimelineInspectorShellProps<TTab extends string> = {
     agentId: string
     name?: string
   }
+  selectedNodeId?: string | null
+  onSelectedNodeChange?: (nodeId: string | null) => void
+  onJumpLinkClick?: (node: TimelineNode) => void
   ariaLabel?: string
   tablistAriaLabel?: string
 }
@@ -63,6 +66,9 @@ export function CocoTimelineInspectorShell<TTab extends string>(
     emptyFilterHint = '当前筛选条件下暂无事件，切换「全部」查看完整轨迹。',
     activeOperationCount = 0,
     commander,
+    selectedNodeId: controlledSelectedNodeId,
+    onSelectedNodeChange,
+    onJumpLinkClick,
     ariaLabel = '右侧常驻时间线边栏',
     tablistAriaLabel = '右侧协同检视标签'
   } = props
@@ -73,7 +79,9 @@ export function CocoTimelineInspectorShell<TTab extends string>(
   const [panelWidth, setPanelWidth] = useState<number>(() => readStoredTimelineWidth())
   const [resizing, setResizing] = useState(false)
   const [filterKey, setFilterKey] = useState<TimelineFilterKey>('all')
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+  const [internalSelectedNodeId, setInternalSelectedNodeId] = useState<string | null>(null)
+  const activeSelectedNodeId =
+    controlledSelectedNodeId !== undefined ? controlledSelectedNodeId : internalSelectedNodeId
 
   const isTimelineTab = activeTab === timelineTabKey
 
@@ -130,34 +138,20 @@ export function CocoTimelineInspectorShell<TTab extends string>(
       event.preventDefault()
       resizeCleanupRef.current?.()
       const asideEl = asideRef.current
-      const splitEl = asideEl?.parentElement ?? null
-      const startX = event.clientX
-      const startW = asideEl?.getBoundingClientRect().width || panelWidth
       setResizing(true)
-
-      const onMove = (moveEvent: MouseEvent) => {
-        const splitW = splitEl?.getBoundingClientRect().width || window.innerWidth
-        const nextW = clampTimelineInspectorWidth(
-          startW - (moveEvent.clientX - startX),
-          splitW,
-          window.innerWidth
-        )
-        setPanelWidth(nextW)
-        writeStoredTimelineWidth(nextW)
-      }
-      const cleanup = () => {
-        setResizing(false)
-        window.removeEventListener('mousemove', onMove)
-        window.removeEventListener('mouseup', cleanup)
-        window.removeEventListener('blur', cleanup)
-        if (resizeCleanupRef.current === cleanup) {
-          resizeCleanupRef.current = null
+      const cleanup = startTimelinePanelResize({
+        startX: event.clientX,
+        startW: asideEl?.getBoundingClientRect().width || panelWidth,
+        splitEl: asideEl?.parentElement ?? null,
+        onWidthChange: setPanelWidth,
+        onEnd: () => {
+          setResizing(false)
+          if (resizeCleanupRef.current === cleanup) {
+            resizeCleanupRef.current = null
+          }
         }
-      }
+      })
       resizeCleanupRef.current = cleanup
-      window.addEventListener('mousemove', onMove)
-      window.addEventListener('mouseup', cleanup)
-      window.addEventListener('blur', cleanup)
     },
     [panelWidth]
   )
@@ -211,7 +205,10 @@ export function CocoTimelineInspectorShell<TTab extends string>(
 
   const handleClickNode = useCallback(
     (node: TimelineNode) => {
-      setSelectedNodeId(node.id)
+      if (controlledSelectedNodeId === undefined) {
+        setInternalSelectedNodeId(node.id)
+      }
+      onSelectedNodeChange?.(node.id)
       onJumpToAnchor(node.jumpTargetId ?? node.anchorId, node.messageId, node)
       const stageEl = stageRef.current
       if (!stageEl) {
@@ -228,7 +225,7 @@ export function CocoTimelineInspectorShell<TTab extends string>(
         animateSvgPathWithLineTip(stageEl, pathEl, { duration: 580, drawStroke: false })
       }
     },
-    [graph.arcs, onJumpToAnchor]
+    [controlledSelectedNodeId, graph.arcs, onJumpToAnchor, onSelectedNodeChange]
   )
 
   const stageStyle: TimelineStageStyle = { '--coco-tl-rail-w': `${metrics.railW}px` }
@@ -331,7 +328,7 @@ export function CocoTimelineInspectorShell<TTab extends string>(
                         className="coco-tl-node-row"
                         data-tl-node-id={node.id}
                         data-state={node.state}
-                        data-active={selectedNodeId === node.id ? 'true' : 'false'}
+                        data-active={activeSelectedNodeId === node.id ? 'true' : 'false'}
                         data-error={node.isError ? 'true' : 'false'}
                         role="button"
                         tabIndex={0}
@@ -368,11 +365,25 @@ export function CocoTimelineInspectorShell<TTab extends string>(
                             <div className="coco-tl-node-subtitle">{node.subtitle}</div>
                           ) : null}
                           {node.body ? <div className="coco-tl-node-body">{node.body}</div> : null}
-                          {node.statusText ? (
+                          {node.statusText || (onJumpLinkClick && node.jumpLabel) ? (
                             <div className="coco-tl-node-status-row">
-                              <span className="coco-tl-status-text" data-tone={node.statusTone}>
-                                {node.statusText}
-                              </span>
+                              {node.statusText ? (
+                                <span className="coco-tl-status-text" data-tone={node.statusTone}>
+                                  {node.statusText}
+                                </span>
+                              ) : null}
+                              {onJumpLinkClick && node.jumpLabel ? (
+                                <button
+                                  type="button"
+                                  className="coco-tl-node-jump-link"
+                                  onClick={(event) => {
+                                    event.stopPropagation()
+                                    onJumpLinkClick(node)
+                                  }}
+                                >
+                                  {node.jumpLabel}
+                                </button>
+                              ) : null}
                             </div>
                           ) : null}
                         </div>

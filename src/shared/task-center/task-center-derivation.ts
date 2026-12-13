@@ -6,6 +6,8 @@ import type {
   TaskTimelineViewItem,
   TaskVersionStamp
 } from './task-center-types'
+import { resolveTimelineSourceRoute } from './task-center-audit-markdown'
+export { buildTaskRedactedAuditMarkdown } from './task-center-audit-markdown'
 export {
   TASK_EVIDENCE_KIND_LABELS,
   isSensitiveTaskPath,
@@ -173,6 +175,10 @@ export function deriveTaskView(
       isChangeEvidence:
         ev.kind === 'file' || (ev.kind === 'repair' && ev.repairState === 'applied'),
       isProofEvidence: ev.kind === 'review' || ev.kind === 'verify',
+      repairState: ev.repairState,
+      relatedReviewId: ev.relatedReviewId,
+      reviewVerdict: ev.reviewVerdict ?? undefined,
+      ...resolveTimelineSourceRoute(ev),
       sourceSessionId: ev.sourceSessionId,
       manuallyLinked: ev.manuallyLinked
     }

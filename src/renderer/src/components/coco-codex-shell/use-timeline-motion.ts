@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import {
+  clampTimelineInspectorWidth,
   diffTimelineTransitions,
   type TimelineGraph,
   type TimelineNode,
@@ -8,8 +9,39 @@ import {
 import {
   animateSvgPathWithLineTip,
   prefersReducedMotion,
+  writeStoredTimelineWidth,
   type TimelineNodePosition
 } from './coco-timeline-svg-helper'
+
+export function startTimelinePanelResize(params: {
+  startX: number
+  startW: number
+  splitEl: HTMLElement | null
+  onWidthChange: (nextW: number) => void
+  onEnd: () => void
+}): () => void {
+  const { startX, startW, splitEl, onWidthChange, onEnd } = params
+  const onMove = (moveEvent: MouseEvent) => {
+    const splitW = splitEl?.getBoundingClientRect().width || window.innerWidth
+    const nextW = clampTimelineInspectorWidth(
+      startW - (moveEvent.clientX - startX),
+      splitW,
+      window.innerWidth
+    )
+    onWidthChange(nextW)
+    writeStoredTimelineWidth(nextW)
+  }
+  const cleanup = () => {
+    window.removeEventListener('mousemove', onMove)
+    window.removeEventListener('mouseup', cleanup)
+    window.removeEventListener('blur', cleanup)
+    onEnd()
+  }
+  window.addEventListener('mousemove', onMove)
+  window.addEventListener('mouseup', cleanup)
+  window.addEventListener('blur', cleanup)
+  return cleanup
+}
 
 export function useTimelineMotionController(params: {
   active: boolean

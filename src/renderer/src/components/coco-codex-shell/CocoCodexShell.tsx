@@ -17,6 +17,7 @@ import { CocoChatMessagesList } from './CocoChatMessagesList'
 import { CocoEmbeddedNativeChat, findStructuredTabById } from './CocoEmbeddedNativeChat'
 import { CocoShellTopbar } from './CocoShellTopbar'
 import { CocoShellSubView } from './CocoShellSubView'
+import { navigateFromTaskCenterReadOnly } from './use-coco-task-center-audit'
 import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
 import { CocoCommandPalette } from './CocoCommandPalette'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
@@ -358,6 +359,7 @@ export function CocoCodexShell(props: {
                     activeTeamArea={activeTeamArea}
                     sidebarCollapsed={sidebarCollapsed}
                     onBackToChat={() => setActiveSection('chat')}
+                    onNavigateFromTaskCenter={navigateFromTaskCenterReadOnly}
                     onOpenDiff={execution.handleToggleDiff}
                     onOpenTerminal={() => execution.handleOpenTerminal(true)}
                   />

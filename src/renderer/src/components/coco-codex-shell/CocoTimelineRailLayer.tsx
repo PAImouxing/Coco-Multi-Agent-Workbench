@@ -123,13 +123,23 @@ export function CocoTimelineRailLayers(props: {
         {visibleArcs.map(({ arc, geom }) => {
           if (arc.kind === 'broken') {
             return (
-              <div
-                key={`ov:${arc.id}`}
-                className="coco-tl-arc-err-x"
-                style={{ left: `${geom.overlayX}px`, top: `${geom.overlayY}px` }}
-              >
-                ×
-              </div>
+              <React.Fragment key={`ov:${arc.id}`}>
+                <div
+                  className="coco-tl-arc-err-x"
+                  style={{ left: `${geom.overlayX}px`, top: `${geom.overlayY}px` }}
+                >
+                  ×
+                </div>
+                {arc.durationText && geom.secondaryOverlayY !== undefined ? (
+                  <div
+                    className="coco-tl-dur-pill"
+                    data-tone="err"
+                    style={{ left: `${geom.overlayX}px`, top: `${geom.secondaryOverlayY}px` }}
+                  >
+                    {arc.durationText}
+                  </div>
+                ) : null}
+              </React.Fragment>
             )
           }
           if (arc.kind === 'roundtrip' && arc.durationText) {
