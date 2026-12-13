@@ -51,7 +51,11 @@ export function CocoBotTeamStepCard(props: {
         </div>
       ) : null}
 
-      <div className="coco-v2-bt-step-card" data-status={status}>
+      <div
+        className="coco-v2-bt-step-card"
+        data-status={status}
+        data-tl-anchor={`bt-step-${step.id}`}
+      >
         <div className="coco-v2-bt-step-head">
           <div className="coco-v2-bt-step-title-group">
             <span className="coco-v2-bt-step-index" data-status={status}>

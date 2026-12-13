@@ -13,6 +13,14 @@ export type TimelineNodeKind =
   | 'remote-ask'
   | 'sub-worker'
   | 'sub-fold'
+  | 'step'
+  | 'gate-fail'
+  | 'retry-fix'
+  | 'gate-pass'
+  | 'auto-run'
+  | 'auto-ok'
+  | 'auto-skip'
+  | 'auto-err'
 
 export type TimelineNodeState = 'done' | 'running' | 'waiting' | 'error' | 'skipped' | 'cancelled'
 

@@ -265,3 +265,24 @@ export function deriveTaskSummaries(
   }
   return items
 }
+
+export function focusTimelineAnchorInContainer(
+  container: HTMLElement | null,
+  anchorId: string
+): boolean {
+  if (!container || !anchorId) {
+    return false
+  }
+  const target = container.querySelector<HTMLElement>(`[data-tl-anchor="${CSS.escape(anchorId)}"]`)
+  if (!target) {
+    return false
+  }
+  if (typeof target.scrollIntoView === 'function') {
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
+  target.classList.remove('coco-tl-anchor-flash')
+  void target.offsetWidth
+  target.classList.add('coco-tl-anchor-flash')
+  window.setTimeout(() => target.classList.remove('coco-tl-anchor-flash'), 1400)
+  return true
+}

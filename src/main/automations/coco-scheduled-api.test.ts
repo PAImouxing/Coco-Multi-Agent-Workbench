@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import {
   resolveScheduledKey,
+  inspectScheduledApiKeyStatus,
   scheduledGuard,
   admitScheduledRun,
   checkScheduleWrite,
@@ -79,4 +80,41 @@ it('无法使用官方 API 的 Bot 定时入口拒绝降级，纯事件保持可
   await expect(
     checkScheduleWrite('codex', true, true, Number.MAX_SAFE_INTEGER)
   ).resolves.toBeUndefined()
+})
+
+it('只读 API Key 探针准确区分令牌库/环境变量/未配置，且绝不泄露明文密钥', async () => {
+  const secretToken: ResolvedCustomApiToken = {
+    provider: 'openai',
+    id: 'tok-1',
+    name: 'OpenAI Official',
+    enabled: true,
+    apiKey: 'sk-super-secret-do-not-leak',
+    models: [],
+    defaultModel: '',
+    baseUrl: 'https://api.openai.com/v1',
+    updatedAt: 1
+  }
+  const store = {
+    listSummaries: async () => [{ ...secretToken, maskedApiKey: 'sk-***' }],
+    resolveById: async () => secretToken
+  }
+  const fromStore = await inspectScheduledApiKeyStatus('codex', {}, store)
+  expect(fromStore).toEqual({ configured: true, source: 'token_store', provider: 'openai' })
+  expect(JSON.stringify(fromStore)).not.toContain('sk-super-secret')
+
+  const fromEnv = await inspectScheduledApiKeyStatus(
+    'claude',
+    { ANTHROPIC_API_KEY: 'sk-ant-env' },
+    null
+  )
+  expect(fromEnv).toEqual({ configured: true, source: 'env', provider: 'anthropic' })
+  expect(JSON.stringify(fromEnv)).not.toContain('sk-ant-env')
+
+  const missing = await inspectScheduledApiKeyStatus('codex', {}, null)
+  expect(missing).toEqual({ configured: false, source: 'none', provider: 'openai' })
+
+  for (const unsafeKey of ['toString', 'constructor', '__proto__', null, 123]) {
+    const res = await inspectScheduledApiKeyStatus(unsafeKey, {}, store)
+    expect(res).toEqual({ configured: false, source: 'none', provider: null })
+  }
 })

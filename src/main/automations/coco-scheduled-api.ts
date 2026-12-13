@@ -2,7 +2,8 @@ import { hasAutomationSchedule } from '../../shared/automation-event-triggers'
 import type { Store } from '../persistence/loading-store/store'
 import {
   CUSTOM_API_TOKEN_DEFAULT_BASE_URL,
-  type ResolvedCustomApiToken
+  type ResolvedCustomApiToken,
+  type ScheduledApiKeyStatus
 } from '../../shared/api-tokens/custom-api-tokens'
 import {
   getRequiredApiKeyEnvNames,
@@ -76,6 +77,35 @@ export function bindScheduledKeyStore(read: () => CustomApiTokenStore) {
 }
 export async function requireScheduledKey(agentId: string) {
   return resolveScheduledKey(agentId, process.env, readStore?.() ?? null)
+}
+
+export async function inspectScheduledApiKeyStatus(
+  agentId: unknown,
+  env: NodeJS.ProcessEnv = process.env,
+  store: Pick<CustomApiTokenStore, 'listSummaries' | 'resolveById'> | null = readStore?.() ?? null
+): Promise<ScheduledApiKeyStatus> {
+  if (typeof agentId !== 'string' || !Object.hasOwn(OFFICIAL_TOKEN_PROVIDER_BY_AGENT, agentId)) {
+    return {
+      configured: false,
+      source: 'none',
+      provider: null
+    }
+  }
+  const fallbackProvider = OFFICIAL_TOKEN_PROVIDER_BY_AGENT[agentId]
+  try {
+    const resolved = await resolveScheduledKey(agentId, env, store)
+    return {
+      configured: true,
+      source: resolved.id === 'env' ? 'env' : 'token_store',
+      provider: resolved.provider
+    }
+  } catch {
+    return {
+      configured: false,
+      source: 'none',
+      provider: fallbackProvider
+    }
+  }
 }
 
 export async function admitScheduledRun(

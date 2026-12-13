@@ -34,6 +34,15 @@ export type CustomApiTokenSummary = {
   updatedAt: number
 }
 
+export type ScheduledApiKeySource = 'token_store' | 'env' | 'none'
+
+/** 定时任务官方 API Key 只读就绪态（严禁包含任何密钥明文或令牌 ID） */
+export type ScheduledApiKeyStatus = {
+  configured: boolean
+  source: ScheduledApiKeySource
+  provider: CustomApiTokenProvider | null
+}
+
 /** 主进程内部解密后的完整令牌记录 */
 export type ResolvedCustomApiToken = {
   id: string

@@ -1,4 +1,7 @@
-import { bindScheduledKeyStore } from '../../automations/coco-scheduled-api'
+import {
+  bindScheduledKeyStore,
+  inspectScheduledApiKeyStatus
+} from '../../automations/coco-scheduled-api'
 import { ipcMain } from 'electron'
 import { getCustomApiTokenStore } from '../../api-tokens/custom-api-token-store'
 import type {
@@ -23,4 +26,13 @@ export function registerCustomApiTokenHandlers(): void {
     (_event, entries: readonly LegacyLocalCustomApiToken[]) =>
       getCustomApiTokenStore().migrateLegacy(entries)
   )
+  ipcMain.handle('customApiTokens:inspectScheduledKey', (_event, agentId: unknown) => {
+    let store: ReturnType<typeof getCustomApiTokenStore> | null = null
+    try {
+      store = getCustomApiTokenStore()
+    } catch {
+      store = null
+    }
+    return inspectScheduledApiKeyStatus(agentId, process.env, store)
+  })
 }

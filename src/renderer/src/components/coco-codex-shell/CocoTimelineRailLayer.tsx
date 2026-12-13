@@ -16,9 +16,9 @@ export function CocoTimelineRailLayers(props: {
   filteredNodes: readonly TimelineNode[]
   visibleArcs: readonly { arc: TimelineArc; geom: ArcPathGeometry }[]
   rowPositions: ReadonlyMap<string, TimelineNodePosition>
-  commanderAgentId: string
+  commanderAgentId?: string
   commanderName?: string
-  commanderCursor: { y: number; visible: boolean; longGlide: boolean; live: boolean }
+  commanderCursor?: { y: number; visible: boolean; longGlide: boolean; live: boolean }
 }): React.JSX.Element {
   const {
     metrics,
@@ -203,7 +203,7 @@ export function CocoTimelineRailLayers(props: {
       </div>
 
       <div className="coco-tl-tip-layer" aria-hidden="true">
-        {commanderCursor.visible ? (
+        {commanderAgentId && commanderCursor?.visible ? (
           <div
             className="coco-tl-commander-cursor"
             data-long-glide={commanderCursor.longGlide ? 'true' : 'false'}

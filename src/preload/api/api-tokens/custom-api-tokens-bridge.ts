@@ -12,5 +12,7 @@ export const customApiTokensApi: CustomApiTokensApi = {
     ipcRenderer.invoke('customApiTokens:toggle', { id, enabled }),
   delete: (id: string) => ipcRenderer.invoke('customApiTokens:delete', id),
   migrateLegacy: (entries: readonly LegacyLocalCustomApiToken[]) =>
-    ipcRenderer.invoke('customApiTokens:migrateLegacy', entries)
+    ipcRenderer.invoke('customApiTokens:migrateLegacy', entries),
+  inspectScheduledKey: (agentId: string) =>
+    ipcRenderer.invoke('customApiTokens:inspectScheduledKey', agentId)
 }
