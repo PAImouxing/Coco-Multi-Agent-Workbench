@@ -2,6 +2,13 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.2.23 (2026-12-12)
+
+- **架构深度瘦身、渲染产物减重 5.67 MB 与流水线超时护栏加固**：
+  - **渲染器死双轨清理与产物大幅减重**：清理永锁 Coco v2 壳层后 `App` / `AppRootSurfaces` / `AppNotificationCards` / `RightSidebarQuotaDock` 4 个入口的 15 处不可达经典壳与死弹窗分支、4 处无效订阅与 2 个空转 Hook，`out/renderer/assets` 实测减少 **376 个冗余 JS chunk（-20.7%）与 5.67 MB（-10.4%）**，进一步降低冷启动解析与内存开销；
+  - **多模型流水线清洗收敛与超时边界防护**：流水线子进程环境清洗复用上游 23 键并补齐至 26 键（含 Windows 大小写归一），收敛 3 处 Windows 输出解码为共享 `decodeBoundedWindowsOutput`，ACP 执行器改为动态读取运行版本消除硬编码；将 `clampPipelineTimeout` 接入流水线保存与执行双层入口（强制 `agent` 10–900s、`shell` 10–600s、`approval` 归 0 及 `NaN`/`Infinity` 兜底），防止脏配置导致超时失控；
+  - **代码洁癖与门禁防漂移**：清理 2 处全仓零引用死导出与 `package.json` 重复脚本 `gate:coco:full`，同步更新中英文 README 至最新正式版并在离线合规门禁中纳入双语 README 版本一致性校验。
+
 ## v1.2.22 (2026-12-12)
 
 - **会话评审调度隔离、任务中心深化与主进程全量异步化防卡顿**：

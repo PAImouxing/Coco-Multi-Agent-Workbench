@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.22-2563EB?style=flat" alt="Latest Release: v1.2.22" /></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.23-2563EB?style=flat" alt="Latest Release: v1.2.23" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-4493F8?style=flat" alt="Platform: Windows x64" />
   <img src="https://img.shields.io/badge/ToS--Compliant-2026%20Policy-10B981?style=flat" alt="2026 ToS-Compliant" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
@@ -25,7 +25,7 @@
 </p>
 
 <h3 align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>Download Windows Installer (v1.2.22)</ins></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>Download Windows Installer (v1.2.23)</ins></a>
 </h3>
 
 <p align="center">
@@ -130,6 +130,7 @@ node config/scripts/static-analysis/repository-layout/check-readme-local-links.m
 
 ## Recent Highlights
 
+- **v1.2.23** — Pruned 15 unreachable legacy-shell & dead-modal branches across 4 renderer entry points, cutting renderer bundle output by **376 JS chunks (-20.7%) and 5.67 MB (-10.4%)**; unified pipeline parent-session env scrubbing (26 keys with Windows case normalization), shared bounded Windows output decoding, dynamic ACP version reporting, and end-to-end `clampPipelineTimeout` guardrails (10–900s agent / 10–600s shell / `NaN` fallback), plus automated bilingual README version checks.
 - **v1.2.22** — Eliminated all 155 main-process synchronous FS calls across 21 files via `coco-async-file-io` (per-path serialized write queue, atomic temp-file swaps, and Windows `EPERM`/`EBUSY` backoff), bound local dev servers to `127.0.0.1`, deepened the Task Center state machine & lightweight async index, moved quota refresh to visibility-aware intervals, and unified pipeline executors under `@orca/process-host`.
 - **v1.2.21** — Shipped native TypeScript ACP execution (`pipeline-acp-executor`) with a 14-CLI dynamic registry, CLI guardrails (env scrubbing, recursion guard, and read-only workspace fingerprint mutation checks), and single-chat Cross-Model Review with three modes (`Manual` / `Smart Escort` / `Full Auto`), deterministic 0-token triggers, and single-round auto-fix circuit breakers.
 - **v1.2.20** — Added `coco-upstream-popup-policy` to suppress 12 categories of unrequested upstream promotional modals and nudges in the Coco shell while preserving Coco onboarding, Coco-Releases update cards, window-close confirmations, and user-initiated dialogs.
