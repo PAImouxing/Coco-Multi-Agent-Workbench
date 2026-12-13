@@ -1,6 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { decodeWindowsShellOutput } from '../windows/windows-shell-output-decoding'
+import { decodeBoundedWindowsOutput } from './pipeline-cli-guardrails'
 
 const MAX_SHELL_OUTPUT_CHARS = 16_000
 const MAX_SHELL_OUTPUT_BYTES = MAX_SHELL_OUTPUT_CHARS * 4
@@ -14,18 +14,6 @@ export type PipelineShellResult = {
   durationMs: number
   logTail: string
   errorMessage: string | null
-}
-
-function decodeTailBytes(bytes: Buffer | undefined, truncated: boolean | undefined): string {
-  if (!bytes || bytes.length === 0) {
-    return ''
-  }
-  let start = 0
-  while (truncated && start < 3 && (bytes[start] & 0xc0) === 0x80) {
-    start += 1
-  }
-  const decoded = decodeWindowsShellOutput(bytes.subarray(start))
-  return decoded.length > MAX_SHELL_OUTPUT_CHARS ? decoded.slice(-MAX_SHELL_OUTPUT_CHARS) : decoded
 }
 
 export async function runPipelineShellGate(params: {
@@ -71,8 +59,16 @@ export async function runPipelineShellGate(params: {
       'tail'
     )
 
-    const out = decodeTailBytes(result.stdoutBytes, result.outputTruncated).trim()
-    const err = decodeTailBytes(result.stderrBytes, result.outputTruncated).trim()
+    const out = decodeBoundedWindowsOutput(
+      result.stdoutBytes,
+      result.outputTruncated,
+      MAX_SHELL_OUTPUT_CHARS
+    ).trim()
+    const err = decodeBoundedWindowsOutput(
+      result.stderrBytes,
+      result.outputTruncated,
+      MAX_SHELL_OUTPUT_CHARS
+    ).trim()
     const combined = [out, err].filter(Boolean).join('\n').slice(-MAX_SHELL_OUTPUT_CHARS)
     const durationMs = Math.max(0, Date.now() - startedAt)
 

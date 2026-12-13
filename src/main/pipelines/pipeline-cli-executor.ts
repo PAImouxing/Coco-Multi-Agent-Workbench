@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { spawnSourceControlAgent } from '../text-generation/execution/source-control-agent-launch'
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
-import { decodeWindowsShellOutput } from '../windows/windows-shell-output-decoding'
 import {
+  decodeBoundedWindowsOutput,
   formatCliAuthBlockedMessage,
   isAuthBlockedErrorText,
   sanitizePipelineChildEnv
@@ -126,16 +126,6 @@ function buildHeadlessCliInvocation(params: {
   }
 }
 
-function decodeBounded(sink: ReturnType<typeof createOutputSink>): string {
-  const bytes = sink.buffer()
-  let start = 0
-  while (sink.truncated() && start < 3 && (bytes[start] & 0xc0) === 0x80) {
-    start += 1
-  }
-  const text = decodeWindowsShellOutput(bytes.subarray(start))
-  return text.length > MAX_CLI_OUTPUT_CHARS ? text.slice(-MAX_CLI_OUTPUT_CHARS) : text
-}
-
 export async function runPipelineCliStep(params: {
   cliId: string
   cliCommand: string
@@ -213,8 +203,16 @@ export async function runPipelineCliStep(params: {
       settled = true
       clearTimeout(timer)
       params.signal?.removeEventListener('abort', onAbort)
-      const stdout = decodeBounded(stdoutSink).trim()
-      const stderr = decodeBounded(stderrSink).trim()
+      const stdout = decodeBoundedWindowsOutput(
+        stdoutSink.buffer(),
+        stdoutSink.truncated(),
+        MAX_CLI_OUTPUT_CHARS
+      ).trim()
+      const stderr = decodeBoundedWindowsOutput(
+        stderrSink.buffer(),
+        stderrSink.truncated(),
+        MAX_CLI_OUTPUT_CHARS
+      ).trim()
       const combinedTail = [stdout, stderr].filter(Boolean).join('\n').slice(-12_000)
       const durationMs = Math.max(0, Date.now() - startedAt)
 

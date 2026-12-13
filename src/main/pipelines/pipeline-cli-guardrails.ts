@@ -1,20 +1,27 @@
 import type { Dirent } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
+import {
+  PARENT_AGENT_SESSION_STAMP_ENV_KEYS,
+  stripInheritedAgentSessionEnv
+} from '../../shared/agent-launch/startup/parent-agent-session-env'
+import { decodeWindowsShellOutput } from '../windows/windows-shell-output-decoding'
 
 /** 注入流水线子进程的防递归哨兵变量，避免子 CLI 再次调起 Coco 流水线 */
 export const COCO_PIPELINE_ACTIVE_ENV = 'COCO_PIPELINE_ACTIVE'
 
-/** 拉起子 CLI 前必须清洗的父会话环境变量，防止触发嵌套会话/沙箱冲突 */
-export const PIPELINE_HOST_SESSION_VARS: readonly string[] = [
+const COCO_EXTRA_HOST_SESSION_VARS = [
   'ANTIGRAVITY_AGENT',
   'ANTIGRAVITY_CONVERSATION_ID',
-  'CLAUDECODE',
-  'CLAUDE_CODE_ENTRYPOINT',
-  'CODEX_THREAD_ID',
-  'CODEX_CI',
   'CODEX_SANDBOX'
-]
+] as const
+
+const COCO_EXTRA_HOST_SESSION_KEY_SET = new Set<string>(COCO_EXTRA_HOST_SESSION_VARS)
+
+/** 拉起子 CLI 前必须清洗的父会话环境变量，防止触发嵌套会话/沙箱冲突 */
+export const PIPELINE_HOST_SESSION_VARS: readonly string[] = Array.from(
+  new Set<string>([...PARENT_AGENT_SESSION_STAMP_ENV_KEYS, ...COCO_EXTRA_HOST_SESSION_VARS])
+)
 
 const AUTH_ERROR_PATTERN =
   /401|403|unauthorized|invalid api key|not logged in|login required|sign.?in|未登录|请先登录|登录/i
@@ -51,11 +58,17 @@ export type WorkspaceFingerprint = Map<string, string>
 
 export function sanitizePipelineChildEnv(
   baseEnv: NodeJS.ProcessEnv = process.env,
-  extraEnv?: NodeJS.ProcessEnv
+  extraEnv?: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
   const next: NodeJS.ProcessEnv = { ...baseEnv }
-  for (const key of PIPELINE_HOST_SESSION_VARS) {
-    delete next[key]
+  // Why: Reuse shared upstream session-stamp stripping (with win32 case folding) before removing Coco-specific keys.
+  stripInheritedAgentSessionEnv(next, { platform })
+  for (const key of Object.keys(next)) {
+    const normalized = platform === 'win32' ? key.toUpperCase() : key
+    if (COCO_EXTRA_HOST_SESSION_KEY_SET.has(normalized)) {
+      delete next[key]
+    }
   }
   if (extraEnv) {
     for (const [key, value] of Object.entries(extraEnv)) {
@@ -68,6 +81,26 @@ export function sanitizePipelineChildEnv(
   }
   next[COCO_PIPELINE_ACTIVE_ENV] = '1'
   return next
+}
+
+export function decodeBoundedWindowsOutput(
+  bytes: Buffer | undefined,
+  truncated: boolean | undefined,
+  maxChars?: number
+): string {
+  if (!bytes || bytes.length === 0) {
+    return ''
+  }
+  // Why: Tail truncation can slice in the middle of a multi-byte UTF-8 sequence; drop leading continuation bytes.
+  let start = 0
+  while (truncated && start < 3 && start < bytes.length && (bytes[start] & 0xc0) === 0x80) {
+    start += 1
+  }
+  const text = decodeWindowsShellOutput(bytes.subarray(start))
+  if (maxChars !== undefined && text.length > maxChars) {
+    return maxChars <= 0 ? '' : text.slice(-maxChars)
+  }
+  return text
 }
 
 export function isAuthBlockedErrorText(text: string): boolean {

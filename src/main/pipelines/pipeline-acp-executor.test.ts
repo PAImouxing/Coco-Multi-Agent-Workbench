@@ -20,7 +20,7 @@ afterEach(() => {
 
 function writeMockAcpServer(
   dir: string,
-  mode: 'happy' | 'readonly-write-attempt' | 'auth-fail' | 'hang'
+  mode: 'happy' | 'readonly-write-attempt' | 'auth-fail' | 'hang' | 'inspect-init-and-env'
 ): string {
   const scriptPath = join(dir, `mock-acp-${mode}.cjs`)
   const body = `
@@ -28,11 +28,13 @@ const readline = require('node:readline');
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 const send = (obj) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...obj }) + '\\n');
 let pendingPromptId = null;
+let initClientVersion = '';
 
 rl.on('line', (line) => {
   if (!line.trim()) return;
   const msg = JSON.parse(line);
   if (msg.method === 'initialize') {
+    initClientVersion = (msg.params && msg.params.clientInfo && msg.params.clientInfo.version) || '';
     if ('${mode}' === 'auth-fail') {
       send({ id: msg.id, error: { code: -32000, message: 'not logged in' } });
       return;
@@ -46,6 +48,22 @@ rl.on('line', (line) => {
   }
   if (msg.method === 'session/prompt') {
     if ('${mode}' === 'hang') {
+      return;
+    }
+    if ('${mode}' === 'inspect-init-and-env') {
+      send({
+        method: 'session/update',
+        params: {
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            content: {
+              type: 'text',
+              text: 'VER=' + initClientVersion + '|MSG_TOKEN=' + (process.env.CLAUDE_CODE_MESSAGING_TOKEN || 'clean')
+            }
+          }
+        }
+      });
+      send({ id: msg.id, result: { stopReason: 'end_turn' } });
       return;
     }
     pendingPromptId = msg.id;
@@ -164,5 +182,41 @@ describe('pipeline-acp-executor', () => {
 
     expect(res.ok).toBe(false)
     expect(res.failureClass).toBe('cancelled')
+  })
+
+  it('passes dynamic ORCA_APP_VERSION in initialize clientInfo and strips CLAUDE_CODE_MESSAGING_TOKEN', async () => {
+    const dir = makeTempDir('coco-acp-version-env-')
+    const script = writeMockAcpServer(dir, 'inspect-init-and-env')
+    const prevVersion = process.env.ORCA_APP_VERSION
+    const prevToken = process.env.CLAUDE_CODE_MESSAGING_TOKEN
+    process.env.ORCA_APP_VERSION = '9.8.7-test'
+    process.env.CLAUDE_CODE_MESSAGING_TOKEN = 'leaked-parent-token'
+
+    try {
+      const res = await runPipelineAcpStep({
+        cliId: 'qwen-code',
+        cliCommand: process.execPath,
+        acpArgs: [script],
+        permission: 'read-only',
+        cwd: dir,
+        prompt: 'check-init',
+        timeoutSec: 15
+      })
+
+      expect(res.ok).toBe(true)
+      expect(res.outputText).toBe('VER=9.8.7-test|MSG_TOKEN=clean')
+      expect(res.failureClass).toBeNull()
+    } finally {
+      if (prevVersion === undefined) {
+        delete process.env.ORCA_APP_VERSION
+      } else {
+        process.env.ORCA_APP_VERSION = prevVersion
+      }
+      if (prevToken === undefined) {
+        delete process.env.CLAUDE_CODE_MESSAGING_TOKEN
+      } else {
+        process.env.CLAUDE_CODE_MESSAGING_TOKEN = prevToken
+      }
+    }
   })
 })

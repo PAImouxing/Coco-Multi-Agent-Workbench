@@ -1,5 +1,5 @@
 import type { createOutputSink } from '@orca/process-host/bounded-output-sink'
-import { decodeWindowsShellOutput } from '../windows/windows-shell-output-decoding'
+import { decodeBoundedWindowsOutput } from './pipeline-cli-guardrails'
 import type { PipelineFailureClass } from '../../shared/pipelines/pipeline-types'
 
 export const MAX_ACP_STDERR_BYTES = 64 * 1024
@@ -59,10 +59,5 @@ export function pickPermissionOptionId(options: readonly Record<string, unknown>
 }
 
 export function decodeStderrTail(sink: ReturnType<typeof createOutputSink>): string {
-  const bytes = sink.buffer()
-  let start = 0
-  while (sink.truncated() && start < 3 && (bytes[start] & 0xc0) === 0x80) {
-    start += 1
-  }
-  return decodeWindowsShellOutput(bytes.subarray(start)).trim()
+  return decodeBoundedWindowsOutput(sink.buffer(), sink.truncated()).trim()
 }

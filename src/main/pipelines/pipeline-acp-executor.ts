@@ -249,10 +249,13 @@ export async function runPipelineAcpStep(params: {
     })
 
   try {
+    // Why: Read version from env instead of electron.app so ACP executor remains pure-Node testable.
+    const clientVersion =
+      process.env.ORCA_APP_VERSION?.trim() || process.env.npm_package_version?.trim() || '0.0.0'
     await request('initialize', {
       protocolVersion: 1,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-      clientInfo: { name: 'coco', version: '1.2.21' }
+      clientInfo: { name: 'coco', version: clientVersion }
     })
     const opened = await request('session/new', { cwd: params.cwd, mcpServers: [] })
     const sessionId = typeof opened.sessionId === 'string' ? opened.sessionId : ''

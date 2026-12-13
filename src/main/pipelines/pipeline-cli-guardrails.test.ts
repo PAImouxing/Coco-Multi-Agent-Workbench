@@ -5,9 +5,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   captureWorkspaceFingerprint,
   COCO_PIPELINE_ACTIVE_ENV,
+  decodeBoundedWindowsOutput,
   detectReadOnlyWorkspaceMutations,
   formatCliAuthBlockedMessage,
   isAuthBlockedErrorText,
+  PIPELINE_HOST_SESSION_VARS,
   sanitizePipelineChildEnv
 } from './pipeline-cli-guardrails'
 
@@ -72,5 +74,54 @@ describe('pipeline-cli-guardrails', () => {
     expect(isAuthBlockedErrorText('syntax error at line 10')).toBe(false)
     expect(formatCliAuthBlockedMessage('codex', 'not logged in')).toContain('codex login')
     expect(formatCliAuthBlockedMessage('kimi')).toContain('kimi login')
+  })
+
+  it('strips all upstream Claude/Codex parent session keys including previously missed ones', () => {
+    expect(PIPELINE_HOST_SESSION_VARS).toHaveLength(26)
+    const cleaned = sanitizePipelineChildEnv({
+      CLAUDE_CODE_MESSAGING_TOKEN: 'tok-secret',
+      CLAUDE_CODE_MESSAGING_SOCKET: '/tmp/msg.sock',
+      CLAUDE_CODE_SESSION_ID: 'claude-sess-1',
+      CODEX_SESSION_ID: 'codex-sess-1',
+      CODEX_WINDOWS_REGISTERED_CORE: '1',
+      SAFE_VAR: 'keep-me'
+    })
+    expect(cleaned.CLAUDE_CODE_MESSAGING_TOKEN).toBeUndefined()
+    expect(cleaned.CLAUDE_CODE_MESSAGING_SOCKET).toBeUndefined()
+    expect(cleaned.CLAUDE_CODE_SESSION_ID).toBeUndefined()
+    expect(cleaned.CODEX_SESSION_ID).toBeUndefined()
+    expect(cleaned.CODEX_WINDOWS_REGISTERED_CORE).toBeUndefined()
+    expect(cleaned.SAFE_VAR).toBe('keep-me')
+    expect(cleaned[COCO_PIPELINE_ACTIVE_ENV]).toBe('1')
+  })
+
+  it('strips mixed-case host session keys case-insensitively on win32', () => {
+    const cleaned = sanitizePipelineChildEnv(
+      {
+        claudecode: '1',
+        Codex_Sandbox: 'workspace-write',
+        antigravity_agent: '1',
+        KEEP_CASE: 'yes'
+      },
+      undefined,
+      'win32'
+    )
+    expect(cleaned.claudecode).toBeUndefined()
+    expect(cleaned.Codex_Sandbox).toBeUndefined()
+    expect(cleaned.antigravity_agent).toBeUndefined()
+    expect(cleaned.KEEP_CASE).toBe('yes')
+    expect(cleaned[COCO_PIPELINE_ACTIVE_ENV]).toBe('1')
+  })
+
+  it('decodes bounded Windows output by skipping truncated UTF-8 continuation bytes and slicing tail', () => {
+    expect(decodeBoundedWindowsOutput(undefined, false)).toBe('')
+    expect(decodeBoundedWindowsOutput(Buffer.alloc(0), true)).toBe('')
+
+    const withOrphanContinuation = Buffer.concat([
+      Buffer.from([0x80, 0xbf]),
+      Buffer.from('你好世界', 'utf8')
+    ])
+    expect(decodeBoundedWindowsOutput(withOrphanContinuation, true)).toBe('你好世界')
+    expect(decodeBoundedWindowsOutput(withOrphanContinuation, true, 2)).toBe('世界')
   })
 })
