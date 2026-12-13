@@ -1,13 +1,13 @@
 # Coco 热交接卡（开局唯一必读，硬上限 ≤ 4 KB）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-12` | 基线：`v1.4` | 状态：`#106`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-12` | 基线：`v1.4` | 状态：`#107`
 
 ## 1. 当前状态快照
 
-- **基线与发版** 线上与本机 `main` 已同步（含 B+C/`#104`/`#105` v1.2.22 `21ea3d8c876`/门禁脱钩 `068274bb33a`/防污规则 `a2730caf5cc`）。`PAImouxing/Coco-Releases` 已公开发布 **`v1.2.22`（Latest）**（含 `coco-windows-setup.exe` 153.72 MB / `.blockmap` / `latest.yml`），本机已装 `Coco.exe` `1.2.22.0`。
-- **本轮 #106（v1.2.22 正式发版与收口）** `.codex/` 与 `.gemini-task/` 已纳入 `.gitignore` 及打包防污；推送 `coco/main` 并发布 `Coco-Releases v1.2.22`；工作区洁净，旧壁纸仍在 `stash@{0}`。
+- **基线与发版** 线上 `PAImouxing/Coco-Releases` Latest 为 **`v1.2.22`**（`coco/main` 停在 `0d9b57f9c09`，本机已装 `Coco.exe` `1.2.22.0`）。本机 `main` 领先 `coco/main` 2 项架构精简提交（`2b87a13e2cc` 方案 1 + `c867c3e8a18` 方案 2，待后续发 `v1.2.23` 或按需推送）。
+- **本轮 #107（架构体检方案 1+2 隔离实测合入）** ① `pipelines` 复用上游 23 键清洗（合 26 键+win32 大小写归一）、收敛 3 处输出解码、ACP 动态读版本；② 4 个渲染入口清理 15 处死弹窗/双轨（净删 175 行），`out/renderer/assets` 实测减少 376 个死 JS chunk（-20.7%）与 5.67 MB（-10.4%）；工作区洁净，旧壁纸仍在 `stash@{0}`。
 - **研发外挂** 已开源 `PAImouxing/geminidock-win`（零抢焦+任务模式），4 条 Coco 铁律已置顶 `GemBridge`。
-- **下一步** 随时可开启下一阶段需求或专项优化（注意 `.git/config` 中 `remote.coco.proxy` 指向 `10809`，若与本机活跃 HTTP 代理端口 `10810` 冲突，推送时用 `-c remote.coco.proxy=http://127.0.0.1:10810` 或按需更新）。
+- **下一步** 可选推进方案 3（3 处死导出 + `package.json` 重复命令 + `README.md` 版本同步）或推送/打包 `v1.2.23`（推送时如遇 `10809` 代理冲突，用 `-c remote.coco.proxy=http://127.0.0.1:10810`）。
 
 ## 2. 本项目核心红线（详见 `AGENTS.md`）
 
@@ -29,6 +29,6 @@
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先读 D:\软件\coco\AGENTS.md 和 HANDOFF.md，首行标「已核验 HANDOFF（Coco #106）」。禁预载归档，禁碰正式版 Orca，守 2026 防封 ToS 和干净 Windows 视角。严禁用 Coco 客户端向真实 AI 发对话或派真实子代理测试，仅 Vitest、Mock、静态门禁和不发消息的只读实拍。
-Coco v1.2.22 已完成正式发版（coco/main 已同步，PAImouxing/Coco-Releases Latest 为 v1.2.22，corepack pnpm check:coco:release 验收通过，本机已装 Coco.exe 1.2.22.0，旧壁纸仍在 stash@{0}），工作区干净，请待命接收下一阶段任务。
+请先读 D:\软件\coco\AGENTS.md 和 HANDOFF.md，首行标「已核验 HANDOFF（Coco #107）」。禁预载归档，禁碰正式版 Orca，守 2026 防封 ToS 和干净 Windows 视角。严禁用 Coco 客户端向真实 AI 发对话或派真实子代理测试，仅 Vitest、Mock、静态门禁和不发消息的只读实拍。
+线上 Coco-Releases Latest 为 v1.2.22（coco/main=0d9b57f9c09）；本机 main 已合入架构体检方案 1（2b87a13e2cc，Pipelines 26键清洗复用+解码收敛+动态版本）与方案 2（c867c3e8a18，4 渲染入口去死双轨，renderer 产物 -376 JS chunks / -5.67 MB），均已过 check:coco 与全量单测，工作区干净，旧壁纸仍在 stash@{0}，请待命接收下一阶段任务。
 ```
