@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown } from 'lucide-react'
 import type { BotGroupMessage } from '../../../../shared/bots/bot-group-schema'
 import {
@@ -60,6 +60,7 @@ export function CocoGroupTimelineInspector(props: {
 
   const asideRef = useRef<HTMLElement | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
+  const resizeCleanupRef = useRef<(() => void) | null>(null)
   const [panelWidth, setPanelWidth] = useState<number>(() => readStoredTimelineWidth())
   const [resizing, setResizing] = useState(false)
   const [filterKey, setFilterKey] = useState<TimelineFilterKey>('all')
@@ -113,12 +114,15 @@ export function CocoGroupTimelineInspector(props: {
     asideRef
   })
 
+  useEffect(() => () => resizeCleanupRef.current?.(), [])
+
   const handleStartResize = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       if (event.button !== 0) {
         return
       }
       event.preventDefault()
+      resizeCleanupRef.current?.()
       const asideEl = asideRef.current
       const splitEl = asideEl?.parentElement ?? null
       const startX = event.clientX
@@ -135,13 +139,19 @@ export function CocoGroupTimelineInspector(props: {
         setPanelWidth(nextW)
         writeStoredTimelineWidth(nextW)
       }
-      const onUp = () => {
+      const cleanup = () => {
         setResizing(false)
         window.removeEventListener('mousemove', onMove)
-        window.removeEventListener('mouseup', onUp)
+        window.removeEventListener('mouseup', cleanup)
+        window.removeEventListener('blur', cleanup)
+        if (resizeCleanupRef.current === cleanup) {
+          resizeCleanupRef.current = null
+        }
       }
+      resizeCleanupRef.current = cleanup
       window.addEventListener('mousemove', onMove)
-      window.addEventListener('mouseup', onUp)
+      window.addEventListener('mouseup', cleanup)
+      window.addEventListener('blur', cleanup)
     },
     [panelWidth]
   )

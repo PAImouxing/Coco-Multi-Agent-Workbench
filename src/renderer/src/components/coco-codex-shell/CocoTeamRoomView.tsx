@@ -70,15 +70,18 @@ export function CocoTeamRoomView(props: {
 
   const activeGroup = team.activeGroup
   const activeGroupId = activeGroup?.id ?? null
+  const activeProjectDir = activeGroup?.projectDir ?? null
+  const activeSkillId = activeGroup?.skillId ?? null
+  const timelineScopeKey = activeGroup
+    ? `${activeGroup.id}:${activeGroup.nativeBotGroupId ?? ''}`
+    : null
   const {
     chatHostRef,
     timelineSnapshot,
     observedTurnDurationsMs,
     handleTimelineSnapshot,
     handleJumpToTimelineAnchor
-  } = useGroupTimelineMirror(activeGroupId)
-  const activeProjectDir = activeGroup?.projectDir ?? null
-  const activeSkillId = activeGroup?.skillId ?? null
+  } = useGroupTimelineMirror(timelineScopeKey)
   const closeRoleMenu = useCallback(() => setRoleMenu(null), [])
   useComposerMenuDismiss(roleMenu ? 'agent' : null, menuRef, closeRoleMenu)
 

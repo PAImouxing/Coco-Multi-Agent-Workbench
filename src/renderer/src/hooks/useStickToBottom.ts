@@ -119,6 +119,24 @@ export function useStickToBottom<
     window.addEventListener('pointercancel', handlePointerUp, { passive: true })
 
     let observer: ResizeObserver | null = null
+    let observedContent: TContent | null = null
+    const syncObservedContent = () => {
+      if (!observer) {
+        return
+      }
+      const nextContent = contentRef.current
+      if (nextContent === observedContent) {
+        return
+      }
+      if (observedContent && !Object.is(observedContent, container)) {
+        observer.unobserve(observedContent)
+      }
+      observedContent = nextContent
+      if (nextContent && !Object.is(nextContent, container)) {
+        observer.observe(nextContent)
+      }
+    }
+
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(() => {
         if (!isPinnedRef.current) {
@@ -130,11 +148,19 @@ export function useStickToBottom<
         }
         el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight)
       })
-      const content = contentRef.current
-      if (content && !Object.is(content, container)) {
-        observer.observe(content)
-      }
       observer.observe(container)
+      syncObservedContent()
+    }
+
+    let mutationObserver: MutationObserver | null = null
+    if (typeof MutationObserver !== 'undefined') {
+      mutationObserver = new MutationObserver(() => {
+        syncObservedContent()
+        if (isPinnedRef.current) {
+          container.scrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
+        }
+      })
+      mutationObserver.observe(container, { childList: true })
     }
 
     return () => {
@@ -143,6 +169,7 @@ export function useStickToBottom<
       container.removeEventListener('scroll', handleScroll)
       window.removeEventListener('pointerup', handlePointerUp)
       window.removeEventListener('pointercancel', handlePointerUp)
+      mutationObserver?.disconnect()
       observer?.disconnect()
     }
   }, [enabled, thresholdPx, unpin])
