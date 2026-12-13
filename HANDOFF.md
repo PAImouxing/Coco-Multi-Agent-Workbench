@@ -1,12 +1,12 @@
 # Coco 热交接卡（开局唯一必读，硬上限 ≤ 4 KB）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-13` | 基线：`v1.4` | 状态：`#111`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-13` | 基线：`v1.4` | 状态：`#112`
 
 ## 1. 当前状态快照
 
-- **基线与发版** 线上 `PAImouxing/Coco-Releases` Latest 为 **`v1.2.23`**（本机已装 `Coco.exe` `1.2.23.0`，安装包 `152.05 MB`；双语 README 已入 `check:coco` 离线门禁；旧壁纸仍在 `stash@{0}`）。
-- **本轮 #111（Phase 1 群组时间线边界深修合入 `main`）** `f9d7bd6d174`（23 文件，未推送）：① `BotGroupTurnSchema` 向后兼容新增 `startedAt`/`completedAt`/`cancelled`/`retryCount` 并打通全量主进程写入点；② 桌面 2 白名单交付 `src/shared/timeline/*`（P1 持久化 > P2 观测 > P3 `~` 估算、本地/远端 `cancelled` 态、零误报 `retry` 弧与泳道打包，拆 `timeline-boundaries.test.ts` 守 `max-lines`）；③ 主窗集成渲染样式并经 1 轮只读 `codex exec` 点审加固 3 P1 + 2 P2 竞态；28/28 时间线单测、43/43 组合单测与 `check:coco` 13/13 全绿。
-- **下一步备选** 进入 **Phase 2（先在 `proto-src` 预览微调工作流 / 定时任务时间线原型，拍板后再抽通用壳层封装）**、发版 `v1.2.24`（推送遇 `10809` 代理冲突用 `-c remote.coco.proxy=http://127.0.0.1:10810`），或拆分 `coco-codex-shell.css`。
+- **基线与发版** 线上 `PAImouxing/Coco-Releases` Latest 为 **`v1.2.23`**（本机已装 `Coco.exe` `1.2.23.0`，安装包 `152.05 MB`；旧壁纸仍在 `stash@{0}`）。
+- **本轮 #112（Phase 2 原型定稿 + 群组极简视觉精修合入 `main`）** ① 原型终稿（`proto-src/`，`sha256=0c445b52544e`）：工作流收敛 2-Tab「时间线 | 交付」（按真实 `step.attempt`/8 态/`durationMs` 驱动）、定时任务收敛 2-Tab「运行轨 | 护栏」（9 态含进行态/ToS API Key 闸门/预检/熔断，空列表不占右栏），修 9 处 `--bg-canvas` 黑底黑字；② 源码同步 `34b9676c0aa`（净减 245 行，叠加 `#111` `f9d7bd6d174` 共未推送）：锚点淡显去蓝框改无框中性灰、删冗余 `CocoTeamCommandBar`、徽章防折行，全量 `check:coco` 与无弹窗实拍全绿。
+- **下一步备选** 进入 **Phase 2 源码封装**（抽通用 `CocoTimelineInspectorShell`，`shared/timeline` 补 `build-pipeline`/`build-automation` 纯构图并接入 `CocoBotTeamView`/`CocoAutomationsView` 真实数据源），完成后发版 `v1.2.24`（代理冲突用 `-c remote.coco.proxy=http://127.0.0.1:10810`）。
 
 ## 2. 本项目核心红线（详见 `AGENTS.md`）
 
@@ -28,6 +28,6 @@
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先读 D:\软件\coco\AGENTS.md 和 HANDOFF.md，首行标「已核验 HANDOFF（Coco #111）」。禁预载归档，禁碰正式版 Orca，守 2026 防封 ToS 和干净 Windows 视角。严禁用 Coco 客户端向真实 AI 发对话或派真实子代理测试，仅 Vitest、Mock、静态门禁和不发消息的只读实拍。
-线上 Coco-Releases Latest 为 v1.2.23（本机已装 Coco.exe 1.2.23.0），#111 已完成 Phase 1 群组时间线边界深修（f9d7bd6d174：BotGroupTurn 持久化起止时间戳 + cancelled/retry 端到端 + Codex 点审 3 P1/2 P2 加固，check:coco 13/13 全绿，未推送/未发版），工作区干净，旧壁纸仍在 stash@{0}，请继续推进 Phase 2（先在 proto-src 预览微调工作流/定时任务时间线原型，拍板后再封装）。
+请先读 D:\软件\coco\AGENTS.md 和 HANDOFF.md，首行标「已核验 HANDOFF（Coco #112）」。禁预载归档，禁碰正式版 Orca，守 2026 防封 ToS 和干净 Windows 视角。严禁用 Coco 客户端向真实 AI 发对话或派真实子代理测试，仅 Vitest、Mock、静态门禁和不发消息的只读实拍。
+线上 Coco-Releases Latest 为 v1.2.23，#111–#112 已完成 Phase 1 边界深修（f9d7bd6d174）、群组极简精修（34b9676c0aa：去蓝框淡显/删 CocoTeamCommandBar/徽章防折行，全量 check:coco 全绿，未推送）及 Phase 2 原型定稿（proto-src sha256=0c445b52544e：工作流 2-Tab 时间线|交付 + 定时任务 2-Tab 运行轨|护栏），工作区干净。请按原型定稿推进 Phase 2 Coco 源码封装（先对齐计划再抽通用壳层并接入工作流与定时任务真实数据源）。
 ```
