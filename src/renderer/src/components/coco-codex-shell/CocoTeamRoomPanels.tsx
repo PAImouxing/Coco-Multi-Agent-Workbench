@@ -13,55 +13,34 @@ import type { BotGroupTimelineSnapshot } from '@/components/bots/use-bot-group-t
 import { CocoTeamRolesCard } from './CocoTeamRolesCard'
 import { CocoTeamWorktreesCard } from './CocoTeamWorktreesCard'
 import { CocoTeamMemoryCard } from './CocoTeamMemoryCard'
-import { CocoTeamCommandBar } from './CocoTeamCommandBar'
 import { CocoTeamMemberDrawer } from './CocoTeamMemberDrawer'
 import { CocoGroupTimelineInspector, type GroupInspectorTabKey } from './CocoGroupTimelineInspector'
 import type { MatchedGroupWorktrees } from './coco-team-room-helper'
 
 export function CocoTeamChatPanel(props: {
   group: MultiModelTeamGroup
-  members: readonly TeamBotEmployee[]
   activeNativeGroup: BotGroup | null
-  baselineAnchor: string | null
   roomSyncing: boolean
   roomSyncError: string | null
   busy: boolean
-  onOpenMemory: () => void
-  onOpenDiff: () => void
   onOpenOverview: () => void
-  onSelectMember: (memberId: string) => void
   onSyncRoom: () => void
   chatHostRef?: React.RefObject<HTMLDivElement | null>
   onTimelineSnapshot?: (snapshot: BotGroupTimelineSnapshot) => void
 }): React.JSX.Element {
   const {
     group,
-    members,
     activeNativeGroup,
-    baselineAnchor,
     roomSyncing,
     roomSyncError,
     busy,
-    onOpenMemory,
-    onOpenDiff,
     onOpenOverview,
-    onSelectMember,
     onSyncRoom,
     chatHostRef,
     onTimelineSnapshot
   } = props
   return (
     <div className="coco-v2-team-chat-stage">
-      <CocoTeamCommandBar
-        group={group}
-        members={members}
-        baselineSummary={baselineAnchor}
-        dirtyFileCount={0}
-        onOpenMemory={onOpenMemory}
-        onOpenDiff={onOpenDiff}
-        onSelectMember={onSelectMember}
-        onOpenOverview={onOpenOverview}
-      />
       <div ref={chatHostRef} className="coco-v2-team-chat-host">
         {activeNativeGroup ? (
           <BotGroupChat

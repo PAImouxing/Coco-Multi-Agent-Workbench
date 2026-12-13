@@ -1,49 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { BotGroupTimelineSnapshot } from '@/components/bots/use-bot-group-timeline-snapshot'
-import { extractBaselineAnchor } from './coco-team-room-helper'
-
-export function useGroupBaselineAnchor(params: {
-  groupId: string | null
-  projectDir: string | null
-  isolateWithinProject: boolean
-  skillId: string | null
-  viewTab: string
-}): string | null {
-  const { groupId, projectDir, isolateWithinProject, skillId, viewTab } = params
-  const [scopedAnchor, setScopedAnchor] = useState<{ key: string; value: string | null }>({
-    key: '',
-    value: null
-  })
-  const requestKey =
-    groupId && skillId ? `${groupId}:${projectDir ?? ''}:${skillId}:${viewTab}` : ''
-
-  useEffect(() => {
-    if (!groupId || !skillId) {
-      return
-    }
-    let cancelled = false
-    void window.api.skills
-      .teamGroupReadMemory({ groupId, projectDir, isolateWithinProject, skillId })
-      .then((res) => {
-        if (!cancelled) {
-          setScopedAnchor({
-            key: requestKey,
-            value: res.ok && res.initialized ? extractBaselineAnchor(res.baseline) : null
-          })
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setScopedAnchor({ key: requestKey, value: null })
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [groupId, isolateWithinProject, projectDir, requestKey, skillId])
-
-  return requestKey && scopedAnchor.key === requestKey ? scopedAnchor.value : null
-}
 
 const EMPTY_SNAPSHOT: BotGroupTimelineSnapshot = {
   messages: [],

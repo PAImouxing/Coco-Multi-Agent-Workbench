@@ -18,7 +18,7 @@ import { useCocoCodexShellStore } from './coco-codex-shell-store'
 import { COCO_TEAM_COMMANDER_FALLBACK_ID } from './coco-codex-shell-types'
 import { matchGroupRepoAndWorktrees } from './coco-team-room-helper'
 import type { GroupInspectorTabKey } from './CocoGroupTimelineInspector'
-import { useGroupBaselineAnchor, useGroupTimelineMirror } from './use-group-timeline-mirror'
+import { useGroupTimelineMirror } from './use-group-timeline-mirror'
 import {
   CocoTeamEmptyWorkspace,
   CocoTeamNativeManagerShell,
@@ -69,9 +69,6 @@ export function CocoTeamRoomView(props: {
   const autoSyncedGroupIdsRef = useRef<Set<string>>(new Set())
 
   const activeGroup = team.activeGroup
-  const activeGroupId = activeGroup?.id ?? null
-  const activeProjectDir = activeGroup?.projectDir ?? null
-  const activeSkillId = activeGroup?.skillId ?? null
   const timelineScopeKey = activeGroup
     ? `${activeGroup.id}:${activeGroup.nativeBotGroupId ?? ''}`
     : null
@@ -138,14 +135,6 @@ export function CocoTeamRoomView(props: {
       ? team.activeGroupSkillSynced
       : team.syncedSkillIds.has(activeGroup.skillId) || team.activeGroupSkillSynced)
   )
-
-  const baselineAnchor = useGroupBaselineAnchor({
-    groupId: activeGroupId,
-    projectDir: activeProjectDir,
-    isolateWithinProject: team.isolateWithinProject,
-    skillId: activeSkillId,
-    viewTab
-  })
 
   const handleSyncInPlaceRoom = useCallback(
     async (silent = false): Promise<void> => {
@@ -303,16 +292,11 @@ export function CocoTeamRoomView(props: {
         {viewTab === 'chat' ? (
           <CocoTeamChatPanel
             group={activeGroup}
-            members={team.inGroupEmployees}
             activeNativeGroup={activeNativeGroup}
-            baselineAnchor={baselineAnchor}
             roomSyncing={roomSyncing}
             roomSyncError={roomSyncError}
             busy={team.busy}
-            onOpenMemory={() => setViewTab('memory')}
-            onOpenDiff={onOpenDiff}
             onOpenOverview={() => setViewTab('overview')}
-            onSelectMember={(memberId) => setSelectedTeamMemberId(memberId)}
             onSyncRoom={() => void handleSyncInPlaceRoom(false)}
             chatHostRef={chatHostRef}
             onTimelineSnapshot={handleTimelineSnapshot}

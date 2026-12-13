@@ -6281,10 +6281,9 @@
   --coco-tl-pill-bg: var(--coco-bg-subtle);
   --coco-tl-pill-border: var(--coco-border-subtle);
   --coco-tl-node-hover: rgba(20, 20, 24, 0.032);
-  --coco-tl-node-active: rgba(0, 104, 220, 0.068);
+  --coco-tl-node-active: rgba(20, 20, 24, 0.058);
   --coco-tl-node-err-bg: rgba(220, 38, 38, 0.06);
-  --coco-tl-flash-ring: rgba(0, 104, 220, 0.34);
-  --coco-tl-flash-bg: rgba(0, 104, 220, 0.06);
+  --coco-tl-flash-bg: rgba(20, 20, 24, 0.052);
 }
 
 .dark .coco-v2-shell {
@@ -6297,10 +6296,9 @@
   --coco-tl-arc-warn: #fbbf24;
   --coco-tl-arc-sub: #7f808c;
   --coco-tl-node-hover: rgba(255, 255, 255, 0.04);
-  --coco-tl-node-active: rgba(96, 165, 250, 0.12);
+  --coco-tl-node-active: rgba(255, 255, 255, 0.08);
   --coco-tl-node-err-bg: rgba(248, 113, 113, 0.1);
-  --coco-tl-flash-ring: rgba(96, 165, 250, 0.48);
-  --coco-tl-flash-bg: rgba(96, 165, 250, 0.1);
+  --coco-tl-flash-bg: rgba(255, 255, 255, 0.065);
 }
 
 .coco-tl-resizer {
@@ -6965,6 +6963,8 @@
   border-radius: 5px;
   font-size: 10px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   flex-shrink: 0;
   background-color: var(--coco-bg-subtle);
   color: var(--coco-text-secondary);
@@ -7020,25 +7020,26 @@
 }
 
 .coco-tl-anchor-flash {
-  animation: cocoTlAnchorFlash 1.35s var(--coco-ease-apple);
+  animation: cocoTlAnchorFlash 1.15s var(--coco-ease-apple);
   border-radius: 10px;
 }
 
 @keyframes cocoTlAnchorFlash {
   0% {
-    box-shadow:
-      0 0 0 2px var(--coco-tl-flash-ring),
-      0 0 0 6px var(--coco-tl-flash-bg);
+    box-shadow: 0 0 0 8px transparent;
+    background-color: transparent;
+  }
+  18% {
+    box-shadow: 0 0 0 8px var(--coco-tl-flash-bg);
     background-color: var(--coco-tl-flash-bg);
   }
-  70% {
-    box-shadow:
-      0 0 0 2px var(--coco-tl-flash-ring),
-      0 0 0 3px var(--coco-tl-flash-bg);
+  55% {
+    box-shadow: 0 0 0 8px var(--coco-tl-flash-bg);
     background-color: var(--coco-tl-flash-bg);
   }
   100% {
-    box-shadow: 0 0 0 0 transparent;
+    box-shadow: 0 0 0 8px transparent;
+    background-color: transparent;
   }
 }
 
