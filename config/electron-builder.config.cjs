@@ -224,7 +224,7 @@ module.exports = {
     // Local tooling, dev profile, and project memory directories are never runtime inputs and must never leak into app.asar.
     '!.coco-dev-profile{,/**/*}',
     '!.project-memory{,/**/*}',
-    '!{.claude,.grok,.agents,.codex,.gemini,.cursor}{,/**/*}',
+    '!{.claude,.grok,.agents,.codex,.gemini,.gemini-task,.cursor}{,/**/*}',
     '!Casks{,/**/*}',
     '!{AGENTS.md,CLAUDE.md,GEMINI.md,HANDOFF.md,DESIGN.md,DEVELOPING.md,CHANGELOG.zh-CN.md,bundle-size-progress.md,ORCHESTRATION_IMPLEMENTATION_CHECKLIST.md,ORCHESTRATION_STRUCTURED_OUTPUT_DESIGN.md}',
     '!*.{bat,cmd}',

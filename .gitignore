@@ -168,3 +168,9 @@ ci-shards/
 
 # Coco 隔离开发态用户数据目录（防误提交与打包泄漏）
 .coco-dev-profile/
+
+# GeminiDesk 本地研发任务交接临时目录（防误提交进仓库）
+.gemini-task/
+
+# Codex 本机适配规则目录（仅本机研发使用，防误提交进公开仓）
+.codex/
