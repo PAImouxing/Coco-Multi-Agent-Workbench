@@ -2,6 +2,13 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.2.24 (2026-12-13)
+
+- **统一右侧常驻时间线壳层（Phase 1 + Phase 2 全覆盖协作三大模块）与边界加固**：
+  - **通用时间线引擎与群聊 Phase 1 深修**：在多模型协同群落地通顶常驻可拉伸时间线边栏（3 档自适应宽度、2-lane 并发因果弧、实时粘底观测与跨房间隔离），为 `BotGroupTurnSchema` 持久化补齐 `startedAt`/`completedAt`/`cancelled`/`retryCount` 实测字段（P1 实测 > P2 内存 > P3 虚线估算 `~`）并打通本地/远端取消态与零误报 `retry` 弧；同步精修极简视觉（无蓝硬框中性浅灰柔和淡显、移除冗余 `CocoTeamCommandBar` 与防徽章折行）；
+  - **工作流与定时任务统一封装（Phase 2）**：抽取泛型壳层 `CocoTimelineInspectorShell`（瘦身群组净减 330 行零回归），在 `src/shared/timeline` 落地工作流 8 态+门禁回退三节点及定时任务 9 态单轨纯构图；接入工作流 2-Tab「时间线 | 交付」（`zero-models` 不占右栏）与定时任务 2-Tab「运行轨 | 护栏」+ 运行记录卡片流与关联会话直达（空列表不占右栏）；
+  - **ToS 零明文探针与只读点审加固**：主进程新增零明文布尔探针 `customApiTokens:inspectScheduledKey`（复用 `resolveScheduledKey` 且 `Object.hasOwn` 防原型污染，按 `agentId` 隔离状态，严禁泄露密钥或令牌 ID），门禁回退 `idle` 态防误报通过、跨标签锚点稳定聚焦与预检耗时显式标注。
+
 ## v1.2.23 (2026-12-12)
 
 - **架构深度瘦身、渲染产物减重 5.67 MB 与流水线超时护栏加固**：
