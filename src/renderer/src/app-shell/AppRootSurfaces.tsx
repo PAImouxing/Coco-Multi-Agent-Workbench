@@ -13,12 +13,8 @@ import { MarkdownTemplatePicker } from '../components/editor/markdown/documents/
 import RecentTabSwitcher from '../components/tab-bar/recent-switcher/RecentTabSwitcher'
 import { SkillFreshnessUpdateDialogHost } from '../components/skills/freshness/SkillFreshnessUpdateDialogHost'
 import { NativeChatResumeToasts } from '../components/native-chat-recovery/toast/NativeChatResumeToastHost'
-import { McpStaleTerminalsStartupOffer } from '../components/settings/mcp-servers/McpStaleTerminalsStartupOffer'
-import { LanguagePackDiscoveryHost } from '../components/languages/LanguagePackDiscoveryHost'
 import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/PluginInstallTrustDialogHost'
-import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/TelemetryFirstLaunchSurface'
 import { ZoomOverlay } from './chrome/ZoomOverlay'
-import { useCocoCodexShellStore } from '../components/coco-codex-shell/coco-codex-shell-store'
 import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
@@ -26,18 +22,12 @@ import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility
 import { useAppStore } from '../store/index'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
-import { shouldAllowUpstreamAutoPopups } from './root-surfaces/coco-upstream-popup-policy'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
-import {
-  usePreloadWorktreeJumpPalette,
-  WorktreeJumpPalette
-} from '../components/worktree-jump/worktree-jump-palette-preload'
+import { WorktreeJumpPalette } from '../components/worktree-jump/worktree-jump-palette-preload'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
-import { usePrefetchAvatarCapability } from '../components/bots/avatar-generation-capability-store'
 import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-local-agent-cli-update-check'
 import {
   selectAppRootSurfacePetEnabled,
-  selectAppRootSurfaceTelemetryOptedIn,
   selectAppRootSurfaceVoiceEnabled
 } from './root-surfaces/app-root-surface-settings'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
@@ -47,12 +37,6 @@ const QuickOpen = lazy(() => import('../components/file-actions/quick-open/Quick
 const WorkspaceCleanupDialog = lazy(
   () => import('../components/workspace-cleanup/WorkspaceCleanupDialog')
 )
-const StatusBar = lazy(() =>
-  import('../components/status-bar/StatusBar').then((module) => ({ default: module.StatusBar }))
-)
-const SetupGuideModal = lazy(() => import('../components/setup-guide/SetupGuideModal'))
-const FeatureWallModal = lazy(() => import('../components/feature-wall/FeatureWallModal'))
-const FeatureTipsModal = lazy(() => import('../components/feature-tips/FeatureTipsModal'))
 const AddRepoDialog = lazy(
   () => import('../components/sidebar/project-admission/dialog/AddRepoDialog')
 )
@@ -88,16 +72,6 @@ const SshPassphraseDialog = lazy(() =>
 const RemoteServerUpdateDialog = lazy(
   () => import('../components/settings/runtime-environments/updates/RemoteServerUpdateDialog')
 )
-const ContextualTourOverlay = lazy(() =>
-  import('../components/contextual-tours/ContextualTourOverlay').then((module) => ({
-    default: module.ContextualTourOverlay
-  }))
-)
-const SetupGuideTelemetryObserver = lazy(() =>
-  import('../components/setup-guide/SetupGuideTelemetryObserver').then((module) => ({
-    default: module.SetupGuideTelemetryObserver
-  }))
-)
 const FloatingTerminalPanel = lazy(() =>
   import('../components/floating-terminal/FloatingTerminalPanel').then((module) => ({
     default: module.FloatingTerminalPanel
@@ -119,23 +93,16 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   useTranslation()
   const languageReady = useLanguageReadiness((state) => state.ready)
   const { mountedLazyModalIds, shouldMountAddRepoDialog } = useLazyModalMounts()
-  const cocoCodexShellEnabled = useCocoCodexShellStore((s) => s.shellEnabled)
-  const allowUpstreamAutoPopups = shouldAllowUpstreamAutoPopups(cocoCodexShellEnabled)
-  usePreloadWorktreeJumpPalette(allowUpstreamAutoPopups)
-  usePrefetchAvatarCapability(allowUpstreamAutoPopups)
   useLocalAgentCliUpdateCheck()
   const activeView = useAppStore((s) => s.activeView)
   const activeModal = useAppStore((s) => s.activeModal)
   // Subscribe only to consumed settings so unrelated preferences cannot rerender every overlay.
   const voiceEnabled = useAppStore(selectAppRootSurfaceVoiceEnabled)
   const petEnabled = useAppStore(selectAppRootSurfacePetEnabled)
-  const telemetryOptedIn = useAppStore(selectAppRootSurfaceTelemetryOptedIn)
-  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
   const petVisible = useAppStore((s) => s.petVisible)
   const dictationState = useAppStore((s) => s.dictationState)
   const updateStatus = useAppStore((s) => s.updateStatus)
-  const activeContextualTourId = useAppStore((s) => s.activeContextualTourId)
   const hasSshCredentialRequest = useAppStore((s) => s.sshCredentialQueue.length > 0)
   const remoteServerUpdateDialogOpen = useAppStore((s) => s.remoteServerUpdateDialogOpen)
 
@@ -159,22 +126,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
               onOpenChange={floatingWorkspace.setOpenWithFocus}
               tourInteractionSnapshot={floatingWorkspace.tourInteractionSnapshotRef.current}
             />
-          </OverlayBoundary>
-        </Suspense>
-      ) : null}
-      {statusBarVisible && !cocoCodexShellEnabled ? (
-        <Suspense
-          fallback={
-            <div className="h-6 min-h-[24px] shrink-0 border-t border-border bg-[var(--bg-titlebar,var(--card))]" />
-          }
-        >
-          <OverlayBoundary
-            boundaryId="overlay.status-bar"
-            resetKey={activeView}
-            title={t('auto.App.2e8ff36f94', 'The status bar hit an error.')}
-            description={t('auto.App.8a023cea1f', 'Retry the status bar to remount its controls.')}
-          >
-            <StatusBar floatingTerminalOpen={floatingWorkspace.open} />
           </OverlayBoundary>
         </Suspense>
       ) : null}
@@ -253,32 +204,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             <WorktreeJumpPalette />
           </ModalBoundary>
         ) : null}
-        {allowUpstreamAutoPopups && mountedLazyModalIds.has('setup-guide') ? (
-          <ModalBoundary boundaryId="modal.setup-guide" resetKey={activeModal === 'setup-guide'}>
-            <SetupGuideModal />
-          </ModalBoundary>
-        ) : null}
-        {allowUpstreamAutoPopups && mountedLazyModalIds.has('feature-wall') ? (
-          <ModalBoundary boundaryId="modal.feature-wall" resetKey={activeModal === 'feature-wall'}>
-            <FeatureWallModal />
-          </ModalBoundary>
-        ) : null}
-        {allowUpstreamAutoPopups && mountedLazyModalIds.has('feature-tips') ? (
-          <ModalBoundary boundaryId="modal.feature-tips" resetKey={activeModal === 'feature-tips'}>
-            <FeatureTipsModal />
-          </ModalBoundary>
-        ) : null}
       </Suspense>
-      {allowUpstreamAutoPopups && persistedUIReady ? (
-        <Suspense fallback={null}>
-          <SetupGuideTelemetryObserver />
-        </Suspense>
-      ) : null}
-      {allowUpstreamAutoPopups && activeContextualTourId !== null ? (
-        <Suspense fallback={null}>
-          <ContextualTourOverlay />
-        </Suspense>
-      ) : null}
       {/* Wait for UI hydration so default visibility cannot flash a saved-hidden pet. */}
       {renderPetOverlay ? (
         <Suspense fallback={null}>
@@ -290,27 +216,12 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
       <MacosUpdateRequirementHost />
       <AppNotificationCards
         activeView={activeView}
-        allowUpstreamAutoPopups={allowUpstreamAutoPopups}
         shouldMountUpdateCard={shouldMountUpdateCardForStatus(updateStatus)}
-        chatUiHereCornerCardOpen={onboardingGate.chatUiHereCornerCardOpen}
-        onChatUiHereCornerCardClose={() => onboardingGate.setChatUiHereCornerCardOpen(false)}
       />
       <OverlayBoundary boundaryId="overlay.native-chat-resume-on-restart" resetKey={activeView}>
         <NativeChatResumeToasts />
-        {allowUpstreamAutoPopups ? <McpStaleTerminalsStartupOffer /> : null}
       </OverlayBoundary>
-      {allowUpstreamAutoPopups ? (
-        <LanguagePackDiscoveryHost
-          onboardingKnown={onboardingGate.onboarding !== null}
-          onboardingVisible={onboardingGate.shouldRender}
-        />
-      ) : null}
       <PluginInstallTrustDialogHost />
-      {allowUpstreamAutoPopups ? (
-        <OverlayBoundary boundaryId="overlay.telemetry-first-launch" resetKey={telemetryOptedIn}>
-          <TelemetryFirstLaunchSurface />
-        </OverlayBoundary>
-      ) : null}
       <OverlayBoundary boundaryId="overlay.zoom" resetKey={activeView}>
         <ZoomOverlay />
       </OverlayBoundary>

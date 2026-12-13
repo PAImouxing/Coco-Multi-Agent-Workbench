@@ -1,17 +1,6 @@
-import React, { Suspense } from 'react'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useCocoCodexShellStore } from '../../coco-codex-shell/coco-codex-shell-store'
+import type React from 'react'
 
-const QuotaDashboardPanel = lazy(() => import('./QuotaDashboardPanel'))
-
-export function RightSidebarQuotaDock({ open }: { open: boolean }): React.JSX.Element | null {
-  const cocoCodexShellEnabled = useCocoCodexShellStore((s) => s.shellEnabled)
-  if (!open || cocoCodexShellEnabled) {
-    return null
-  }
-  return (
-    <Suspense fallback={null}>
-      <QuotaDashboardPanel />
-    </Suspense>
-  )
+export function RightSidebarQuotaDock(_props: { open: boolean }): React.JSX.Element | null {
+  // Why: Coco v2 永锁浅色壳，额度入口已收敛至侧栏 Popover，不再挂载经典右侧额度面板。
+  return null
 }

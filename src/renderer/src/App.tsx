@@ -1,6 +1,5 @@
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
-import { useCallback, useEffect, useLayoutEffect, Suspense } from 'react'
-import { lazyWithRetry as lazy } from './app-shell/startup/lazy-with-retry'
+import { useCallback, useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -9,7 +8,6 @@ import { BrowserWebAuthnAccountDialog } from './components/browser-pane/page-pro
 import { BrowserExtensionInstallDialog } from './components/browser-pane/page-prompts/browser-extension-install-dialog'
 import { BrowserPagePrompts } from './components/browser-pane/page-prompts/browser-page-prompts'
 import { LinkRoutingPreferenceDialogProvider } from './components/link-actions/link-routing-preference-dialog'
-import { SkillFreshnessNudge } from './components/skills/freshness/SkillFreshnessNudge'
 import PinnedTabCloseDialog from './components/terminal-pane/layout/close/PinnedTabCloseDialog'
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
 import CocoWindowCloseDialog from './app-shell/shutdown/CocoWindowCloseDialog'
@@ -19,13 +17,7 @@ import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
 import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
-import { shouldAllowUpstreamAutoPopups } from './app-shell/root-surfaces/coco-upstream-popup-policy'
 import { CocoCodexShell } from './components/coco-codex-shell/CocoCodexShell'
-import { useCocoCodexShellStore } from './components/coco-codex-shell/coco-codex-shell-store'
-
-const AppWorkspaceShell = lazy(() =>
-  import('./app-shell/AppWorkspaceShell').then((m) => ({ default: m.AppWorkspaceShell }))
-)
 import { WindowControls } from './app-shell/chrome/WindowControls'
 import {
   MAC_TRAFFIC_LIGHTS_WIDTH,
@@ -63,8 +55,6 @@ const showsDockBadge = isMac && !isWebClientLocation()
 
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
-  const cocoCodexShellEnabled = useCocoCodexShellStore((s) => s.shellEnabled)
-  const allowUpstreamAutoPopups = shouldAllowUpstreamAutoPopups(cocoCodexShellEnabled)
   const tilingWindowMode = useAppStore(
     (s) => supportsLinuxTilingWindowMode && s.settings?.linuxTilingWindowMode === true
   )
@@ -142,13 +132,7 @@ function App(): React.JSX.Element {
                   <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
                 )}
                 <SpaceWindowStatePublisher />
-                {cocoCodexShellEnabled ? (
-                  <CocoCodexShell layout={layout} floatingWorkspace={floatingWorkspace} />
-                ) : (
-                  <Suspense fallback={null}>
-                    <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
-                  </Suspense>
-                )}
+                <CocoCodexShell layout={layout} floatingWorkspace={floatingWorkspace} />
                 <AppRootSurfaces
                   floatingWorkspace={floatingWorkspace}
                   onboardingGate={onboardingGate}
@@ -169,7 +153,6 @@ function App(): React.JSX.Element {
       </TooltipProvider>
       {!managedAuthBlocked && (
         <>
-          {allowUpstreamAutoPopups ? <SkillFreshnessNudge /> : null}
           {/* One account-link confirm at a time, over whatever screen the owner is on. */}
           <WorktreeBaseFallbackDialog />
           <AccountSwitchDialog agent="claude" />
