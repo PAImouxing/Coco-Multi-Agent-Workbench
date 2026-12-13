@@ -23,11 +23,16 @@ export function saveGroupPeerAnswer(
   if (!message) {
     return
   }
+  const completedAt = Date.now()
   groups.store.update({
     ...message,
     turns: message.turns.map((turn) =>
       turn.operationId === operationId
-        ? { ...turn, answer: turn.answer ? `${turn.answer}\n\n${text}` : text }
+        ? {
+            ...turn,
+            answer: turn.answer ? `${turn.answer}\n\n${text}` : text,
+            completedAt: Math.max(turn.completedAt ?? 0, completedAt)
+          }
         : turn
     )
   })

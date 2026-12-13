@@ -14,7 +14,7 @@ export type TimelineNodeKind =
   | 'sub-worker'
   | 'sub-fold'
 
-export type TimelineNodeState = 'done' | 'running' | 'waiting' | 'error' | 'skipped'
+export type TimelineNodeState = 'done' | 'running' | 'waiting' | 'error' | 'skipped' | 'cancelled'
 
 export type TimelineTone = 'ok' | 'alt' | 'wait' | 'err' | 'warn' | 'muted'
 
@@ -57,6 +57,8 @@ export type TimelineNode = {
   messageId?: string
   operationId?: string
   createdAt?: number
+  durationText?: string
+  durationEstimated?: boolean
 }
 
 export type TimelineArc = {
@@ -68,6 +70,7 @@ export type TimelineArc = {
   toNodeId: string
   agent: string
   durationText?: string
+  durationEstimated?: boolean
   tone: TimelineTone
   foldBadge?: string
   lane: 0 | 1

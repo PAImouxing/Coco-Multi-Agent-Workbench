@@ -20,6 +20,9 @@ export function resolveRemoteAskBody(ask: BotGroupRemoteAsk): string {
   if (ask.state === 'unknown') {
     return '远端送达状态未知'
   }
+  if (ask.stopped) {
+    return '已取消等待远端回复'
+  }
   return ask.state === 'sending' ? '正在发送至远端主机' : '等待远端回复'
 }
 
@@ -48,6 +51,9 @@ export function appendRemoteAskNodes(params: {
     let isError = false
     let provenUnsent: boolean | undefined
 
+    const isCancelled =
+      Boolean(ask.stopped) && !ask.reply && ask.state !== 'failed' && ask.state !== 'unknown'
+
     if (ask.state === 'failed') {
       state = 'error'
       statusTone = 'err'
@@ -63,6 +69,10 @@ export function appendRemoteAskNodes(params: {
     } else if (ask.reply?.kind === 'answer') {
       state = 'done'
       statusTone = 'ok'
+    } else if (isCancelled) {
+      state = 'cancelled'
+      statusTone = 'muted'
+      statusText = '已取消'
     } else if (ask.state === 'sending' || (ask.state === 'sent' && !ask.reply)) {
       state = 'waiting'
       statusTone = 'wait'
@@ -122,7 +132,10 @@ export function appendRemoteAskNodes(params: {
           lane: 0,
           progress: 'complete'
         })
-      } else if (ask.state === 'sending' || (ask.state === 'sent' && !ask.reply)) {
+      } else if (
+        !isCancelled &&
+        (ask.state === 'sending' || (ask.state === 'sent' && !ask.reply))
+      ) {
         rawArcs.push({
           id: arcId,
           kind: 'pending',

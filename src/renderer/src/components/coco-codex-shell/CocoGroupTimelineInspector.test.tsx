@@ -147,4 +147,94 @@ describe('CocoGroupTimelineInspector', () => {
     fireEvent.doubleClick(separator)
     expect(aside.style.width).toBe(`${TIMELINE_DEFAULT_WIDTH}px`)
   })
+
+  it('renders persisted measured duration, cancelled local/remote states, and retry badges cleanly', () => {
+    const boundaryMessages: BotGroupMessage[] = [
+      {
+        id: 'msg-b1',
+        groupId: 'grp-1',
+        sequence: 1,
+        author: { kind: 'owner' },
+        text: '核查发布边界',
+        createdAt: 1_700_000_000_000,
+        turns: [
+          {
+            operationId: 'op-b1',
+            botId: 'bot-cmd',
+            botName: 'Claude Code',
+            avatar: null,
+            agent: 'claude',
+            sessionId: 'sess-1',
+            startedAt: 1_700_000_000_000,
+            completedAt: 1_700_000_004_000,
+            reply: '已派发',
+            mailed: ['bot-codex']
+          }
+        ]
+      },
+      {
+        id: 'msg-b2',
+        groupId: 'grp-1',
+        sequence: 2,
+        author: { kind: 'bot', id: 'bot-cmd', name: 'Claude Code' },
+        text: '@Codex 重试核查',
+        createdAt: 1_700_000_020_000,
+        requester: { id: 'bot-cmd', name: 'Claude Code' },
+        turns: [
+          {
+            operationId: 'op-b2',
+            botId: 'bot-codex',
+            botName: 'Codex',
+            avatar: null,
+            agent: 'codex',
+            sessionId: 'sess-2',
+            startedAt: 1_700_000_020_000,
+            completedAt: 1_700_000_026_000,
+            retryCount: 1,
+            reply: '重试成功'
+          },
+          {
+            operationId: 'op-b3',
+            botId: 'bot-antigravity',
+            botName: 'Antigravity',
+            avatar: null,
+            agent: 'antigravity',
+            sessionId: 'sess-3',
+            startedAt: 1_700_000_021_000,
+            completedAt: 1_700_000_023_000,
+            cancelled: true
+          }
+        ],
+        remoteAsks: [
+          {
+            environmentId: 'env-remote-2',
+            botId: 'bot-remote-2',
+            chatSessionId: 'chat-remote-2',
+            name: 'Remote Reviewer',
+            avatar: null,
+            agent: 'claude',
+            computer: 'build-box',
+            joinedAfter: 0,
+            requestId: 'req-stop-1',
+            state: 'sent',
+            stopped: true
+          }
+        ]
+      }
+    ]
+
+    const { container } = render(<InspectorHarness messages={boundaryMessages} />)
+
+    // Persisted measured durations appear on non-compact nodes without "~"
+    expect(screen.getByText('4s')).toBeTruthy()
+    expect(screen.getByText('6s')).toBeTruthy()
+    expect(screen.getByText('2s')).toBeTruthy()
+
+    // Cancelled local turn & stopped remote ask both render muted cancelled state without inflating error count
+    const cancelledRows = container.querySelectorAll('.coco-tl-node-row[data-state="cancelled"]')
+    expect(cancelledRows.length).toBe(2)
+    expect(screen.getAllByText('已取消').length).toBe(2)
+    expect(container.querySelectorAll('.coco-tl-node-row[data-error="true"]').length).toBe(0)
+    expect(screen.getByRole('button', { name: /出错/ }).textContent).toContain('0')
+  })
 })

@@ -1,5 +1,10 @@
 import type Database from '../sqlite/sync-database'
-import type { BotGroup } from '../../shared/bots/bot-group'
+import {
+  botGroupRoom,
+  type BotGroup,
+  type BotGroupMember,
+  type BotGroupTurn
+} from '../../shared/bots/bot-group'
 
 // The group store's tables, and what keeps their records whole across builds.
 
@@ -31,6 +36,50 @@ export function withoutClearedRoster(group: BotGroup): BotGroup {
   }
   const { remoteMembers: _cleared, ...rest } = group
   return rest
+}
+
+/** Finds the group room whose current member owns `sessionId`, as `botGroupRoom` sees it. */
+export function findGroupMemberBySession(
+  groups: readonly BotGroup[],
+  sessionId: string
+): { group: BotGroup; member: BotGroupMember; threadId: string | undefined } | null {
+  for (const group of groups) {
+    for (const threadId of [undefined, ...(group.threads ?? []).map((thread) => thread.id)]) {
+      const room = botGroupRoom(group, threadId)
+      const member = room.members.find((candidate) => candidate.sessionId === sessionId)
+      if (member) {
+        return { group: room, member, threadId }
+      }
+    }
+  }
+  return null
+}
+
+/** Builds the next attempt of a retargeted mail turn, dropping stale settlement fields. */
+export function retargetMailTurn(
+  turn: BotGroupTurn,
+  operationId: string,
+  startedAt = Date.now()
+): BotGroupTurn {
+  const {
+    error: _error,
+    failure: _failure,
+    completedAt: _completedAt,
+    cancelled: _cancelled,
+    reply: _reply,
+    answer: _answer,
+    revoked: _revoked,
+    frozenItems: _frozenItems,
+    handedOff: _handedOff,
+    mailed: _mailed,
+    ...base
+  } = turn
+  return {
+    ...base,
+    operationId,
+    startedAt,
+    retryCount: (base.retryCount ?? 0) + 1
+  }
 }
 
 /**

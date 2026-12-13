@@ -335,6 +335,7 @@ export function CocoGroupTimelineInspector(props: {
                         key={node.id}
                         className="coco-tl-node-row"
                         data-tl-node-id={node.id}
+                        data-state={node.state}
                         data-active={selectedNodeId === node.id ? 'true' : 'false'}
                         data-error={node.isError ? 'true' : 'false'}
                         role="button"
@@ -351,8 +352,21 @@ export function CocoGroupTimelineInspector(props: {
                         <div className="coco-tl-node-content">
                           <div className="coco-tl-node-head">
                             <span className="coco-tl-node-title">{node.title}</span>
-                            {node.time ? (
-                              <span className="coco-tl-node-time">{node.time}</span>
+                            {node.durationText || node.time ? (
+                              <span className="coco-tl-node-meta">
+                                {node.durationText && metrics.tier !== 'compact' ? (
+                                  <span
+                                    className="coco-tl-node-dur"
+                                    data-estimated={node.durationEstimated ? 'true' : 'false'}
+                                    title={node.durationEstimated ? '历史记录估算耗时' : '实测耗时'}
+                                  >
+                                    {node.durationText}
+                                  </span>
+                                ) : null}
+                                {node.time ? (
+                                  <span className="coco-tl-node-time">{node.time}</span>
+                                ) : null}
+                              </span>
                             ) : null}
                           </div>
                           {node.subtitle ? (

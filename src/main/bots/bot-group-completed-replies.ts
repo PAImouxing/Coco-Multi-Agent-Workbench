@@ -18,7 +18,9 @@ export async function completedGroupReplies(
 ): Promise<Map<string, string>> {
   const turns = messages.flatMap((message) => message.turns)
   const unsaved = Map.groupBy(
-    turns.filter((turn) => turn.reply === undefined && !turn.frozenItems && !turn.error),
+    turns.filter(
+      (turn) => turn.reply === undefined && !turn.frozenItems && !turn.error && !turn.cancelled
+    ),
     (turn) => turn.sessionId
   )
   const reads = botChatReads(groups.runtime)
@@ -53,21 +55,61 @@ export async function completedGroupReplies(
   }
   // What a read settles is saved too, so the next post reads that chat no more: the reply, or null
   // for a turn that ended without one (stopped, failed). Saved on the message as it stands now.
-  const settled = new Map<string, string | null>()
+  const settled = new Map<
+    string,
+    { reply: string | null; startedAt?: number; completedAt?: number; cancelled?: true }
+  >()
   for (const [operationId, items] of read) {
-    const ended = items.some((item) => item.body.kind === 'turn' && item.body.state !== 'running')
-    if (replies.has(operationId) || ended) {
-      settled.set(operationId, replies.get(operationId) ?? null)
+    const endedTurn = items.find(
+      (
+        item
+      ): item is AgentJournalRenderItem & {
+        body: Extract<AgentJournalRenderItem['body'], { kind: 'turn' }>
+      } => item.body.kind === 'turn' && item.body.state !== 'running'
+    )
+    if (replies.has(operationId) || endedTurn) {
+      const replyText = replies.get(operationId) ?? null
+      const interrupted =
+        endedTurn?.body.state === 'interrupted' && !endedTurn.body.steered && replyText === null
+      settled.set(operationId, {
+        reply: replyText,
+        ...(endedTurn?.body.startedAt !== undefined ? { startedAt: endedTurn.body.startedAt } : {}),
+        ...(endedTurn?.body.completedAt !== undefined
+          ? { completedAt: endedTurn.body.completedAt }
+          : {}),
+        ...(interrupted ? { cancelled: true as const } : {})
+      })
     }
   }
-  const found = (turn: BotGroupTurn) => turn.reply === undefined && settled.has(turn.operationId)
+  const found = (turn: BotGroupTurn) =>
+    turn.reply === undefined &&
+    !turn.cancelled &&
+    !turn.error &&
+    !turn.failure &&
+    !turn.revoked &&
+    !turn.frozenItems &&
+    settled.has(turn.operationId)
   for (const message of current) {
     if (message?.turns.some(found)) {
       groups.store.update({
         ...message,
-        turns: message.turns.map((turn) =>
-          found(turn) ? { ...turn, reply: settled.get(turn.operationId) } : turn
-        )
+        turns: message.turns.map((turn) => {
+          if (!found(turn)) {
+            return turn
+          }
+          const info = settled.get(turn.operationId)!
+          return {
+            ...turn,
+            reply: info.reply,
+            ...(turn.startedAt === undefined && info.startedAt !== undefined
+              ? { startedAt: info.startedAt }
+              : {}),
+            ...(turn.completedAt === undefined && info.completedAt !== undefined
+              ? { completedAt: info.completedAt }
+              : {}),
+            ...(info.cancelled ? { cancelled: true as const } : {})
+          }
+        })
       })
     }
   }

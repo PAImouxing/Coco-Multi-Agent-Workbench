@@ -95,6 +95,7 @@ async function settle(
   ) {
     return false
   }
+  const completedAt = Date.now()
   groups.store.update({
     ...current,
     turns: current.turns.map((item) =>
@@ -102,7 +103,8 @@ async function settle(
         ? {
             ...item,
             error: BOT_GROUP_MAIL_NEVER_STARTED,
-            failure: botFailure('groupMailNeverStarted')
+            failure: botFailure('groupMailNeverStarted'),
+            completedAt: item.completedAt ?? completedAt
           }
         : item
     )

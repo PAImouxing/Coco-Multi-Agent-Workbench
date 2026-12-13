@@ -31,13 +31,14 @@ export async function reserveGroupTurns(
   // Remote answers are merged after that read, so one that arrived during it is in this context.
   const history = collectRemoteAnswers(groups, page)
   const contexts = new Map<string, string>()
+  const startedAt = Date.now()
   const turns = botIds.flatMap((botId) => {
     const bot = bots.find((bot) => bot.id === botId)
     const member = group.members.find((member) => member.botId === botId)
     if (!bot || !member) {
       return []
     }
-    const operationId = operationIdOf(botId) ?? mintAgentSessionOperationId(Date.now())
+    const operationId = operationIdOf(botId) ?? mintAgentSessionOperationId(startedAt)
     contexts.set(operationId, botGroupContext(history, completed, member))
     const { name: botName, avatar, avatarColor, avatarOutfit, agent } = bot
     return [
@@ -49,7 +50,8 @@ export async function reserveGroupTurns(
         ...(avatarColor ? { avatarColor } : {}),
         ...(avatarOutfit ? { avatarOutfit } : {}),
         agent,
-        sessionId: member.sessionId
+        sessionId: member.sessionId,
+        startedAt
       }
     ]
   })

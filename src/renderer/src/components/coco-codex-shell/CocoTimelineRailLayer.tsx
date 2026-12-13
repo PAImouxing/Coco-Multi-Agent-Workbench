@@ -138,6 +138,8 @@ export function CocoTimelineRailLayers(props: {
                 key={`ov:${arc.id}`}
                 className="coco-tl-dur-pill"
                 data-tone={arc.tone}
+                data-estimated={arc.durationEstimated ? 'true' : 'false'}
+                title={arc.durationEstimated ? '历史记录估算耗时' : '实测耗时'}
                 style={{ left: `${geom.overlayX}px`, top: `${geom.overlayY}px` }}
               >
                 {arc.durationText}
@@ -154,13 +156,19 @@ export function CocoTimelineRailLayers(props: {
                 key={`ov:${arc.id}`}
                 className="coco-tl-dur-pill"
                 data-tone="warn"
+                data-estimated={arc.durationEstimated ? 'true' : 'false'}
+                title={arc.durationEstimated ? '重试（历史估算耗时）' : '重试实测耗时'}
                 style={{ left: `${geom.overlayX}px`, top: `${geom.overlayY}px` }}
               >
                 {label}
               </div>
             )
           }
-          if (arc.kind === 'pending' || arc.kind === 'outbound' || arc.kind === 'inbound') {
+          if (
+            arc.kind === 'pending' ||
+            (arc.kind === 'outbound' && arc.tone !== 'muted') ||
+            arc.kind === 'inbound'
+          ) {
             return (
               <div
                 key={`ov:${arc.id}`}

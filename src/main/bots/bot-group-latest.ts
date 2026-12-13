@@ -37,7 +37,13 @@ export async function noteBotGroupMemberReply(
   )
   const ended =
     row?.body.kind === 'turn' && row.body.state !== 'running'
-      ? { itemId: row.itemId, completed: row.body.state === 'completed' }
+      ? {
+          itemId: row.itemId,
+          completed: row.body.state === 'completed',
+          interrupted: row.body.state === 'interrupted' && !row.body.steered,
+          startedAt: row.body.startedAt,
+          completedAt: row.body.completedAt
+        }
       : null
   const operationId = ended ? botGroupTurnOperation(snapshot, ended.itemId) : null
   // Found by its operation, however far back in the room its post is.
@@ -49,11 +55,20 @@ export async function noteBotGroupMemberReply(
   const finished = ended?.completed
     ? botGroupCompletedReply(botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds))
     : null
+  const authoritativeCompletedAt = finished?.completedAt ?? ended?.completedAt
   // Saved now, while the chat is open, so later posts never reopen it to quote this reply.
   groups.store.update({
     ...message,
     turns: message.turns.map((candidate) =>
-      candidate === turn ? { ...candidate, reply: finished?.text ?? null } : candidate
+      candidate === turn
+        ? {
+            ...candidate,
+            reply: finished?.text ?? null,
+            startedAt: candidate.startedAt ?? ended?.startedAt,
+            completedAt: authoritativeCompletedAt ?? candidate.completedAt ?? endedAt,
+            ...(ended?.interrupted && !finished ? { cancelled: true as const } : {})
+          }
+        : candidate
     )
   })
   if (!finished) {

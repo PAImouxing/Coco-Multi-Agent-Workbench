@@ -1,11 +1,11 @@
 import type { BotGroupMessage } from '../bots/bot-group-schema'
-import { formatTimelineClock, formatTimelineDuration, packArcLanes } from './pack-arc-lanes'
+import { formatTimelineClock, packArcLanes } from './pack-arc-lanes'
 import {
   appendRemoteAskNodes,
   appendSubWorkerNodes,
   buildFilterDefs,
-  getObservedDurationMs,
   resolveTurnBody,
+  resolveTurnDuration,
   resolveTurnSubtitle,
   type BuildGroupTimelineGraphOptions
 } from './build-group-timeline-helpers'
@@ -36,6 +36,8 @@ export function buildGroupTimelineGraph(
   const rawArcs: TimelineArc[] = []
   const lastNodeIdxByBotId = new Map<string, number>()
   const lastNodeIdxByBotName = new Map<string, number>()
+  const failedOrCancelledBotIdsInRound = new Set<string>()
+  let lastOwnerIdx: number | undefined
   let lastBotTurnIdx: number | undefined
   let lastTrunkIdx: number | undefined
 
@@ -78,7 +80,9 @@ export function buildGroupTimelineGraph(
         createdAt: msg.createdAt
       })
       messageAnchorIdx = userIdx
+      lastOwnerIdx = userIdx
       lastTrunkIdx = userIdx
+      failedOrCancelledBotIdsInRound.clear()
     }
 
     if (typeof msg.pausedAfter === 'number' && msg.pausedAfter > 0) {
@@ -108,9 +112,11 @@ export function buildGroupTimelineGraph(
     }
 
     for (const turn of msg.turns) {
-      const isErr = Boolean(turn.error || turn.failure)
+      const isCancelled = Boolean(turn.cancelled) || turn.failure?.code === 'groupTurnInactive'
+      const isErr = !isCancelled && Boolean(turn.error || turn.failure)
       const isRunning =
         !isErr &&
+        !isCancelled &&
         ((turn.reply === undefined && !turn.answer && !turn.revoked) ||
           Boolean(options?.activeOperationIds?.has(turn.operationId)))
       const hasExchangeRelation = Boolean(
@@ -128,6 +134,10 @@ export function buildGroupTimelineGraph(
         state = 'error'
         statusTone = 'err'
         statusText = '出错'
+      } else if (isCancelled) {
+        state = 'cancelled'
+        statusTone = 'muted'
+        statusText = '已取消'
       } else if (isRunning) {
         state = 'running'
         statusTone = 'wait'
@@ -141,6 +151,10 @@ export function buildGroupTimelineGraph(
         statusTone = 'ok'
       }
 
+      const measuredDuration = resolveTurnDuration({
+        turn,
+        observedTurnDurationsMs: options?.observedTurnDurationsMs
+      })
       const turnIdx = nodes.length
       const turnNodeId = `turn:${msg.id}:${turn.operationId}`
 
@@ -162,7 +176,9 @@ export function buildGroupTimelineGraph(
         provenUnsent: isErr ? false : undefined,
         messageId: msg.id,
         operationId: turn.operationId,
-        createdAt: msg.createdAt
+        createdAt: msg.createdAt,
+        durationText: measuredDuration?.durationText,
+        durationEstimated: measuredDuration?.durationEstimated
       })
 
       if (hasExchangeRelation) {
@@ -180,78 +196,66 @@ export function buildGroupTimelineGraph(
 
         if (upstreamIdx !== undefined && upstreamIdx !== turnIdx) {
           const upstreamNode = nodes[upstreamIdx]
-          const observedMs = getObservedDurationMs(
-            options?.observedTurnDurationsMs,
-            turn.operationId
-          )
-          const deltaMs =
-            typeof upstreamNode.createdAt === 'number' &&
-            typeof msg.createdAt === 'number' &&
-            msg.createdAt > upstreamNode.createdAt
-              ? msg.createdAt - upstreamNode.createdAt
-              : undefined
-          const durationMs = observedMs !== undefined ? observedMs : deltaMs
-          const durationText =
-            durationMs !== undefined ? formatTimelineDuration(durationMs) || undefined : undefined
-          const arcId = `arc:turn:${msg.id}:${turn.operationId}`
+          const arcDuration =
+            measuredDuration ??
+            resolveTurnDuration({
+              turn,
+              observedTurnDurationsMs: options?.observedTurnDurationsMs,
+              upstreamCreatedAt: upstreamNode.createdAt,
+              messageCreatedAt: msg.createdAt
+            })
+          const baseArc = {
+            id: `arc:turn:${msg.id}:${turn.operationId}`,
+            fromIdx: upstreamIdx,
+            toIdx: turnIdx,
+            fromNodeId: upstreamNode.id,
+            toNodeId: turnNodeId,
+            agent: turn.agent,
+            lane: 0 as const
+          }
 
-          if (isErr) {
-            rawArcs.push({
-              id: arcId,
-              kind: 'broken',
-              fromIdx: upstreamIdx,
-              toIdx: turnIdx,
-              fromNodeId: upstreamNode.id,
-              toNodeId: turnNodeId,
-              agent: turn.agent,
-              durationText,
-              tone: 'err',
-              lane: 0,
-              progress: 'complete'
-            })
-          } else if (msg.requester?.told) {
-            rawArcs.push({
-              id: arcId,
-              kind: 'outbound',
-              fromIdx: upstreamIdx,
-              toIdx: turnIdx,
-              fromNodeId: upstreamNode.id,
-              toNodeId: turnNodeId,
-              agent: turn.agent,
-              durationText,
-              tone: 'alt',
-              lane: 0,
-              progress: 'complete'
-            })
-          } else if (isRunning) {
-            rawArcs.push({
-              id: arcId,
-              kind: 'pending',
-              fromIdx: upstreamIdx,
-              toIdx: turnIdx,
-              fromNodeId: upstreamNode.id,
-              toNodeId: turnNodeId,
-              agent: turn.agent,
-              tone: 'wait',
-              lane: 0,
-              progress: 'opening'
-            })
+          if (isRunning && !msg.requester?.told) {
+            rawArcs.push({ ...baseArc, kind: 'pending', tone: 'wait', progress: 'opening' })
           } else {
+            const isRetry =
+              !isErr &&
+              !isCancelled &&
+              !msg.requester?.told &&
+              ((typeof turn.retryCount === 'number' && turn.retryCount > 0) ||
+                (failedOrCancelledBotIdsInRound.has(turn.botId) &&
+                  (lastOwnerIdx === undefined || upstreamIdx >= lastOwnerIdx)))
+            const kind = isErr
+              ? 'broken'
+              : isCancelled || msg.requester?.told
+                ? 'outbound'
+                : isRetry
+                  ? 'retry'
+                  : 'roundtrip'
+            const tone: TimelineTone = isErr
+              ? 'err'
+              : isCancelled
+                ? 'muted'
+                : msg.requester?.told
+                  ? 'alt'
+                  : isRetry
+                    ? 'warn'
+                    : 'ok'
             rawArcs.push({
-              id: arcId,
-              kind: 'roundtrip',
-              fromIdx: upstreamIdx,
-              toIdx: turnIdx,
-              fromNodeId: upstreamNode.id,
-              toNodeId: turnNodeId,
-              agent: turn.agent,
-              durationText,
-              tone: 'ok',
-              lane: 0,
+              ...baseArc,
+              kind,
+              durationText: arcDuration?.durationText,
+              durationEstimated: arcDuration?.durationEstimated,
+              tone,
               progress: 'complete'
             })
           }
         }
+      }
+
+      if (state === 'error' || state === 'cancelled') {
+        failedOrCancelledBotIdsInRound.add(turn.botId)
+      } else if (state === 'done') {
+        failedOrCancelledBotIdsInRound.delete(turn.botId)
       }
 
       appendSubWorkerNodes({

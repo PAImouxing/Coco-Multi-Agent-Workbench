@@ -238,6 +238,7 @@ export async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Pr
     ).operationWindow({ operationIds })
     frozen.set(sessionId, indexBotGroupJournal(snapshot))
   }
+  const retiredAt = Date.now()
   groups.store.transaction(() => {
     groups.store.put(group)
     for (const message of groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)) {
@@ -255,6 +256,7 @@ export async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Pr
             ? {
                 ...turn,
                 revoked: true,
+                completedAt: turn.completedAt ?? retiredAt,
                 frozenItems: read(turn.operationId, turn.workerDispatchIds)
               }
             : turn

@@ -14,7 +14,12 @@ import type {
   BotGroupMessage,
   BotGroupTurn
 } from '../../shared/bots/bot-group'
-import { createBotGroupTables, withoutClearedRoster } from './bot-group-store-tables'
+import {
+  createBotGroupTables,
+  findGroupMemberBySession,
+  retargetMailTurn,
+  withoutClearedRoster
+} from './bot-group-store-tables'
 
 // The row's sequence is the message order; the record keeps everything else.
 const MessageRecordSchema = BotGroupMessageSchema.omit({ sequence: true })
@@ -127,16 +132,7 @@ export class BotGroupStore {
   memberOf(
     sessionId: string
   ): { group: BotGroup; member: BotGroupMember; threadId: string | undefined } | null {
-    for (const group of this.list()) {
-      for (const threadId of [undefined, ...(group.threads ?? []).map((thread) => thread.id)]) {
-        const room = botGroupRoom(group, threadId)
-        const member = room.members.find((member) => member.sessionId === sessionId)
-        if (member) {
-          return { group: room, member, threadId }
-        }
-      }
-    }
-    return null
+    return findGroupMemberBySession(this.list(), sessionId)
   }
 
   room(groupId: string, threadId: string | undefined): BotGroup {
@@ -265,8 +261,7 @@ export class BotGroupStore {
     }
     // The dead id keeps its link: it names no turn of the line, so nothing resolves through it.
     this.transaction(() => {
-      const { error: _error, failure: _failure, ...turn } = message.turns[0]
-      this.update({ ...message, turns: [{ ...turn, operationId }] })
+      this.update({ ...message, turns: [retargetMailTurn(message.turns[0], operationId)] })
       this.link(operationId, messageId)
     })
   }

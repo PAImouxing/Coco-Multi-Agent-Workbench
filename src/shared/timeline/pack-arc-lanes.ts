@@ -7,7 +7,12 @@ import {
   type TimelineRailMetrics
 } from './timeline-types'
 
-const PACKABLE_ARC_KINDS: ReadonlySet<TimelineArcKind> = new Set(['roundtrip', 'pending', 'broken'])
+const PACKABLE_ARC_KINDS: ReadonlySet<TimelineArcKind> = new Set([
+  'roundtrip',
+  'pending',
+  'broken',
+  'retry'
+])
 
 export function packArcLanes(arcs: readonly TimelineArc[]): TimelineArc[] {
   const candidates: { index: number; start: number; end: number; span: number }[] = []

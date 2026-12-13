@@ -21,16 +21,49 @@ export function stopBotGroup(
     const members = previous.members.map((member) =>
       stopping(member) ? { ...member, stoppedThroughSequence: sequence } : member
     )
-    // Remote members can't be stopped from here: their unanswered asks only say so.
+    const stoppedAt = Date.now()
+    const priorStopByBot = new Map(
+      previous.members.map((member) => [member.botId, member.stoppedThroughSequence ?? 0])
+    )
+    // Mark unsettled local turns cancelled and record stopped remote asks in one pass.
     for (const message of groups.store.roomMessages(groupId, threadId, 40)) {
-      const stops = (ask: NonNullable<typeof message.remoteAsks>[number]) =>
+      const stopsAsk = (ask: NonNullable<typeof message.remoteAsks>[number]) =>
         !ask.reply && !ask.stopped && stopping({ botId: botGroupRemoteKey(ask) })
-      if (message.remoteAsks?.some(stops)) {
+      const stopsTurn = (turn: (typeof message.turns)[number]) =>
+        message.sequence > (priorStopByBot.get(turn.botId) ?? 0) &&
+        turn.reply === undefined &&
+        !turn.answer &&
+        !turn.frozenItems &&
+        !turn.error &&
+        !turn.failure &&
+        !turn.revoked &&
+        !turn.cancelled &&
+        stopping({ botId: turn.botId })
+      const hasStoppedAsks = Boolean(message.remoteAsks?.some(stopsAsk))
+      const hasStoppedTurns = message.turns.some(stopsTurn)
+      if (hasStoppedAsks || hasStoppedTurns) {
         groups.store.update({
           ...message,
-          remoteAsks: message.remoteAsks.map((ask) =>
-            stops(ask) ? { ...ask, stopped: true as const } : ask
-          )
+          ...(hasStoppedAsks && message.remoteAsks
+            ? {
+                remoteAsks: message.remoteAsks.map((ask) =>
+                  stopsAsk(ask) ? { ...ask, stopped: true as const } : ask
+                )
+              }
+            : {}),
+          ...(hasStoppedTurns
+            ? {
+                turns: message.turns.map((turn) =>
+                  stopsTurn(turn)
+                    ? {
+                        ...turn,
+                        cancelled: true as const,
+                        completedAt: turn.completedAt ?? stoppedAt
+                      }
+                    : turn
+                )
+              }
+            : {})
         })
       }
     }

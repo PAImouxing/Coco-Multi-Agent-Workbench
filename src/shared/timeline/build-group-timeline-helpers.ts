@@ -1,4 +1,5 @@
 import type { BotGroupMessage, BotGroupTurn } from '../bots/bot-group-schema'
+import { formatTimelineDuration } from './pack-arc-lanes'
 import type {
   TimelineArc,
   TimelineFilterDef,
@@ -34,6 +35,51 @@ export function getObservedDurationMs(
     ? Reflect.get(observed, operationId)
     : undefined
   return typeof value === 'number' ? value : undefined
+}
+
+export type ResolvedTimelineDuration = {
+  durationText: string
+  durationEstimated: boolean
+}
+
+export function resolveTurnDuration(params: {
+  turn: BotGroupTurn
+  observedTurnDurationsMs?: BuildGroupTimelineGraphOptions['observedTurnDurationsMs']
+  upstreamCreatedAt?: number
+  messageCreatedAt?: number
+}): ResolvedTimelineDuration | undefined {
+  const { turn, observedTurnDurationsMs, upstreamCreatedAt, messageCreatedAt } = params
+
+  if (
+    typeof turn.startedAt === 'number' &&
+    Number.isFinite(turn.startedAt) &&
+    turn.startedAt >= 0 &&
+    typeof turn.completedAt === 'number' &&
+    Number.isFinite(turn.completedAt) &&
+    turn.completedAt >= turn.startedAt
+  ) {
+    const formatted = formatTimelineDuration(turn.completedAt - turn.startedAt)
+    return formatted ? { durationText: formatted, durationEstimated: false } : undefined
+  }
+
+  const observedMs = getObservedDurationMs(observedTurnDurationsMs, turn.operationId)
+  if (typeof observedMs === 'number' && Number.isFinite(observedMs) && observedMs >= 0) {
+    const formatted = formatTimelineDuration(observedMs)
+    return formatted ? { durationText: formatted, durationEstimated: false } : undefined
+  }
+
+  if (
+    typeof upstreamCreatedAt === 'number' &&
+    Number.isFinite(upstreamCreatedAt) &&
+    typeof messageCreatedAt === 'number' &&
+    Number.isFinite(messageCreatedAt) &&
+    upstreamCreatedAt < messageCreatedAt
+  ) {
+    const formatted = formatTimelineDuration(messageCreatedAt - upstreamCreatedAt)
+    return formatted ? { durationText: `~${formatted}`, durationEstimated: true } : undefined
+  }
+
+  return undefined
 }
 
 export function buildFilterDefs(nodes: readonly TimelineNode[]): TimelineFilterDef[] {

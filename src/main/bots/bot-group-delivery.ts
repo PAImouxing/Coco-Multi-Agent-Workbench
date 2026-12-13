@@ -212,6 +212,9 @@ function recordTurnError(
 ): void {
   const current = groups.store.message(messageId)
   if (current) {
+    const completedAt = Date.now()
+    const failure = error instanceof BotFailureError ? error.data.botFailure : undefined
+    const cancelled = failure?.code === 'groupTurnInactive'
     groups.store.update({
       ...current,
       turns: current.turns.map((item) =>
@@ -219,7 +222,9 @@ function recordTurnError(
           ? {
               ...item,
               error: error instanceof Error ? error.message : String(error),
-              ...(error instanceof BotFailureError ? { failure: error.data.botFailure } : {})
+              ...(failure ? { failure } : {}),
+              ...(cancelled ? { cancelled: true as const } : {}),
+              completedAt: item.completedAt ?? completedAt
             }
           : item
       )

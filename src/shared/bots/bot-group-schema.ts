@@ -56,6 +56,14 @@ const BotGroupTurnSchema = lazyZodSchema(() =>
     handedOff: z.array(z.string()).optional(),
     /** The members it sent peer requests to: its @mentions of them wake no second turn. */
     mailed: z.array(z.string()).optional(),
+    /** Host clock when this turn attempt was reserved or retargeted; absent on older records. */
+    startedAt: z.number().int().nonnegative().optional().catch(undefined),
+    /** Host or provider clock when this turn settled; absent while running or on older records. */
+    completedAt: z.number().int().nonnegative().optional().catch(undefined),
+    /** Explicit cancellation via room stop or interrupted native turn; distinct from an empty reply. */
+    cancelled: z.literal(true).optional().catch(undefined),
+    /** Number of retargeted retry attempts after the initial attempt. */
+    retryCount: z.number().int().positive().optional().catch(undefined),
     frozenItems: z
       .array(z.custom<AgentJournalRenderItem>(isAdmissibleAgentJournalRenderItem))
       .optional()

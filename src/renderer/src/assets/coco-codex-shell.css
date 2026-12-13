@@ -6620,6 +6620,13 @@
   stroke-width: 2.1;
 }
 
+.coco-tl-dot[data-state='cancelled'],
+.coco-tl-dot[data-state='skipped'] {
+  fill: var(--coco-bg-canvas);
+  stroke: var(--coco-text-muted);
+  stroke-width: 1.8;
+}
+
 .coco-tl-dur-pill {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -6643,6 +6650,11 @@
 
 .coco-tl-dur-pill[data-tone='alt'] {
   color: var(--coco-tl-arc-alt);
+}
+
+.coco-tl-dur-pill[data-estimated='true'] {
+  border-style: dashed;
+  opacity: 0.82;
 }
 
 .coco-tl-arc-avatar {
@@ -6789,11 +6801,34 @@
   white-space: nowrap;
 }
 
+.coco-tl-node-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.coco-tl-node-dur {
+  font-size: 10px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--coco-text-secondary);
+}
+
+.coco-tl-node-dur[data-estimated='true'] {
+  color: var(--coco-text-muted);
+}
+
 .coco-tl-node-time {
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
   color: var(--coco-text-muted);
   flex-shrink: 0;
+}
+
+.coco-tl-node-row[data-state='cancelled'] .coco-tl-node-title,
+.coco-tl-node-row[data-state='cancelled'] .coco-tl-node-body {
+  color: var(--coco-text-muted);
 }
 
 .coco-tl-node-subtitle {
