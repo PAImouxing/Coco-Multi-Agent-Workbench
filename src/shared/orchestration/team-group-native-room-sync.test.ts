@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   createTeamGroupWithStarterBots,
+  normalizeMultiModelTeamWorkspace,
   type MultiModelTeamWorkspaceState,
   type TeamBotEmployee
 } from './multi-model-team-groups'
@@ -321,5 +322,36 @@ describe('team-group-native-room-sync', () => {
     expect(deps.deleteBotGroup).toHaveBeenCalledWith('native-room-1')
     expect(deps.deleteBot).toHaveBeenCalledTimes(1)
     expect(deps.deleteBot).toHaveBeenCalledWith('native-owned')
+  })
+
+  it('normalizeMultiModelTeamWorkspace preserves nativeBotGroupId, chatReplyMode and maxAutoHops', () => {
+    const base = normalizeMultiModelTeamWorkspace(undefined)
+    const raw = {
+      ...base,
+      groups: base.groups.map((g, idx) =>
+        idx === 0
+          ? {
+              ...g,
+              nativeBotGroupId: 'native-room-xyz',
+              chatReplyMode: 'mentions',
+              maxAutoHops: 5
+            }
+          : g
+      )
+    }
+    const normalized = normalizeMultiModelTeamWorkspace(raw)
+    expect(normalized.groups[0]?.nativeBotGroupId).toBe('native-room-xyz')
+    expect(normalized.groups[0]?.chatReplyMode).toBe('mentions')
+    expect(normalized.groups[0]?.maxAutoHops).toBe(5)
+
+    // 测谎仪边界：非法 chatReplyMode 丢弃，越界 maxAutoHops 钳位到 [1, 10]
+    const clamped = normalizeMultiModelTeamWorkspace({
+      ...base,
+      groups: base.groups.map((g, idx) =>
+        idx === 0 ? { ...g, chatReplyMode: 'invalid-mode', maxAutoHops: 99 } : g
+      )
+    })
+    expect(clamped.groups[0]?.chatReplyMode).toBeUndefined()
+    expect(clamped.groups[0]?.maxAutoHops).toBe(10)
   })
 })

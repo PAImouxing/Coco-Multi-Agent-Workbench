@@ -24,7 +24,6 @@ import { CocoSidebarArchivedSection } from './CocoSidebarArchivedSection'
 import { CocoSidebarAgentList } from './CocoSidebarAgentList'
 import { CocoSidebarRecentSection } from './CocoSidebarRecentSection'
 import { CocoSidebarCustomizeSection } from './CocoSidebarCustomizeSection'
-import { CocoSidebarSettingsSection } from './CocoSidebarSettingsSection'
 import { CocoSidebarTeamSection } from './CocoSidebarTeamSection'
 import { CocoSidebarOrcaFooter, CocoSidebarOrcaNav } from './CocoSidebarOrcaChrome'
 import { useCocoSidebarPipelines } from './use-coco-sidebar-pipelines'
@@ -37,8 +36,6 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
   const activeTeamArea = useCocoCodexShellStore((s) => s.activeTeamArea)
   const setActiveTeamArea = useCocoCodexShellStore((s) => s.setActiveTeamArea)
-  const activeSettingsTab = useCocoCodexShellStore((s) => s.activeSettingsTab)
-  const setActiveSettingsTab = useCocoCodexShellStore((s) => s.setActiveSettingsTab)
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
@@ -205,6 +202,9 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
         onOpenSearch={handleOpenSearchPalette}
         onSelectSection={(section, teamArea) => {
           ensureExitHealth()
+          if (section === 'chat') {
+            setActiveDrawer(null)
+          }
           if (teamArea) {
             setActiveTeamArea(teamArea)
           }
@@ -219,7 +219,10 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
               allAgents={allAgents}
               activeAgentId={activeAgentId}
               onOpenCustomAgent={() => setCustomAgentModalOpen(true)}
-              onSelectAgent={setActiveAgentId}
+              onSelectAgent={(agentId) => {
+                setActiveDrawer(null)
+                setActiveAgentId(agentId)
+              }}
               onRemoveCustomAgent={removeCustomAgent}
             />
 
@@ -334,13 +337,6 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
           </div>
         ) : null}
 
-        {activeSection === 'settings' ? (
-          <CocoSidebarSettingsSection
-            activeTab={activeSettingsTab}
-            onSelectTab={setActiveSettingsTab}
-          />
-        ) : null}
-
         {activeSection === 'customize' ? <CocoSidebarCustomizeSection /> : null}
       </div>
 
@@ -348,10 +344,14 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
         activeSection={activeSection}
         onOpenSettings={(tab) => {
           ensureExitHealth()
-          if (tab) {
-            setActiveSettingsTab(tab)
+          const store = useAppStore.getState()
+          if (tab === 'agents') {
+            store.openSettingsTarget({ pane: 'agents', repoId: null })
+          } else if (tab === 'mcp') {
+            store.openSettingsTarget({ pane: 'mcp-servers', repoId: null })
+          } else {
+            store.openSettingsPage()
           }
-          setActiveSection('settings')
         }}
       />
 

@@ -195,7 +195,7 @@ export function CocoSidebarTeamSection(props: {
                               size={16}
                             />
                           ) : (
-                            <CocoAgentIconById agentId={group.commanderAgent} size={15} />
+                            <CocoAgentIconById agentId={group.commanderAgent} size={15} staysBot />
                           )}
                         </span>
                         <span className="coco-v5-member-meta">

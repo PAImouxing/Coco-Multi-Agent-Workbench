@@ -208,6 +208,24 @@ export function dispatchCustomCliPtyInput(args: {
   tryWrite(0)
 }
 
+/**
+ * Clean-Windows-safe PowerShell one-liner: install Node.js LTS via winget if npm is missing,
+ * then install `@google/gemini-cli` and launch `gemini` for browser OAuth sign-in.
+ */
+export function buildGeminiCliSetupCommand(): string {
+  return [
+    'if (Get-Command gemini -ErrorAction SilentlyContinue) { gemini; return }',
+    'if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {',
+    '  if (Get-Command winget -ErrorAction SilentlyContinue) {',
+    "    Write-Host '未检测到 Node.js，正在通过 winget 安装 Node.js LTS…'",
+    '    winget install OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements',
+    "    $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')",
+    "  } else { Write-Host '请先安装 Node.js 20+ (https://nodejs.org/) 后重试'; return }",
+    '}',
+    "if (Get-Command npm -ErrorAction SilentlyContinue) { npm install -g @google/gemini-cli; gemini } else { Write-Host 'Node.js 已安装，请重启 Coco 后再次点击一键安装' }"
+  ].join('; ')
+}
+
 export async function resumeVaultSessionInNativeChat(
   vaultSession: AiVaultSession,
   worktreeId: string

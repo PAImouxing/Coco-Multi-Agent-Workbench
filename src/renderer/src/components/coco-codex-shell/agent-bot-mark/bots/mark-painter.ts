@@ -47,7 +47,8 @@ export function paintMark(
   }
 ) {
   let disposed = false,
-    timer: ReturnType<typeof setTimeout> | undefined
+    timer: ReturnType<typeof setTimeout> | undefined,
+    rafId: number | undefined
   const media = matchMedia('(prefers-reduced-motion: reduce)')
   let imageKey = '',
     image: HTMLCanvasElement | null = null
@@ -61,6 +62,10 @@ export function paintMark(
   const cancelTimer = () => {
     clearTimeout(timer)
     timer = undefined
+    if (rafId !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId)
+    }
+    rafId = undefined
     scheduledDue = Infinity
   }
   const arm = (due: number) => {
@@ -68,16 +73,27 @@ export function paintMark(
       cancelTimer()
       return
     }
-    if (timer !== undefined && due === scheduledDue) return
+    if ((timer !== undefined || rafId !== undefined) && due === scheduledDue) return
     cancelTimer()
     scheduledDue = due
+    const delayMs = (due - clock()) * 1000
+    // Align active frames to vsync via rAF; use setTimeout only for long idle naps to avoid spinning.
+    if (delayMs <= 50 && typeof requestAnimationFrame === 'function') {
+      rafId = requestAnimationFrame(() => {
+        rafId = undefined
+        scheduledDue = Infinity
+        step()
+      })
+      return
+    }
+    const sleepMs = typeof requestAnimationFrame === 'function' ? delayMs - 16 : delayMs
     timer = setTimeout(
       () => {
         timer = undefined
         scheduledDue = Infinity
         step()
       },
-      Math.max(1, (due - clock()) * 1000)
+      Math.max(1, sleepMs)
     )
   }
   const step = () => {
@@ -221,7 +237,7 @@ export function paintMark(
     wake,
     dispose() {
       disposed = true
-      clearTimeout(timer)
+      cancelTimer()
       media.removeEventListener('change', resourceChanged)
       window.removeEventListener('resize', resume)
       document.removeEventListener('visibilitychange', resume)

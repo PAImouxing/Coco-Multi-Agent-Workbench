@@ -36,6 +36,7 @@ export function CocoShellTopbar(props: {
     title,
     activeDrawer,
     rightSidebarOpen,
+    onReturnToNativeChat,
     onToggleDiff
   } = props
 
@@ -59,6 +60,8 @@ export function CocoShellTopbar(props: {
               : `设置 / ${getCocoSettingsTabMeta(activeSettingsTab).name}`
 
   const showCanvasActions = activeSection === 'team'
+  const showReturnToChat =
+    activeSection === 'chat' && (activeDrawer === 'preview' || activeDrawer === 'terminal')
 
   return (
     <header className="coco-v2-canvas-topbar">
@@ -66,7 +69,13 @@ export function CocoShellTopbar(props: {
         {!isWelcomeEmpty ? <span className="coco-v2-canvas-title">{sectionTitle}</span> : null}
       </div>
 
-      {showCanvasActions ? (
+      {showReturnToChat ? (
+        <div className="coco-v2-canvas-actions">
+          <button type="button" className="coco-v2-pill-btn" onClick={onReturnToNativeChat}>
+            <span>返回对话</span>
+          </button>
+        </div>
+      ) : showCanvasActions ? (
         <div className="coco-v2-canvas-actions">
           <button
             type="button"

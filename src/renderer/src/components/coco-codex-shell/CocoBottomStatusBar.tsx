@@ -1,39 +1,58 @@
 import React, { useMemo, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStore } from '@/store/index'
+import { ProviderDetailsMenu } from '../status-bar/usage/ProviderDetailsMenu'
 import { runWithFinally } from './coco-async-finally'
-import { resolveCocoAgentQuota } from './coco-codex-quota-helper'
-import { BUILTIN_COCO_AGENTS } from './coco-codex-shell-store'
 
-const STATUS_BAR_PROVIDERS = [
-  { id: 'claude', label: 'Claude' },
-  { id: 'antigravity', label: 'Antigravity' },
-  { id: 'codex', label: 'Codex' }
+const STATUS_BAR_PROVIDER_ORDER = [
+  { key: 'claude', label: 'Claude' },
+  { key: 'antigravity', label: 'Antigravity' },
+  { key: 'codex', label: 'Codex' },
+  { key: 'cursor', label: 'Cursor' },
+  { key: 'kimi', label: 'Kimi' },
+  { key: 'grok', label: 'Grok' },
+  { key: 'minimax', label: 'MiniMax' },
+  { key: 'opencodeGo', label: 'OpenCode' },
+  { key: 'zcode', label: 'ZCode' }
 ] as const
+
+function hasVisibleUsage(
+  provider: ProviderRateLimits | null | undefined
+): provider is ProviderRateLimits {
+  if (!provider || provider.status === 'unavailable') {
+    return false
+  }
+  return Boolean(
+    provider.session ||
+    provider.weekly ||
+    provider.fableWeekly ||
+    provider.monthly ||
+    provider.buckets?.length
+  )
+}
 
 export function CocoBottomStatusBar(): React.JSX.Element {
   const rateLimits = useAppStore((s) => s.rateLimits)
   const refreshRateLimits = useAppStore((s) => s.refreshRateLimits)
   const [refreshing, setRefreshing] = useState(false)
 
-  const usageItems = useMemo(() => {
-    const items: { id: string; label: string; usedPercent: number }[] = []
-    for (const provider of STATUS_BAR_PROVIDERS) {
-      const agent = BUILTIN_COCO_AGENTS.find((entry) => entry.id === provider.id)
-      if (!agent) {
-        continue
-      }
-      const snapshot = resolveCocoAgentQuota(agent, rateLimits)
-      if (snapshot.primaryRemainPercent === null) {
-        continue
-      }
-      const usedPercent = Math.max(
-        0,
-        Math.min(100, Math.round(100 - snapshot.primaryRemainPercent))
-      )
-      items.push({ id: provider.id, label: provider.label, usedPercent })
+  const { providers, isSyncing } = useMemo(() => {
+    if (!rateLimits) {
+      return { providers: [], isSyncing: true }
     }
-    return items
+    const items: { key: string; label: string; provider: ProviderRateLimits }[] = []
+    let fetching = false
+    for (const entry of STATUS_BAR_PROVIDER_ORDER) {
+      const candidate = rateLimits[entry.key]
+      if (candidate?.status === 'fetching') {
+        fetching = true
+      }
+      if (hasVisibleUsage(candidate)) {
+        items.push({ key: entry.key, label: entry.label, provider: candidate })
+      }
+    }
+    return { providers: items, isSyncing: fetching }
   }, [rateLimits])
 
   const handleRefresh = (): void => {
@@ -53,18 +72,20 @@ export function CocoBottomStatusBar(): React.JSX.Element {
     <footer className="coco-orca-statusbar" aria-label="底部状态条">
       <div className="coco-orca-sb-left">
         <div className="coco-orca-sb-usage">
-          {usageItems.length > 0 ? (
-            usageItems.map((item, idx) => (
-              <React.Fragment key={item.id}>
+          {providers.length > 0 ? (
+            providers.map((item, idx) => (
+              <React.Fragment key={item.key}>
                 {idx > 0 ? <span className="coco-orca-sb-sep" aria-hidden="true" /> : null}
-                <span className="coco-orca-sb-item">
-                  <span>{item.label}</span>
-                  <span className="coco-orca-sb-pct">{item.usedPercent}%</span>
-                </span>
+                <ProviderDetailsMenu
+                  provider={item.provider}
+                  ariaLabel={`${item.label} 额度详情`}
+                />
               </React.Fragment>
             ))
+          ) : refreshing || isSyncing ? (
+            <span>额度同步中…</span>
           ) : (
-            <span>额度同步中</span>
+            <span>未检测到额度（登录 CLI 后显示）</span>
           )}
         </div>
         <button

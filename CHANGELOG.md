@@ -1,93 +1,107 @@
-# 更新日志（Changelog）
+# Changelog
 
-> 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
+所有 Windows 安装包与更新清单（`latest.yml`）托管在 [PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
+
+## Unreleased
+
+### Added
+
+- **Gemini 官方 CLI 原生对话**：将内置 Gemini 代理升级为官方 `@google/gemini-cli`（`gemini`），主页直接提供统一的聊天画布与输入框，并附带适配干净 Windows 的一键安装登录命令（缺 Node.js 时自动通过 `winget` 安装 LTS 并刷新 `PATH`，随后安装 CLI 并拉起浏览器 Google OAuth 登录），保留内置网页端作为备选入口。
+- **Orca 原生底栏额度条与设置弹窗**：左下角状态条改为复用 Orca 原生 `ProviderDetailsMenu`（带图标、48px 迷你进度条与点击展开的分模型池详情浮层）；设置入口改为弹出 Orca 原生设置窗，按实用原则隐藏 7 项非核心面板，保留 Coco 专属客户端代理与关于更新，并移除 Orca GitHub Star 穿帮项。
+
+### Changed
+
+- **BotMark 动效升级 60 FPS**：将 `BotPace` 三档节拍从 `6 / 12 / 24 FPS` 统一提升至 `60 FPS`，活跃帧调度由 `setTimeout` 改为 `requestAnimationFrame` 对齐屏幕刷新率（长休眠期仍使用 `setTimeout` 省电唤醒）。
+- **侧栏常驻动态 Bot 与图标选择器去重**：左侧群成员与头像选择器默认开启 `staysBot` 常驻动态显示；AI 图标选择器收敛为 19 个无重复、全部支持动态动画的 Bot 图标，移除静态贴图与重复别名。
+- **干净 Windows 首次体验加固**：无登录额度时底栏明确显示「未检测到额度（登录 CLI 后显示）」；旧版本缓存在 `activeAgentId: 'gemini-web'` 时自动迁移至 `'gemini'`；未添加项目文件夹时 Gemini 引导页保留网页端兜底入口。
+
+### Fixed
+
+- **多模型协作群聊无法进入**：修复 `normalizeMultiModelTeamWorkspace` 归一化群组时漏拷 `nativeBotGroupId`、`chatReplyMode` 与 `maxAutoHops` 导致建群后仍卡在「进入群聊」占位页的问题。
+- **主页对话切回白屏**：修复切换回「主页对话」或切换代理时未清空残留 `activeDrawer`（`preview` / `terminal`）导致画布空白的问题，并在嵌入预览/终端态顶栏补回「返回对话」按钮。
 
 ## v1.2.27 (2026-12-14)
 
-- **Orca 纯净浅色视觉壳层重塑**：永锁极简纯净浅色 `CocoCodexShell`，升级 236px 纯中性灰 `#F5F5F5` 一体化侧栏（扁平 5 项一级导航：主页对话 / 多模型协作 / Bot 团队 / 定时任务 / 技能与插件；折叠退回极简图标轨）、四角 10px 圆角纯白画布、Orca 1:1 顶栏（原版柔和灰线条 Logo + `···` 菜单 + 侧栏开关 + `← →` 视图历史）与 26px 底部额度状态条。
-- **全站 `agent-hud-open`（Apache-2.0）`BotMark` 动效图标引擎**：完整移植 `BotMark` 动效代理图标运行时并内联 `clawd-sprites.json`，覆盖内置 28 代理 + Coco 仓内 12 个扩展代理 PNG 与 Gemini SVG，支持悬停与状态联动微动效。
-- **主页纯聊天探讨与五页统一标尺**：主页精简为纯净 1 对 1 聊天（4 行独立滚动代理栏、44px 动态小机器人空态、单层纯白输入框 + 第二行居中 3 项遥测条、移除多余执行抽屉）；移除全局项目下拉与独立任务中心，统一多模型协作手风琴展开、列表下方 `+ 新建xxx` 柔和灰轻行及大白话文案。
+### Changed
+
+- 锁定纯净浅色壳层（`CocoCodexShell`），统一 236px `#F5F5F5` 侧栏、5 项平铺一级导航、10px 圆角纯白画布、Orca 风格顶栏与视图历史（`← →`）以及 26px 底部状态条。
+- 移植 `agent-hud-open`（Apache-2.0）`BotMark` 动效图标引擎并内联 `clawd-sprites.json`，覆盖内置代理与扩展代理图标。
+- 主页收口为纯粹的 1 对 1 聊天界面（4 行可滚动代理栏、居中 44px 动态图标、单层纯白输入框与底部遥测条），移除多余的执行抽屉与全局项目下拉。
 
 ## v1.2.26 (2026-12-13)
 
-- **协作三大板块重构（多模型协作 | Bot 团队 | 定时任务）、仿 Orca 纸感侧栏与双轨大白话协议**：
-  - **三 Tab 架构与仿 Orca 纸感侧栏**：左侧「协作」页签重构为「多模型协作 | Bot 团队 | 定时任务」，顶栏标题随页签联动；侧栏统一顶部全宽新建按钮（「新建群聊」「新建团队」），抽屉群成员升级为 28px 柔和色独立角色头像与双行预览，补齐群聊与团队右键管理/删除菜单，底部升级为 26px 轻量状态条（`定时 X/Y · 助手 N 位`）；
-  - **内置「对内专业、对外大白话」双轨表达层**：新增共享静态协议 `COCO_PLAIN_HUMAN_TONE_PROTOCOL` 与轻量开场白过滤器 `stripAiOpeningFillers`（静态固化于开局提示词前缀，零额外延迟与费用、不破坏缓存命中），同步去黑话重构群聊、Bot 团队及定时任务界面文案；
-  - **90° 圆角地铁图时间线与高危二次确认**：时间线 `roundtrip` / `retry` 弧线升级为精确 90° 圆角直角轨道并支持进行中虚线态；Bot 团队交付确认明确标注修改文件数，并为不可撤回丢弃动作补齐二次确认防手滑；定时任务明确提示仅走官方 API Key 且需保持 Coco 常驻托盘。
+### Changed
+
+- 协作区拆分为「多模型协作」「Bot 团队」「定时任务」三个独立板块，侧栏支持右键删除、双行成员预览和 26px 状态摘要。
+- 加入 `COCO_PLAIN_HUMAN_TONE_PROTOCOL` 与开场白过滤，减少模型输出里的套话。
+- 时间线回环和重试连线改为 90° 圆角轨道，并为 Bot 团队丢弃改动补上二次确认。
 
 ## v1.2.25 (2026-12-13)
 
-- **任务中心统一因果时间线封装（Phase 3）与只读点审边界加固**：
-  - **清理死方言并落地 `task-audit` 因果构图**：将 `TimelineDialect` 中死字面量 `'connector'` 清理替换为 `'task-audit'`，新增 `buildTaskAuditTimelineGraph` 构图器（8 类审计节点、3 档筛选与 `retry`/`pending`/`roundtrip`/`broken` 4 类跨节点因果弧），并在 `CocoTimelineRailLayer` / `coco-timeline-svg-helper` 中补齐跨节点 `broken` 红色虚线失效断弧（`4 3` + `×` + `已过期` 胶囊，无后续变更时保留自环短断弧兼容）；
-  - **任务中心右栏 2-Tab 封装与零写盘只读回跳**：`CocoTaskCenterView` 接入常驻 `CocoTimelineInspectorShell` 2-Tab「因果轨 | 来源详情」（`use-coco-task-center-audit` 与任务 ID 绑定零闪烁状态推导、左行 ⇄ 因果轨 ⇄ 来源详情 ⇄ `Esc` 双向联动），补通跨模型评审投影与修补回执的 `sourceSessionId`/`reviewVerdict`/`relatedReviewId`；实现纯内存零写盘只读回跳（`navigateFromTaskCenterReadOnly`），对已删除会话及 `verify`/`clock` 节点诚实降级不伪造跳转；
-  - **只读脱敏复核清单与只读点审加固**：新增 `buildTaskRedactedAuditMarkdown`（覆盖 Windows 盘符正/反斜杠、UNC 路径、POSIX 用户绝对路径及 `Authorization: Basic`/Bearer/API Key 凭据二次清洗，异常时间戳安全降级 `'—'`，剪贴板异步拒绝不误报「已复制」），完成 4 态无弹窗只读实拍与全量门禁验真。
+### Added
+
+- 任务中心接入 `task-audit` 时间线与右侧 2-Tab「因果轨 | 来源详情」面板，支持跨节点过期断弧提示、纯内存只读回跳和脱敏 Markdown 导出。
 
 ## v1.2.24 (2026-12-13)
 
-- **统一右侧常驻时间线壳层（Phase 1 + Phase 2 全覆盖协作三大模块）与边界加固**：
-  - **通用时间线引擎与群聊 Phase 1 深修**：在多模型协同群落地通顶常驻可拉伸时间线边栏（3 档自适应宽度、2-lane 并发因果弧、实时粘底观测与跨房间隔离），为 `BotGroupTurnSchema` 持久化补齐 `startedAt`/`completedAt`/`cancelled`/`retryCount` 实测字段（P1 实测 > P2 内存 > P3 虚线估算 `~`）并打通本地/远端取消态与零误报 `retry` 弧；同步精修极简视觉（无蓝硬框中性浅灰柔和淡显、移除冗余 `CocoTeamCommandBar` 与防徽章折行）；
-  - **工作流与定时任务统一封装（Phase 2）**：抽取泛型壳层 `CocoTimelineInspectorShell`（瘦身群组净减 330 行零回归），在 `src/shared/timeline` 落地工作流 8 态+门禁回退三节点及定时任务 9 态单轨纯构图；接入工作流 2-Tab「时间线 | 交付」（`zero-models` 不占右栏）与定时任务 2-Tab「运行轨 | 护栏」+ 运行记录卡片流与关联会话直达（空列表不占右栏）；
-  - **ToS 零明文探针与只读点审加固**：主进程新增零明文布尔探针 `customApiTokens:inspectScheduledKey`（复用 `resolveScheduledKey` 且 `Object.hasOwn` 防原型污染，按 `agentId` 隔离状态，严禁泄露密钥或令牌 ID），门禁回退 `idle` 态防误报通过、跨标签锚点稳定聚焦与预检耗时显式标注。
+### Added
+
+- 抽取通用可拉伸右侧时间线壳层 `CocoTimelineInspectorShell`，覆盖群聊、Bot 流水线与定时任务三个协作视图。
+- 群聊持久化记录轮次耗时、取消和重试次数；主进程新增零明文 API Key 探针 `customApiTokens:inspectScheduledKey`。
 
 ## v1.2.23 (2026-12-12)
 
-- **架构深度瘦身、渲染产物减重 5.67 MB 与流水线超时护栏加固**：
-  - **渲染器死双轨清理与产物大幅减重**：清理永锁 Coco v2 壳层后 `App` / `AppRootSurfaces` / `AppNotificationCards` / `RightSidebarQuotaDock` 4 个入口的 15 处不可达经典壳与死弹窗分支、4 处无效订阅与 2 个空转 Hook，`out/renderer/assets` 实测减少 **376 个冗余 JS chunk（-20.7%）与 5.67 MB（-10.4%）**，进一步降低冷启动解析与内存开销；
-  - **多模型流水线清洗收敛与超时边界防护**：流水线子进程环境清洗复用上游 23 键并补齐至 26 键（含 Windows 大小写归一），收敛 3 处 Windows 输出解码为共享 `decodeBoundedWindowsOutput`，ACP 执行器改为动态读取运行版本消除硬编码；将 `clampPipelineTimeout` 接入流水线保存与执行双层入口（强制 `agent` 10–900s、`shell` 10–600s、`approval` 归 0 及 `NaN`/`Infinity` 兜底），防止脏配置导致超时失控；
-  - **代码洁癖与门禁防漂移**：清理 2 处全仓零引用死导出与 `package.json` 重复脚本 `gate:coco:full`，同步更新中英文 README 至最新正式版并在离线合规门禁中纳入双语 README 版本一致性校验。
+### Changed
+
+- 清理永锁 Coco 壳层后不可达的 15 处旧壳与弹窗分支，渲染产物减少 376 个 JS chunk（-20.7%）和 5.67 MB（-10.4%）。
+- 统一流水线子进程环境清洗（26 键）、Windows 输出解码与 `clampPipelineTimeout` 超时钳位，并在合规检查里加入中英文 README 版本一致性校验。
 
 ## v1.2.22 (2026-12-12)
 
-- **会话评审调度隔离、任务中心深化与主进程全量异步化防卡顿**：
-  - **方案 B + C 工程深化与干净 Windows 兜底**：默认将本地开发服务绑定至 `127.0.0.1` 规避 Windows 环回连接异常；落地任务中心共享状态机、全异步轻索引、只读 Git 指纹与左 Rail 独立浅色视图，完成隔离 Electron 多态只读实拍验收；
-  - **主进程 21 文件同步 FS 清零（155 处超额 + 2 处基线收紧）**：新增 `coco-async-file-io`（按路径分桶串行写队列 + PID/UUID 唯一临时文件原子替换 + Windows `EPERM`/`EBUSY` 退避重试），全量异步化多模型流水线（11 文件）、技能市场与设计规范目录（4 文件）、群记忆库与上下文额度诊断（3 文件）、自定义 API 令牌库、浏览器 Cookie 检测以及启动期单飞只读凭证迁移（`coco-credential-dir` 保持纯路径零上游破坏），并同步修复跨模型评审异步解析前的并发占锁竞态；
-  - **存量门禁与 ToS 防护清债**：额度面板迁至 `installWindowVisibilityInterval` 杜绝后台隐藏轮询，流水线执行器统一迁至 `@orca/process-host`，10 个 Coco 壳组件清零 React Compiler 退化，通过全量在线合规与静态门禁校验。
+### Changed
+
+- 将主进程 21 个文件共 155 处同步 FS 调用全部异步化（`coco-async-file-io`，带路径串行队列、原子替换与 Windows `EPERM`/`EBUSY` 重试）。
+- 本地开发服务默认绑定 `127.0.0.1`；额度刷新改为窗口可见感知轮询，流水线执行器统一迁至 `@orca/process-host`。
 
 ## v1.2.21 (2026-12-11)
 
-- **方案 A + B + C 统一交付：TS 原生 ACP 多引擎、CLI 只读防篡改护栏与单聊三档零点击跨模型评审**：
-  - **TS 原生 ACP 与 14 CLI 动态注册表（方案 A）**：零 Python 依赖的 `pipeline-acp-executor`（JSON-RPC 2.0 stdio、只读阶段拦截写权限请求、`await` 释放 Windows 句柄锁），配合 `pipeline-cli-registry` 按本机实装动态装配 Gemini / Qwen / Kimi / DeepSeek Harness / CodeBuddy / MiniMax / OpenCode / Grok / Hermes / pi 等 10 个 ACP CLI 与 4 个无头 CLI；
-  - **CLI 护栏、分级审查与结构化目标助手（方案 B）**：`pipeline-cli-guardrails` 自动清洗 7 项父会话环境变量 + `COCO_PIPELINE_ACTIVE=1` 防递归 + 鉴权登录引导 + 只读步骤前后工作区指纹比对拦截越权篡改；`pipeline-templates` 融入分级审查、二轮禁翻旧账与防 `.skip` 红线，`CocoBotTeamGoalBox` 新增「插入结构化目标模板」快捷入口；
-  - **单聊一键跨模型评审与三档零点击托管（方案 C）**：结构化单聊消息行注入轻量评审图标（上游 `NativeChatStructuredSession` 零改动），顶栏同步提供动态把关状态 chip 与 PTY / 工作区只读 `git diff` 兜底入口；右侧评审抽屉提供**手动点审 / 智能护航（默认）/ 全自动托管**三档模式——基于本地 0 Token 确定性规则识别代码改动或长方案后自动拉起异模型只读评审，智能护航无坑静默绿勾、遇 P0/P1 自动备好修补草稿，全自动托管遇 P0/P1 自动打回主模型修补并硬熔断为每问 1 轮防死循环；干净 Windows 单引擎环境自动暂停托管防同源耗额，保留手动红队自审与跳转配置模型入口。
+### Added
+
+- 落地纯 TypeScript 的 `pipeline-acp-executor` 与 14 个 CLI 动态注册表，加入父会话环境清洗、防递归与只读步骤指纹防篡改校验。
+- 单聊支持跨模型评审（手动 / 智能护航 / 全自动三档，全自动限 1 轮熔断防死循环）。
 
 ## v1.2.20 (2026-12-11)
 
-- **净屏热修：全面屏蔽 Coco 外壳下 12 类上游自动弹窗与推广浮卡**：
-  - **白名单总闸治理**：新增 `coco-upstream-popup-policy`，在 Coco 外壳下统一抑制上游 6 连发功能推广大弹窗（`FeatureTipsModal`：含「搜索所有智能体会话」/`agent-session-search`、`bots-teammate`、`orca-cli`、`cmd-j-palette`、`chat-ui-here`、`voice-dictation` 及右下角 `ChatUiHereCornerCard`）、`FeatureWallModal`、`SetupGuideModal`、`ContextualTourOverlay`、`TelemetryFirstLaunchSurface`、`SkillFreshnessNudge`（带 `Orca` 字样的持久技能过期提示）、`AgentHookConsentCard`、`CodexSharedSettingsNoticeCard`、`McpStaleTerminalsStartupOffer`、`LanguagePackDiscoveryHost` 与 `UnexpectedSignoutCard`；
-  - **精准保留**：完整保留已完成 Coco 定制的首次引导（`OnboardingFlow`）、Coco-Releases 自动更新提示（`UpdateCard`）、关窗确认（`CocoWindowCloseDialog`）及所有用户主动点击触发的业务弹窗，并跳过多余的上游启动探测调用。
+### Fixed
+
+- 新增 `coco-upstream-popup-policy`，拦截 Coco 外壳下 12 类上游自动推广弹窗，保留首次引导、版本更新与用户主动触发的对话框。
 
 ## v1.2.19 (2026-12-11)
 
-- **方向 3 · 阶段二：Bot 团队无状态机械流水线、DPAPI 加密令牌与防封补漏**：
-  - **Bot 团队机械流水线与侧栏上下分区**：左侧栏正式拆分为上「多模型协作群组」与下「Bot 团队」，原位挂载 `CocoBotTeamView`；新增 3 套按本机就绪模型自动装配的角色槽位模板（零硬编码厂商）、单步清零上下文的顺序状态机与断点续跑，并按 2026 防封红线在通道层禁用网页端直连流水线；
-  - **写码强制隔离与干净 Windows 沙箱保护**：含写码步骤时优先创建隔离 `git-worktree`，非 Git 目录自动降级为异步 `snapshot-sandbox`（内置 2,000 文件 / 64 MB 体积上限保护与失败自动清理、Windows 权限目录容错），所有改动均需人工审阅 Diff 后再选择应用、保留分支、丢弃或打回重跑；支持 `resolveExecutableCommand` 本机 CLI 与 4 协议自定义 API（5 个受限文件工具 ≤12 轮）以及 Shell 门禁失败自动回退修复（硬上限 2 次）与 Windows `shell: true` 引号修复；
-  - **交互体验与防误触加固**：删除流水线补齐二次确认弹窗与运行中禁用保护；任务目标与门禁命令编辑采用 260ms 防抖写盘与递增序列号防竞态覆盖，并收敛预检依赖签名避免高频输入触发多余 `git` 预检；
-  - **DPAPI 加密自定义 API 令牌与定时任务防封补漏**：新增系统级 DPAPI 子目录加密存储（支持多模型 ID 管理与首次自动迁移清除旧 `localStorage` 明文），同步在定时任务终端与聊天启动链补齐 `evaluateCocoAutomationLaunchGuard` 及 `antigravity`/`agy` 合规校验，强制定时任务仅走官方 API Key。
+### Added
+
+- 上线 Bot 团队机械流水线，写代码默认隔离在 `git-worktree` 或快照沙箱中，所有变更需人工审阅 Diff 后应用。
+- 新增 Windows DPAPI 加密的自定义 API 令牌存储，并在定时任务启动链补齐官方 API Key 合规校验。
 
 ## v1.2.18 (2026-12-11)
 
-- **方向 3 · 阶段一：多模型协同群升级原位指挥室与防失控护栏**：
-  - **原位指挥室（不再跳旧壳）**：重构 `CocoTeamRoomView` 为顶栏 + 协作条 + 画布面板，原位挂载 `BotGroupChat`，顶栏直显成员数与默认 3 轮熔断策略，协作条常驻决策基线（`BASELINE.md`）与 Diff 快捷入口；
-  - **物理只读与二次同步护栏**：只读军师强制写入物理 `permissionMode='ask'`；修改角色配置二次同步时自动刷新 `SOUL.md` 且不动既有 `MEMORY.md`；托管短名去群前缀，并细化三角色人味交接与两轮审查规范；
-  - **防互 `@` 失控与总指挥熔断接管闭环**：新增 `last` / `sequential` 路由、`NO_REPLY` 静默止损与 Stop 后防误续跑边界；默认 3 轮自动 `@` 硬熔断，非总指挥触顶时自动派发 1 次物理禁续 `@` 的总指挥诊断收口，点击「授权总指挥继续 (+3 轮)」幂等加额度并真正唤醒总指挥推进；
-  - **成员胶囊防误触与单成员换新**：点击成员胶囊主体打开群员设定抽屉，独立重置图标采用 3 秒二次点击确认换新会话（其余成员保留记忆并自动附 `BASELINE.md` 交接），超过 4 人显示 `+N` 入口跳转概览。
+### Changed
+
+- 多模型协同群升级为原位指挥室（不再跳旧壳），只读角色强制 `permissionMode='ask'`，默认 3 轮 `@` 熔断并支持总指挥诊断接管。
 
 ## v1.2.17 (2026-12-11)
 
-- **一镜到底原位对话 + 统一「额度 / 上下文与统计」双 Tab 浮层**：
-  - **取消发消息后跳转至多标签工作台**：结构化代理（Antigravity / Claude Code / Codex）发起或恢复会话后，直接原位留在 Coco 聊天画布内嵌入无壳版原生消息流（完整保留流式回复、思考过程、Diff 卡片、工具审批/多选问答卡片与安装登录引导），移除聊天页多余的「原生对话」跳转按钮与双重标签栏，并清理内嵌输入框突兀的纯黑粗聚焦框；
-  - **唯一底部 Coco 胶囊输入框全链路接管**：支持在原位会话中直接续发追问（失败自动恢复草稿）、生成中一键「停止/打断」、对话中途切换模型/思考深度/审批模式实时同步至运行中会话，并将单对话实时上下文占用直接回传至底栏与浮层；
-  - **底栏补齐「上下文」入口与双 Tab 共享浮层**：底栏新增常驻可点击「上下文」胶囊（有实时占用显占比、本机装有 `agy-dart` 显节省率、干净新机简洁显示 `上下文`），Claude/Codex 离线 Token 胶囊升级为可点击直达入口；输入框与左下角时钟共用 `额度 | 上下文与统计` 双 Tab 浮层，完整承接上下文窗口与 5 分钟热缓存 TTL、临期提醒、交接简报、累计 Token 与缓存命中率、以及（本机存在 `agy-dart` 时）上下文节省率与实时护栏开关；
-  - **干净 Windows 发行版上下文瘦身与透明化**：拉起 Claude Code 时在未显式覆写情况下默认开启官方 MCP 延迟加载（`ENABLE_TOOL_SEARCH=auto`）；精简 Coco 自身默认附加的可视化提示并清除残留 `Orca` 字样；上下文浮层补充首轮 CLI 底座说明、官方分项占比明细（`rows`）与一键 **`压缩上下文 (/compact)`** 按钮。
+### Changed
+
+- Antigravity / Claude Code / Codex 结构化会话直接嵌入 Coco 主画布，由底部统一输入框接管续发、打断与参数同步。
+- 额度与上下文合并为双 Tab 浮层，支持一键 `/compact`，拉起 Claude Code 默认开启 `ENABLE_TOOL_SEARCH=auto`。
 
 ## v1.2.16 (2026-12-11)
 
-- **统一额度交互、离线统计打通、全站暗色清零与仓库瘦身**：
-  - **输入框底栏额度重构与全量分池详情浮层**：Antigravity 底栏与 Claude/Codex 统一为极简双窗口 `5h 剩 XX% · 周 剩 XX% ⌄`（单窗口自动降级，彻底清除「最低池剩 / N 池」内部黑话）；改为可点击胶囊按钮，点击原地向上展开共享分池详情浮层（左下角「用量与额度」同步复用），解除 4 池硬截断、轻汉化 `Five Hour / Weekly / Monthly` 后缀为 `5h / 周 / 月`，并补齐基于 `resetsAt` 时间戳的相对重置倒计时与语义进度条；
-  - **底栏离线统计打通与首屏去噪**：按需触发本机离线 `fetchClaudeUsage()` / `fetchCodexUsage()`（零网络请求、不轮询），打通此前恒为空的缓存命中率统计；无历史记录时底栏自动隐藏死灰的「暂无历史统计」；
-  - **全站 8 处暗色穿帮清零与状态口径统一**：补齐定时任务防封确认框（`.coco-v2-tos-box`）、侧栏「隐藏本机」激活态、多选删除/已选胶囊、删除弹窗警告与报错条、Toast 及主画布边线的暗色语义样式，并将重复定义 3 处的 `.coco-v2-status-dot` 收敛为单一真源；左侧栏代理列表状态不再因选中/未选中跳变（网页端稳定标 `网页端`、未安装稳定标 `未安装`、已就绪稳定显示绿点）；
-  - **解除两处静默截断与术语去黑话**：移除项目/分支下拉菜单 10 条硬截断改为可滚动列表；本机外部历史超过 8 条时支持一键「展开其余 N 条 / 收起至最近 8 条」；清理 `permissionMode`、`真 PTY`、`iCalendar RRULE` 等面向用户的工程黑话；
-  - **仓库结构整理与专属 CI**：清理上游失效工作流、`Casks`、`examples`、`native/wayland-clipboard` 及 ~25 MB 过时上游文档，新增秒级 `Coco Verify` 合规与断链校验 CI，全面重写中英文 README 并收口 GitHub 门面至 `PAImouxing/Coco-Releases`。
+### Changed
+
+- 统一 5h / 周额度胶囊与完整分池倒计时详情，打通 Claude/Codex 离线缓存命中统计。
+- 修复 8 处暗色对比度遗漏，解除下拉菜单与历史列表静默截断，精简仓库并新增 `Coco Verify` 合规与断链检查。
 
 ## v1.2.15 (2026-12-11)
 

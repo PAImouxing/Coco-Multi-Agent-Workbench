@@ -251,7 +251,7 @@ export function mapVaultAgentToCocoAgentId(vaultAgent: string): string {
     return 'antigravity'
   }
   if (lower.includes('gemini')) {
-    return 'gemini-web'
+    return 'gemini'
   }
   return 'claude'
 }

@@ -40,6 +40,7 @@ const CocoCustomAgentDialog = lazy(() =>
   import('./CocoCustomAgentDialog').then((m) => ({ default: m.CocoCustomAgentDialog }))
 )
 const HealthCenterPage = lazy(() => import('@/components/health-center/HealthCenterPage'))
+const NativeOrcaSettings = lazy(() => import('@/components/settings/Settings'))
 
 export function CocoCodexShell(props: {
   layout: AppChromeLayout
@@ -60,21 +61,20 @@ export function CocoCodexShell(props: {
   const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
   const [draggingSidebar, setDraggingSidebar] = useState(false)
   const [previewSidebarWidth, setPreviewSidebarWidth] = useState<number | null>(null)
-  const alignedSidebarWidth = sidebarWidth === 224 ? 236 : sidebarWidth
-  const effectiveSidebarWidth = previewSidebarWidth ?? alignedSidebarWidth
-  const { canGoBack, canGoForward, handleGoBack, handleGoForward } = useCocoNavHistory({
+  const effectiveSidebarWidth = previewSidebarWidth ?? (sidebarWidth === 224 ? 236 : sidebarWidth)
+  const nav = useCocoNavHistory({
     activeSection,
     activeTeamArea,
     setActiveSection,
     setActiveTeamArea
   })
-
   const handleOpenSettings = useCallback(() => {
-    if (useAppStore.getState().activeView === 'health') {
-      useAppStore.getState().closeHealthPage()
+    const store = useAppStore.getState()
+    if (store.activeView === 'health') {
+      store.closeHealthPage()
     }
-    setActiveSection('settings')
-  }, [setActiveSection])
+    store.openSettingsPage()
+  }, [])
   const handleOpenHealthCenter = useCallback(() => useAppStore.getState().openHealthPage(), [])
   const handleCommitSidebarWidth = useCallback(
     (nextWidth: number) => {
@@ -203,11 +203,11 @@ export function CocoCodexShell(props: {
       <CocoWindowTitlebar
         sidebarCollapsed={sidebarCollapsed}
         sidebarWidth={effectiveSidebarWidth}
-        canGoBack={canGoBack}
-        canGoForward={canGoForward}
+        canGoBack={nav.canGoBack}
+        canGoForward={nav.canGoForward}
         onToggleSidebar={toggleSidebarCollapsed}
-        onGoBack={handleGoBack}
-        onGoForward={handleGoForward}
+        onGoBack={nav.handleGoBack}
+        onGoForward={nav.handleGoForward}
         onNewChat={handleCreateNewChat}
         onOpenSettings={handleOpenSettings}
         onOpenHealthCenter={handleOpenHealthCenter}
@@ -312,6 +312,8 @@ export function CocoCodexShell(props: {
                               canResumeVaultChat={Boolean(matchedRawVault)}
                               resumingVault={execution.resumingVault}
                               onResumeVaultChat={execution.handleResumeVaultChat}
+                              onSetupGeminiCli={execution.handleSetupGeminiCli}
+                              onOpenGeminiWeb={execution.handleOpenGeminiWeb}
                             />
                           )}
                           {activeSession &&
@@ -407,11 +409,10 @@ export function CocoCodexShell(props: {
         </div>
       </div>
       <CocoBottomStatusBar />
-      {customAgentModalOpen ? (
-        <Suspense fallback={null}>
-          <CocoCustomAgentDialog />
-        </Suspense>
-      ) : null}
+      <Suspense fallback={null}>
+        {activeView === 'settings' ? <NativeOrcaSettings /> : null}
+        {customAgentModalOpen ? <CocoCustomAgentDialog /> : null}
+      </Suspense>
       <CocoCommandPalette />
     </div>
   )

@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { botKey } from './agent-bot-mark/bots/artwork'
+import { BotActor } from './agent-bot-mark/bots/bot-actor'
+import { BotPace } from './agent-bot-mark/bots/bot-pace'
+import { botSpecs } from './agent-bot-mark/bots/bot-spec'
+import { botPhaseState } from './agent-bot-mark/bots/bot-state'
+import { COCO_AI_AVATAR_CATALOG } from './CocoBotAvatar'
 import {
   MONO_AGENT_ICON_KEYS,
   resolveAgentIconKey,
@@ -125,5 +131,32 @@ describe('resolveAgentIconKey', () => {
     expect(resolveAgentIconKeyByText('custom-999', '豆包助手')).toBe('doubao')
     expect(resolveAgentIconKeyByText('custom-999', 'Perplexity 研究员')).toBe('perplexity')
     expect(resolveAgentIconKeyByText('custom-999', '普通自建代理')).toBe('custom-999')
+  })
+})
+
+describe('BotPace 60 FPS 节拍', () => {
+  it('三档节拍均对齐 60 FPS 防止低帧率卡顿', () => {
+    expect(BotPace.lively).toBeCloseTo(1 / 60, 6)
+    expect(BotPace.following).toBeCloseTo(1 / 60, 6)
+    expect(BotPace.calm).toBeCloseTo(1 / 60, 6)
+  })
+
+  it('主页驻留 idle 图标按 60 FPS 推进而非 6 FPS', () => {
+    const actor = new BotActor(botPhaseState('idle'), 0, { staysBot: true })
+    actor.step(1, [0, 0], 'procedural')
+    const step = actor.step(1.1, [0, 0], 'procedural')
+    expect(step.stepped).toBe(true)
+    const interval = step.due - 1.1
+    expect(interval).toBeGreaterThan(0)
+    expect(interval).toBeLessThanOrEqual(1 / 60 + BotPace.slack)
+  })
+
+  it('AI 图标选择器目录仅包含去重后的真动态 Bot 图标（无静态图、无重复）', () => {
+    const specs = botSpecs(true)
+    const keys = COCO_AI_AVATAR_CATALOG.map((item) => botKey(item.id))
+    expect(new Set(keys).size).toBe(COCO_AI_AVATAR_CATALOG.length)
+    for (const key of keys) {
+      expect(specs[key], `missing animated bot spec for ${key}`).toBeDefined()
+    }
   })
 })

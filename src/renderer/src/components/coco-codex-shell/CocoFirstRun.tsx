@@ -2,7 +2,7 @@ import React from 'react'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useAppStore } from '@/store/index'
 import { CocoAgentIcon } from './CocoAgentIcons'
-import { useCocoCodexShellStore, type CocoAgentEntry } from './coco-codex-shell-store'
+import type { CocoAgentEntry } from './coco-codex-shell-store'
 import { resolveTuiAgentForCocoEntry } from './coco-native-chat-launcher'
 
 export function useFirstRun(agent: CocoAgentEntry, project: boolean) {
@@ -104,12 +104,14 @@ export function CocoFirstRun({
             type="button"
             className="coco-v2-pill-btn"
             onClick={() => {
-              const state = useCocoCodexShellStore.getState()
-              state.setActiveSettingsTab('agents')
-              state.setActiveSection('settings')
+              useAppStore.getState().openSettingsTarget({ pane: 'agents', repoId: null })
             }}
           >
             配置代理与 API Key
+          </button>
+        ) : step === 2 && agent.id === 'gemini' ? (
+          <button type="button" className="coco-v2-pill-btn" onClick={onWeb}>
+            先用 Gemini 网页端
           </button>
         ) : null}
       </div>

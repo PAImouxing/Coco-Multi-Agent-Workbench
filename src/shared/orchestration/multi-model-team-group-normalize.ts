@@ -182,6 +182,17 @@ export function normalizeMultiModelTeamWorkspace(
           ? { executorEffort: rawGroup.executorEffort.trim() }
           : {}),
         memberEmployeeIds: Array.from(new Set(memberIds)),
+        ...(typeof rawGroup.nativeBotGroupId === 'string' && rawGroup.nativeBotGroupId.trim()
+          ? { nativeBotGroupId: rawGroup.nativeBotGroupId.trim() }
+          : {}),
+        ...(rawGroup.chatReplyMode === 'commander' ||
+        rawGroup.chatReplyMode === 'mentions' ||
+        rawGroup.chatReplyMode === 'sequential'
+          ? { chatReplyMode: rawGroup.chatReplyMode }
+          : {}),
+        ...(typeof rawGroup.maxAutoHops === 'number' && Number.isFinite(rawGroup.maxAutoHops)
+          ? { maxAutoHops: Math.min(10, Math.max(1, Math.round(rawGroup.maxAutoHops))) }
+          : {}),
         rules: normalizeTeamGroupRules(rawGroup.rules),
         createdAt: typeof rawGroup.createdAt === 'number' ? rawGroup.createdAt : Date.now()
       })

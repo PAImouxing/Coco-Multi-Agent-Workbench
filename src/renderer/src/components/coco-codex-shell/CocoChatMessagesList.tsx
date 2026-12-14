@@ -10,6 +10,8 @@ export function CocoChatMessagesList(props: {
   canResumeVaultChat: boolean
   resumingVault: boolean
   onResumeVaultChat: () => void
+  onSetupGeminiCli?: () => void
+  onOpenGeminiWeb?: () => void
   onOpenTerminal?: () => void
   onToggleDiff?: () => void
 }): React.JSX.Element {
@@ -19,7 +21,9 @@ export function CocoChatMessagesList(props: {
     fallbackAgent,
     canResumeVaultChat,
     resumingVault,
-    onResumeVaultChat
+    onResumeVaultChat,
+    onSetupGeminiCli,
+    onOpenGeminiWeb
   } = props
 
   if (messages.length === 0) {
@@ -29,6 +33,20 @@ export function CocoChatMessagesList(props: {
           <CocoAgentIcon agent={fallbackAgent} size={44} staysBot botState="idle" />
         </div>
         <h1 className="coco-v2-welcome-heading">你想在 {fallbackAgent.name} 中构建什么？</h1>
+        {fallbackAgent.id === 'gemini' ? (
+          <div className="coco-v2-welcome-actions">
+            {onSetupGeminiCli ? (
+              <button type="button" className="coco-v2-btn-primary" onClick={onSetupGeminiCli}>
+                一键安装并登录 Gemini CLI
+              </button>
+            ) : null}
+            {onOpenGeminiWeb ? (
+              <button type="button" className="coco-v2-pill-btn" onClick={onOpenGeminiWeb}>
+                打开 Gemini 网页端
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </section>
     )
   }

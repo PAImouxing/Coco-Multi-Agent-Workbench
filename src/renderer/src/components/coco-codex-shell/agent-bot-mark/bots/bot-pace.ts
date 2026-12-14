@@ -1,8 +1,8 @@
-// BotMotion's frame grid and its seeded random source.
+// 60 FPS keeps 44px hero breathing/follow smooth on 60–144Hz displays; idle marks still sleep via isAtRest.
 export const BotPace = {
-  lively: 1 / 24,
-  following: 1 / 12,
-  calm: 1 / 6,
+  lively: 1 / 60,
+  following: 1 / 60,
+  calm: 1 / 60,
   slack: 0.004,
   next: (now: number, pace: number) => (Math.floor((now + 0.004) / pace) + 1) * pace,
   frame(time: number, now: number) {

@@ -73,6 +73,14 @@ export function sanitizePersistedHiddenVaultKeys(raw: unknown): string[] {
   return out
 }
 
+export function migratePersistedAgentId(agentId: unknown): string | undefined {
+  if (typeof agentId !== 'string' || !agentId.trim()) {
+    return undefined
+  }
+  const clean = agentId.trim()
+  return clean === 'gemini-web' ? 'gemini' : clean
+}
+
 export function readPersistedState(): Partial<PersistedShellState> {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
@@ -81,7 +89,11 @@ export function readPersistedState(): Partial<PersistedShellState> {
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: JSON.parse output is guarded as non-null object and each field is validated at store init
     const parsed = JSON.parse(raw) as Partial<PersistedShellState>
-    return parsed && typeof parsed === 'object' ? parsed : {}
+    if (!parsed || typeof parsed !== 'object') {
+      return {}
+    }
+    const migratedAgentId = migratePersistedAgentId(parsed.activeAgentId)
+    return migratedAgentId ? { ...parsed, activeAgentId: migratedAgentId } : parsed
   } catch {
     return {}
   }

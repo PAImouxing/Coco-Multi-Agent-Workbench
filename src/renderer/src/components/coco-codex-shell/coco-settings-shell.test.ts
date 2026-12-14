@@ -13,8 +13,10 @@ import {
 } from './coco-codex-shell-store'
 import {
   formatCocoProjectDisplayName,
+  migratePersistedAgentId,
   resolveCocoAgentIdFromDefaultTuiAgent
 } from './coco-codex-shell-persistence'
+import { buildGeminiCliSetupCommand } from './coco-native-chat-launcher'
 import {
   getDefaultWorkspaceDir,
   getLegacyDefaultWorkspaceDir
@@ -42,7 +44,7 @@ describe('Coco v2 极简设置页与纯净外壳锁定（A2 + B1 + C1）', () =>
   })
 
   it('将首次引导默认代理、主目录名称与全新 Windows 默认工作区目录对齐 Coco 规范', () => {
-    const ids = new Set(['claude', 'codex', 'antigravity', 'gemini-web'])
+    const ids = new Set(['claude', 'codex', 'antigravity', 'gemini'])
     expect(resolveCocoAgentIdFromDefaultTuiAgent('codex', ids)).toBe('codex')
     expect(resolveCocoAgentIdFromDefaultTuiAgent('claude-code', ids)).toBe('claude')
     expect(resolveCocoAgentIdFromDefaultTuiAgent('blank', ids)).toBeNull()
@@ -53,6 +55,15 @@ describe('Coco v2 极简设置页与纯净外壳锁定（A2 + B1 + C1）', () =>
     expect(formatCocoProjectDisplayName('coco')).toBe('coco')
 
     expect(getDefaultWorkspaceDir('C:\\Users\\demo')).toBe('C:\\Users\\demo\\coco\\workspaces')
+
+    expect(migratePersistedAgentId('gemini-web')).toBe('gemini')
+    expect(migratePersistedAgentId('codex')).toBe('codex')
+    expect(migratePersistedAgentId('')).toBeUndefined()
+
+    const geminiCmd = buildGeminiCliSetupCommand()
+    expect(geminiCmd).toContain('Get-Command gemini')
+    expect(geminiCmd).toContain('winget install OpenJS.NodeJS.LTS')
+    expect(geminiCmd).toContain('@google/gemini-cli')
     expect(getLegacyDefaultWorkspaceDir('C:\\Users\\demo')).toBe(
       'C:\\Users\\demo\\orca\\workspaces'
     )

@@ -1,36 +1,34 @@
 import React from 'react'
 import type { TeamBotAvatar } from '../../../../shared/orchestration/multi-model-team-groups'
-import { COCO_AGENT_ICON_URLS } from './coco-agent-icon-assets'
 import { PIXEL_BOT_PRESETS, type PixelBotPreset } from './bot-role-presets'
 import { CocoAgentIconById } from './CocoAgentIcons'
 
 export type AiAvatarCatalogItem = {
   id: string
   label: string
-  faviconUrl?: string
 }
 
-const BUILTIN_VECTOR_AI_AVATARS: readonly AiAvatarCatalogItem[] = [
+// Keep only unique icons backed by animated BotMark specs in agent-bot-mark/bots/bot-spec.ts.
+export const COCO_AI_AVATAR_CATALOG: readonly AiAvatarCatalogItem[] = [
   { id: 'claude', label: 'Claude' },
   { id: 'codex', label: 'Codex / OpenAI' },
   { id: 'antigravity', label: 'Antigravity' },
-  { id: 'gemini', label: 'Gemini' }
-]
-
-const REPO_FAVICON_AI_AVATARS: readonly AiAvatarCatalogItem[] = Object.entries(COCO_AGENT_ICON_URLS)
-  .filter(([id, url]) => Boolean(url) && id !== 'antigravity')
-  .map(([id, url]) => ({
-    id,
-    label: id
-      .split('-')
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(' '),
-    faviconUrl: url
-  }))
-
-export const COCO_AI_AVATAR_CATALOG: readonly AiAvatarCatalogItem[] = [
-  ...BUILTIN_VECTOR_AI_AVATARS,
-  ...REPO_FAVICON_AI_AVATARS
+  { id: 'deepseek', label: 'DeepSeek' },
+  { id: 'grok', label: 'Grok' },
+  { id: 'cursor', label: 'Cursor' },
+  { id: 'opencode', label: 'OpenCode' },
+  { id: 'kimi', label: 'Kimi' },
+  { id: 'glm', label: 'GLM' },
+  { id: 'pi', label: 'Pi' },
+  { id: 'copilot', label: 'GitHub Copilot' },
+  { id: 'openclaw', label: 'OpenClaw' },
+  { id: 'hermes', label: 'Hermes' },
+  { id: 'zcode', label: 'ZCode' },
+  { id: 'codebuddy', label: 'CodeBuddy' },
+  { id: 'workbuddy', label: 'WorkBuddy' },
+  { id: 'qwen', label: 'Qwen' },
+  { id: 'qoder', label: 'Qoder' },
+  { id: 'devin', label: 'Devin' }
 ]
 
 const PIXEL_OUTLINE = '#18181b'
@@ -155,8 +153,9 @@ export function CocoBotAvatar(props: {
   agentId?: string
   name?: string
   size?: number
+  staysBot?: boolean
 }): React.JSX.Element {
-  const { avatar, agentId = 'codex', name, size = 16 } = props
+  const { avatar, agentId = 'codex', name, size = 16, staysBot = true } = props
 
   if (avatar?.kind === 'pixel') {
     const preset =
@@ -182,8 +181,17 @@ export function CocoBotAvatar(props: {
   }
 
   if (avatar?.kind === 'ai' && avatar.value) {
-    return <CocoAgentIconById agentId={avatar.value} name={name || avatar.value} size={size} />
+    return (
+      <CocoAgentIconById
+        agentId={avatar.value}
+        name={name || avatar.value}
+        size={size}
+        staysBot={staysBot}
+      />
+    )
   }
 
-  return <CocoAgentIconById agentId={agentId} name={name || agentId} size={size} />
+  return (
+    <CocoAgentIconById agentId={agentId} name={name || agentId} size={size} staysBot={staysBot} />
+  )
 }

@@ -10,6 +10,7 @@ import {
   type CocoRecentSession
 } from './coco-codex-shell-store'
 import {
+  buildGeminiCliSetupCommand,
   normalizeValidHttpUrl,
   buildStructuredLaunchOptions,
   dispatchCustomCliPtyInput,
@@ -253,10 +254,40 @@ export function useCocoShellExecution(params: {
     ]
   )
 
+  const handleSetupGeminiCli = useCallback((): void => {
+    const wtId = resolveEffectiveWorktreeId()
+    if (!wtId) {
+      promptAddRepo('一键安装并登录 Gemini CLI')
+      return
+    }
+    setActiveView('terminal')
+    const tab = createTab(wtId)
+    useAppStore.getState().setActiveTab(tab.id)
+    const cmd = buildGeminiCliSetupCommand()
+    const tryWrite = (attempt: number): void => {
+      const target = (useAppStore.getState().tabsByWorktree[wtId] ?? []).find(
+        (t) => t.id === tab.id
+      )
+      if (target?.ptyId) {
+        window.api.pty.write(target.ptyId, `${cmd}\r`, 'launch')
+        return
+      }
+      if (attempt < 12) {
+        window.setTimeout(() => tryWrite(attempt + 1), 250)
+      }
+    }
+    tryWrite(0)
+    setActiveDrawer('terminal')
+  }, [createTab, promptAddRepo, resolveEffectiveWorktreeId, setActiveDrawer, setActiveView])
+
   const { resumingVault, handleResumeVaultChat } = useCocoVaultResume(
     params,
     resolveEffectiveWorktreeId,
     promptAddRepo
+  )
+  const handleOpenGeminiWeb = useCallback(
+    () => handleOpenPreview('https://gemini.google.com', true),
+    [handleOpenPreview]
   )
   return {
     resumingVault,
@@ -265,6 +296,8 @@ export function useCocoShellExecution(params: {
     handleOpenTerminal,
     handleOpenPreview,
     handleExecuteAgentPrompt,
+    handleSetupGeminiCli,
+    handleOpenGeminiWeb,
     handleResumeVaultChat
   }
 }

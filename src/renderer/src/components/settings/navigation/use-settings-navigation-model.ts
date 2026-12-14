@@ -25,6 +25,17 @@ import { GENERAL_SUB_PAGE_ENTRY_ANCHORS } from '../general/general-setting-ancho
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { translate } from '@/i18n/i18n'
 
+// Coco recommended settings profile: hide unused Orca-only panes while keeping all core, agent, code, network & update settings.
+const COCO_HIDDEN_SETTINGS_SECTION_IDS = new Set([
+  'setup-guide',
+  'voice',
+  'computer-use',
+  'tasks',
+  'floating-workspace',
+  'linear',
+  'experimental'
+])
+
 export function useSettingsNavigationModel(
   model: SettingsStoreModel,
   interactions: SettingsInteractionController
@@ -129,10 +140,12 @@ export function useSettingsNavigationModel(
   ])
   const navSections = useMemo(
     () =>
-      baseNavSections.map((section) => {
-        const installStatus = capabilityInstallStatusBySectionId.get(section.id)
-        return installStatus ? { ...section, installStatus } : section
-      }),
+      baseNavSections
+        .filter((section) => !COCO_HIDDEN_SETTINGS_SECTION_IDS.has(section.id))
+        .map((section) => {
+          const installStatus = capabilityInstallStatusBySectionId.get(section.id)
+          return installStatus ? { ...section, installStatus } : section
+        }),
     [baseNavSections, capabilityInstallStatusBySectionId]
   )
   const navSectionById = useMemo(

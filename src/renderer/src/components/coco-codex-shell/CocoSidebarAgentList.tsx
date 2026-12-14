@@ -79,6 +79,8 @@ export function CocoSidebarAgentList(props: {
                 <span className="coco-v2-item-meta">未安装</span>
               ) : cliInstalled === true ? (
                 <span className="coco-v2-status-dot" data-ready="true" aria-label={statusTitle} />
+              ) : !tuiId ? (
+                <span className="coco-v2-item-meta">官方 CLI</span>
               ) : (
                 <span className="coco-v2-item-meta">检测中</span>
               )}

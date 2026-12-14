@@ -211,11 +211,11 @@ export const BUILTIN_COCO_AGENTS: CocoAgentEntry[] = [
     defaultModel: DEFAULT_MODEL_SENTINEL
   },
   {
-    id: 'gemini-web',
-    name: 'Gemini 网页端',
-    kind: 'web',
+    id: 'gemini',
+    name: 'Gemini',
+    kind: 'cli',
     iconKind: 'gemini',
-    commandOrUrl: 'https://gemini.google.com',
+    commandOrUrl: 'gemini',
     builtIn: true,
     defaultModel: DEFAULT_MODEL_SENTINEL
   }
