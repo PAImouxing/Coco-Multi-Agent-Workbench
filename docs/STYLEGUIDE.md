@@ -1,6 +1,6 @@
 # Orca UI Style Guide
 
-> **Coco 作用域说明**：Coco 仅面向 Windows，全面采用本文档与 `src/renderer/src/assets/main.css` 定义的 Orca 原生视觉设计系统（已废止旧 Codex v2 浅色外壳规范），并在工作台与设置中提供「简洁模式（默认）↔ 专业模式」自由切换（下方 macOS/Linux 条款仅作上游参考）。
+> **Coco 作用域说明**：Coco 仅面向 Windows；v2 极简浅色外壳（`src/renderer/src/components/coco-codex-shell/`）的视觉层级与色板以根目录 [DESIGN.md](../DESIGN.md) 与 `src/renderer/src/assets/coco-codex-shell.css` 为优先，本文档约束宿主共享原语与经典壳组件（下方 macOS/Linux 条款仅作上游参考）。
 
 UI rules for Orca. Token values live in `src/renderer/src/assets/main.css` (canonical); this file documents _roles and rules_, not values.
 

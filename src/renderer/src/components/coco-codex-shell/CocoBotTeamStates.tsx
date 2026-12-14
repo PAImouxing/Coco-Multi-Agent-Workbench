@@ -15,8 +15,6 @@ import {
 import { describeIsolationKind, describePipelineRunStatus } from './coco-bot-team-helper'
 
 export function CocoBotTeamTopbar(props: {
-  pipelines?: BotPipelineDefinition[]
-  onSelectPipeline?: (pipelineId: string) => void
   activePipeline: BotPipelineDefinition | null
   activeRun: PipelineRunRecord | null
   runCount: number
@@ -31,8 +29,6 @@ export function CocoBotTeamTopbar(props: {
   onOpenNewModal: () => void
 }): React.JSX.Element {
   const {
-    pipelines = [],
-    onSelectPipeline,
     activePipeline,
     activeRun,
     runCount,
@@ -62,22 +58,7 @@ export function CocoBotTeamTopbar(props: {
     <header className="coco-v2-bt-topbar">
       <div className="coco-v2-bt-topbar-left">
         <span className="coco-v2-status-dot coco-v2-bt-dot" data-bt-state={dotState} />
-        {pipelines.length > 1 && onSelectPipeline ? (
-          <select
-            aria-label="切换 Bot 团队"
-            value={activePipeline?.id ?? ''}
-            onChange={(event) => onSelectPipeline(event.target.value)}
-            className="h-7 max-w-[200px] rounded-md border border-border bg-background px-2 text-xs font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {pipelines.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span className="coco-v2-bt-topbar-name">{activePipeline?.name || 'Bot 团队'}</span>
-        )}
+        <span className="coco-v2-bt-topbar-name">{activePipeline?.name || 'Bot 团队'}</span>
         <span className="coco-v2-bt-topbar-meta">
           · 固定流程团队 ·{' '}
           {totalUsableModels === 0

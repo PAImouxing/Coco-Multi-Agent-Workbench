@@ -30,11 +30,6 @@ import {
 import { WorkspaceCleanupNavProgress } from '../../workspace-cleanup/removal/run/WorkspaceCleanupNavProgress'
 import { scrollActiveSettingsNavItemIntoView } from './settings-navigation-foundations'
 import { SettingsSearchField, SettingsSearchResultsList } from './SettingsSidebarSearch'
-import { CocoWorkspaceModeSwitch } from './CocoWorkspaceModeSwitch'
-import {
-  filterSettingsNavGroupsForMode,
-  useCocoWorkspaceModeStore
-} from '@/store/coco-workspace-mode'
 
 type NavSection = {
   id: string
@@ -223,11 +218,6 @@ export function SettingsSidebar({
     )
     return () => cancelAnimationFrame(frameId)
   }, [activeSectionId, isSearching, showSetupGuideTopRow, repoSections.length])
-  const workspaceMode = useCocoWorkspaceModeStore((s) => s.mode)
-  const visibleGeneralGroups = useMemo(
-    () => filterSettingsNavGroupsForMode(generalGroups, workspaceMode, activeSectionId),
-    [generalGroups, workspaceMode, activeSectionId]
-  )
   const navItemClassName = (isActive: boolean): string =>
     cn(
       'flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-worktree-sidebar-ring/50',
@@ -247,7 +237,7 @@ export function SettingsSidebar({
     }
   }
   const installStatusClassName =
-    'ml-auto shrink-0 rounded-full border border-annotation-highlight/40 bg-annotation-highlight/10 px-1.5 py-0.5 text-3xs font-medium leading-none text-foreground'
+    'ml-auto shrink-0 rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-700 dark:text-amber-300'
 
   return (
     <aside
@@ -281,8 +271,6 @@ export function SettingsSidebar({
         />
       ) : null}
 
-      {!isSearching ? <CocoWorkspaceModeSwitch /> : null}
-
       {!isSearching && showSetupGuideTopRow ? (
         <div className="border-b border-worktree-sidebar-divider px-3 py-3">
           <SettingsSetupGuideNavRow
@@ -300,7 +288,7 @@ export function SettingsSidebar({
           className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-2.5 py-2.5"
         >
           <div className="space-y-4">
-            {visibleGeneralGroups.map((group) => (
+            {generalGroups.map((group) => (
               <div key={group.id} className="space-y-1">
                 <p
                   className={cn(

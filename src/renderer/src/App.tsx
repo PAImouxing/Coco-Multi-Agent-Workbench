@@ -17,8 +17,7 @@ import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
 import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
-import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
-import { StatusBar } from './components/status-bar/StatusBar'
+import { CocoCodexShell } from './components/coco-codex-shell/CocoCodexShell'
 import { WindowControls } from './app-shell/chrome/WindowControls'
 import {
   MAC_TRAFFIC_LIGHTS_WIDTH,
@@ -133,8 +132,7 @@ function App(): React.JSX.Element {
                   <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
                 )}
                 <SpaceWindowStatePublisher />
-                <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
-                <StatusBar floatingTerminalOpen={floatingWorkspace.open} />
+                <CocoCodexShell layout={layout} floatingWorkspace={floatingWorkspace} />
                 <AppRootSurfaces
                   floatingWorkspace={floatingWorkspace}
                   onboardingGate={onboardingGate}

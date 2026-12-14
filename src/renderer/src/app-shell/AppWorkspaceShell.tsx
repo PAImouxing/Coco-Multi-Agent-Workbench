@@ -20,7 +20,6 @@ import { AppShellLeftColumn } from './chrome/AppShellLeftColumn'
 import { useRailPageFocusRecovery } from './chrome/use-rail-page-focus-recovery'
 import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
-import { useCocoCodexShellStore } from '../components/coco-codex-shell/coco-codex-shell-store'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 
@@ -34,7 +33,7 @@ const WorktreeCreationPanel = lazy(
 const PendingNativeChatCreation = lazy(
   () => import('../components/worktree-creation/PendingNativeChatCreation')
 )
-const CocoUnifiedTasksPage = lazy(() => import('../components/task-page/CocoUnifiedTasksPage'))
+const TaskPage = lazy(() => import('../components/task-page/TaskPage'))
 const AutomationsPage = lazy(() => import('../components/automations/AutomationsPage'))
 const ActivityPrototypePage = lazy(() => import('../components/activity/ActivityPrototypePage'))
 const Settings = lazy(() => import('../components/settings/Settings'))
@@ -44,9 +43,7 @@ const WorkspaceSpacePage = lazy(() => import('../components/workspace-space/Work
 const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
 const PluginsPage = lazy(() => import('../components/plugins/PluginsPage'))
 const MarketplacePage = lazy(() => import('../components/marketplace/MarketplacePage'))
-const CocoCollaborationHubPage = lazy(
-  () => import('../components/team-preset/CocoCollaborationHubPage')
-)
+const MultiModelTeamPage = lazy(() => import('../components/team-preset/MultiModelTeamPage'))
 const HealthCenterPage = lazy(() => import('../components/health-center/HealthCenterPage'))
 const HandToBotFlow = lazy(() =>
   import('../components/bots/hand-to-bot/HandToBotFlow').then((module) => ({
@@ -62,11 +59,6 @@ const BotShareReceiveFlow = lazy(() =>
 const GitHubInstallMount = lazy(() =>
   import('../components/bots/github/GitHubInstallMount').then((module) => ({
     default: module.GitHubInstallMount
-  }))
-)
-const CocoCustomAgentDialog = lazy(() =>
-  import('../components/coco-codex-shell/CocoCustomAgentDialog').then((module) => ({
-    default: module.CocoCustomAgentDialog
   }))
 )
 const Terminal = lazy(() => import('../components/terminal/workbench/Terminal'))
@@ -149,15 +141,6 @@ function HandToBotMount(): React.JSX.Element | null {
   ) : null
 }
 
-function CustomAgentDialogMount(): React.JSX.Element | null {
-  const open = useCocoCodexShellStore((s) => s.customAgentModalOpen)
-  return open ? (
-    <Suspense fallback={null}>
-      <CocoCustomAgentDialog />
-    </Suspense>
-  ) : null
-}
-
 function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
   const { activeView, hasActiveWorktree, activePendingCreationId, creationLayoutActive } = layout
   return (
@@ -165,19 +148,18 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'settings' ? <Settings /> : null}
       {activeView === 'skills' ? <SkillsPage /> : null}
       {activeView === 'artifacts' ? <ArtifactsPage /> : null}
-      {activeView === 'tasks' ? <CocoUnifiedTasksPage /> : null}
+      {activeView === 'tasks' ? <TaskPage /> : null}
       {activeView === 'automations' ? <AutomationsPage /> : null}
       {activeView === 'activity' ? <ActivityPrototypePage /> : null}
       {activeView === 'space' ? <WorkspaceSpacePage /> : null}
       {activeView === 'mobile' ? <MobilePage /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
       {activeView === 'marketplace' ? <MarketplacePage /> : null}
-      {activeView === 'team' ? <CocoCollaborationHubPage /> : null}
+      {activeView === 'team' ? <MultiModelTeamPage /> : null}
       {activeView === 'health' ? <HealthCenterPage /> : null}
       <BotShareReceiveMount />
       <BotTemplatesMount />
       <HandToBotMount />
-      <CustomAgentDialogMount />
       <Suspense fallback={null}>
         <GitHubInstallMount />
       </Suspense>

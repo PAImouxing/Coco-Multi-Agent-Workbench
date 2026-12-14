@@ -36,9 +36,6 @@ export function useCocoBotTeam() {
   const [runs, setRuns] = useState<PipelineRunRecord[]>([])
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [pipelinesLoadState, setPipelinesLoadState] = useState<'loading' | 'ready' | 'error'>(
-    pipelines.length > 0 ? 'ready' : 'loading'
-  )
 
   const customAgentHints = useMemo(() => toPipelineCustomAgentHints(customAgents), [customAgents])
   const defaultProjectDir = repos[0]?.path ?? ''
@@ -59,30 +56,6 @@ export function useCocoBotTeam() {
     }
     return pipelineRuns[0] ?? null
   }, [pipelineRuns, selectedRunId])
-
-  const refreshPipelines = useCallback(async () => {
-    const api = window.api?.pipelines
-    if (!api) {
-      setPipelinesLoadState('ready')
-      return
-    }
-    setPipelinesLoadState((prev) => (prev === 'ready' ? 'ready' : 'loading'))
-    try {
-      const loaded = await api.list()
-      setPipelines(loaded)
-      const currentId = useCocoCodexShellStore.getState().activePipelineId
-      if (loaded.length > 0 && (!currentId || !loaded.some((item) => item.id === currentId))) {
-        setActivePipelineId(loaded[0].id)
-      }
-      setPipelinesLoadState('ready')
-    } catch {
-      setPipelinesLoadState('error')
-    }
-  }, [setActivePipelineId, setPipelines])
-
-  useEffect(() => {
-    void refreshPipelines()
-  }, [refreshPipelines])
 
   const refreshCatalog = useCallback(async () => {
     const api = window.api?.pipelines
@@ -280,8 +253,6 @@ export function useCocoBotTeam() {
 
   return {
     pipelines,
-    pipelinesLoadState,
-    refreshPipelines,
     activePipeline,
     activeRun,
     pipelineRuns,

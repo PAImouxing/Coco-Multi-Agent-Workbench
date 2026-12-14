@@ -9,7 +9,6 @@ import {
   type Modifier
 } from '@dnd-kit/core'
 import { useAppStore } from '@/store/index'
-import { isSimpleWorkspaceMode, useCocoWorkspaceModeStore } from '@/store/coco-workspace-mode'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import SidebarHeader from './chrome/SidebarHeader'
@@ -152,7 +151,6 @@ function Sidebar({
   const fetchAllWorktrees = useAppStore((s) => s.fetchAllWorktrees)
   const activeModal = useAppStore((s) => s.activeModal)
   const statusBarVisible = useAppStore((s) => s.statusBarVisible)
-  const simpleMode = isSimpleWorkspaceMode(useCocoWorkspaceModeStore((s) => s.mode))
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
   const { dropOwnerRef, dropHandlers, affordance } = useSidebarProjectDrop()
   const {
@@ -332,7 +330,7 @@ function Sidebar({
                   {activityInbox && sidebarBody === 'agents' ? null : (
                     <>
                       <SidebarNav />
-                      {!simpleMode ? <SidebarMarketplaceNav /> : null}
+                      <SidebarMarketplaceNav />
                     </>
                   )}
                   {projectsFirst ? [projectsSection, botsSection] : [botsSection, projectsSection]}

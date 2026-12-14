@@ -36,16 +36,14 @@ import { useComposerMenuDismiss } from './CocoComposerMenus'
 
 const MultiModelTeamPage = lazy(() => import('@/components/team-preset/MultiModelTeamPage'))
 
-// 模块级同步去重：切换协作标签卸载组件后，避免对同一 host+group 重复触发自动同步或旧结果覆盖
-const autoSyncedGroupKeys = new Set<string>()
-const inFlightGroupSyncKeys = new Set<string>()
-
 export function CocoTeamRoomView(props: {
   onOpenDiff: () => void
   onOpenTerminal: () => void
 }): React.JSX.Element {
   const { onOpenDiff, onOpenTerminal } = props
   const team = useMultiModelTeamWorkspace()
+  const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
+  const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
   const selectedTeamMemberId = useCocoCodexShellStore((s) => s.selectedTeamMemberId)
   const setSelectedTeamMemberId = useCocoCodexShellStore((s) => s.setSelectedTeamMemberId)
 
@@ -68,6 +66,7 @@ export function CocoTeamRoomView(props: {
     top: number
   } | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const autoSyncedGroupIdsRef = useRef<Set<string>>(new Set())
 
   const activeGroup = team.activeGroup
   const timelineScopeKey = activeGroup
@@ -142,11 +141,6 @@ export function CocoTeamRoomView(props: {
       if (!activeGroup) {
         return
       }
-      const syncKey = `${LOCAL_EXECUTION_HOST_ID}:${activeGroup.id}`
-      if (inFlightGroupSyncKeys.has(syncKey)) {
-        return
-      }
-      inFlightGroupSyncKeys.add(syncKey)
       setRoomSyncing(true)
       setRoomSyncError(null)
       await runWithFinally(
@@ -167,10 +161,7 @@ export function CocoTeamRoomView(props: {
             toast.success(`已就绪原位指挥群聊「${activeGroup.name}」`)
           }
         },
-        () => {
-          inFlightGroupSyncKeys.delete(syncKey)
-          setRoomSyncing(false)
-        }
+        () => setRoomSyncing(false)
       )
     },
     [
@@ -185,21 +176,17 @@ export function CocoTeamRoomView(props: {
   )
 
   useEffect(() => {
-    if (!activeGroup) {
-      return
-    }
-    const syncKey = `${LOCAL_EXECUTION_HOST_ID}:${activeGroup.id}`
     if (
       viewTab !== 'chat' ||
+      !activeGroup ||
       activeNativeGroup ||
       roomSyncing ||
       !readBotsEnabled() ||
-      autoSyncedGroupKeys.has(syncKey) ||
-      inFlightGroupSyncKeys.has(syncKey)
+      autoSyncedGroupIdsRef.current.has(activeGroup.id)
     ) {
       return
     }
-    autoSyncedGroupKeys.add(syncKey)
+    autoSyncedGroupIdsRef.current.add(activeGroup.id)
     void handleSyncInPlaceRoom(true)
   }, [activeGroup, activeNativeGroup, handleSyncInPlaceRoom, roomSyncing, viewTab])
 
@@ -240,7 +227,13 @@ export function CocoTeamRoomView(props: {
 
   const handleWorktreeAction = (worktreeId: string, action: 'chat' | 'terminal' | 'diff'): void => {
     setActiveWorktree(worktreeId)
-    if (action === 'chat' || action === 'terminal') {
+    if (action === 'chat') {
+      setActiveDrawer(null)
+      setActiveSection('chat')
+      return
+    }
+    if (action === 'terminal') {
+      setActiveSection('chat')
       onOpenTerminal()
       return
     }
