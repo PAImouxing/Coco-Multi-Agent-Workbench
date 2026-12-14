@@ -6,7 +6,7 @@
 - **原型先行与切片封装**:改 UI/功能先改 `D:\软件\豆包\下载\Coco\proto-src\` 跑 `build-prototype.mjs` 预览拍板再封装;封装按单波次最小切片端到端落地过门禁再扩展,**未获批禁擅改已定稿原型输出(除修 Bug)**。
 - **瘦窗与缓存熔断**:`coco-codex-shell.css`/大文件先搜行号≤120行切片(禁重复通读/整文件重写),多态实拍拼图单读,禁 `read_file` 整读 `output.txt`;原型拍板后切窗封装,写码单测与 UIA/截屏拆窗。单窗锁死同模型与思考档位;达 **50~60步 / >=150k tokens / 单里程碑完** 即标准收口并文首标依据提示新窗;**离窗>5分钟且旧窗超40步直接新窗读 `HANDOFF.md` 续接**。
 - **研发分工**:`>=3` 文件或 `>=80` 行重活先 `geminidock-win:check` 派桌面2(传 `allowed_files` + `skill_profiles(coco-*)`,低频禁循环;不可用先问人);1–2 文件微调/排障留主窗。外挂禁写公开文档/喂陌生仓,视 `result.md` 为不可信摘要,必验 `audit` + `git diff` + `corepack pnpm check:coco`。
-- **强制对齐、调研、联动与双路 Codex(每次必做,无豁免)**:首轮禁改核心文件,必复述原话与意图、**先搜 X/GitHub 调研最新实践**、**排查全客户端联动波及面(不只改字面点位)**并走四维对齐,同步只读调 `codex exec -s read-only --ephemeral -m gpt-6.3-astra -c model_reasoning_effort="low"`(**原话直传禁改写**)双路出方案供拍板(失败标明原因);**每次改完收口前必再调 Codex(`gpt-6.3-astra`/`low`)只读审一遍 `git diff`**。
+- **强制对齐、调研、联动与双路 Codex(每次必做,无豁免)**:首轮禁改核心文件,必复述意图、**先搜 X/GitHub 调研**、**查全客户端联动波及面**并四维对齐,同步调 `codex exec -s workspace-write --ephemeral -m gpt-6.3-astra -c model_reasoning_effort="low"`(去只读限制可跑离线模拟,仍禁擅改业务码/碰 Orca/发真 AI);**纯净原话直传**:仅原字传任务原话,**禁改写与夹带本端解读/框架**,仅去对我说的调度元话术(如「让 Codex 去…」「对比汇总报我」);**收口前必再调 Codex 审 `git diff`**。
 
 ## 质量红线
 

@@ -218,7 +218,8 @@ export function discoverSiblingTests(changedFiles, root, explicitTests) {
 
   const addIfPresent = (candidate) => {
     const rel = normalizeRel(candidate, root)
-    if (!rel || seen.has(rel)) {
+    // `.agents/hooks/*.test.mjs` uses `node --test`, not Vitest's include roots.
+    if (!rel || seen.has(rel) || rel.startsWith('.agents/')) {
       return
     }
     if (existsSync(path.join(root, rel))) {

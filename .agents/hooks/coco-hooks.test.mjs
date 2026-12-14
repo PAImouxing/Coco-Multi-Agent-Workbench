@@ -188,13 +188,40 @@ test('PostToolUse formats only edited repo .ts/.tsx and Stop enforces matching f
     assert.equal(stillBlocked.decision, 'continue')
     assert.match(stillBlocked.reason, /Codex/)
 
-    // Passing Codex read-only review on same fingerprint allows Stop
+    // Negative test: help/summarize/explain-only/non-diff review must NOT satisfy review gate
+    for (const nonReviewCmd of [
+      'codex exec --help',
+      'codex exec -s workspace-write --ephemeral -m gpt-6.3-astra "summarize README"',
+      'codex exec -s workspace-write --ephemeral -m gpt-6.3-astra "Explain git diff --stat"',
+      'codex exec -s workspace-write --ephemeral -m gpt-6.3-astra "review README"'
+    ]) {
+      handlePostToolUse(
+        {
+          conversationId: 'conv-1',
+          toolCall: {
+            name: 'run_command',
+            args: { CommandLine: nonReviewCmd }
+          }
+        },
+        opts
+      )
+      assert.equal(
+        evaluateStop({ conversationId: 'conv-1', terminationReason: 'NO_TOOL_CALL' }, opts)
+          .decision,
+        'continue'
+      )
+    }
+
+    // Passing Codex diff review (without mandatory read-only flag) on same fingerprint allows Stop
     handlePostToolUse(
       {
         conversationId: 'conv-1',
         toolCall: {
           name: 'run_command',
-          args: { CommandLine: 'codex exec -s read-only --ephemeral -m gpt-6.3-astra -' }
+          args: {
+            CommandLine:
+              'codex exec -s workspace-write --ephemeral -m gpt-6.3-astra "review git diff"'
+          }
         }
       },
       opts

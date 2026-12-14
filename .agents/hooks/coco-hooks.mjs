@@ -218,7 +218,12 @@ export function handlePostToolUse(payload, opts = {}) {
   if (name === 'run_command') {
     const cmd = String(args.CommandLine ?? '')
     const isCheckCoco = /\bcheck:coco\b|coco-silent-gate\.mjs\s+--full/i.test(cmd)
-    const isCodexReview = /\bcodex\s+exec\b[^\r\n]*read-only/i.test(cmd)
+    const isCodexReview =
+      /\bcodex\s+exec\b(?=[^\r\n]*--ephemeral)(?![^\r\n]*(?:--help|--version|\s-h(?:\s|$)|\s-V(?:\s|$)))/i.test(
+        cmd
+      ) &&
+      /(?:\breview\b|审阅|审一下|评审|审\s*diff)/i.test(cmd) &&
+      /(?:git\s+diff|\bdiff\b)/i.test(cmd)
     if (isCheckCoco || isCodexReview) {
       const fp = getFingerprint()
       if (fp) {
@@ -259,7 +264,7 @@ export function evaluateStop(payload, opts = {}) {
     missing.push('全量门禁 `corepack pnpm check:coco`')
   }
   if (!currentFp || conv.lastCodexReviewFp !== currentFp) {
-    missing.push('只读 Codex (`gpt-6.3-astra`/`low`) 审阅 `git diff`')
+    missing.push('Codex (`gpt-6.3-astra`/`low`) 审阅 `git diff`')
   }
 
   if (missing.length === 0) {
