@@ -17,6 +17,9 @@ import {
   launchStructuredChatForCoco,
   resolveTuiAgentForCocoEntry
 } from './coco-native-chat-launcher'
+import { resolveCocoPromptDispatchMode } from './coco-agent-capability-routing'
+
+export { resolveCocoPromptDispatchMode }
 
 export function useCocoShellExecution(params: {
   activeSession: CocoRecentSession | null
@@ -166,7 +169,8 @@ export function useCocoShellExecution(params: {
 
   const handleExecuteAgentPrompt = useCallback(
     (agent: CocoAgentEntry, prompt: string, session: CocoRecentSession | null): void => {
-      if (agent.kind === 'web') {
+      const dispatchMode = resolveCocoPromptDispatchMode(agent)
+      if (dispatchMode === 'web') {
         handleOpenPreview(agent.commandOrUrl || 'https://gemini.google.com', true)
         return
       }
@@ -186,39 +190,7 @@ export function useCocoShellExecution(params: {
         return
       }
       const tuiAgent = resolveTuiAgentForCocoEntry(agent)
-      const launchCustomPty = (): void => {
-        setActiveView('terminal')
-        const existingTabs = useAppStore.getState().tabsByWorktree[wtId] ?? []
-        const boundTab = session?.ptyTabId
-          ? existingTabs.find((t) => t.id === session.ptyTabId)
-          : undefined
-        const tab = boundTab ?? createTab(wtId)
-        if (!boundTab && session) {
-          shellState.bindSessionPtyTab(session.id, tab.id)
-        }
-        useAppStore.getState().setActiveTab(tab.id)
-        dispatchCustomCliPtyInput({
-          getTabs: () =>
-            useAppStore.getState().activeWorktreeId === wtId &&
-            useCocoCodexShellStore.getState().activeSessionId === session.id &&
-            useCocoCodexShellStore.getState().activeAgentId === agent.id
-              ? (useAppStore.getState().tabsByWorktree[wtId] ?? [])
-              : [],
-          tabId: tab.id,
-          agent,
-          prompt,
-          alreadyStarted: Boolean(boundTab && session?.ptyStarted),
-          onDelivered: () => {
-            if (session) {
-              useCocoCodexShellStore.getState().markSessionPtyStarted(session.id)
-            }
-          }
-        })
-        setActiveDrawer('terminal')
-      }
-
-      const preferredSurface = useAppStore.getState().settings?.agentDefaultSurface
-      if (tuiAgent && preferredSurface !== 'terminal') {
+      if (dispatchMode === 'structured-chat' && tuiAgent) {
         setActiveView('terminal')
         const launchOptions = buildStructuredLaunchOptions({
           modelId: shellState.selectedModelByAgent[agent.id],
@@ -237,12 +209,45 @@ export function useCocoShellExecution(params: {
               }
             },
             onOpenNativeSurface: () => setActiveDrawer(null),
-            onFallbackTerminal: launchCustomPty
+            onFallbackTerminal: (reason) => {
+              // 受支持的原生结构化代理禁止静默退回 PowerShell 敲无头命令
+              setActiveDrawer(null)
+              toast.error(
+                reason || `${agent.name} 原生对话暂未就绪，请检查 CLI 安装、登录态或网络代理后重试`
+              )
+            }
           }
         })
         return
       }
-      launchCustomPty()
+      setActiveView('terminal')
+      const existingTabs = useAppStore.getState().tabsByWorktree[wtId] ?? []
+      const boundTab = session?.ptyTabId
+        ? existingTabs.find((t) => t.id === session.ptyTabId)
+        : undefined
+      const tab = boundTab ?? createTab(wtId)
+      if (!boundTab && session) {
+        shellState.bindSessionPtyTab(session.id, tab.id)
+      }
+      useAppStore.getState().setActiveTab(tab.id)
+      dispatchCustomCliPtyInput({
+        getTabs: () =>
+          useAppStore.getState().activeWorktreeId === wtId &&
+          useCocoCodexShellStore.getState().activeSessionId === session.id &&
+          useCocoCodexShellStore.getState().activeAgentId === agent.id
+            ? (useAppStore.getState().tabsByWorktree[wtId] ?? [])
+            : [],
+        tabId: tab.id,
+        agent,
+        prompt,
+        alreadyStarted: Boolean(boundTab && session?.ptyStarted),
+        onDelivered: () => {
+          if (session) {
+            useCocoCodexShellStore.getState().markSessionPtyStarted(session.id)
+          }
+        }
+      })
+      setActiveDrawer('terminal')
     },
     [
       handleOpenPreview,

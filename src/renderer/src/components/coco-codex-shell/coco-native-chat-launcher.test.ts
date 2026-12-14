@@ -1,15 +1,65 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+type MockTab = {
+  id: string
+  contentType: string
+  agentSessionAgent?: string
+  entityId?: string
+}
+
+const mockStoreState: {
+  unifiedTabsByWorktree: Record<string, MockTab[]>
+  settings: { agentDefaultSurface: 'chat' | 'terminal' }
+  listeners: Set<(state: { unifiedTabsByWorktree: Record<string, MockTab[]> }) => void>
+} = {
+  unifiedTabsByWorktree: {},
+  settings: { agentDefaultSurface: 'terminal' },
+  listeners: new Set()
+}
+
+const launchAgentInNewTabWithOutcomeMock = vi.fn()
+
+vi.mock('@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab', () => ({
+  launchAgentInNewTabWithOutcome: (...args: unknown[]) =>
+    launchAgentInNewTabWithOutcomeMock(...args)
+}))
+
+vi.mock('@/components/native-chat/composer/focus/native-chat-composer-focus-intent', () => ({
+  captureNativeChatComposerFocusIntent: () => ({ kind: 'none' })
+}))
+
+vi.mock('@/store/index', () => ({
+  useAppStore: {
+    getState: () => ({
+      unifiedTabsByWorktree: mockStoreState.unifiedTabsByWorktree,
+      settings: mockStoreState.settings
+    }),
+    subscribe: (
+      listener: (state: { unifiedTabsByWorktree: Record<string, MockTab[]> }) => void
+    ) => {
+      mockStoreState.listeners.add(listener)
+      return () => {
+        mockStoreState.listeners.delete(listener)
+      }
+    }
+  }
+}))
+
 import {
   buildStructuredLaunchOptions,
   dispatchCustomCliPtyInput,
   formatPromptWithAttachments,
+  isStructuredChatCapableAgent,
+  launchStructuredChatForCoco,
   normalizeValidHttpUrl,
   resolveAttachedFileEntry,
   resolveTuiAgentForCocoEntry
 } from './coco-native-chat-launcher'
+import { resolveCocoPromptDispatchMode } from './use-coco-shell-execution'
 import {
   BUILTIN_COCO_AGENTS,
   DEFAULT_MODEL_SENTINEL,
+  getAllCocoAgents,
   sanitizePersistedCustomAgents,
   type CocoAgentEntry
 } from './coco-codex-shell-types'
@@ -41,7 +91,7 @@ describe('coco-native-chat-launcher invariants', () => {
     expect(resolveTuiAgentForCocoEntry(BUILTIN_COCO_AGENTS[0])).toBe('claude')
     expect(resolveTuiAgentForCocoEntry(BUILTIN_COCO_AGENTS[1])).toBe('codex')
     expect(resolveTuiAgentForCocoEntry(BUILTIN_COCO_AGENTS[2])).toBe('antigravity')
-    expect(resolveTuiAgentForCocoEntry(BUILTIN_COCO_AGENTS[3])).toBeNull()
+    expect(resolveTuiAgentForCocoEntry(BUILTIN_COCO_AGENTS[3])).toBe('gemini')
 
     const customKimi: CocoAgentEntry = {
       id: 'custom-1',
@@ -135,5 +185,175 @@ describe('coco-native-chat-launcher invariants', () => {
     expect(sanitized).toHaveLength(2)
     expect(sanitized[0]?.kind).toBe('cli')
     expect(sanitized[1]?.kind).toBe('web')
+  })
+})
+
+describe('launchStructuredChatForCoco routing and tab binding', () => {
+  afterEach(() => {
+    launchAgentInNewTabWithOutcomeMock.mockReset()
+    mockStoreState.unifiedTabsByWorktree = {}
+    mockStoreState.listeners.clear()
+  })
+
+  it('omits requestedSurface and binds new host-published agent tab immediately via store subscribe', () => {
+    mockStoreState.unifiedTabsByWorktree = {
+      wt1: [{ id: 'old-tab', contentType: 'agent-session', agentSessionAgent: 'codex' }]
+    }
+    launchAgentInNewTabWithOutcomeMock.mockReturnValue({
+      surface: { kind: 'host-published' },
+      pasteDraftAfterLaunch: false,
+      structuredSettlement: new Promise(() => {})
+    })
+    const onBindNativeTab = vi.fn()
+    const onOpenNativeSurface = vi.fn()
+    const onFallbackTerminal = vi.fn()
+
+    const res = launchStructuredChatForCoco({
+      tuiAgent: 'codex',
+      worktreeId: 'wt1',
+      prompt: 'hello',
+      launchOptions: { effort: 'medium', permissionMode: 'ask' },
+      callbacks: { onBindNativeTab, onOpenNativeSurface, onFallbackTerminal }
+    })
+
+    expect(res).toEqual({ started: true, surfaceKind: 'host-published' })
+    const callArg: unknown = launchAgentInNewTabWithOutcomeMock.mock.calls[0]?.[0]
+    expect(callArg).toMatchObject({ preferredSurface: 'chat' })
+    expect(callArg).not.toHaveProperty('requestedSurface')
+    expect(onOpenNativeSurface).toHaveBeenCalledTimes(1)
+    expect(onBindNativeTab).not.toHaveBeenCalled()
+    expect(mockStoreState.listeners.size).toBe(1)
+
+    mockStoreState.unifiedTabsByWorktree = {
+      wt1: [
+        { id: 'old-tab', contentType: 'agent-session', agentSessionAgent: 'codex' },
+        {
+          id: 'new-tab',
+          contentType: 'agent-session',
+          agentSessionAgent: 'codex',
+          entityId: 'sess-1'
+        }
+      ]
+    }
+    for (const listener of Array.from(mockStoreState.listeners)) {
+      listener({ unifiedTabsByWorktree: mockStoreState.unifiedTabsByWorktree })
+    }
+
+    expect(onBindNativeTab).toHaveBeenCalledTimes(1)
+    expect(onBindNativeTab).toHaveBeenCalledWith('new-tab')
+    expect(mockStoreState.listeners.size).toBe(0)
+    expect(onFallbackTerminal).not.toHaveBeenCalled()
+  })
+
+  it('reports error via onFallbackTerminal when surface falls back to local-terminal', () => {
+    launchAgentInNewTabWithOutcomeMock.mockReturnValue({
+      surface: { kind: 'local-terminal', tabId: 'term-1' },
+      pasteDraftAfterLaunch: false
+    })
+    const onBindNativeTab = vi.fn()
+    const onOpenNativeSurface = vi.fn()
+    const onFallbackTerminal = vi.fn()
+
+    const res = launchStructuredChatForCoco({
+      tuiAgent: 'antigravity',
+      worktreeId: 'wt1',
+      prompt: 'hi',
+      launchOptions: {},
+      callbacks: { onBindNativeTab, onOpenNativeSurface, onFallbackTerminal }
+    })
+
+    expect(res).toEqual({ started: true, surfaceKind: 'local-terminal' })
+    expect(onOpenNativeSurface).not.toHaveBeenCalled()
+    expect(onFallbackTerminal).toHaveBeenCalledWith(
+      '当前代理原生对话未就绪，请检查 CLI 安装或登录状态'
+    )
+  })
+
+  it('cleans up subscription and notifies fallback when host-published settlement fails', async () => {
+    launchAgentInNewTabWithOutcomeMock.mockReturnValue({
+      surface: { kind: 'host-published' },
+      pasteDraftAfterLaunch: false,
+      structuredSettlement: Promise.resolve({
+        kind: 'failed',
+        error: new Error('CLI 未登录')
+      })
+    })
+    const onBindNativeTab = vi.fn()
+    const onOpenNativeSurface = vi.fn()
+    const onFallbackTerminal = vi.fn()
+
+    launchStructuredChatForCoco({
+      tuiAgent: 'gemini',
+      worktreeId: 'wt1',
+      prompt: 'hi',
+      launchOptions: {},
+      callbacks: { onBindNativeTab, onOpenNativeSurface, onFallbackTerminal }
+    })
+    await Promise.resolve()
+
+    expect(mockStoreState.listeners.size).toBe(0)
+    expect(onFallbackTerminal).toHaveBeenCalledWith('CLI 未登录')
+  })
+})
+
+describe('45-agent dispatch capability & sidebar catalog sync regressions', () => {
+  const makeCliAgent = (id: string, commandOrUrl = id): CocoAgentEntry => ({
+    id,
+    name: id,
+    kind: 'cli',
+    iconKind: 'custom',
+    commandOrUrl,
+    builtIn: true,
+    defaultModel: DEFAULT_MODEL_SENTINEL
+  })
+
+  it('routes structured-chat agents to structured-chat even when agentDefaultSurface is terminal', () => {
+    mockStoreState.settings = { agentDefaultSurface: 'terminal' }
+    const structuredIds = [
+      'antigravity',
+      'codex',
+      'claude',
+      'gemini',
+      'grok',
+      'opencode',
+      'copilot',
+      'mimo-code'
+    ] as const
+    for (const id of structuredIds) {
+      expect(isStructuredChatCapableAgent(id)).toBe(true)
+      expect(resolveCocoPromptDispatchMode(makeCliAgent(id))).toBe('structured-chat')
+    }
+  })
+
+  it('routes CLI-only agents to terminal-pty and web agents to web', () => {
+    for (const id of ['trae', 'ante', 'muse'] as const) {
+      expect(isStructuredChatCapableAgent(id)).toBe(false)
+      expect(resolveCocoPromptDispatchMode(makeCliAgent(id))).toBe('terminal-pty')
+    }
+    const webAgent: CocoAgentEntry = {
+      id: 'web-gemini',
+      name: 'Gemini Web',
+      kind: 'web',
+      iconKind: 'custom',
+      commandOrUrl: 'https://gemini.google.com',
+      builtIn: false,
+      defaultModel: DEFAULT_MODEL_SENTINEL
+    }
+    expect(resolveCocoPromptDispatchMode(webAgent)).toBe('web')
+  })
+
+  it('includes detected enabled TUI agents, excludes disabled ones, and keeps 4 builtins on clean Windows', () => {
+    const clean = getAllCocoAgents([], {}, [])
+    expect(clean.map((a) => a.id)).toEqual(['claude', 'codex', 'antigravity', 'gemini'])
+
+    const synced = getAllCocoAgents([], { grok: true, trae: true }, ['trae'])
+    expect(synced.map((a) => a.id)).toContain('grok')
+    expect(synced.map((a) => a.id)).not.toContain('trae')
+    expect(synced.slice(0, 4).map((a) => a.id)).toEqual([
+      'claude',
+      'codex',
+      'antigravity',
+      'gemini'
+    ])
   })
 })

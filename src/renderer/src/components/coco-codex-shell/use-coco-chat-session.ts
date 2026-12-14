@@ -1,6 +1,7 @@
 import { useRef, useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { getAllCocoAgents, useCocoCodexShellStore } from './coco-codex-shell-store'
+import { collectDetectedCocoAgents } from './coco-codex-shell-types'
 import {
   hasPersistedActiveAgentId,
   resolveCocoAgentIdFromDefaultTuiAgent
@@ -22,9 +23,20 @@ export function useCocoChatSession() {
   const messagesBySession = useCocoCodexShellStore((s) => s.messagesBySession)
   const setVaultSessions = useCocoCodexShellStore((s) => s.setVaultSessions)
   const defaultTuiAgent = useAppStore((s) => s.settings?.defaultTuiAgent)
+  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
+  const localDetectedAgentIdsByContext = useAppStore((s) => s.localDetectedAgentIdsByContext)
+  const disabledTuiAgents = useAppStore((s) => s.settings?.disabledTuiAgents)
+  const ensureNativeDetectedAgents = useAppStore((s) => s.ensureNativeDetectedAgents)
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
   const onboardingAgentSyncedRef = useRef(hasPersistedActiveAgentId())
-  const allAgents = useMemo(() => getAllCocoAgents(customAgents), [customAgents])
+  const detectedAgents = useMemo(
+    () => collectDetectedCocoAgents(detectedAgentIds, localDetectedAgentIdsByContext),
+    [detectedAgentIds, localDetectedAgentIdsByContext]
+  )
+  const allAgents = useMemo(
+    () => getAllCocoAgents(customAgents, detectedAgents, disabledTuiAgents),
+    [customAgents, detectedAgents, disabledTuiAgents]
+  )
   const agentMap = useMemo(() => new Map(allAgents.map((a) => [a.id, a])), [allAgents])
   const currentAgent = useMemo(
     () => allAgents.find((a) => a.id === activeAgentId) ?? allAgents[0],
@@ -74,6 +86,9 @@ export function useCocoChatSession() {
         void fetchRateLimits()
       }
     }, 1200)
+    void ensureNativeDetectedAgents?.().catch(() => {
+      // 首次探测失败时静默保留 4 核心代理
+    })
     void window.api.aiVault
       .listSessions()
       .then((res) => {
@@ -88,7 +103,7 @@ export function useCocoChatSession() {
       cancelled = true
       window.clearTimeout(rateLimitTimer)
     }
-  }, [fetchRateLimits, setVaultSessions])
+  }, [ensureNativeDetectedAgents, fetchRateLimits, setVaultSessions])
 
   useEffect(() => {
     if (onboardingAgentSyncedRef.current || !defaultTuiAgent) {

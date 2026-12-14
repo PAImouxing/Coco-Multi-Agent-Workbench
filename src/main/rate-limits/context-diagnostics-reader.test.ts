@@ -245,4 +245,163 @@ describe('readLocalContextDiagnostics', () => {
       fs.rmSync(emptyDir, { recursive: true, force: true })
     }
   })
+
+  it('aligns with agy-dart v1.21.25 stats: prevents double counting, excludes dedup_bypass, computes breakdown & unrecordedSources', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coco-ctx-v12125-'))
+    try {
+      const dbPath = path.join(tmpDir, 'context.db')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node:sqlite is a built-in Node runtime module exposing DatabaseSync.
+      const { DatabaseSync } = (await import('node:sqlite')) as {
+        DatabaseSync: new (location: string) => {
+          exec: (sql: string) => void
+          close: () => void
+        }
+      }
+      const db = new DatabaseSync(dbPath)
+      db.exec(`
+        CREATE TABLE events (
+          session_id TEXT,
+          kind TEXT,
+          key TEXT,
+          tool TEXT,
+          source_id INTEGER,
+          sandbox_bytes INTEGER,
+          bytes INTEGER,
+          returned_bytes INTEGER
+        );
+        CREATE TABLE ghost_interceptions (
+          session_id TEXT,
+          file_size INTEGER,
+          recall_bytes INTEGER
+        );
+        CREATE TABLE sources (
+          id INTEGER PRIMARY KEY,
+          session_id TEXT,
+          kind TEXT,
+          bytes_total INTEGER,
+          chunk_count INTEGER
+        );
+        CREATE TABLE chunks (session_id TEXT);
+
+        -- cli_filter: max(20000, 0, 2000) = 20000, ret = 2000, kept = 18000
+        INSERT INTO events VALUES ('conv-1', 'cli_filter', '', 'run_cmd', NULL, 20000, 0, 2000);
+        -- dedup normal: max(0, 12000, 500) = 12000, ret = 500, kept = 11500
+        INSERT INTO events VALUES ('conv-1', 'dedup', 'file:/a.ts', 'read', NULL, 0, 12000, 500);
+        -- dedup modified_diff: max(0, 8000, 1000) = 8000, ret = 1000, kept = 7000
+        INSERT INTO events VALUES ('conv-1', 'dedup', 'modified_diff', 'read', NULL, 0, 8000, 1000);
+        -- dedup_bypass: MUST be excluded from totals and readDedups
+        INSERT INTO events VALUES ('conv-1', 'dedup', 'dedup_bypass', 'read', NULL, 0, 50000, 50000);
+        -- fast_slice: max(0, 10000, 1000) = 10000, ret = 1000, kept = 9000
+        INSERT INTO events VALUES ('conv-1', 'fast_slice', '', 'slice', NULL, 0, 10000, 1000);
+        -- interception in events: max(0, 60000, 4000) = 60000, ret = 4000, kept = 56000
+        INSERT INTO events VALUES ('conv-1', 'interception', '', 'ghost', NULL, 0, 60000, 4000);
+        -- ctx_index recording source id=1 so source id=1 is NOT double-counted in unrecordedSources
+        INSERT INTO events VALUES ('conv-1', 'index', '', 'ctx_index', 1, 0, 0, 0);
+
+        -- Matching ghost_interceptions row MUST NOT be added again because events already has kind='interception'
+        INSERT INTO ghost_interceptions VALUES ('conv-1', 60000, 4000);
+
+        -- sources: id=1 recorded by ctx_index (ignored for unrecorded); id=2 unrecorded file (5000 bytes added); id=3 exec (excluded kind)
+        INSERT INTO sources VALUES (1, 'conv-1', 'file', 30000, 10);
+        INSERT INTO sources VALUES (2, 'conv-1', 'file', 5000, 4);
+        INSERT INTO sources VALUES (3, 'conv-1', 'exec', 9000, 2);
+      `)
+      db.close()
+
+      const snap = await readLocalContextDiagnostics(
+        { scope: 'current', sessionIds: ['conv-1'] },
+        Date.now(),
+        tmpDir
+      )
+      expect(snap.agyDartInstalled).toBe(true)
+      // rawBytes = 20000 + 12000 + 8000 + 10000 + 60000 + 5000 (unrecorded source id=2) = 115000
+      expect(snap.savings?.rawBytes).toBe(115_000)
+      // returnedBytes = 2000 + 500 + 1000 + 1000 + 4000 = 8500
+      expect(snap.savings?.returnedBytes).toBe(8_500)
+      expect(snap.savings?.savedBytes).toBe(106_500)
+      expect(snap.savings?.indexedSources).toBe(3)
+      expect(snap.savings?.indexedChunks).toBe(16)
+      expect(snap.savings?.interceptionsCount).toBe(1)
+      expect(snap.savings?.breakdown).toEqual({
+        cliFilters: 1,
+        readDedups: 1,
+        diffReads: 1,
+        fastTools: 1,
+        interceptions: 1
+      })
+      expect(snap.storage?.cutoffKb).toBe(45)
+      expect(snap.storage?.watchdogEnabled).toBe(true)
+      expect(snap.storage?.watchdogLockedByConfig).toBe(false)
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  it('toggles watchdog in meta, reads cutoffKb, and enforces AGY_DART_STALL_WATCHDOG env lock', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coco-ctx-watchdog-'))
+    const prevWatchdogEnv = process.env.AGY_DART_STALL_WATCHDOG
+    delete process.env.AGY_DART_STALL_WATCHDOG
+    try {
+      const dbPath = path.join(tmpDir, 'context.db')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node:sqlite is a built-in Node runtime module exposing DatabaseSync.
+      const { DatabaseSync } = (await import('node:sqlite')) as {
+        DatabaseSync: new (location: string) => {
+          exec: (sql: string) => void
+          prepare: (sql: string) => { get: (...args: string[]) => { value?: string } | undefined }
+          close: () => void
+        }
+      }
+      const db = new DatabaseSync(dbPath)
+      db.exec(`
+        CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE events (session_id TEXT, sandbox_bytes INTEGER, returned_bytes INTEGER);
+        CREATE TABLE ghost_interceptions (session_id TEXT, file_size INTEGER, recall_bytes INTEGER);
+        CREATE TABLE chunks (session_id TEXT);
+        CREATE TABLE sources (session_id TEXT);
+        INSERT INTO meta VALUES ('cutoff:global', '61440');
+      `)
+      db.close()
+
+      const offRes = await toggleLocalContextGuardrail(
+        { guardrail: 'watchdog', enabled: false, scope: 'current', sessionId: 'conv-1' },
+        tmpDir
+      )
+      expect(offRes.ok).toBe(true)
+      expect(offRes.scope).toBe('global')
+      expect(offRes.enabled).toBe(false)
+
+      const snapOff = await readLocalContextDiagnostics(
+        { scope: 'current', sessionIds: ['conv-1'] },
+        Date.now(),
+        tmpDir
+      )
+      expect(snapOff.storage?.watchdogEnabled).toBe(false)
+      expect(snapOff.storage?.watchdogLockedByConfig).toBe(false)
+      expect(snapOff.storage?.cutoffKb).toBe(60)
+
+      // Env lock overrides meta and rejects toggle
+      process.env.AGY_DART_STALL_WATCHDOG = '1'
+      const lockedSnap = await readLocalContextDiagnostics(
+        { scope: 'current', sessionIds: ['conv-1'] },
+        Date.now(),
+        tmpDir
+      )
+      expect(lockedSnap.storage?.watchdogEnabled).toBe(true)
+      expect(lockedSnap.storage?.watchdogLockedByConfig).toBe(true)
+
+      const blocked = await toggleLocalContextGuardrail(
+        { guardrail: 'watchdog', enabled: false, scope: 'global' },
+        tmpDir
+      )
+      expect(blocked.ok).toBe(false)
+      expect(blocked.error).toContain('AGY_DART_STALL_WATCHDOG')
+    } finally {
+      if (prevWatchdogEnv === undefined) {
+        delete process.env.AGY_DART_STALL_WATCHDOG
+      } else {
+        process.env.AGY_DART_STALL_WATCHDOG = prevWatchdogEnv
+      }
+      fs.rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
 })

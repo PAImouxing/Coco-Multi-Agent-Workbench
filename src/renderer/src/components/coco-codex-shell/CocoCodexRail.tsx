@@ -16,13 +16,9 @@ import {
   useCocoCodexShellStore,
   type CocoShellSection
 } from './coco-codex-shell-store'
+import { collectDetectedCocoAgents } from './coco-codex-shell-types'
 import { resolveCocoAgentQuota } from './coco-codex-quota-helper'
-import {
-  CocoQuotaPopoverContent,
-  useCocoQuotaActions,
-  type CocoQuotaPopoverTab
-} from './CocoQuotaPopoverContent'
-import { useCocoContextDiagnostics } from './use-coco-context-diagnostics'
+import { CocoQuotaPopoverContent, useCocoQuotaActions } from './CocoQuotaPopoverContent'
 
 type RailPopoverKind = 'usage' | 'account' | null
 
@@ -38,9 +34,11 @@ export function CocoCodexRail(): React.JSX.Element {
 
   const rateLimits = useAppStore((s) => s.rateLimits)
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
+  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
+  const localDetectedAgentIdsByContext = useAppStore((s) => s.localDetectedAgentIdsByContext)
+  const disabledTuiAgents = useAppStore((s) => s.settings?.disabledTuiAgents)
 
   const [openPopover, setOpenPopover] = useState<RailPopoverKind>(null)
-  const [usageTab, setUsageTab] = useState<CocoQuotaPopoverTab>('quota')
   const [appVersion, setAppVersion] = useState('')
   const popoverRef = useRef<HTMLDivElement | null>(null)
 
@@ -61,7 +59,14 @@ export function CocoCodexRail(): React.JSX.Element {
     }
   }, [])
 
-  const allAgents = useMemo(() => getAllCocoAgents(customAgents), [customAgents])
+  const detectedAgents = useMemo(
+    () => collectDetectedCocoAgents(detectedAgentIds, localDetectedAgentIdsByContext),
+    [detectedAgentIds, localDetectedAgentIdsByContext]
+  )
+  const allAgents = useMemo(
+    () => getAllCocoAgents(customAgents, detectedAgents, disabledTuiAgents),
+    [customAgents, detectedAgents, disabledTuiAgents]
+  )
   const currentAgent = useMemo(
     () => allAgents.find((a) => a.id === activeAgentId) ?? allAgents[0],
     [allAgents, activeAgentId]
@@ -118,10 +123,6 @@ export function CocoCodexRail(): React.JSX.Element {
   }
 
   const { refreshing, refreshQuota, openAgentSettings } = useCocoQuotaActions(currentAgent.id)
-  const contextDiagnostics = useCocoContextDiagnostics({
-    agentId: currentAgent.id,
-    popoverOpen: openPopover === 'usage'
-  })
 
   const handleToggleUsage = (): void => {
     const next = openPopover === 'usage' ? null : 'usage'
@@ -201,8 +202,8 @@ export function CocoCodexRail(): React.JSX.Element {
           type="button"
           className="coco-v2-rail-btn"
           data-active={openPopover === 'usage' ? 'true' : 'false'}
-          data-tooltip={openPopover === 'usage' ? undefined : `${currentAgent.name} 额度与上下文`}
-          aria-label="当前代理额度与上下文"
+          data-tooltip={openPopover === 'usage' ? undefined : `${currentAgent.name} 额度`}
+          aria-label="当前代理额度"
           aria-expanded={openPopover === 'usage'}
           onClick={handleToggleUsage}
         >
@@ -227,14 +228,12 @@ export function CocoCodexRail(): React.JSX.Element {
           className="coco-v2-popover"
           style={{ left: 56, bottom: 54, width: 340 }}
           role="dialog"
-          aria-label="当前代理额度与上下文诊断"
+          aria-label="当前代理额度"
         >
           <CocoQuotaPopoverContent
             agent={currentAgent}
             usageInfo={usageInfo}
-            contextDiagnostics={contextDiagnostics}
-            activeTab={usageTab}
-            onTabChange={setUsageTab}
+            activeTab="quota"
             refreshing={refreshing}
             onRefresh={() => void refreshQuota()}
             onOpenAgentSettings={() => {

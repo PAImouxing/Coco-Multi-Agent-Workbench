@@ -1,5 +1,6 @@
 import React from 'react'
 import { MessageSquareText } from 'lucide-react'
+import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import type { CocoAgentEntry, CocoChatMessage } from './coco-codex-shell-store'
 
@@ -25,6 +26,8 @@ export function CocoChatMessagesList(props: {
     onSetupGeminiCli,
     onOpenGeminiWeb
   } = props
+  const { detectedIds } = useDetectedAgents({ kind: 'local' })
+  const geminiInstalled = detectedIds?.includes('gemini') ?? false
 
   if (messages.length === 0) {
     return (
@@ -33,7 +36,7 @@ export function CocoChatMessagesList(props: {
           <CocoAgentIcon agent={fallbackAgent} size={44} staysBot botState="idle" />
         </div>
         <h1 className="coco-v2-welcome-heading">你想在 {fallbackAgent.name} 中构建什么？</h1>
-        {fallbackAgent.id === 'gemini' ? (
+        {fallbackAgent.id === 'gemini' && !geminiInstalled ? (
           <div className="coco-v2-welcome-actions">
             {onSetupGeminiCli ? (
               <button type="button" className="coco-v2-btn-primary" onClick={onSetupGeminiCli}>

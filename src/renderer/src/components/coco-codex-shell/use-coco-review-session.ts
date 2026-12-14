@@ -66,26 +66,30 @@ export function useCocoReviewSession(
 
   const [preparing, setPreparing] = useState(false)
   const [repairReply, setRepairReply] = useState(false)
+  const resetTurnState = useCallback(() => {
+    setActiveRecord(null)
+    setTargetPayload(null)
+    setAutoRepairTriggeredId(null)
+    setRepairReply(false)
+    setPreparing(false)
+    autoRepairRoundsUsedRef.current = 0
+    nextTurnIsAutoRepairRef.current = false
+    lastAutoRepairReviewIdRef.current = null
+    activeRecordRef.current = null
+  }, [setTargetPayload])
   useLayoutEffect(() => {
     currentScope.current = scope
     if (turn.current?.key !== scope) {
       turn.current = null
     }
     setStartError(null)
-    setTargetPayload(null)
     setCustomSnippet('')
-    setActiveRecord(null)
-    setAutoRepairTriggeredId(null)
-    setRepairReply(false)
-    setPreparing(false)
-    nextTurnIsAutoRepairRef.current = false
-    lastAutoRepairReviewIdRef.current = null
-    activeRecordRef.current = null
+    resetTurnState()
     handledAutoEventIdsRef.current.clear()
     return () => {
       currentScope.current = ''
     }
-  }, [scope, setTargetPayload, setCustomSnippet])
+  }, [scope, resetTurnState, setCustomSnippet])
   useEffect(() => {
     const api = window.api?.pipelines
     if (!api?.listCrossModelReviews) {
@@ -197,24 +201,24 @@ export function useCocoReviewSession(
 
   const handleUserTurnSent = useCallback(
     (id: string, baselineId: string, prompt: string) => {
-      turn.current = {
-        key: JSON.stringify([params.worktreeId, id, authorAgentId]),
-        baselineId,
-        prompt,
-        guard: guardModeRef.current
+      const key = JSON.stringify([params.worktreeId, id, authorAgentId])
+      const existing = turn.current
+      // 后台异步回填 beginReviewTurn 基线时仅就地更新 baselineId，不覆盖已到达的回复或取消复核
+      if (
+        existing &&
+        existing.key === key &&
+        existing.prompt === prompt &&
+        existing.baselineId === 'pending' &&
+        baselineId !== 'pending'
+      ) {
+        turn.current = { ...existing, baselineId }
+        return
       }
-      setPreparing(false)
-      autoRepairRoundsUsedRef.current = 0
-      nextTurnIsAutoRepairRef.current = false
-      lastAutoRepairReviewIdRef.current = null
-      activeRecordRef.current = null
-      setActiveRecord(null)
-      setTargetPayload(null)
-      setAutoRepairTriggeredId(null)
-      setRepairReply(false)
+      turn.current = { key, baselineId, prompt, guard: guardModeRef.current }
+      resetTurnState()
       void window.api.pipelines?.cancelCrossModelReviewByScope({ workDir, sessionKey: id })
     },
-    [params.worktreeId, authorAgentId, workDir, setTargetPayload]
+    [params.worktreeId, authorAgentId, workDir, resetTurnState]
   )
 
   const claimAssistantTurn = useCallback(

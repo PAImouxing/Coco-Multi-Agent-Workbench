@@ -1,4 +1,5 @@
 import { removeAppImageRuntimeEnv } from '../pty/shell-startup/appimage-terminal-env'
+import { applyWindowsSystemProxyFallback } from './windows-system-proxy'
 
 export type ProviderProcessLaunch = {
   command: string
@@ -20,5 +21,7 @@ export function resolveProviderChildEnv(
   for (const key of launch.envToDelete ?? []) {
     delete childEnv[key]
   }
+  // 桌面快捷方式启动时继承不到终端代理变量，兜底透传已缓存的 Windows 系统代理
+  applyWindowsSystemProxyFallback(childEnv)
   return childEnv
 }

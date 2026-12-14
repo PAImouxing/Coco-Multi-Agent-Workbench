@@ -330,6 +330,57 @@ describe('coco-codex-quota-helper', () => {
     const chip = buildComposerContextChip({ overview: merged, diagnostics: null })
     expect(chip.label).toBe('上下文 32%')
     expect(chip.tone).toBe('warn')
+
+    // Live context overrides over-window offline cumulative total while preserving cumulativeTokens
+    const overWindowOffline = buildActiveSessionContextOverview(
+      [
+        {
+          sessionId: 'codex-1',
+          agent: 'codex',
+          model: 'gpt-5.3-codex',
+          totalTokens: 2_610_000,
+          messageCount: 30,
+          updatedAt: new Date(NOW - 20_000).toISOString(),
+          modifiedAt: new Date(NOW - 20_000).toISOString()
+        }
+      ],
+      NOW,
+      {
+        scope: 'current',
+        activeConversation: {
+          isChatTab: true,
+          sessionIds: ['codex-1'],
+          agent: 'codex',
+          label: 'Codex'
+        }
+      }
+    )
+    expect(overWindowOffline.tokensReported).toBe(false)
+    expect(overWindowOffline.cumulativeTokens).toBe(2_610_000)
+    const fallbackChip = buildComposerContextChip({
+      overview: overWindowOffline,
+      diagnostics: null
+    })
+    expect(fallbackChip.label).toBe('上下文')
+    expect(fallbackChip.tone).toBe('ok')
+
+    const liveOverridden = mergeLiveContextIntoOverview(
+      overWindowOffline,
+      {
+        usedTokens: 54_400,
+        windowTokens: 272_000,
+        percentage: 20,
+        estimated: false,
+        rows: []
+      },
+      'Codex'
+    )
+    expect(liveOverridden.tokensReported).toBe(true)
+    expect(liveOverridden.usedTokens).toBe(54_400)
+    expect(liveOverridden.usagePercent).toBe(20)
+    expect(liveOverridden.level).toBe('normal')
+    expect(liveOverridden.adviceText).toBeNull()
+    expect(liveOverridden.cumulativeTokens).toBe(2_610_000)
   })
 
   it('matches only live structured agent-session tabs by id', () => {

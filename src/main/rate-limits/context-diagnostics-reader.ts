@@ -1,112 +1,16 @@
-import { readFile } from 'node:fs/promises'
-import os from 'node:os'
-import path from 'node:path'
 import { pathExists } from '../storage/coco-async-file-io'
 import type {
   ContextDiagnosticsQuery,
-  ContextDiagnosticsSafety,
   ContextDiagnosticsSavings,
+  ContextDiagnosticsSavingsBreakdown,
   ContextDiagnosticsScope,
   ContextDiagnosticsSnapshot
 } from '../../shared/agent-usage/rate-limits/context-diagnostics-types'
+import { readAgyDartConfig } from './agy-dart-config'
+import { readSafetyAudit } from './agy-dart-safety-audit'
 import { readStorageAndGuardrails, toggleLocalContextGuardrail } from './context-guardrail-store'
 
 export { toggleLocalContextGuardrail }
-
-type SafetyBucket = {
-  precheckCalls?: number
-  heavyCalls?: number
-  heavyTriggeredFalse?: number
-  heavyCharsTotal?: number
-  heavyDurationMs?: number
-  streamMain?: number
-  streamPrecheck?: number
-  streamHeavy?: number
-  reasons?: Record<string, number>
-}
-
-type SafetyAuditStateFile = {
-  buckets?: Record<string, SafetyBucket>
-  recentHeavyEvents?: { ts?: number }[]
-}
-
-const SAFETY_WINDOW_HOURS = 5
-const SAFETY_PRECHECK_LIMIT = 4400
-
-async function readSafetyAudit(
-  statePath: string,
-  nowMs: number
-): Promise<ContextDiagnosticsSafety | null> {
-  if (!(await pathExists(statePath))) {
-    return null
-  }
-  try {
-    const parsed: SafetyAuditStateFile = JSON.parse(await readFile(statePath, 'utf8'))
-    const minBucket = Math.floor((nowMs - SAFETY_WINDOW_HOURS * 3600 * 1000) / 60_000)
-    let precheckCalls = 0
-    let heavyCalls = 0
-    let heavyFalse = 0
-    let heavyCharsTotal = 0
-    let heavyDurationMs = 0
-    let streamMain = 0
-    let streamBg = 0
-    const reasonTotals = new Map<string, number>()
-
-    for (const [key, bucket] of Object.entries(parsed.buckets ?? {})) {
-      const minuteId = Number.parseInt(key, 10)
-      if (!Number.isFinite(minuteId) || minuteId < minBucket || !bucket) {
-        continue
-      }
-      precheckCalls += bucket.precheckCalls ?? 0
-      heavyCalls += bucket.heavyCalls ?? 0
-      heavyFalse += bucket.heavyTriggeredFalse ?? 0
-      heavyCharsTotal += bucket.heavyCharsTotal ?? 0
-      heavyDurationMs += bucket.heavyDurationMs ?? 0
-      streamMain += bucket.streamMain ?? 0
-      streamBg += (bucket.streamPrecheck ?? 0) + (bucket.streamHeavy ?? 0)
-      for (const [reason, count] of Object.entries(bucket.reasons ?? {})) {
-        if (typeof count === 'number' && count > 0) {
-          reasonTotals.set(reason, (reasonTotals.get(reason) ?? 0) + count)
-        }
-      }
-    }
-
-    const fiveMinAgo = nowMs - 5 * 60 * 1000
-    const recentHeavy5mCount = (parsed.recentHeavyEvents ?? []).filter(
-      (ev) => typeof ev?.ts === 'number' && ev.ts >= fiveMinAgo
-    ).length
-    const totalRequests = streamMain + streamBg
-    const reasonSum = Array.from(reasonTotals.values()).reduce((sum, n) => sum + n, 0)
-    let topReason: ContextDiagnosticsSafety['topReason'] = null
-    for (const [name, count] of reasonTotals.entries()) {
-      if (!topReason || count > topReason.count) {
-        topReason = {
-          name,
-          count,
-          sharePercent: reasonSum > 0 ? Math.round((count / reasonSum) * 1000) / 10 : 0
-        }
-      }
-    }
-
-    return {
-      windowHours: SAFETY_WINDOW_HOURS,
-      precheckCalls,
-      precheckLimit: SAFETY_PRECHECK_LIMIT,
-      heavyCalls,
-      heavyFalsePositiveRate: heavyCalls > 0 ? Math.round((heavyFalse / heavyCalls) * 100) : 0,
-      heavyAvgChars: heavyCalls > 0 ? Math.round(heavyCharsTotal / heavyCalls) : 0,
-      heavyDurationMs: Math.round(heavyDurationMs),
-      recentHeavy5mCount,
-      backgroundSharePercent:
-        totalRequests > 0 ? Math.round((streamBg / totalRequests) * 1000) / 10 : 0,
-      backgroundRequests: streamBg,
-      totalRequests,
-      topReason
-    }
-  } catch {
-    return null
-  }
-}
 
 function emptySavings(): ContextDiagnosticsSavings {
   return {
@@ -137,6 +41,30 @@ function normalizeSessionIds(sessionIds?: string[]): string[] {
   return Array.from(unique).slice(0, 16)
 }
 
+type SqliteReadOnlyConnection = {
+  exec: (sql: string) => void
+  prepare: (sql: string) => {
+    get: (...params: string[]) => Record<string, number | string | null> | undefined
+    all: (...params: string[]) => Record<string, number | string | null>[]
+  }
+  close: () => void
+}
+
+function getTableColumns(db: SqliteReadOnlyConnection, tableName: string): Set<string> {
+  try {
+    const rows = db.prepare(`PRAGMA table_info(${tableName})`).all()
+    const cols = new Set<string>()
+    for (const row of rows) {
+      if (typeof row?.name === 'string') {
+        cols.add(row.name)
+      }
+    }
+    return cols
+  } catch {
+    return new Set<string>()
+  }
+}
+
 async function readSqliteSavings(
   dbPath: string,
   scope: ContextDiagnosticsScope,
@@ -149,46 +77,164 @@ async function readSqliteSavings(
     return emptySavings()
   }
   try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node:sqlite is a built-in Node runtime module exposing DatabaseSync.
     const sqlite = (await import('node:sqlite')) as {
       DatabaseSync: new (
         location: string,
         options?: { readOnly?: boolean }
-      ) => {
-        prepare: (sql: string) => {
-          get: (...params: string[]) => Record<string, number | null> | undefined
-        }
-        close: () => void
-      }
+      ) => SqliteReadOnlyConnection
     }
     const db = new sqlite.DatabaseSync(dbPath, { readOnly: true })
     try {
-      const whereClause =
-        scope === 'current' ? ` WHERE session_id IN (${sessionIds.map(() => '?').join(', ')})` : ''
+      db.exec('PRAGMA busy_timeout = 3000;')
+      const placeholders = sessionIds.map(() => '?').join(', ')
+      const scopeWhere = scope === 'current' ? ` WHERE session_id IN (${placeholders})` : ''
       const params = scope === 'current' ? sessionIds : []
-      const ev = db
-        .prepare(
-          `SELECT COALESCE(SUM(sandbox_bytes), 0) AS raw_b, COALESCE(SUM(returned_bytes), 0) AS ret_b FROM events${whereClause}`
-        )
-        .get(...params)
-      const gh = db
-        .prepare(
-          `SELECT COUNT(*) AS cnt, COALESCE(SUM(file_size), 0) AS fs_b, COALESCE(SUM(recall_bytes), 0) AS rc_b FROM ghost_interceptions${whereClause}`
-        )
-        .get(...params)
-      const chunks = db.prepare(`SELECT COUNT(*) AS c FROM chunks${whereClause}`).get(...params)
-      const sources = db.prepare(`SELECT COUNT(*) AS c FROM sources${whereClause}`).get(...params)
-      const rawBytes = Number(ev?.raw_b ?? 0) + Number(gh?.fs_b ?? 0)
-      const returnedBytes = Number(ev?.ret_b ?? 0) + Number(gh?.rc_b ?? 0)
-      const savedBytes = Math.max(0, rawBytes - returnedBytes)
+
+      const eventCols = getTableColumns(db, 'events')
+      const sourceCols = getTableColumns(db, 'sources')
+      const hasBytes = eventCols.has('bytes')
+      const hasKey = eventCols.has('key')
+      const hasKind = eventCols.has('kind')
+      const hasTool = eventCols.has('tool')
+      const hasSourceId = eventCols.has('source_id')
+
+      const eventWhereParts: string[] = []
+      if (scope === 'current') {
+        eventWhereParts.push(`session_id IN (${placeholders})`)
+      }
+      if (hasKey) {
+        eventWhereParts.push(`COALESCE(key, '') != 'dedup_bypass'`)
+      }
+      const eventWhere = eventWhereParts.length > 0 ? ` WHERE ${eventWhereParts.join(' AND ')}` : ''
+
+      const evSql = hasBytes
+        ? `SELECT
+             COALESCE(SUM(MAX(COALESCE(sandbox_bytes, 0), COALESCE(bytes, 0), COALESCE(returned_bytes, 0))), 0) AS raw_b,
+             COALESCE(SUM(COALESCE(returned_bytes, 0)), 0) AS ret_b,
+             COALESCE(SUM(MAX(0, MAX(COALESCE(sandbox_bytes, 0), COALESCE(bytes, 0), COALESCE(returned_bytes, 0)) - COALESCE(returned_bytes, 0))), 0) AS kept_b
+           FROM events${eventWhere}`
+        : `SELECT
+             COALESCE(SUM(COALESCE(sandbox_bytes, 0)), 0) AS raw_b,
+             COALESCE(SUM(COALESCE(returned_bytes, 0)), 0) AS ret_b,
+             COALESCE(SUM(MAX(0, COALESCE(sandbox_bytes, 0) - COALESCE(returned_bytes, 0))), 0) AS kept_b
+           FROM events${eventWhere}`
+      const ev = db.prepare(evSql).get(...params)
+
+      let breakdown: ContextDiagnosticsSavingsBreakdown | undefined
+      let eventInterceptions = 0
+      if (hasKind) {
+        const bdSql = hasKey
+          ? `SELECT
+               COALESCE(SUM(CASE WHEN kind = 'cli_filter' THEN 1 ELSE 0 END), 0) AS cli_filters,
+               COALESCE(SUM(CASE WHEN kind = 'dedup' AND COALESCE(key, '') NOT IN ('dedup_bypass', 'modified_diff') THEN 1 ELSE 0 END), 0) AS read_dedups,
+               COALESCE(SUM(CASE WHEN kind = 'dedup' AND key = 'modified_diff' THEN 1 ELSE 0 END), 0) AS diff_reads,
+               COALESCE(SUM(CASE WHEN kind IN ('fast_slice', 'fast_check', 'fast_search') THEN 1 ELSE 0 END), 0) AS fast_tools,
+               COALESCE(SUM(CASE WHEN kind = 'interception' THEN 1 ELSE 0 END), 0) AS interceptions
+             FROM events${scopeWhere}`
+          : `SELECT
+               COALESCE(SUM(CASE WHEN kind = 'cli_filter' THEN 1 ELSE 0 END), 0) AS cli_filters,
+               COALESCE(SUM(CASE WHEN kind = 'dedup' THEN 1 ELSE 0 END), 0) AS read_dedups,
+               0 AS diff_reads,
+               COALESCE(SUM(CASE WHEN kind IN ('fast_slice', 'fast_check', 'fast_search') THEN 1 ELSE 0 END), 0) AS fast_tools,
+               COALESCE(SUM(CASE WHEN kind = 'interception' THEN 1 ELSE 0 END), 0) AS interceptions
+             FROM events${scopeWhere}`
+        const bdRow = db.prepare(bdSql).get(...params)
+        eventInterceptions = Number(bdRow?.interceptions ?? 0)
+        breakdown = {
+          cliFilters: Number(bdRow?.cli_filters ?? 0),
+          readDedups: Number(bdRow?.read_dedups ?? 0),
+          diffReads: Number(bdRow?.diff_reads ?? 0),
+          fastTools: Number(bdRow?.fast_tools ?? 0),
+          interceptions: eventInterceptions
+        }
+      }
+
+      let ghCount = 0
+      let ghFileBytes = 0
+      let ghRecallBytes = 0
+      try {
+        const gh = db
+          .prepare(
+            `SELECT COUNT(*) AS cnt, COALESCE(SUM(file_size), 0) AS fs_b, COALESCE(SUM(recall_bytes), 0) AS rc_b FROM ghost_interceptions${scopeWhere}`
+          )
+          .get(...params)
+        ghCount = Number(gh?.cnt ?? 0)
+        ghFileBytes = Number(gh?.fs_b ?? 0)
+        ghRecallBytes = Number(gh?.rc_b ?? 0)
+      } catch {
+        // Optional legacy table may be absent in minimal schemas.
+      }
+
+      let rawBytes = Number(ev?.raw_b ?? 0)
+      let returnedBytes = Number(ev?.ret_b ?? 0)
+      let keptBytes = Number(ev?.kept_b ?? 0)
+
+      // Align with agy-dart v1.21.25: avoid double-counting ghost_interceptions when events already log interceptions.
+      if (eventInterceptions === 0 && ghCount > 0) {
+        rawBytes += ghFileBytes
+        returnedBytes += ghRecallBytes
+        keptBytes += Math.max(0, ghFileBytes - ghRecallBytes)
+      }
+
+      if (sourceCols.has('kind') && sourceCols.has('bytes_total')) {
+        try {
+          const unrecWhereParts = [
+            `s.kind NOT IN ('execution', 'batch', 'tool_output', 'exec', 'memory')`
+          ]
+          if (sourceCols.has('id') && hasTool && hasSourceId) {
+            unrecWhereParts.push(
+              `NOT EXISTS (SELECT 1 FROM events e WHERE e.tool = 'ctx_index' AND e.source_id = s.id)`
+            )
+          }
+          if (scope === 'current') {
+            unrecWhereParts.push(`s.session_id IN (${placeholders})`)
+          }
+          const unrec = db
+            .prepare(
+              `SELECT COALESCE(SUM(s.bytes_total), 0) AS unrec_b FROM sources s WHERE ${unrecWhereParts.join(' AND ')}`
+            )
+            .get(...params)
+          const unrecordedBytes = Number(unrec?.unrec_b ?? 0)
+          if (unrecordedBytes > 0) {
+            rawBytes += unrecordedBytes
+            keptBytes += unrecordedBytes
+          }
+        } catch {
+          // Skip unrecordedSources fallback if schema lacks expected columns.
+        }
+      }
+
+      let indexedSources = 0
+      let indexedChunks = 0
+      if (sourceCols.has('chunk_count')) {
+        const srcRow = db
+          .prepare(
+            `SELECT COUNT(*) AS src_cnt, COALESCE(SUM(chunk_count), 0) AS chunk_cnt FROM sources${scopeWhere}`
+          )
+          .get(...params)
+        indexedSources = Number(srcRow?.src_cnt ?? 0)
+        indexedChunks = Number(srcRow?.chunk_cnt ?? 0)
+      } else {
+        const sourcesRow = db
+          .prepare(`SELECT COUNT(*) AS c FROM sources${scopeWhere}`)
+          .get(...params)
+        const chunksRow = db.prepare(`SELECT COUNT(*) AS c FROM chunks${scopeWhere}`).get(...params)
+        indexedSources = Number(sourcesRow?.c ?? 0)
+        indexedChunks = Number(chunksRow?.c ?? 0)
+      }
+
+      const savedBytes = Math.max(0, keptBytes)
       return {
         rawBytes,
         returnedBytes,
         savedBytes,
         savedTokens: Math.round(savedBytes / 4),
         savingsPercent: rawBytes > 0 ? Math.round((savedBytes / rawBytes) * 1000) / 10 : 0,
-        indexedChunks: Number(chunks?.c ?? 0),
-        indexedSources: Number(sources?.c ?? 0),
-        interceptionsCount: Number(gh?.cnt ?? 0)
+        indexedChunks,
+        indexedSources,
+        interceptionsCount: Math.max(eventInterceptions, ghCount),
+        ...(breakdown ? { breakdown } : {})
       }
     } finally {
       db.close()
@@ -205,15 +251,12 @@ export async function readLocalContextDiagnostics(
 ): Promise<ContextDiagnosticsSnapshot> {
   const scope: ContextDiagnosticsScope = query?.scope === 'global' ? 'global' : 'current'
   const sessionIds = normalizeSessionIds(query?.sessionIds)
-  const dartDir = dartDirOverride ?? path.join(os.homedir(), '.agy-dart')
-  const dbPath = path.join(dartDir, 'context.db')
-  const safetyPath = path.join(dartDir, 'safety-audit-state.json')
-  const [dartDirExists, dbExists, safetyExists] = await Promise.all([
-    pathExists(dartDir),
-    pathExists(dbPath),
-    pathExists(safetyPath)
+  const config = await readAgyDartConfig(dartDirOverride)
+  const [dbExists, safetyExists] = await Promise.all([
+    pathExists(config.dbPath),
+    pathExists(config.safetyPath)
   ])
-  const installed = dartDirExists && (dbExists || safetyExists)
+  const installed = dbExists || safetyExists
 
   if (!installed) {
     return {
@@ -227,9 +270,16 @@ export async function readLocalContextDiagnostics(
   }
 
   const [savings, safety, storage] = await Promise.all([
-    readSqliteSavings(dbPath, scope, sessionIds),
-    scope === 'global' ? readSafetyAudit(safetyPath, nowMs) : Promise.resolve(null),
-    readStorageAndGuardrails(dartDir, dbPath, scope, sessionIds)
+    readSqliteSavings(config.dbPath, scope, sessionIds),
+    scope === 'global'
+      ? readSafetyAudit(
+          config.safetyPath,
+          nowMs,
+          config.safetyWindowHours,
+          config.safetyPrecheckLimit
+        )
+      : Promise.resolve(null),
+    readStorageAndGuardrails(config, scope, sessionIds)
   ])
   return {
     collectedAt: nowMs,

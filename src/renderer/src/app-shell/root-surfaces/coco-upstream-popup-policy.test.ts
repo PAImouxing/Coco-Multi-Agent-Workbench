@@ -34,6 +34,7 @@ describe('coco-upstream-popup-policy', () => {
   it('suppresses all upstream auto-popups when Coco shell is active', () => {
     expect(shouldAllowUpstreamAutoPopups(true)).toBe(false)
     expect(shouldAllowUpstreamAutoPopups(false)).toBe(true)
+    expect(COCO_SUPPRESSED_UPSTREAM_POPUP_SURFACES).toContain('onboarding-flow')
     expect(COCO_SUPPRESSED_UPSTREAM_POPUP_SURFACES).toContain('feature-tips')
     expect(COCO_SUPPRESSED_UPSTREAM_POPUP_SURFACES).toContain('agent-hook-consent-card')
     expect(COCO_SUPPRESSED_UPSTREAM_POPUP_SURFACES).toContain('skill-freshness-nudge')

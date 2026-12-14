@@ -1,21 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
-import {
-  Bell,
-  BellOff,
-  Check,
-  Copy,
-  Database,
-  Minimize2,
-  ShieldAlert,
-  ShieldCheck,
-  Timer
-} from 'lucide-react'
+import { Bell, BellOff, Check, Copy, Database, Minimize2, ShieldCheck, Timer } from 'lucide-react'
 import {
   buildHandoffBriefMarkdown,
-  formatByteSize,
-  formatDurationShort
+  formatByteSize
 } from '../right-sidebar/quota/context-diagnostics-model'
 import { formatCompactTokens } from '../right-sidebar/quota/quota-local-usage-model'
+import type { ContextDiagnosticsSavingsBreakdown } from '../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import type { CocoContextDiagnosticsModel } from './use-coco-context-diagnostics'
 
 const TTL_REMIND_KEY = 'coco.rightSidebar.contextDiag.ttlRemind'
@@ -28,18 +18,38 @@ function readTtlRemindPref(): boolean {
   }
 }
 
+function formatSavingsBreakdownSummary(
+  breakdown: ContextDiagnosticsSavingsBreakdown | undefined
+): string | null {
+  if (!breakdown) {
+    return null
+  }
+  const parts: string[] = []
+  if (breakdown.cliFilters > 0) {
+    parts.push(`过滤 ${breakdown.cliFilters}`)
+  }
+  if (breakdown.readDedups > 0) {
+    parts.push(`去重 ${breakdown.readDedups}`)
+  }
+  if (breakdown.diffReads > 0) {
+    parts.push(`增量读 ${breakdown.diffReads}`)
+  }
+  if (breakdown.fastTools > 0) {
+    parts.push(`快工具 ${breakdown.fastTools}`)
+  }
+  if (breakdown.interceptions > 0) {
+    parts.push(`拦截 ${breakdown.interceptions}`)
+  }
+  return parts.length > 0 ? parts.join(' · ') : null
+}
+
 export function CocoContextPopoverTab(props: {
-  agentName: string
   model: CocoContextDiagnosticsModel
 }): React.JSX.Element {
-  const { agentName, model } = props
+  const { model } = props
   const {
-    scope,
-    setScope,
-    hasActiveConversation,
     overview,
     liveContextRows,
-    tokenSummary,
     snapshot,
     canCompact,
     compacting,
@@ -109,32 +119,11 @@ export function CocoContextPopoverTab(props: {
   const cacheTone: 'ok' | 'warn' | 'cold' =
     overview.cacheState === 'expiring' ? 'warn' : overview.cacheState === 'warm' ? 'ok' : 'cold'
 
+  const breakdownSummary = formatSavingsBreakdownSummary(snapshot?.savings?.breakdown)
+
   return (
     <div className="coco-v2-ctx-body">
-      <div className="coco-v2-ctx-scope-row">
-        <div className="coco-v2-ctx-scope-pills" role="group" aria-label="上下文统计范围">
-          <button
-            type="button"
-            className="coco-v2-ctx-pill"
-            data-active={scope === 'global' ? 'true' : 'false'}
-            onClick={() => setScope('global')}
-          >
-            本机全局
-          </button>
-          <button
-            type="button"
-            className="coco-v2-ctx-pill"
-            data-active={scope === 'current' ? 'true' : 'false'}
-            disabled={!hasActiveConversation}
-            title={
-              hasActiveConversation ? '仅看当前对话上下文' : '发起或打开对话后可查看单会话上下文'
-            }
-            onClick={() => setScope('current')}
-          >
-            当前对话
-          </button>
-        </div>
-
+      <div className="coco-v2-ctx-scope-row" style={{ justifyContent: 'flex-end' }}>
         <div className="coco-v2-ctx-actions">
           <button
             type="button"
@@ -160,9 +149,7 @@ export function CocoContextPopoverTab(props: {
 
       <section className="coco-v2-ctx-card">
         <div className="coco-v2-ctx-card-head">
-          <span className="coco-v2-ctx-card-title">
-            {scope === 'current' ? '当前对话上下文' : '活跃会话上下文'}
-          </span>
+          <span className="coco-v2-ctx-card-title">当前对话上下文</span>
           <div className="coco-v2-ctx-badges">
             {overview.tokensReported ? (
               <span className="coco-v2-ctx-badge" data-tone={levelTone}>
@@ -186,9 +173,11 @@ export function CocoContextPopoverTab(props: {
             </>
           ) : (
             <span className="coco-v2-ctx-empty-val">
-              {overview.hasSession
-                ? `待上报 · ${overview.messageCount} 条消息`
-                : '发起对话后实时追踪上下文占用'}
+              {overview.cumulativeTokens > 0
+                ? `待实时上报 · 会话累计 ${formatCompactTokens(overview.cumulativeTokens)} tok`
+                : overview.hasSession
+                  ? `待实时上报 · ${overview.messageCount} 条消息`
+                  : '发起对话后实时追踪当前会话上下文'}
             </span>
           )}
         </div>
@@ -266,52 +255,10 @@ export function CocoContextPopoverTab(props: {
         </div>
       </section>
 
-      <section className="coco-v2-ctx-card">
-        <div className="coco-v2-ctx-card-head">
-          <span className="coco-v2-ctx-card-title">累计 Token 与缓存</span>
-          <span className="coco-v2-ctx-meta-inline">
-            {tokenSummary.localSessionCount} 个离线会话
-          </span>
-        </div>
-
-        <div className="coco-v2-ctx-grid">
-          <div className="coco-v2-ctx-stat">
-            <span className="coco-v2-ctx-stat-k">{agentName} 累计</span>
-            <strong className="coco-v2-ctx-stat-v">{tokenSummary.agentTokenText}</strong>
-          </div>
-          <div className="coco-v2-ctx-stat">
-            <span className="coco-v2-ctx-stat-k">缓存命中率</span>
-            <strong className="coco-v2-ctx-stat-v">{tokenSummary.cacheHitText}</strong>
-          </div>
-          <div className="coco-v2-ctx-stat">
-            <span className="coco-v2-ctx-stat-k">今日消耗</span>
-            <strong className="coco-v2-ctx-stat-v">
-              {tokenSummary.localTodayTokens > 0
-                ? `${formatCompactTokens(tokenSummary.localTodayTokens)} tok`
-                : '0'}
-            </strong>
-          </div>
-          <div className="coco-v2-ctx-stat">
-            <span className="coco-v2-ctx-stat-k">近 7 日累计</span>
-            <strong className="coco-v2-ctx-stat-v">
-              {tokenSummary.localSevenDayTokens > 0
-                ? `${formatCompactTokens(tokenSummary.localSevenDayTokens)} tok`
-                : tokenSummary.localTotalTokens > 0
-                  ? `${formatCompactTokens(tokenSummary.localTotalTokens)} tok`
-                  : '0'}
-            </strong>
-          </div>
-        </div>
-
-        {tokenSummary.note ? <div className="coco-v2-ctx-meta">{tokenSummary.note}</div> : null}
-      </section>
-
       {snapshot?.agyDartInstalled && snapshot.savings ? (
         <section className="coco-v2-ctx-card">
           <div className="coco-v2-ctx-card-head">
-            <span className="coco-v2-ctx-card-title">
-              {scope === 'current' ? '本对话上下文节省' : '本机上下文节省'}
-            </span>
+            <span className="coco-v2-ctx-card-title">本对话上下文节省</span>
             <span className="coco-v2-ctx-saving-pct">已省 {snapshot.savings.savingsPercent}%</span>
           </div>
           <div className="coco-v2-ctx-grid">
@@ -341,6 +288,7 @@ export function CocoContextPopoverTab(props: {
               </strong>
             </div>
           </div>
+          {breakdownSummary ? <div className="coco-v2-ctx-meta">{breakdownSummary}</div> : null}
         </section>
       ) : null}
 
@@ -367,7 +315,7 @@ export function CocoContextPopoverTab(props: {
               disabled={togglingGuardrail !== null || snapshot.storage.cliFilterLockedByConfig}
               title={
                 snapshot.storage.cliFilterLockedByConfig
-                  ? '已在 ~/.agy-dart/config.json 中锁定'
+                  ? '已在 ~/.agy-dart/config.json 或环境变量中锁定'
                   : '点击切换 CLI 输出过滤（与 agy-dart 实时同步）'
               }
               onClick={() => void toggleGuardrail('cliFilter', !snapshot.storage!.cliFilterEnabled)}
@@ -381,40 +329,35 @@ export function CocoContextPopoverTab(props: {
               disabled={togglingGuardrail !== null || snapshot.storage.readDedupLockedByConfig}
               title={
                 snapshot.storage.readDedupLockedByConfig
-                  ? '已在 ~/.agy-dart/config.json 中锁定'
+                  ? '已在 ~/.agy-dart/config.json 或环境变量中锁定'
                   : '点击切换二次读去重（与 agy-dart 实时同步）'
               }
               onClick={() => void toggleGuardrail('readDedup', !snapshot.storage!.readDedupEnabled)}
             >
               读去重：{snapshot.storage.readDedupEnabled ? '开' : '关'}
             </button>
+            <button
+              type="button"
+              className="coco-v2-ctx-mini-btn"
+              data-active={snapshot.storage.watchdogEnabled ? 'true' : 'false'}
+              disabled={togglingGuardrail !== null || snapshot.storage.watchdogLockedByConfig}
+              title={
+                snapshot.storage.watchdogLockedByConfig
+                  ? '已通过环境变量 AGY_DART_STALL_WATCHDOG 锁定'
+                  : '点击切换停滞看门狗（全局同步 agy-dart）'
+              }
+              onClick={() => void toggleGuardrail('watchdog', !snapshot.storage!.watchdogEnabled)}
+            >
+              看门狗：{snapshot.storage.watchdogEnabled ? '开' : '关'}
+            </button>
           </div>
 
           <div className="coco-v2-ctx-meta">
-            {snapshot.storage.engineLabel} · {formatByteSize(snapshot.storage.dbBytes)} · 内联上限{' '}
-            {snapshot.storage.inlineCapKb} KB
+            {snapshot.storage.engineLabel} · {formatByteSize(snapshot.storage.dbBytes)} · 拦截{' '}
+            {snapshot.storage.cutoffKb} KB · 内联 {snapshot.storage.inlineCapKb} KB
           </div>
 
           {guardrailError ? <div className="coco-v2-ctx-error">{guardrailError}</div> : null}
-        </section>
-      ) : null}
-
-      {snapshot?.agyDartInstalled && scope === 'global' && snapshot.safety ? (
-        <section className="coco-v2-ctx-card">
-          <div className="coco-v2-ctx-card-head">
-            <span className="coco-v2-ctx-card-title-icon">
-              <ShieldAlert size={12} />
-              <span>后台安检（近 {snapshot.safety.windowHours}h）</span>
-            </span>
-            <span className="coco-v2-ctx-meta-inline">
-              后台占比 {snapshot.safety.backgroundSharePercent}%
-            </span>
-          </div>
-          <div className="coco-v2-ctx-meta">
-            常规 {snapshot.safety.precheckCalls}/{snapshot.safety.precheckLimit} · 重审{' '}
-            {snapshot.safety.heavyCalls} 次（误判 {snapshot.safety.heavyFalsePositiveRate}% · 等待{' '}
-            {formatDurationShort(snapshot.safety.heavyDurationMs)}）
-          </div>
         </section>
       ) : null}
     </div>

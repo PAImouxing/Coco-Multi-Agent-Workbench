@@ -48,6 +48,7 @@ export function resolveActiveConversationFromTab(
 export type ActiveSessionContextOverview = {
   hasSession: boolean
   tokensReported: boolean
+  cumulativeTokens: number
   messageCount: number
   sessionTitle: string
   agent: string
@@ -123,6 +124,7 @@ export function buildActiveSessionContextOverview(
       return {
         hasSession: Boolean(activeConversation?.isChatTab),
         tokensReported: false,
+        cumulativeTokens: 0,
         messageCount: 0,
         sessionTitle: label,
         agent,
@@ -172,6 +174,7 @@ export function buildActiveSessionContextOverview(
     return {
       hasSession: false,
       tokensReported: false,
+      cumulativeTokens: 0,
       messageCount: 0,
       sessionTitle: '暂无活跃会话',
       agent: '—',
@@ -189,11 +192,13 @@ export function buildActiveSessionContextOverview(
     }
   }
 
-  const tokensReported =
+  const rawTotalTokens =
     typeof chosen.totalTokens === 'number' &&
     Number.isFinite(chosen.totalTokens) &&
     chosen.totalTokens > 0
-  const usedTokens = tokensReported ? Math.round(chosen.totalTokens!) : 0
+      ? Math.round(chosen.totalTokens)
+      : 0
+  const cumulativeTokens = rawTotalTokens
   const messageCount =
     typeof chosen.messageCount === 'number' && Number.isFinite(chosen.messageCount)
       ? Math.max(0, Math.round(chosen.messageCount))
@@ -201,6 +206,10 @@ export function buildActiveSessionContextOverview(
   const agent = chosen.agent?.trim() || 'agent'
   const model = chosen.model?.trim() || agent
   const windowTokens = inferWindowTokens(model, agent)
+  // Offline totalTokens exceeding windowTokens is multi-turn cumulative spend, not single-turn context occupancy.
+  const exceedsWindow = rawTotalTokens > windowTokens
+  const tokensReported = rawTotalTokens > 0 && !exceedsWindow
+  const usedTokens = tokensReported ? rawTotalTokens : 0
   const usagePercent = tokensReported
     ? Math.min(100, Math.round((usedTokens / windowTokens) * 1000) / 10)
     : 0
@@ -224,6 +233,7 @@ export function buildActiveSessionContextOverview(
   return {
     hasSession: true,
     tokensReported,
+    cumulativeTokens,
     messageCount,
     sessionTitle: `${agent} · ${model}`,
     agent,

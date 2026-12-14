@@ -210,7 +210,9 @@ export function useOnboardingAndFeatureTips() {
     settings
   ])
 
-  const shouldRender = onboarding !== null && shouldShowOnboarding(onboarding)
+  // Why: Coco shell lands directly on the main workspace with inline empty-state guidance instead of blocking first launch with Orca's multi-step onboarding wizard.
+  const shouldRender =
+    allowUpstreamAutoPopups && onboarding !== null && shouldShowOnboarding(onboarding)
   return useMemo(
     () => ({
       applyStartupOnboardingState,

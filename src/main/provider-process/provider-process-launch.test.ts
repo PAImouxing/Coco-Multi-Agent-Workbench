@@ -1,3 +1,4 @@
+import { delimiter } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveProviderChildEnv } from './provider-process-launch'
 
@@ -12,7 +13,11 @@ describe('resolveProviderChildEnv', () => {
     const env = resolveProviderChildEnv(
       {
         env: {
-          PATH: '/home/u/.config/orca/linux-orca-cli-shim:/tmp/.mount_orcaX/usr/bin:/usr/bin',
+          PATH: [
+            '/home/u/.config/orca/linux-orca-cli-shim',
+            '/tmp/.mount_orcaX/usr/bin',
+            '/usr/bin'
+          ].join(delimiter),
           ORCA_CLI_COMMAND: '/home/u/.config/orca/linux-orca-cli-shim/orca'
         }
       },
@@ -28,7 +33,7 @@ describe('resolveProviderChildEnv', () => {
     )
 
     expect(env).toEqual({
-      PATH: '/home/u/.config/orca/linux-orca-cli-shim:/usr/bin',
+      PATH: ['/home/u/.config/orca/linux-orca-cli-shim', '/usr/bin'].join(delimiter),
       ORCA_CLI_COMMAND: '/home/u/.config/orca/linux-orca-cli-shim/orca',
       HOME: '/home/u'
     })

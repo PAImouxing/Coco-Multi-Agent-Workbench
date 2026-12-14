@@ -33,6 +33,8 @@ export type OnboardingStepSkipOptions = {
 export function isSkippedStepIndex(index: number, options: OnboardingStepSkipOptions): boolean {
   const step = STEPS[index]
   return (
+    // Why: Coco locks to the built-in light shell, so the theme picker page is always skipped in onboarding.
+    step?.id === 'theme' ||
     (options.skipIntegrations && step?.id === 'integrations') ||
     (options.skipWindowsTerminal && step?.id === 'windows_terminal')
   )

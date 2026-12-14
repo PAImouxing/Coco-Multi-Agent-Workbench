@@ -131,6 +131,7 @@ playwright-report/
 # Agent skills are installed per machine.
 /.claude/skills/
 /.agents/skills/
+/.agents/hooks/.state.json
 /skills-lock.json
 
 # Generated Clawpatch state includes machine-local paths and review records.

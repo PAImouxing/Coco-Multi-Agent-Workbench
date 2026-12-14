@@ -132,6 +132,43 @@ describe('context-diagnostics-model', () => {
     expect(unmatched.hasSession).toBe(true)
     expect(unmatched.tokensReported).toBe(false)
     expect(unmatched.usedTokens).toBe(0)
+    expect(unmatched.cumulativeTokens).toBe(0)
     expect(unmatched.sessionTitle).toBe('Antigravity Chat')
+  })
+
+  it('does not misreport multi-turn cumulative totalTokens exceeding windowTokens as 100% critical', () => {
+    const now = Date.parse('2026-12-04T01:40:00Z')
+    const overview = buildActiveSessionContextOverview(
+      [
+        {
+          sessionId: 'codex-long-conv',
+          agent: 'codex',
+          model: 'gpt-5.3-codex',
+          totalTokens: 2_610_000,
+          messageCount: 48,
+          updatedAt: '2026-12-04T01:39:00Z',
+          modifiedAt: '2026-12-04T01:39:00Z'
+        }
+      ],
+      now,
+      {
+        scope: 'current',
+        activeConversation: {
+          isChatTab: true,
+          sessionIds: ['codex-long-conv'],
+          agent: 'codex',
+          label: 'Long Codex Session'
+        }
+      }
+    )
+
+    expect(overview.hasSession).toBe(true)
+    expect(overview.windowTokens).toBe(272_000)
+    expect(overview.cumulativeTokens).toBe(2_610_000)
+    expect(overview.tokensReported).toBe(false)
+    expect(overview.usedTokens).toBe(0)
+    expect(overview.usagePercent).toBe(0)
+    expect(overview.level).toBe('normal')
+    expect(overview.adviceText).toBeNull()
   })
 })

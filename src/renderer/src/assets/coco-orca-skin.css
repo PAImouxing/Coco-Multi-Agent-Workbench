@@ -587,3 +587,8 @@
   font-size: 12.5px;
   color: #696969;
 }
+
+/* Why: Coco embeds Terminal/Browser drawers under its own CocoShellTopbar; hide Orca's native multi-tab strip so users never leak into legacy Orca chat tabs. */
+.coco-v2-embedded-surface [data-tab-group-strip-id] {
+  display: none !important;
+}

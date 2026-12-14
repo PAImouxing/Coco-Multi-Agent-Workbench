@@ -2,6 +2,13 @@ import type {
   AiVaultAgent,
   AiVaultSession
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  TUI_AGENT_CONFIG,
+  getTuiAgentLaunchCommand,
+  isTuiAgent
+} from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { BotPipelineDefinition } from '../../../../shared/pipelines/pipeline-types'
 import type { CrossModelReviewGuardMode } from '../../../../shared/pipelines/cross-model-review-types'
@@ -55,6 +62,7 @@ export type CocoAgentEntry = {
   iconKind: CocoAgentIconKind
   badgeText?: string
   commandOrUrl?: string
+  description?: string
   builtIn: boolean
   defaultModel: string
 }
@@ -221,8 +229,70 @@ export const BUILTIN_COCO_AGENTS: CocoAgentEntry[] = [
   }
 ]
 
-export function getAllCocoAgents(customAgents: readonly CocoAgentEntry[]): CocoAgentEntry[] {
-  return [...BUILTIN_COCO_AGENTS, ...customAgents]
+export function collectDetectedCocoAgents(
+  detectedAgentIds?: readonly string[] | null,
+  detectedByContext?: Readonly<Record<string, readonly string[] | null>> | null
+): Record<string, boolean> {
+  const map: Record<string, boolean> = {}
+  for (const id of detectedAgentIds ?? []) {
+    map[id] = true
+  }
+  if (detectedByContext) {
+    for (const ids of Object.values(detectedByContext)) {
+      for (const id of ids ?? []) {
+        map[id] = true
+      }
+    }
+  }
+  return map
+}
+
+export function getAllCocoAgents(
+  customAgents: readonly CocoAgentEntry[],
+  detectedAgents?: Readonly<Record<string, boolean>> | null,
+  disabledTuiAgents?: readonly string[] | null
+): CocoAgentEntry[] {
+  const result: CocoAgentEntry[] = [...BUILTIN_COCO_AGENTS]
+  const seen = new Set<string>(result.map((agent) => agent.id))
+
+  if (detectedAgents) {
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
+    const platform: NodeJS.Platform = /mac/i.test(ua)
+      ? 'darwin'
+      : /linux/i.test(ua)
+        ? 'linux'
+        : 'win32'
+    for (const [id, cfg] of Object.entries(TUI_AGENT_CONFIG)) {
+      if (
+        !isTuiAgent(id) ||
+        seen.has(id) ||
+        detectedAgents[id] !== true ||
+        !isTuiAgentEnabled(id, disabledTuiAgents)
+      ) {
+        continue
+      }
+      const displayName = tuiAgentDisplayName(id) ?? id
+      seen.add(id)
+      result.push({
+        id,
+        name: displayName,
+        kind: 'cli',
+        iconKind: 'custom',
+        commandOrUrl: getTuiAgentLaunchCommand(cfg, platform),
+        description: `${displayName} CLI`,
+        builtIn: true,
+        defaultModel: DEFAULT_MODEL_SENTINEL
+      })
+    }
+  }
+
+  for (const agent of customAgents) {
+    if (!seen.has(agent.id)) {
+      seen.add(agent.id)
+      result.push(agent)
+    }
+  }
+  return result
 }
 
 export {

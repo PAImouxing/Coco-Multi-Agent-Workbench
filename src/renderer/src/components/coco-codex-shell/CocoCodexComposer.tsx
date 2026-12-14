@@ -14,7 +14,8 @@ import {
   type CocoAgentEntry,
   type CocoRecentSession
 } from './coco-codex-shell-store'
-import { buildComposerUsageMetrics, resolveCocoAgentQuota } from './coco-codex-quota-helper'
+import { collectDetectedCocoAgents } from './coco-codex-shell-types'
+import { resolveCocoAgentQuota } from './coco-codex-quota-helper'
 import { buildComposerContextChip } from './coco-codex-context-helper'
 import {
   mapCocoPermissionToChatMode,
@@ -70,16 +71,16 @@ export function CocoCodexComposer(props: {
   const setThinkingLevel = useCocoCodexShellStore((s) => s.setThinkingLevel)
   const permissionMode = useCocoCodexShellStore((s) => s.permissionMode)
   const togglePermissionMode = useCocoCodexShellStore((s) => s.togglePermissionMode)
-  const vaultSessions = useCocoCodexShellStore((s) => s.vaultSessions)
 
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const setActiveWorktree = useAppStore((s) => s.setActiveWorktree)
   const openModal = useAppStore((s) => s.openModal)
   const rateLimits = useAppStore((s) => s.rateLimits)
-  const claudeSummary = useAppStore((s) => s.claudeUsageSummary)
-  const codexSummary = useAppStore((s) => s.codexUsageSummary)
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
+  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
+  const localDetectedAgentIdsByContext = useAppStore((s) => s.localDetectedAgentIdsByContext)
+  const disabledTuiAgents = useAppStore((s) => s.settings?.disabledTuiAgents)
 
   const sessionId = useCocoCodexShellStore((s) => s.activeSessionId)
   const draftKey = JSON.stringify([worktreeId, sessionId, activeAgentId])
@@ -108,7 +109,14 @@ export function CocoCodexComposer(props: {
     [installedSkills, draft, slashDismissed]
   )
 
-  const allAgents = useMemo(() => getAllCocoAgents(customAgents), [customAgents])
+  const detectedAgents = useMemo(
+    () => collectDetectedCocoAgents(detectedAgentIds, localDetectedAgentIdsByContext),
+    [detectedAgentIds, localDetectedAgentIdsByContext]
+  )
+  const allAgents = useMemo(
+    () => getAllCocoAgents(customAgents, detectedAgents, disabledTuiAgents),
+    [customAgents, detectedAgents, disabledTuiAgents]
+  )
   const currentAgent = useMemo(
     () => allAgents.find((a) => a.id === activeAgentId) ?? allAgents[0],
     [allAgents, activeAgentId]
@@ -148,19 +156,6 @@ export function CocoCodexComposer(props: {
   const quotaSnapshot = useMemo(
     () => resolveCocoAgentQuota(currentAgent, rateLimits),
     [currentAgent, rateLimits]
-  )
-
-  // 仅呈现本机可核验的真实 Token 与真实额度，零前端编造估算
-  const metrics = useMemo(
-    () =>
-      buildComposerUsageMetrics({
-        agentId: currentAgent.id,
-        vaultSessions,
-        claudeSummary,
-        codexSummary,
-        shortBarText: quotaSnapshot.shortBarText
-      }),
-    [currentAgent.id, vaultSessions, claudeSummary, codexSummary, quotaSnapshot.shortBarText]
   )
 
   const contextDiagnostics = useCocoContextDiagnostics({
@@ -352,9 +347,8 @@ export function CocoCodexComposer(props: {
 
           <div className="coco-orca-composer-telemetry-row">
             <CocoComposerMetricsStrip
-              tokenLabel={metrics.tokenLabel}
               contextChip={contextChip}
-              limitLabel={metrics.limitLabel}
+              limitLabel={quotaSnapshot.shortBarText}
               activeOpenTab={openMenu === 'quota' ? quotaTab : null}
               onToggleTab={(tab, target) => openPopoverAt('quota', target, tab)}
             />
@@ -385,7 +379,6 @@ export function CocoCodexComposer(props: {
         onOpenPreview={onOpenPreview}
         quotaSnapshot={quotaSnapshot}
         quotaTab={quotaTab}
-        onQuotaTabChange={setQuotaTab}
         contextDiagnostics={contextDiagnostics}
         refreshingQuota={refreshingQuota}
         onRefreshQuota={() => void refreshQuota()}

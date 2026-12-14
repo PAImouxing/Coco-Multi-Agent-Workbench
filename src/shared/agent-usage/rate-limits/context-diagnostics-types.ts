@@ -5,6 +5,14 @@ export type ContextDiagnosticsQuery = {
   sessionIds?: string[]
 }
 
+export type ContextDiagnosticsSavingsBreakdown = {
+  cliFilters: number
+  readDedups: number
+  diffReads: number
+  fastTools: number
+  interceptions: number
+}
+
 export type ContextDiagnosticsSavings = {
   rawBytes: number
   returnedBytes: number
@@ -14,6 +22,7 @@ export type ContextDiagnosticsSavings = {
   indexedChunks: number
   indexedSources: number
   interceptionsCount: number
+  breakdown?: ContextDiagnosticsSavingsBreakdown
 }
 
 export type ContextDiagnosticsSafety = {
@@ -38,11 +47,14 @@ export type ContextDiagnosticsStorage = {
   readDedupEnabled: boolean
   cliFilterLockedByConfig: boolean
   readDedupLockedByConfig: boolean
+  watchdogEnabled: boolean
+  watchdogLockedByConfig: boolean
   guardrailTargetScope: ContextDiagnosticsScope
   inlineCapKb: number
+  cutoffKb: number
 }
 
-export type ContextGuardrailKind = 'cliFilter' | 'readDedup'
+export type ContextGuardrailKind = 'cliFilter' | 'readDedup' | 'watchdog'
 
 export type ContextGuardrailToggleRequest = {
   guardrail: ContextGuardrailKind

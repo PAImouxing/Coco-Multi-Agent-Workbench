@@ -39,7 +39,7 @@ export function mergeLiveContextIntoOverview(
   const adviceText =
     liveUsage.usedTokens >= 120_000 || usagePercent >= 30
       ? `省额提示：当前对话上下文已达 ${formatCompactTokens(liveUsage.usedTokens)}（${usagePercent}%），建议阶段收尾后复制「交接简报」换新对话。`
-      : overview.adviceText
+      : null
   return {
     ...overview,
     hasSession: true,
@@ -64,7 +64,7 @@ export function buildComposerContextChip(params: {
     return {
       label: `上下文 ${overview.usagePercent}%`,
       tone,
-      tooltip: `当前/活跃上下文 ${formatCompactTokens(overview.usedTokens)} / ${formatCompactTokens(overview.windowTokens)}（${overview.usagePercent}%），点击查看上下文诊断与本机统计`
+      tooltip: `当前对话上下文 ${formatCompactTokens(overview.usedTokens)} / ${formatCompactTokens(overview.windowTokens)}（${overview.usagePercent}%），点击查看当前对话上下文诊断`
     }
   }
   const savings = diagnostics?.agyDartInstalled ? diagnostics.savings : null
@@ -72,13 +72,13 @@ export function buildComposerContextChip(params: {
     return {
       label: `上下文 · 省 ${savings.savingsPercent}%`,
       tone: 'ok',
-      tooltip: `本机上下文已节省 ${savings.savingsPercent}%（约 ${formatCompactTokens(savings.savedTokens)} tok），点击查看详情与护栏`
+      tooltip: `本对话上下文已节省 ${savings.savingsPercent}%（约 ${formatCompactTokens(savings.savedTokens)} tok），点击查看详情与护栏`
     }
   }
   return {
     label: '上下文',
     tone: 'ok',
-    tooltip: '查看上下文占用、缓存 TTL、累计 Token 与本机诊断'
+    tooltip: '查看当前对话上下文占用、缓存 TTL 与护栏'
   }
 }
 

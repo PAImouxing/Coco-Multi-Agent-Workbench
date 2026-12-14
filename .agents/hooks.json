@@ -1,0 +1,36 @@
+{
+  "coco-guardrails": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "run_command|edit_file|write_file|mcp_agy-dart_fast_apply_edits",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node hooks/coco-hooks.mjs pre-tool-use",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file|mcp_agy-dart_fast_apply_edits|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node hooks/coco-hooks.mjs post-tool-use",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node hooks/coco-hooks.mjs stop",
+        "timeout": 10
+      }
+    ]
+  }
+}

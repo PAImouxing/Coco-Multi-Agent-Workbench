@@ -2,6 +2,7 @@ import type React from 'react'
 import { useEffect, useRef } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '../../../store/index'
+import { useCocoCodexShellStore } from '../../coco-codex-shell/coco-codex-shell-store'
 import { CliSection } from '../cli/install/CliSection'
 import { GeneralEditorSettingsSection } from '../editor/GeneralEditorSettingsSection'
 import { GeneralAutoSaveSetting } from '../editor/GeneralAutoSaveSetting'
@@ -149,6 +150,7 @@ function GeneralRootSettings({
   hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: GeneralPaneProps & { query: string; showNavigation: boolean }): React.JSX.Element {
   const t = useTranslate()
+  const cocoShellEnabled = useCocoCodexShellStore((state) => state.shellEnabled)
   const nestWorkspaces = useNestWorkspacesSetting(hostScope, settings, updateSettings)
   const tabsEntries = getGeneralNavigationSearchEntries()
   const runtimeEntries = getGeneralProjectRuntimeSearchEntries()
@@ -169,7 +171,7 @@ function GeneralRootSettings({
   return (
     <>
       <CocoClientNetworkSection settings={settings} updateSettings={updateSettings} />
-      {matchesSettingsSearch(query, tabsEntries) ? (
+      {!cocoShellEnabled && matchesSettingsSearch(query, tabsEntries) ? (
         <SettingsGroup title={t('settings.general.tabs.title', 'Tabs')}>
           <RecentTabOrderControl
             ctrlTabOrderMode={settings.ctrlTabOrderMode ?? 'mru'}
@@ -228,27 +230,32 @@ function GeneralRootSettings({
                 }
                 onClick={() => onSelectSubPage('folder')}
               />
-              <SettingsNavigationRow
-                title={getGeneralSubPageTitle('worktrees', t)}
-                description={t(
-                  'settings.general.worktrees.description',
-                  'Claude Code, GSD and other locations'
-                )}
-                value={visibilitySummary}
-                onClick={() => onSelectSubPage('worktrees')}
-              />
-              <SettingsNavigationRow
-                title={getGeneralSubPageTitle('open-in', t)}
-                description={t(
-                  'settings.general.openIn.description',
-                  'Apps in a workspace’s Open in menu'
-                )}
-                value={
-                  settings.openInApplications?.map((application) => application.label).join(', ') ||
-                  t('settings.general.openIn.none', 'No apps added')
-                }
-                onClick={() => onSelectSubPage('open-in')}
-              />
+              {!cocoShellEnabled ? (
+                <>
+                  <SettingsNavigationRow
+                    title={getGeneralSubPageTitle('worktrees', t)}
+                    description={t(
+                      'settings.general.worktrees.description',
+                      'Claude Code, GSD and other locations'
+                    )}
+                    value={visibilitySummary}
+                    onClick={() => onSelectSubPage('worktrees')}
+                  />
+                  <SettingsNavigationRow
+                    title={getGeneralSubPageTitle('open-in', t)}
+                    description={t(
+                      'settings.general.openIn.description',
+                      'Apps in a workspace’s Open in menu'
+                    )}
+                    value={
+                      settings.openInApplications
+                        ?.map((application) => application.label)
+                        .join(', ') || t('settings.general.openIn.none', 'No apps added')
+                    }
+                    onClick={() => onSelectSubPage('open-in')}
+                  />
+                </>
+              ) : null}
             </>
           ) : null}
           {showRuntime ? (
@@ -264,7 +271,7 @@ function GeneralRootSettings({
         </SettingsGroup>
       ) : null}
       <GeneralConfirmationsSection settings={settings} updateSettings={updateSettings} />
-      {showNavigation || matchesSettingsSearch(query, autoSaveEntries) ? (
+      {!cocoShellEnabled && (showNavigation || matchesSettingsSearch(query, autoSaveEntries)) ? (
         <SettingsGroup
           title={t('auto.components.settings.GeneralEditorSettingsSection.45c6e85c4d', 'Editor')}
         >
@@ -286,7 +293,7 @@ function GeneralRootSettings({
           ) : null}
         </SettingsGroup>
       ) : null}
-      {matchesSettingsSearch(query, getGeneralCliSearchEntries()) ? (
+      {!cocoShellEnabled && matchesSettingsSearch(query, getGeneralCliSearchEntries()) ? (
         <CliSection
           currentPlatform={getDesktopPlatformFromUserAgent(navigator.userAgent)}
           settings={settings}

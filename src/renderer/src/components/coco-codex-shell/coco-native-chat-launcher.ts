@@ -1,7 +1,6 @@
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { adoptsCliConversations } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
@@ -52,22 +51,10 @@ export function buildStructuredLaunchOptions(
   return options
 }
 
-export function resolveTuiAgentForCocoEntry(agent: CocoAgentEntry): TuiAgent | null {
-  if (agent.kind === 'web') {
-    return null
-  }
-  if (isTuiAgent(agent.id)) {
-    return agent.id
-  }
-  const cmdFirstToken = (agent.commandOrUrl ?? '').trim().split(/\s+/)[0]?.toLowerCase() ?? ''
-  if (cmdFirstToken === 'agy') {
-    return 'antigravity'
-  }
-  if (isTuiAgent(cmdFirstToken)) {
-    return cmdFirstToken
-  }
-  return null
-}
+export {
+  isStructuredChatCapableAgent,
+  resolveTuiAgentForCocoEntry
+} from './coco-agent-capability-routing'
 
 export function resolveAttachedFileEntry(
   file: File,
@@ -131,11 +118,17 @@ export function launchStructuredChatForCoco(args: {
   started: boolean
   surfaceKind: 'local-chat' | 'host-published' | 'local-terminal' | 'refused'
 } {
+  const existingTabIds = new Set(
+    (useAppStore.getState().unifiedTabsByWorktree[args.worktreeId] ?? [])
+      .filter((tab) => tab.contentType === 'agent-session')
+      .map((tab) => tab.id)
+  )
+
+  // 不传 requestedSurface，避免首启能力尚未回传时短路跳过 awaitStructuredRouteHostAnswer
   const outcome = launchAgentInNewTabWithOutcome({
     requestId: createNonSecureContextUuid(),
     focusIntent: captureNativeChatComposerFocusIntent(),
     agent: args.tuiAgent,
-    requestedSurface: 'chat',
     preferredSurface: 'chat',
     worktreeId: args.worktreeId,
     prompt: args.prompt,
@@ -145,7 +138,9 @@ export function launchStructuredChatForCoco(args: {
   })
 
   if (!outcome || 'refused' in outcome) {
-    args.callbacks.onFallbackTerminal()
+    args.callbacks.onFallbackTerminal(
+      outcome && 'refused' in outcome ? outcome.recovery : undefined
+    )
     return { started: false, surfaceKind: 'refused' }
   }
 
@@ -157,23 +152,83 @@ export function launchStructuredChatForCoco(args: {
 
   if (outcome.surface.kind === 'host-published') {
     args.callbacks.onOpenNativeSurface()
+    let bound = false
+    let unsubscribe: (() => void) | null = null
+    let timer: ReturnType<typeof globalThis.setTimeout> | null = null
+
+    const cleanup = (): void => {
+      if (timer !== null) {
+        globalThis.clearTimeout(timer)
+        timer = null
+      }
+      if (unsubscribe) {
+        unsubscribe()
+        unsubscribe = null
+      }
+    }
+    const bindOnce = (tabId: string): void => {
+      if (bound) {
+        return
+      }
+      bound = true
+      cleanup()
+      args.callbacks.onBindNativeTab(tabId)
+    }
+    const findNewAgentTab = (
+      tabs: readonly { id: string; contentType: string; agentSessionAgent?: string }[]
+    ) =>
+      tabs.find(
+        (tab) =>
+          tab.contentType === 'agent-session' &&
+          tab.agentSessionAgent === args.tuiAgent &&
+          !existingTabIds.has(tab.id)
+      )
+
+    const immediate = findNewAgentTab(
+      useAppStore.getState().unifiedTabsByWorktree[args.worktreeId] ?? []
+    )
+    if (immediate) {
+      bindOnce(immediate.id)
+    } else {
+      unsubscribe = useAppStore.subscribe((state) => {
+        const matched = findNewAgentTab(state.unifiedTabsByWorktree[args.worktreeId] ?? [])
+        if (matched) {
+          bindOnce(matched.id)
+        }
+      })
+      timer = globalThis.setTimeout(cleanup, 15_000)
+    }
+
     if ('structuredSettlement' in outcome && outcome.structuredSettlement) {
       void outcome.structuredSettlement.then((settlement) => {
         if (settlement.kind === 'structured' && settlement.sessionId) {
-          const tabs = useAppStore.getState().unifiedTabsByWorktree[args.worktreeId] ?? []
-          const matched = tabs.find(
-            (tab) => tab.contentType === 'agent-session' && tab.entityId === settlement.sessionId
-          )
-          if (matched) {
-            args.callbacks.onBindNativeTab(matched.id)
+          if (!bound) {
+            const tabs = useAppStore.getState().unifiedTabsByWorktree[args.worktreeId] ?? []
+            const matched = tabs.find(
+              (tab) => tab.contentType === 'agent-session' && tab.entityId === settlement.sessionId
+            )
+            if (matched) {
+              bindOnce(matched.id)
+              return
+            }
           }
+          cleanup()
+          return
+        }
+        if (settlement.kind === 'failed' || settlement.kind === 'cancelled') {
+          cleanup()
+          const reason =
+            settlement.kind === 'failed' && settlement.error instanceof Error
+              ? settlement.error.message
+              : undefined
+          args.callbacks.onFallbackTerminal(reason)
         }
       })
     }
     return { started: true, surfaceKind: 'host-published' }
   }
 
-  args.callbacks.onOpenNativeSurface()
+  args.callbacks.onFallbackTerminal('当前代理原生对话未就绪，请检查 CLI 安装或登录状态')
   return { started: true, surfaceKind: 'local-terminal' }
 }
 
@@ -209,20 +264,20 @@ export function dispatchCustomCliPtyInput(args: {
 }
 
 /**
- * Clean-Windows-safe PowerShell one-liner: install Node.js LTS via winget if npm is missing,
- * then install `@google/gemini-cli` and launch `gemini` for browser OAuth sign-in.
+ * Clean-Windows-safe PowerShell one-liner: use `.cmd` shims to bypass default Restricted `.ps1`
+ * ExecutionPolicy, install Node.js LTS via winget if npm is missing, then install `@google/gemini-cli`.
  */
 export function buildGeminiCliSetupCommand(): string {
   return [
-    'if (Get-Command gemini -ErrorAction SilentlyContinue) { gemini; return }',
-    'if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {',
+    'if (Get-Command gemini.cmd -ErrorAction SilentlyContinue) { gemini.cmd; return }',
+    'if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) {',
     '  if (Get-Command winget -ErrorAction SilentlyContinue) {',
     "    Write-Host '未检测到 Node.js，正在通过 winget 安装 Node.js LTS…'",
     '    winget install OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements',
     "    $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')",
     "  } else { Write-Host '请先安装 Node.js 20+ (https://nodejs.org/) 后重试'; return }",
     '}',
-    "if (Get-Command npm -ErrorAction SilentlyContinue) { npm install -g @google/gemini-cli; gemini } else { Write-Host 'Node.js 已安装，请重启 Coco 后再次点击一键安装' }"
+    "if (Get-Command npm.cmd -ErrorAction SilentlyContinue) { npm.cmd install -g @google/gemini-cli; gemini.cmd } else { Write-Host 'Node.js 已安装，请重启 Coco 后再次点击一键安装' }"
   ].join('; ')
 }
 

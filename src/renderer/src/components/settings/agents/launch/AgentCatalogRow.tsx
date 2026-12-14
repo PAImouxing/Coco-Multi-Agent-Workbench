@@ -40,6 +40,11 @@ import { AgentRowDetailsToggle } from './AgentRowDetailsToggle'
 
 const OPENS_AS_PLACEHOLDER: AgentOpensAs = { value: 'chat', cliMissing: false, onChange: () => {} }
 
+// 仅在设置页展示层隐藏历史 orca CLI 命令前缀，不改底层真实可执行命令
+function formatDisplayAgentCommand(command: string): string {
+  return command.replace(/\borca(?:\.cmd)?\s+claude-teams\b/gi, 'coco claude-teams')
+}
+
 export type AgentCatalogRowProps = {
   agentId: TuiAgent
   label: string
@@ -112,6 +117,7 @@ export function AgentCatalogRow({
   onExpandedChange: setCmdOpen
 }: AgentCatalogRowViewProps): React.JSX.Element {
   const t = useTranslate()
+  const displayDefaultCmd = formatDisplayAgentCommand(defaultCmd)
   const envSummary = environmentNames?.join(' ') ?? stringifyAgentDefaultEnvDraft(envOverride)
   const { rowRef, panelRef, permissionRef, openPermission, toggleOpen } =
     useAgentCatalogRowExpansion(cmdOpen, setCmdOpen)
@@ -190,11 +196,11 @@ export function AgentCatalogRow({
           >
             {cmdOverride ? (
               <span>
-                <span className="text-muted-foreground/60 line-through">{defaultCmd}</span>
+                <span className="text-muted-foreground/60 line-through">{displayDefaultCmd}</span>
                 <span className="ml-1.5 text-foreground/80">{cmdOverride}</span>
               </span>
             ) : (
-              defaultCmd
+              displayDefaultCmd
             )}
             {launchArgs && <span className="ml-1.5 text-foreground/70">{launchArgs}</span>}
             {envSummary && <span className="ml-1.5 text-foreground/60">{envSummary}</span>}
@@ -230,12 +236,12 @@ export function AgentCatalogRow({
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
-                variant="ghost"
+                variant="ghost-muted"
                 size="icon-sm"
                 aria-label={t('settings.agents.agentActions', '{{agent}} actions', {
                   agent: label
                 })}
-                className="size-7 text-muted-foreground hover:text-foreground"
+                className="size-7"
               >
                 <MoreHorizontal className="size-3.5" />
               </Button>

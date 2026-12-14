@@ -4,7 +4,6 @@ import { runWithFinally } from './coco-async-finally'
 import { useAppStore } from '@/store/index'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type {
-  ContextDiagnosticsScope,
   ContextDiagnosticsSnapshot,
   ContextGuardrailKind
 } from '../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
@@ -14,26 +13,14 @@ import {
   type ActiveConversationRef,
   type ActiveSessionContextOverview
 } from '../right-sidebar/quota/context-diagnostics-model'
-import {
-  buildLocalUsageReport,
-  type LocalUsageReport
-} from '../right-sidebar/quota/quota-local-usage-model'
 import type { NativeChatContextUsageSummary } from '../../../../shared/native-chat/native-chat-context-usage-summary'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
-import {
-  buildAgentTokenSummary,
-  mergeLiveContextIntoOverview,
-  type CocoAgentTokenSummary
-} from './coco-codex-context-helper'
+import { mergeLiveContextIntoOverview } from './coco-codex-context-helper'
 
 export type CocoContextDiagnosticsModel = {
-  scope: ContextDiagnosticsScope
-  setScope: (next: ContextDiagnosticsScope) => void
   hasActiveConversation: boolean
   overview: ActiveSessionContextOverview
   liveContextRows: NativeChatContextUsageSummary['rows']
-  localUsage: LocalUsageReport
-  tokenSummary: CocoAgentTokenSummary
   snapshot: ContextDiagnosticsSnapshot | null
   refreshing: boolean
   canCompact: boolean
@@ -46,6 +33,7 @@ export type CocoContextDiagnosticsModel = {
 }
 
 const EMPTY_CONTEXT_ROWS: NativeChatContextUsageSummary['rows'] = []
+const FIXED_SCOPE = 'current' as const
 
 export function useCocoContextDiagnostics(params: {
   agentId: string
@@ -56,8 +44,6 @@ export function useCocoContextDiagnostics(params: {
 }): CocoContextDiagnosticsModel {
   const { agentId, popoverOpen, liveContextUsage = null, canCompact = false, onCompact } = params
   const frontTab = useAppStore(selectFrontTab)
-  const claudeSummary = useAppStore((s) => s.claudeUsageSummary)
-  const codexSummary = useAppStore((s) => s.codexUsageSummary)
   const vaultSessions = useCocoCodexShellStore((s) => s.vaultSessions)
   const setVaultSessions = useCocoCodexShellStore((s) => s.setVaultSessions)
   const activeSessionId = useCocoCodexShellStore((s) => s.activeSessionId)
@@ -98,9 +84,6 @@ export function useCocoContextDiagnostics(params: {
   const hasActiveConversation =
     activeConversation.isChatTab && activeConversation.sessionIds.length > 0
 
-  const [scope, setScope] = useState<ContextDiagnosticsScope>(() =>
-    hasActiveConversation ? 'current' : 'global'
-  )
   const [snapshot, setSnapshot] = useState<ContextDiagnosticsSnapshot | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [compacting, setCompacting] = useState(false)
@@ -108,29 +91,19 @@ export function useCocoContextDiagnostics(params: {
   const [guardrailError, setGuardrailError] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
-  // 欢迎页无活跃会话时，切到全局视图避免呈现空洞的“未选中对话标签页”
-  useEffect(() => {
-    if (!hasActiveConversation && scope === 'current') {
-      setScope('global')
-    }
-  }, [hasActiveConversation, scope])
-
-  const loadDiagnostics = useCallback(
-    async (targetScope: ContextDiagnosticsScope) => {
-      try {
-        const snap = await window.api.rateLimits?.getContextDiagnostics?.({
-          scope: targetScope,
-          sessionIds: [...activeConversation.sessionIds]
-        })
-        if (snap) {
-          setSnapshot(snap)
-        }
-      } catch {
-        // 浏览器预览或无本地诊断源时静默降级
+  const loadDiagnostics = useCallback(async () => {
+    try {
+      const snap = await window.api.rateLimits?.getContextDiagnostics?.({
+        scope: FIXED_SCOPE,
+        sessionIds: [...activeConversation.sessionIds]
+      })
+      if (snap) {
+        setSnapshot(snap)
       }
-    },
-    [activeConversation.sessionIds]
-  )
+    } catch {
+      // 浏览器预览或无本地诊断源时静默降级
+    }
+  }, [activeConversation.sessionIds])
 
   const refreshContext = useCallback(async () => {
     if (refreshing) {
@@ -142,7 +115,7 @@ export function useCocoContextDiagnostics(params: {
       async () => {
         const [vaultRes] = await Promise.all([
           window.api.aiVault?.listSessions?.().catch(() => null) ?? Promise.resolve(null),
-          loadDiagnostics(scope)
+          loadDiagnostics()
         ])
         if (vaultRes && Array.isArray(vaultRes.sessions)) {
           setVaultSessions(vaultRes.sessions)
@@ -151,12 +124,12 @@ export function useCocoContextDiagnostics(params: {
       },
       () => setRefreshing(false)
     )
-  }, [refreshing, loadDiagnostics, scope, setVaultSessions])
+  }, [refreshing, loadDiagnostics, setVaultSessions])
 
   // 首次挂载仅做一次轻量本地只读采样（零网络请求）
   useEffect(() => {
-    void loadDiagnostics(scope)
-  }, [loadDiagnostics, scope])
+    void loadDiagnostics()
+  }, [loadDiagnostics])
 
   // 浮层打开时刷新时间戳（用于 TTL 倒计时显示），并按需同步最新本地诊断
   useEffect(() => {
@@ -164,8 +137,8 @@ export function useCocoContextDiagnostics(params: {
       return
     }
     setNowMs(Date.now())
-    void loadDiagnostics(scope)
-  }, [popoverOpen, loadDiagnostics, scope])
+    void loadDiagnostics()
+  }, [popoverOpen, loadDiagnostics])
 
   const toggleGuardrail = useCallback(
     async (guardrail: ContextGuardrailKind, nextEnabled: boolean) => {
@@ -181,13 +154,13 @@ export function useCocoContextDiagnostics(params: {
             const result = await toggleFn({
               guardrail,
               enabled: nextEnabled,
-              scope,
+              scope: FIXED_SCOPE,
               sessionId: activeConversation.sessionIds[0] ?? null
             })
             if (!result.ok) {
               setGuardrailError(result.error ?? '护栏切换失败。')
             }
-            await loadDiagnostics(scope)
+            await loadDiagnostics()
           } catch (err) {
             setGuardrailError(err instanceof Error ? err.message : '护栏切换失败。')
           }
@@ -195,33 +168,16 @@ export function useCocoContextDiagnostics(params: {
         () => setTogglingGuardrail(null)
       )
     },
-    [activeConversation.sessionIds, loadDiagnostics, scope, togglingGuardrail]
+    [activeConversation.sessionIds, loadDiagnostics, togglingGuardrail]
   )
 
   const overview = useMemo(() => {
     const base = buildActiveSessionContextOverview(vaultSessions, nowMs, {
-      scope,
+      scope: FIXED_SCOPE,
       activeConversation
     })
     return mergeLiveContextIntoOverview(base, liveContextUsage, agentId)
-  }, [vaultSessions, nowMs, scope, activeConversation, liveContextUsage, agentId])
-
-  const localUsage = useMemo(
-    () => buildLocalUsageReport(vaultSessions, nowMs),
-    [vaultSessions, nowMs]
-  )
-
-  const tokenSummary = useMemo(
-    () =>
-      buildAgentTokenSummary({
-        agentId,
-        vaultSessions,
-        localUsage,
-        claudeSummary,
-        codexSummary
-      }),
-    [agentId, vaultSessions, localUsage, claudeSummary, codexSummary]
-  )
+  }, [vaultSessions, nowMs, activeConversation, liveContextUsage, agentId])
 
   const compactNow = useCallback(async () => {
     if (compacting || !canCompact || !onCompact) {
@@ -246,13 +202,9 @@ export function useCocoContextDiagnostics(params: {
   }, [compacting, canCompact, onCompact])
 
   return {
-    scope,
-    setScope,
     hasActiveConversation,
     overview,
     liveContextRows: liveContextUsage?.rows ?? EMPTY_CONTEXT_ROWS,
-    localUsage,
-    tokenSummary,
     snapshot,
     refreshing,
     canCompact: Boolean(canCompact && onCompact),

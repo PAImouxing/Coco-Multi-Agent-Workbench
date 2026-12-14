@@ -41,6 +41,7 @@ export function useCocoChatSend(
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
   const recordUserMessage = useCocoCodexShellStore((s) => s.recordUserMessage)
   const latestBridge = useRef(embeddedBridge)
+  const sendSeqRef = useRef(0)
   useLayoutEffect(() => {
     latestBridge.current = embeddedBridge
     return () => {
@@ -101,13 +102,11 @@ export function useCocoChatSend(
     }
     let accepted = false
     const deliver = async () => {
+      const seq = ++sendSeqRef.current
       const fullPrompt = formatPromptWithAttachments(clean, attachedFiles)
-      const baseline = (await window.api.pipelines?.beginReviewTurn(props.workDir)) ?? 'missing'
-      const changed = validate()
-      if (changed) {
-        toast.info(changed)
-        return
-      }
+      const guardMode = useCocoCodexShellStore.getState().crossReviewGuardMode
+      const initialBaseline = guardMode === 'manual' ? 'skipped' : 'pending'
+      let targetSessionId: string | null = null
       if (embeddedBridge && sessionId) {
         if (
           !latestBridge.current?.canSend ||
@@ -118,17 +117,40 @@ export function useCocoChatSend(
           return
         }
         accepted = true
+        targetSessionId = sessionId
         if (!validate()) {
-          onUserMessageSent(sessionId, baseline, fullPrompt)
+          onUserMessageSent(sessionId, initialBaseline, fullPrompt)
         }
       } else {
         const session = recordUserMessage(fullPrompt, { worktreeId, branch: branchName })
         if (!session) {
           return
         }
-        onUserMessageSent(session.id, baseline, fullPrompt)
+        targetSessionId = session.id
+        onUserMessageSent(session.id, initialBaseline, fullPrompt)
         onExecuteAgentPrompt(currentAgent, fullPrompt, session)
         accepted = true
+      }
+      // 仅开启跨模型复核护栏（smart-guard / auto-repair）时在后台异步采集 Git 基线，彻底解除发消息前阻塞
+      if (guardMode !== 'manual' && targetSessionId && window.api.pipelines?.beginReviewTurn) {
+        const capturedSessionId = targetSessionId
+        void window.api.pipelines
+          .beginReviewTurn(props.workDir)
+          .then((resolvedBaseline) => {
+            if (!resolvedBaseline || sendSeqRef.current !== seq) {
+              return
+            }
+            const store = useCocoCodexShellStore.getState()
+            const app = useAppStore.getState()
+            if (
+              store.activeSessionId === capturedSessionId &&
+              store.activeAgentId === currentAgent.id &&
+              app.activeWorktreeId === worktreeId
+            ) {
+              onUserMessageSent(capturedSessionId, resolvedBaseline, fullPrompt)
+            }
+          })
+          .catch(() => {})
       }
       void fetchRateLimits()
     }

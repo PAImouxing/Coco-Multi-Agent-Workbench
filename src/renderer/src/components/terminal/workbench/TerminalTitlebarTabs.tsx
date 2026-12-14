@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
+import { useCocoCodexShellStore } from '../../coco-codex-shell/coco-codex-shell-store'
 import { selectActiveTabForWorktree } from '../../../store/slices/tabs/active-tab-selection'
 import TabBar from '../../tab-bar/TabBar'
 import type { TerminalController } from './use-terminal-controller'
@@ -58,12 +59,18 @@ export function TerminalTitlebarTabs({
     worktreeClientHostedBrowserRows,
     worktreeFiles
   } = controller
+  const cocoShellEnabled = useCocoCodexShellStore((state) => state.shellEnabled)
   const activeSimulatorTabId = useAppStore((state) =>
     activeTabType === 'simulator' && renderedActiveWorktreeId
       ? (selectActiveTabForWorktree(state, renderedActiveWorktreeId)?.id ?? null)
       : null
   )
-  if (!renderedActiveWorktreeId || effectiveActiveLayout || !titlebarTabsTarget) {
+  if (
+    cocoShellEnabled ||
+    !renderedActiveWorktreeId ||
+    effectiveActiveLayout ||
+    !titlebarTabsTarget
+  ) {
     return null
   }
   return createPortal(

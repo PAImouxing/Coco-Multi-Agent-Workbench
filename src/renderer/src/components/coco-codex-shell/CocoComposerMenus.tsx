@@ -81,7 +81,6 @@ export function CocoComposerMenus(props: {
   onOpenPreview: () => void
   quotaSnapshot: CocoAgentQuotaSnapshot
   quotaTab: CocoQuotaPopoverTab
-  onQuotaTabChange: (tab: CocoQuotaPopoverTab) => void
   contextDiagnostics: CocoContextDiagnosticsModel
   refreshingQuota: boolean
   onRefreshQuota: () => void
@@ -110,7 +109,6 @@ export function CocoComposerMenus(props: {
     onOpenPreview,
     quotaSnapshot,
     quotaTab,
-    onQuotaTabChange,
     contextDiagnostics,
     refreshingQuota,
     onRefreshQuota,
@@ -326,14 +324,13 @@ export function CocoComposerMenus(props: {
         className="coco-v2-popover"
         style={{ left: menuPos.left, bottom: menuPos.bottom, width: 340 }}
         role="dialog"
-        aria-label="当前代理额度与上下文诊断"
+        aria-label={quotaTab === 'context' ? '当前对话上下文诊断' : '当前代理额度'}
       >
         <CocoQuotaPopoverContent
           agent={currentAgent}
           usageInfo={quotaSnapshot}
           contextDiagnostics={contextDiagnostics}
           activeTab={quotaTab}
-          onTabChange={onQuotaTabChange}
           refreshing={refreshingQuota}
           onRefresh={onRefreshQuota}
           onOpenAgentSettings={() => {

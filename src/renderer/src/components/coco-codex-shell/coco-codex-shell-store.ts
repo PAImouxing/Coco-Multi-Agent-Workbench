@@ -79,7 +79,20 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     persist(() => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })), get),
   setSidebarWidth: (width) =>
     persist(() => set({ sidebarWidth: clampCocoSidebarWidth(width) }), get),
-  setActiveAgentId: (agentId) => persist(() => set({ activeAgentId: agentId }), get),
+  setActiveAgentId: (agentId) =>
+    persist(
+      () =>
+        set((s) => {
+          const activeSession = s.recentSessions.find((item) => item.id === s.activeSessionId)
+          // Why: switching agents while viewing another agent's chat should open a fresh chat for the target agent instead of locking the composer.
+          const shouldClearSession = Boolean(activeSession && activeSession.agentId !== agentId)
+          return {
+            activeAgentId: agentId,
+            ...(shouldClearSession ? { activeSessionId: null, activeDrawer: null } : {})
+          }
+        }),
+      get
+    ),
   setAgentModel: (agentId, modelId) =>
     persist(
       () =>
@@ -109,13 +122,11 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     const agent = allAgents.find((a) => a.id === state.activeAgentId) ?? allAgents[0]
     const model = state.selectedModelByAgent[agent.id] || DEFAULT_MODEL_SENTINEL
     let session = state.recentSessions.find((item) => item.id === state.activeSessionId) ?? null
-    if (
-      agent.kind === 'web' ||
-      agent.id !== state.activeAgentId ||
-      (state.activeSessionId && !session) ||
-      (session && (session.agentId !== agent.id || session.worktreeId !== context?.worktreeId))
-    ) {
+    if (agent.kind === 'web' || agent.id !== state.activeAgentId) {
       return null
+    }
+    if (session && (session.agentId !== agent.id || session.worktreeId !== context?.worktreeId)) {
+      session = null
     }
     if (!session) {
       session = get().createSession({

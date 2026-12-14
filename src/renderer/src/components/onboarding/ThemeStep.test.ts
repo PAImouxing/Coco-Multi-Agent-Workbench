@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import { isSkippedStepIndex, resolveStepIndex } from './onboarding-flow-state'
+import { STEPS } from './use-onboarding-flow-types'
 import { applyOnboardingThemeSelection, pickBuiltInOnboardingLooks } from './ThemeStep'
 import { builtInThemeLookId, type ThemeLook } from './onboarding-theme-looks'
 
@@ -68,5 +70,17 @@ describe('onboarding ThemeStep built-in light/dark selection', () => {
       pluginAppThemeDark: null,
       pluginAppThemeLight: null
     })
+  })
+
+  it('always skips the theme step in onboarding flow navigation', () => {
+    const themeIndex = STEPS.findIndex((step) => step.id === 'theme')
+    const agentIndex = STEPS.findIndex((step) => step.id === 'agent')
+    const integrationsIndex = STEPS.findIndex((step) => step.id === 'integrations')
+    const options = { skipIntegrations: false, skipWindowsTerminal: false }
+
+    expect(themeIndex).toBeGreaterThan(-1)
+    expect(isSkippedStepIndex(themeIndex, options)).toBe(true)
+    expect(resolveStepIndex(agentIndex + 1, options, 'forward')).toBe(integrationsIndex)
+    expect(resolveStepIndex(integrationsIndex - 1, options, 'backward')).toBe(agentIndex)
   })
 })

@@ -46,6 +46,7 @@ import { getProfileUserDataPath } from './orca-profiles/profile-storage-paths'
 import { leaseAppImageGenerationForCurrentProcess } from './cli/appimage/appimage-generation-lease'
 import { configureWslHostsGateFromDisk } from './wsl/host-lifecycle/wsl-host-gate-startup'
 import { ensureCocoCredentialDirMigrated } from './credentials/coco-credential-dir'
+import { primeWindowsSystemProxyCache } from './provider-process/windows-system-proxy'
 import { configureRemoteRuntimeE2EEV2HostLatch } from '../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import { ignoreInheritedWslHostsGateState } from '../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import { registerOrcaProtocolClient } from './startup/open-routing/orca-protocol-registration'
@@ -213,6 +214,7 @@ if (preflightReady) {
   installMainProcessQuitHandlers()
   void app.whenReady().then(async () => {
     try {
+      void primeWindowsSystemProxyCache()
       await Promise.all([wslHostsGateReady, ensureCocoCredentialDirMigrated()])
       await initializeMainProcessReady({
         openMainWindow,

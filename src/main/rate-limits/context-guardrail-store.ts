@@ -1,6 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
-import os from 'node:os'
-import path from 'node:path'
+import { stat } from 'node:fs/promises'
 import { pathExists } from '../storage/coco-async-file-io'
 import type {
   ContextDiagnosticsScope,
@@ -9,12 +7,13 @@ import type {
   ContextGuardrailToggleRequest,
   ContextGuardrailToggleResult
 } from '../../shared/agent-usage/rate-limits/context-diagnostics-types'
+import {
+  parseCutoffKbFromMeta,
+  readAgyDartConfig,
+  type AgyDartResolvedConfig
+} from './agy-dart-config'
 
-type GuardrailConfigFlags = {
-  cliFilterDisabledByConfig: boolean
-  readDedupDisabledByConfig: boolean
-  inlineCapKb: number
-}
+export { readAgyDartConfig, type AgyDartResolvedConfig }
 
 async function safeStatSize(filePath: string): Promise<number> {
   try {
@@ -22,33 +21,6 @@ async function safeStatSize(filePath: string): Promise<number> {
   } catch {
     return 0
   }
-}
-
-async function readGuardrailConfigFlags(dartDir: string): Promise<GuardrailConfigFlags> {
-  let cliFilterDisabledByConfig = false
-  let readDedupDisabledByConfig = false
-  let inlineCapKb = 7.9
-  try {
-    const cfgPath = path.join(dartDir, 'config.json')
-    if (await pathExists(cfgPath)) {
-      const parsed: unknown = JSON.parse(await readFile(cfgPath, 'utf8'))
-      if (typeof parsed === 'object' && parsed !== null) {
-        const cfg: Record<string, unknown> = Object.fromEntries(Object.entries(parsed))
-        if (cfg.cliFilter === false) {
-          cliFilterDisabledByConfig = true
-        }
-        if (cfg.readDedup === false) {
-          readDedupDisabledByConfig = true
-        }
-        if (typeof cfg.maxOutputBytes === 'number' && cfg.maxOutputBytes > 0) {
-          inlineCapKb = Math.round((cfg.maxOutputBytes / 1024) * 10) / 10
-        }
-      }
-    }
-  } catch {
-    // Keep defaults on malformed optional config.
-  }
-  return { cliFilterDisabledByConfig, readDedupDisabledByConfig, inlineCapKb }
 }
 
 function resolveMetaBool(
@@ -102,15 +74,23 @@ function hasKnownSessionInDb(db: SqliteReadableDb, sessionId: string | null): bo
 }
 
 export async function readStorageAndGuardrails(
-  dartDir: string,
-  dbPath: string,
+  config: AgyDartResolvedConfig,
   scope: ContextDiagnosticsScope,
   sessionIds: string[]
 ): Promise<ContextDiagnosticsStorage> {
-  const { cliFilterDisabledByConfig, readDedupDisabledByConfig, inlineCapKb } =
-    await readGuardrailConfigFlags(dartDir)
+  const {
+    dbPath,
+    cliFilterDisabledByConfig,
+    readDedupDisabledByConfig,
+    watchdogEnvOverride,
+    watchdogLockedByConfig,
+    watchdogConfigDefault,
+    inlineCapKb
+  } = config
   let cliFilterEnabled = !cliFilterDisabledByConfig
   let readDedupEnabled = !readDedupDisabledByConfig
+  let watchdogEnabled = watchdogEnvOverride ?? watchdogConfigDefault
+  let cutoffKb = config.cutoffKb
   const candidateSid = scope === 'current' ? (sessionIds[0] ?? null) : null
   let guardrailTargetScope: ContextDiagnosticsScope = 'global'
 
@@ -122,25 +102,37 @@ export async function readStorageAndGuardrails(
           location: string,
           options?: { readOnly?: boolean }
         ) => SqliteReadableDb & {
+          exec: (sql: string) => void
           close: () => void
         }
       }
       const db = new sqlite.DatabaseSync(dbPath, { readOnly: true })
       try {
+        db.exec('PRAGMA busy_timeout = 3000;')
         const matchedSid = hasKnownSessionInDb(db, candidateSid) ? candidateSid : null
         guardrailTargetScope = matchedSid ? 'current' : 'global'
-        if (!cliFilterDisabledByConfig || !readDedupDisabledByConfig) {
-          const stmt = db.prepare('SELECT value FROM meta WHERE key = ?')
-          const getMeta = (key: string): string | null => {
-            const row = stmt.get(key)
-            return typeof row?.value === 'string' ? row.value : null
+        const stmt = db.prepare('SELECT value FROM meta WHERE key = ?')
+        const getMeta = (key: string): string | null => {
+          const row = stmt.get(key)
+          return typeof row?.value === 'string' ? row.value : null
+        }
+        if (!cliFilterDisabledByConfig) {
+          cliFilterEnabled = resolveMetaBool(getMeta, 'cli_filter', matchedSid)
+        }
+        if (!readDedupDisabledByConfig) {
+          readDedupEnabled = resolveMetaBool(getMeta, 'read_dedup', matchedSid)
+        }
+        if (!watchdogLockedByConfig) {
+          const wVal = getMeta('watchdog:enabled')
+          if (wVal !== null) {
+            watchdogEnabled = wVal !== 'false' && wVal !== '0'
           }
-          if (!cliFilterDisabledByConfig) {
-            cliFilterEnabled = resolveMetaBool(getMeta, 'cli_filter', matchedSid)
-          }
-          if (!readDedupDisabledByConfig) {
-            readDedupEnabled = resolveMetaBool(getMeta, 'read_dedup', matchedSid)
-          }
+        }
+        const metaCutoff =
+          (matchedSid ? parseCutoffKbFromMeta(getMeta(`cutoff:session:${matchedSid}`)) : null) ??
+          parseCutoffKbFromMeta(getMeta('cutoff:global'))
+        if (metaCutoff !== null) {
+          cutoffKb = metaCutoff
         }
       } finally {
         db.close()
@@ -159,8 +151,11 @@ export async function readStorageAndGuardrails(
     readDedupEnabled,
     cliFilterLockedByConfig: cliFilterDisabledByConfig,
     readDedupLockedByConfig: readDedupDisabledByConfig,
+    watchdogEnabled,
+    watchdogLockedByConfig,
     guardrailTargetScope,
-    inlineCapKb
+    inlineCapKb,
+    cutoffKb
   }
 }
 
@@ -169,7 +164,9 @@ export async function toggleLocalContextGuardrail(
   dartDirOverride?: string
 ): Promise<ContextGuardrailToggleResult> {
   const guardrail: ContextGuardrailKind | null =
-    request?.guardrail === 'cliFilter' || request?.guardrail === 'readDedup'
+    request?.guardrail === 'cliFilter' ||
+    request?.guardrail === 'readDedup' ||
+    request?.guardrail === 'watchdog'
       ? request.guardrail
       : null
   const scope: ContextDiagnosticsScope = request?.scope === 'global' ? 'global' : 'current'
@@ -183,8 +180,8 @@ export async function toggleLocalContextGuardrail(
     }
   }
 
-  const dartDir = dartDirOverride ?? path.join(os.homedir(), '.agy-dart')
-  const dbPath = path.join(dartDir, 'context.db')
+  const config = await readAgyDartConfig(dartDirOverride)
+  const { dbPath } = config
   if (!(await pathExists(dbPath))) {
     return {
       ok: false,
@@ -195,21 +192,28 @@ export async function toggleLocalContextGuardrail(
     }
   }
 
-  const flags = await readGuardrailConfigFlags(dartDir)
   if (
-    (guardrail === 'cliFilter' && flags.cliFilterDisabledByConfig) ||
-    (guardrail === 'readDedup' && flags.readDedupDisabledByConfig)
+    (guardrail === 'cliFilter' && config.cliFilterDisabledByConfig) ||
+    (guardrail === 'readDedup' && config.readDedupDisabledByConfig)
   ) {
     return {
       ok: false,
       guardrail,
       enabled: false,
       scope,
-      error: '该护栏已在 ~/.agy-dart/config.json 中硬禁用，无法通过开关开启。'
+      error: '该护栏已在 ~/.agy-dart/config.json 或环境变量中硬禁用，无法通过开关开启。'
+    }
+  }
+  if (guardrail === 'watchdog' && config.watchdogLockedByConfig) {
+    return {
+      ok: false,
+      guardrail,
+      enabled: Boolean(config.watchdogEnvOverride),
+      scope: 'global',
+      error: '看门狗已通过环境变量 AGY_DART_STALL_WATCHDOG 锁定，无法通过开关修改。'
     }
   }
 
-  const prefix = guardrail === 'cliFilter' ? 'cli_filter' : 'read_dedup'
   const strVal = request.enabled ? 'true' : 'false'
   const trimmedSid = typeof request.sessionId === 'string' ? request.sessionId.trim() : ''
 
@@ -230,21 +234,27 @@ export async function toggleLocalContextGuardrail(
     try {
       db.exec('PRAGMA busy_timeout = 3000;')
       db.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);')
-      const useSessionKey =
-        scope === 'current' && hasKnownSessionInDb(db, trimmedSid.length > 0 ? trimmedSid : null)
       const upsert = db.prepare(
         'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
       )
-      if (useSessionKey) {
-        upsert.run(`${prefix}:session:${trimmedSid}`, strVal)
-        writtenScope = 'current'
-      } else {
-        upsert.run(`${prefix}:global`, strVal)
-        db.prepare('DELETE FROM meta WHERE key IN (?, ?)').run(
-          `${prefix}:session:app`,
-          `${prefix}:session:default`
-        )
+      if (guardrail === 'watchdog') {
+        upsert.run('watchdog:enabled', strVal)
         writtenScope = 'global'
+      } else {
+        const prefix = guardrail === 'cliFilter' ? 'cli_filter' : 'read_dedup'
+        const useSessionKey =
+          scope === 'current' && hasKnownSessionInDb(db, trimmedSid.length > 0 ? trimmedSid : null)
+        if (useSessionKey) {
+          upsert.run(`${prefix}:session:${trimmedSid}`, strVal)
+          writtenScope = 'current'
+        } else {
+          upsert.run(`${prefix}:global`, strVal)
+          db.prepare('DELETE FROM meta WHERE key IN (?, ?)').run(
+            `${prefix}:session:app`,
+            `${prefix}:session:default`
+          )
+          writtenScope = 'global'
+        }
       }
     } finally {
       db.close()

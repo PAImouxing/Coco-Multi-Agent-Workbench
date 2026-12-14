@@ -15,6 +15,7 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 import { useAppStore } from '@/store/index'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import { getAllCocoAgents, useCocoCodexShellStore } from './coco-codex-shell-store'
+import { collectDetectedCocoAgents } from './coco-codex-shell-types'
 
 type PaletteCommand = {
   id: string
@@ -44,6 +45,9 @@ export function CocoCommandPalette(): React.JSX.Element | null {
   const selectSession = useCocoCodexShellStore((s) => s.selectSession)
 
   const rawTeamWorkspace = useAppStore((s) => s.settings?.multiModelTeamWorkspace)
+  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
+  const localDetectedAgentIdsByContext = useAppStore((s) => s.localDetectedAgentIdsByContext)
+  const disabledTuiAgents = useAppStore((s) => s.settings?.disabledTuiAgents)
   const updateSettings = useAppStore((s) => s.updateSettings)
 
   useEffect(() => {
@@ -80,7 +84,14 @@ export function CocoCommandPalette(): React.JSX.Element | null {
     () => normalizeMultiModelTeamWorkspace(rawTeamWorkspace),
     [rawTeamWorkspace]
   )
-  const allAgents = useMemo(() => getAllCocoAgents(customAgents), [customAgents])
+  const detectedAgents = useMemo(
+    () => collectDetectedCocoAgents(detectedAgentIds, localDetectedAgentIdsByContext),
+    [detectedAgentIds, localDetectedAgentIdsByContext]
+  )
+  const allAgents = useMemo(
+    () => getAllCocoAgents(customAgents, detectedAgents, disabledTuiAgents),
+    [customAgents, detectedAgents, disabledTuiAgents]
+  )
 
   const allCommands = useMemo<PaletteCommand[]>(() => {
     const navCommands: PaletteCommand[] = [

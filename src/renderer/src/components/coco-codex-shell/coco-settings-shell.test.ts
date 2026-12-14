@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { isCocoSettingsSectionAllowed } from '../settings/navigation/use-settings-navigation-model'
 import {
   COCO_SETTINGS_TABS,
   filterCocoSettingsTabs,
@@ -61,7 +62,8 @@ describe('Coco v2 极简设置页与纯净外壳锁定（A2 + B1 + C1）', () =>
     expect(migratePersistedAgentId('')).toBeUndefined()
 
     const geminiCmd = buildGeminiCliSetupCommand()
-    expect(geminiCmd).toContain('Get-Command gemini')
+    expect(geminiCmd).toContain('Get-Command gemini.cmd')
+    expect(geminiCmd).toContain('npm.cmd install -g @google/gemini-cli')
     expect(geminiCmd).toContain('winget install OpenJS.NodeJS.LTS')
     expect(geminiCmd).toContain('@google/gemini-cli')
     expect(getLegacyDefaultWorkspaceDir('C:\\Users\\demo')).toBe(
@@ -97,5 +99,30 @@ describe('Coco v2 极简设置页与纯净外壳锁定（A2 + B1 + C1）', () =>
     expect(useCocoCodexShellStore.getState().sidebarWidth).toBe(340)
     store.setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
     expect(useCocoCodexShellStore.getState().sidebarWidth).toBe(DEFAULT_SIDEBAR_WIDTH)
+  })
+
+  it('切换代理时自动退出其他代理的旧会话，直接进入目标代理新对话页', () => {
+    const store = useCocoCodexShellStore.getState()
+    store.setActiveAgentId('gemini')
+    const session = store.createSession({ title: '测试会话', worktreeId: 'wt-1' })
+    expect(useCocoCodexShellStore.getState().activeSessionId).toBe(session.id)
+
+    store.setActiveAgentId('antigravity')
+    expect(useCocoCodexShellStore.getState().activeAgentId).toBe('antigravity')
+    expect(useCocoCodexShellStore.getState().activeSessionId).toBeNull()
+  })
+
+  it('设置页采用白名单过滤，屏蔽外观主题与经典布局等死开关', () => {
+    expect(isCocoSettingsSectionAllowed('general')).toBe(true)
+    expect(isCocoSettingsSectionAllowed('agents')).toBe(true)
+    expect(isCocoSettingsSectionAllowed('mcp-servers')).toBe(true)
+    expect(isCocoSettingsSectionAllowed('repo:demo')).toBe(true)
+
+    expect(isCocoSettingsSectionAllowed('appearance')).toBe(false)
+    expect(isCocoSettingsSectionAllowed('shortcuts')).toBe(false)
+    expect(isCocoSettingsSectionAllowed('quick-commands')).toBe(false)
+    expect(isCocoSettingsSectionAllowed('setup-guide')).toBe(false)
+    expect(isCocoSettingsSectionAllowed('linear')).toBe(false)
+    expect(isCocoSettingsSectionAllowed('experimental')).toBe(false)
   })
 })

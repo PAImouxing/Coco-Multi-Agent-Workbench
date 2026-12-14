@@ -19,7 +19,12 @@ import type {
   NativeChatEmbeddedBridge
 } from '@/components/native-chat/native-chat-view-types'
 
-const NativeChatView = lazy(() => import('@/components/native-chat/NativeChatView'))
+const loadNativeChatView = () => import('@/components/native-chat/NativeChatView')
+const NativeChatView = lazy(loadNativeChatView)
+
+export function preloadNativeChatView(): void {
+  void loadNativeChatView().catch(() => {})
+}
 
 export type StructuredSessionTabMatch = Tab & {
   agentSessionAgent: AgentType
@@ -121,7 +126,17 @@ export function CocoEmbeddedNativeChat(props: {
                 <NativeChatCrossModelReviewContext.Provider
                   value={onCrossModelReviewMessage ? handleCrossModelReviewRow : null}
                 >
-                  <Suspense fallback={null}>
+                  <Suspense
+                    fallback={
+                      <div
+                        className="coco-v2-inline-native-loading flex flex-1 items-center justify-center text-sm text-muted-foreground"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        正在连接对话…
+                      </div>
+                    }
+                  >
                     <NativeChatView
                       mode="structured"
                       tabId={tab.id}

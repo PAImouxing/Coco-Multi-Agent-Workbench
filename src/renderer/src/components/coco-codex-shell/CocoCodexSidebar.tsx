@@ -11,11 +11,8 @@ import {
   appendEmployeeToGroup,
   createGroupAndInitMemory
 } from '@/components/team-preset/teamGroupWorkspaceMutations'
-import {
-  getAllCocoAgents,
-  useCocoCodexShellStore,
-  type CocoRecentSession
-} from './coco-codex-shell-store'
+import { useCocoCodexShellStore, type CocoRecentSession } from './coco-codex-shell-store'
+import { useCocoVisibleAgents } from './coco-agent-capability-routing'
 import { filterAvailableVaultSessions } from './coco-vault-session-actions'
 import { useCocoSidebarSelection } from './use-coco-sidebar-selection'
 import { CocoAddTeamBotModal } from './CocoAddTeamBotModal'
@@ -38,7 +35,6 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   const setActiveTeamArea = useCocoCodexShellStore((s) => s.setActiveTeamArea)
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
-  const customAgents = useCocoCodexShellStore((s) => s.customAgents)
   const removeCustomAgent = useCocoCodexShellStore((s) => s.removeCustomAgent)
   const recentSessions = useCocoCodexShellStore((s) => s.recentSessions)
   const hiddenVaultKeys = useCocoCodexShellStore((s) => s.hiddenVaultKeys)
@@ -84,7 +80,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   const closeRepoMenu = useCallback(() => {}, [])
   const { automationSummary } = teamPipelines
 
-  const allAgents = useMemo(() => getAllCocoAgents(customAgents), [customAgents])
+  const allAgents = useCocoVisibleAgents()
   const agentMap = useMemo(() => new Map(allAgents.map((a) => [a.id, a])), [allAgents])
 
   const activeRepo = useMemo(() => {

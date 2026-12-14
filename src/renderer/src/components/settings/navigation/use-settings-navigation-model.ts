@@ -25,16 +25,21 @@ import { GENERAL_SUB_PAGE_ENTRY_ANCHORS } from '../general/general-setting-ancho
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { translate } from '@/i18n/i18n'
 
-// Coco recommended settings profile: hide unused Orca-only panes while keeping all core, agent, code, network & update settings.
-const COCO_HIDDEN_SETTINGS_SECTION_IDS = new Set([
-  'setup-guide',
-  'voice',
-  'computer-use',
-  'tasks',
-  'floating-workspace',
-  'linear',
-  'experimental'
+// Why: Coco uses a strict allowlist of settings sections verified to have real runtime consumers under CocoCodexShell (no dead Orca theme/layout/tab-bar switches).
+export const COCO_ALLOWED_SETTINGS_SECTION_IDS = new Set([
+  'general',
+  'agents',
+  'mcp-servers',
+  'chat',
+  'notifications',
+  'terminal',
+  'git',
+  'plugins'
 ])
+
+export function isCocoSettingsSectionAllowed(sectionId: string): boolean {
+  return COCO_ALLOWED_SETTINGS_SECTION_IDS.has(sectionId) || sectionId.startsWith('repo:')
+}
 
 export function useSettingsNavigationModel(
   model: SettingsStoreModel,
@@ -141,7 +146,7 @@ export function useSettingsNavigationModel(
   const navSections = useMemo(
     () =>
       baseNavSections
-        .filter((section) => !COCO_HIDDEN_SETTINGS_SECTION_IDS.has(section.id))
+        .filter((section) => isCocoSettingsSectionAllowed(section.id))
         .map((section) => {
           const installStatus = capabilityInstallStatusBySectionId.get(section.id)
           return installStatus ? { ...section, installStatus } : section

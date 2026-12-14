@@ -1,7 +1,7 @@
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import '@/assets/coco-orca-skin.css'
 import { useCocoChatSession } from './use-coco-chat-session'
-import React, { Suspense, useCallback, useMemo, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { AppChromeLayout } from '@/app-shell/chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '@/components/floating-terminal/workspace/use-floating-workspace-panel'
@@ -16,7 +16,11 @@ import { resolveTuiAgentForCocoEntry } from './coco-native-chat-launcher'
 import { CocoCodexComposer } from './CocoCodexComposer'
 import { useFirstRun, CocoFirstRun } from './CocoFirstRun'
 import { CocoChatMessagesList } from './CocoChatMessagesList'
-import { CocoEmbeddedNativeChat, findStructuredTabById } from './CocoEmbeddedNativeChat'
+import {
+  CocoEmbeddedNativeChat,
+  findStructuredTabById,
+  preloadNativeChatView
+} from './CocoEmbeddedNativeChat'
 import { CocoShellTopbar } from './CocoShellTopbar'
 import { CocoShellSubView } from './CocoShellSubView'
 import { navigateFromTaskCenterReadOnly } from './use-coco-task-center-audit'
@@ -85,7 +89,6 @@ export function CocoCodexShell(props: {
   )
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
   const selectedModelByAgent = useCocoCodexShellStore((s) => s.selectedModelByAgent)
-  const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const activeSessionId = useCocoCodexShellStore((s) => s.activeSessionId)
   const activeDrawer = useCocoCodexShellStore((s) => s.activeDrawer)
   const customAgentModalOpen = useCocoCodexShellStore((s) => s.customAgentModalOpen)
@@ -100,6 +103,10 @@ export function CocoCodexShell(props: {
     activeWorktreeId ? s.unifiedTabsByWorktree[activeWorktreeId] : undefined
   )
   const [embeddedBridge, setEmbeddedBridge] = useState<NativeChatEmbeddedBridge | null>(null)
+
+  useEffect(() => {
+    preloadNativeChatView()
+  }, [])
 
   const { currentAgent, agentMap, matchedRawVault, activeSession, currentMessages } =
     useCocoChatSession()
@@ -316,53 +323,19 @@ export function CocoCodexShell(props: {
                               onOpenGeminiWeb={execution.handleOpenGeminiWeb}
                             />
                           )}
-                          {activeSession &&
-                          (activeSession.agentId !== activeAgentId ||
-                            activeSession.worktreeId !== (activeWorktreeId ?? undefined)) ? (
-                            <div className="coco-v2-msg-actions">
-                              <span>当前会话与所选代理或项目不匹配，草稿已保留。</span>
-                              <button
-                                type="button"
-                                className="coco-v2-pill-btn"
-                                disabled={!activeSession.worktreeId && Boolean(activeWorktreeId)}
-                                onClick={() => {
-                                  setActiveAgentId(activeSession.agentId)
-                                  if (activeSession.worktreeId) {
-                                    useAppStore
-                                      .getState()
-                                      .setActiveWorktree(activeSession.worktreeId)
-                                  }
-                                }}
-                              >
-                                返回原会话
-                              </button>
-                              <button
-                                type="button"
-                                className="coco-v2-btn-primary"
-                                onClick={handleCreateNewChat}
-                              >
-                                新建对话
-                              </button>
-                            </div>
-                          ) : (
-                            <CocoCodexComposer
-                              key={JSON.stringify([
-                                activeWorktreeId,
-                                activeSessionId,
-                                activeAgentId
-                              ])}
-                              workDir={activeContext.workDir}
-                              projectName={activeContext.projectName}
-                              branchName={activeContext.branchName}
-                              worktreeId={activeWorktreeId ?? undefined}
-                              embeddedBridge={activeBridge}
-                              onOpenTerminal={() => execution.handleOpenTerminal(true)}
-                              onOpenDiff={execution.handleToggleDiff}
-                              onOpenPreview={() => execution.handleOpenPreview(undefined, true)}
-                              onUserMessageSent={crossReview.handleUserTurnSent}
-                              onExecuteAgentPrompt={execution.handleExecuteAgentPrompt}
-                            />
-                          )}
+                          <CocoCodexComposer
+                            key={JSON.stringify([activeWorktreeId, activeSessionId, activeAgentId])}
+                            workDir={activeContext.workDir}
+                            projectName={activeContext.projectName}
+                            branchName={activeContext.branchName}
+                            worktreeId={activeWorktreeId ?? undefined}
+                            embeddedBridge={activeBridge}
+                            onOpenTerminal={() => execution.handleOpenTerminal(true)}
+                            onOpenDiff={execution.handleToggleDiff}
+                            onOpenPreview={() => execution.handleOpenPreview(undefined, true)}
+                            onUserMessageSent={crossReview.handleUserTurnSent}
+                            onExecuteAgentPrompt={execution.handleExecuteAgentPrompt}
+                          />
                         </>
                       )}
                     </div>
