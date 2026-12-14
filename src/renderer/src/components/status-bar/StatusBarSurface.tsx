@@ -18,6 +18,7 @@ import { scrollStripSidewaysOnWheel } from '../tab-bar/strip/tab-strip-scroll-me
 import { StatusBarVisibilityMenu } from './composition/StatusBarVisibilityMenu'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { GitBlameStatusSegment } from './GitBlameStatusSegment'
+import { CocoUsageStatusSegment } from './CocoUsageStatusSegment'
 
 const PetStatusSegment = lazyWithRetry(() =>
   import('./PetStatusSegment').then((module) => ({ default: module.PetStatusSegment }))
@@ -95,6 +96,7 @@ export function StatusBarSurface({
         className="-mx-1 flex min-w-0 items-center self-stretch overflow-x-auto scrollbar-none"
       >
         <div className="flex w-max items-center gap-3 px-1">
+          <CocoUsageStatusSegment />
           {!isPairedWebClientWindow() ? (
             <>
               <PluginStatusBarItems />
@@ -133,7 +135,7 @@ export function StatusBarSurface({
                       <span
                         aria-hidden
                         data-floating-terminal-attention
-                        className="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-amber-500 ring-1 ring-secondary"
+                        className="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-annotation-highlight ring-1 ring-secondary"
                       />
                     ) : null}
                   </button>

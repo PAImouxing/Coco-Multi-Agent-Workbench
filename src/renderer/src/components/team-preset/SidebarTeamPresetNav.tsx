@@ -37,6 +37,7 @@ import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
+import { useCocoWorkspaceModeStore } from '@/store/coco-workspace-mode'
 import { TeamGroupCreateDialog } from './TeamGroupCreateDialog'
 import type { SelectableAgentOption } from './TeamRoleCard'
 import { launchTeamGroupFromApp } from './teamGroupLaunchActions'
@@ -100,6 +101,7 @@ export function SidebarTeamPresetNav(): React.JSX.Element {
     if (workspace.activeGroupId !== groupId || !settings?.multiModelTeamWorkspace) {
       persistWorkspace({ ...workspace, activeGroupId: groupId })
     }
+    useCocoWorkspaceModeStore.getState().setCollaborationHubTab('manage')
     openTeamPage()
   }
 

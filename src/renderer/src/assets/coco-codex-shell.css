@@ -1,59 +1,54 @@
-/* Coco v2 极简浅色工作台外壳样式（1:1 遵循 DESIGN.md，零裸色泄露到 TSX） */
+/* Coco 扩展业务视图样式：100% 映射至 Orca 原生 main.css 语义 Token（自动适配亮暗与动态主题） */
 
 :root {
-  --coco-bg-shell: #f7f7f8;
-  --coco-bg-canvas: #ffffff;
-  --coco-bg-subtle: #f4f4f6;
-  --coco-bg-hover: rgba(0, 0, 0, 0.042);
-  --coco-bg-active: rgba(0, 0, 0, 0.075);
-  --coco-lobe-tray: rgba(0, 0, 0, 0.026);
-  --coco-lobe-card-shadow:
-    0 1px 0 -1px rgba(0, 0, 0, 0.09), 0 1px 2px -0.5px rgba(0, 0, 0, 0.07),
-    0 2px 2px -1px rgba(0, 0, 0, 0.04), 0 3px 6px -4px rgba(0, 0, 0, 0.04),
-    inset 0 0 0 0.5px rgba(0, 0, 0, 0.055);
-  --coco-text-primary: #141416;
-  --coco-text-secondary: #5e5e66;
-  --coco-text-muted: #8a8a93;
-  --coco-border-hairline: rgba(0, 0, 0, 0.08);
-  --coco-border-subtle: rgba(0, 0, 0, 0.14);
-  --coco-accent-blue: #17171a;
-  --coco-accent-blue-hover: #2d2d32;
-  --coco-primary-fg: #ffffff;
+  --coco-bg-shell: var(--sidebar, #f7f7f5);
+  --coco-bg-surface: var(--sidebar, #f7f7f5);
+  --coco-bg-canvas: var(--background, #ffffff);
+  --coco-bg-elevated: var(--card, #ffffff);
+  --coco-bg-subtle: var(--muted, #f4f4f5);
+  --coco-primary-bg: var(--primary, #17171a);
+  --coco-bg-hover: var(--accent, rgba(0, 0, 0, 0.04));
+  --coco-bg-active: color-mix(in srgb, var(--accent, #ececec) 82%, var(--foreground, #141416) 18%);
+  --coco-lobe-tray: color-mix(in srgb, var(--muted, #f4f4f5) 60%, transparent);
+  --coco-lobe-card-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
+  --coco-text-primary: var(--foreground, #141416);
+  --coco-text-secondary: var(--muted-foreground, #5e5e66);
+  --coco-text-muted: var(--muted-foreground, #71717a);
+  --coco-border-hairline: var(--border, rgba(0, 0, 0, 0.08));
+  --coco-border-subtle: var(--input, rgba(0, 0, 0, 0.14));
+  --coco-accent-blue: var(--primary, #17171a);
+  --coco-accent-blue-hover: color-mix(
+    in srgb,
+    var(--primary, #17171a) 88%,
+    var(--background, #ffffff)
+  );
+  --coco-primary-fg: var(--primary-foreground, #ffffff);
   --coco-accent-green: #16a34a;
-  --coco-quota-ok: #17171a;
+  --coco-quota-ok: var(--foreground, #17171a);
   --coco-quota-warn: #d97706;
-  --coco-quota-danger: #dc2626;
+  --coco-quota-danger: var(--destructive, #dc2626);
   --coco-accent-claude: #d97757;
   --coco-accent-gemini: #3b82f6;
-  --coco-tooltip-bg: #18181b;
-  --coco-tooltip-fg: #ffffff;
+  --coco-tooltip-bg: var(--popover, #18181b);
+  --coco-tooltip-fg: var(--popover-foreground, #ffffff);
   --coco-shadow-popover: 0 12px 32px rgba(17, 17, 19, 0.11), 0 1px 3px rgba(17, 17, 19, 0.05);
   --coco-shadow-card: none;
   --coco-shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.06);
-  --coco-radius-canvas: 14px;
-  --coco-radius-popover: 12px;
-  --coco-radius-item: 8px;
+  --coco-radius-canvas: var(--radius, 10px);
+  --coco-radius-popover: var(--radius, 10px);
+  --coco-radius-item: calc(var(--radius, 10px) - 2px);
   --coco-ease-apple: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+.dark {
+  --coco-lobe-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --coco-accent-green: #22c55e;
+  --coco-quota-warn: #f59e0b;
+  --coco-shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.48), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --coco-shadow-card-hover: 0 6px 16px rgba(0, 0, 0, 0.32);
+}
+
 .coco-v2-shell {
-  --background: var(--coco-bg-canvas);
-  --foreground: var(--coco-text-primary);
-  --card: var(--coco-bg-canvas);
-  --card-foreground: var(--coco-text-primary);
-  --popover: var(--coco-bg-canvas);
-  --popover-foreground: var(--coco-text-primary);
-  --secondary: var(--coco-bg-subtle);
-  --secondary-foreground: var(--coco-text-primary);
-  --muted: var(--coco-bg-subtle);
-  --muted-foreground: var(--coco-text-muted);
-  --accent: var(--coco-bg-hover);
-  --accent-foreground: var(--coco-text-primary);
-  --border: var(--coco-border-hairline);
-  --input: var(--coco-border-subtle);
-  --bg-titlebar: var(--coco-bg-shell);
-  --sidebar: var(--coco-bg-shell);
-  --sidebar-foreground: var(--coco-text-primary);
   display: flex;
   flex-direction: column;
   flex: 1 1 0%;
@@ -62,38 +57,10 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background-color: var(--coco-bg-shell);
-  color: var(--coco-text-primary);
+  background-color: var(--background);
+  color: var(--foreground);
   font-family: 'Geist', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   -webkit-font-smoothing: antialiased;
-}
-
-.dark .coco-v2-shell {
-  color-scheme: dark;
-  --coco-bg-shell: #111113;
-  --coco-bg-canvas: #18181b;
-  --coco-bg-subtle: #1f1f23;
-  --coco-bg-hover: rgba(255, 255, 255, 0.06);
-  --coco-bg-active: rgba(255, 255, 255, 0.11);
-  --coco-lobe-tray: rgba(255, 255, 255, 0.032);
-  --coco-lobe-card-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.35), inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
-  --coco-text-primary: #f4f4f5;
-  --coco-text-secondary: #a1a1aa;
-  --coco-text-muted: #71717a;
-  --coco-border-hairline: rgba(255, 255, 255, 0.09);
-  --coco-border-subtle: rgba(255, 255, 255, 0.16);
-  --coco-accent-blue: #f4f4f5;
-  --coco-accent-blue-hover: #e4e4e7;
-  --coco-primary-fg: #111113;
-  --coco-accent-green: #22c55e;
-  --coco-quota-ok: #e4e4e7;
-  --coco-quota-warn: #f59e0b;
-  --coco-quota-danger: #f87171;
-  --coco-tooltip-bg: #27272a;
-  --coco-tooltip-fg: #f4f4f5;
-  --coco-shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.48), 0 1px 3px rgba(0, 0, 0, 0.3);
-  --coco-shadow-card-hover: 0 6px 16px rgba(0, 0, 0, 0.32);
 }
 
 .coco-v2-shell[data-resizing-sidebar='true'] {
@@ -6371,7 +6338,8 @@
 }
 
 /* ==================== 群组右侧通顶常驻可拉伸时间线边栏（Phase 1） ==================== */
-.coco-v2-shell {
+:root,
+[data-coco-surface] {
   --coco-tl-trunk: #d97757;
   --coco-tl-user-dot: #0068dc;
   --coco-tl-arc-ok: #15803d;
@@ -6388,7 +6356,8 @@
   --coco-tl-flash-bg: rgba(20, 20, 24, 0.052);
 }
 
-.dark .coco-v2-shell {
+.dark,
+.dark [data-coco-surface] {
   --coco-tl-trunk: #e68a6c;
   --coco-tl-user-dot: #3b82f6;
   --coco-tl-arc-ok: #34d399;

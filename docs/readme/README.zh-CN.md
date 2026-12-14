@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.26-2563EB?style=flat" alt="最新版本：v1.2.26" /></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.27-2563EB?style=flat" alt="最新版本：v1.2.27" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-4493F8?style=flat" alt="支持平台：Windows x64" />
   <img src="https://img.shields.io/badge/ToS--Compliant-2026%20%E5%90%88%E8%A7%84-10B981?style=flat" alt="2026 合规" />
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="许可证：MIT" /></a>
@@ -23,7 +23,7 @@
 </p>
 
 <h3 align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>下载 Windows 安装包（v1.2.26）</ins></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>下载 Windows 安装包（v1.2.27）</ins></a>
 </h3>
 
 <p align="center">
@@ -128,6 +128,7 @@ node config/scripts/static-analysis/repository-layout/check-readme-local-links.m
 
 ## 近期版本亮点
 
+- **v1.2.27** — 全面回归原生 Orca `AppWorkspaceShell` 工作台与全宽底部 `StatusBar`，废止旧版硬编码浅色壳规范，全站与 90° 圆角地铁图统一映射至 `main.css` 动态亮暗语义 Token；新增「简洁模式（默认）↔ 专业模式」一键切换与跨窗口同步，融合协作中心、统一任务中心与原生自动化页面（叠加 2026 防封只读 API Key 守护），并清零 Bot 团队冷启动加载、任务深链与来源精准回跳等全部 P0 隐患。
 - **v1.2.26** — 重构左侧「协作」三大板块为「多模型协作 | Bot 团队 | 定时任务」：落地仿 Orca 纸感侧栏、顶部全宽新建按钮、28px 柔和色头像双行抽屉成员、群聊/团队右键删除与底部 26px 轻量状态条；内置「对内专业、对外大白话」静态表达协议与 90° 圆角地铁图时间线弧线，补齐 Bot 团队不可撤回丢弃二次确认与定时任务托盘/官方 API Key 清晰提示。
 - **v1.2.25** — 完成 Phase 3 任务中心因果时间线封装：将 `TimelineDialect` 中死方言 `'connector'` 清理为 `'task-audit'`，新增 `buildTaskAuditTimelineGraph` 构图器并补齐跨节点 `broken` 红色虚线失效断弧（`×` + `已过期` 胶囊，保留自环短断弧兼容）；任务中心接入常驻 2-Tab「因果轨 | 来源详情」壳层，支持零写盘只读回跳、缺失会话诚实降级与全路径/凭据二次清洗的只读脱敏复核清单导出（`buildTaskRedactedAuditMarkdown`）。
 - **v1.2.24** — 协作三大模块全面接入统一右侧常驻可拉伸时间线壳层（`CocoTimelineInspectorShell`）：群聊补齐持久化实测耗时/取消态/零误报重试弧与无蓝框极简视觉精修；工作流接入 2-Tab「时间线 | 交付」（8 态 + 门禁回退三节点）；定时任务接入 2-Tab「运行轨 | 护栏」+ 运行卡片流与主进程零明文 API Key 布尔探针（`customApiTokens:inspectScheduledKey`）。

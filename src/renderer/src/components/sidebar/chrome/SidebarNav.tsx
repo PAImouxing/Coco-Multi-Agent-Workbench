@@ -1,7 +1,8 @@
 import React from 'react'
-import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
+import { BookOpen, CalendarClock, EyeOff, Files, Network, Search, Smartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/store/index'
+import { isSimpleWorkspaceMode, useCocoWorkspaceModeStore } from '@/store/coco-workspace-mode'
 import { cn } from '@/lib/class-names'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
@@ -66,18 +67,22 @@ const SidebarNav = React.memo(function SidebarNav() {
   useTranslation()
   const worktreePaletteShortcutCombos = useShortcutKeyComboDetails('worktree.palette')
   const openAutomationsPage = useAppStore((s) => s.openAutomationsPage)
+  const openTeamPage = useAppStore((s) => s.openTeamPage)
   const openMobilePage = useAppStore((s) => s.openMobilePage)
   const openArtifactsPage = useAppStore((s) => s.openArtifactsPage)
   const openSkillsPage = useAppStore((s) => s.openSkillsPage)
   const openModal = useAppStore((s) => s.openModal)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const activeView = useAppStore((s) => s.activeView)
+  const workspaceMode = useCocoWorkspaceModeStore((s) => s.mode)
+  const simpleMode = isSimpleWorkspaceMode(workspaceMode)
   const showAgentDashboardButton = useAppStore((s) => shouldShowAgentDashboardButton(s.settings))
   const showAutomationsButton = useAppStore((s) => shouldShowAutomationsButton(s.settings))
   const showMobileButton = useAppStore((s) => shouldShowMobileButton(s.settings))
   const showArtifactsButton = useAppStore((s) => shouldShowArtifactsButton(s.settings))
   const showSkillsButton = useAppStore((s) => shouldShowSkillsButton(s.settings))
   const automationsActive = activeView === 'automations'
+  const teamActive = activeView === 'team'
   // With the experimental rail on, Tasks, Automations, Artifacts, Skills and Orca Mobile live on the rail instead.
   const appRailVisible = useAppStore(selectAppRailVisible)
   const mobileActive = activeView === 'mobile'
@@ -129,9 +134,7 @@ const SidebarNav = React.memo(function SidebarNav() {
               key={combo.keys.join('-')}
               keys={combo.keys}
               doubleTap={combo.doubleTap}
-              className="inline-flex gap-0.5"
-              keyCapClassName="min-w-4 border-worktree-sidebar-border/80 bg-worktree-sidebar-foreground/8 px-1 py-px text-[9px] text-worktree-sidebar-foreground/55 shadow-none"
-              separatorClassName="text-[9px] text-worktree-sidebar-foreground/45"
+              size="compact"
             />
           ))}
         </span>
@@ -142,7 +145,24 @@ const SidebarNav = React.memo(function SidebarNav() {
           <LazySidebarTaskNavButton />
         </React.Suspense>
       )}
-      {showArtifactsButton && !appRailVisible ? (
+      <button
+        type="button"
+        onClick={openTeamPage}
+        aria-current={teamActive ? 'page' : undefined}
+        className={cn(
+          'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight transition-colors',
+          teamActive
+            ? 'bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground'
+            : 'text-worktree-sidebar-foreground/60 hover:bg-worktree-sidebar-foreground/8'
+        )}
+      >
+        <Network
+          className={cn('size-4 shrink-0', !teamActive && SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME)}
+          strokeWidth={teamActive ? 2.25 : 1.75}
+        />
+        <span className="flex-1">协作中心</span>
+      </button>
+      {!simpleMode && showArtifactsButton && !appRailVisible ? (
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <button
@@ -171,7 +191,7 @@ const SidebarNav = React.memo(function SidebarNav() {
           <HideSidebarMenu onHide={hideArtifactsButton} />
         </ContextMenu>
       ) : null}
-      {showSkillsButton && !appRailVisible ? (
+      {!simpleMode && showSkillsButton && !appRailVisible ? (
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <button
@@ -229,12 +249,12 @@ const SidebarNav = React.memo(function SidebarNav() {
           <HideSidebarMenu onHide={hideAutomationsButton} />
         </ContextMenu>
       ) : null}
-      {showAgentDashboardButton ? (
+      {!simpleMode && showAgentDashboardButton ? (
         <React.Suspense fallback={null}>
           <AgentDashboardSidebarEntry />
         </React.Suspense>
       ) : null}
-      {showMobileButton && !appRailVisible ? (
+      {!simpleMode && showMobileButton && !appRailVisible ? (
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <div
@@ -275,13 +295,9 @@ const SidebarNav = React.memo(function SidebarNav() {
                   <TooltipTrigger asChild>
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant={mobileActive ? 'ghost-on-accent' : 'ghost-muted'}
                       size="icon-xs"
-                      className={cn(
-                        'mr-1 text-worktree-sidebar-foreground/55 hover:bg-worktree-sidebar-foreground/10 hover:text-worktree-sidebar-foreground',
-                        mobileActive &&
-                          'text-worktree-sidebar-accent-foreground/70 hover:text-worktree-sidebar-accent-foreground'
-                      )}
+                      className="mr-1"
                       onClick={(event) => {
                         event.stopPropagation()
                         hideMobileButton()

@@ -6,7 +6,6 @@ import {
   createStepsFromTemplate
 } from '../../../../shared/pipelines/pipeline-templates'
 import type { TimelineNode } from '../../../../shared/timeline'
-import { useCocoCodexShellStore } from './coco-codex-shell-store'
 import { createAppendedPipelineStep } from './coco-bot-team-helper'
 import { CocoBotTeamAddStepBar, CocoBotTeamPreflightBar } from './CocoBotTeamAddStepBar'
 import { CocoBotTeamDeliveryPanel } from './CocoBotTeamDeliveryPanel'
@@ -30,8 +29,8 @@ import { useCocoBotTeam } from './use-coco-bot-team'
 
 export function CocoBotTeamView(): React.JSX.Element {
   const bt = useCocoBotTeam()
-  const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
-  const setActiveSettingsTab = useCocoCodexShellStore((s) => s.setActiveSettingsTab)
+  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
+  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
   const [activeTab, setActiveTab] = useState<'builder' | 'runs'>('builder')
   const [inspectorTab, setInspectorTab] = useState<PipelineInspectorTabKey>('timeline')
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -113,6 +112,8 @@ export function CocoBotTeamView(): React.JSX.Element {
   return (
     <div className="coco-v2-bt-root" data-coco-bot-team-view="true">
       <CocoBotTeamTopbar
+        pipelines={bt.pipelines}
+        onSelectPipeline={bt.setActivePipelineId}
         activePipeline={activePipeline}
         activeRun={activeRun}
         runCount={bt.pipelineRuns.length}
@@ -147,11 +148,26 @@ export function CocoBotTeamView(): React.JSX.Element {
       <div className="coco-tl-split-body">
         <div ref={scrollHostRef} className="coco-v2-page-scroll coco-tl-split-main">
           <div className="coco-v2-bt-shell">
-            {totalUsableModels === 0 ? (
+            {bt.pipelinesLoadState === 'loading' && !activePipeline ? (
+              <div className="py-12 text-center text-sm text-muted-foreground">
+                正在读取已有 Bot 团队…
+              </div>
+            ) : bt.pipelinesLoadState === 'error' && !activePipeline ? (
+              <div className="flex flex-col items-center gap-3 py-12 text-center text-sm text-muted-foreground">
+                <span>加载历史 Bot 团队失败，本地配置未被删除。</span>
+                <button
+                  type="button"
+                  className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
+                  onClick={() => void bt.refreshPipelines()}
+                >
+                  重新加载
+                </button>
+              </div>
+            ) : totalUsableModels === 0 ? (
               <CocoBotTeamZeroModelState
                 onOpenApiTokens={() => {
-                  setActiveSettingsTab('agents')
-                  setActiveSection('settings')
+                  openSettingsTarget({ pane: 'agents', repoId: null })
+                  openSettingsPage()
                 }}
                 onOpenHealth={() => useAppStore.getState().openHealthPage()}
                 onRefresh={() => void bt.refreshCatalog()}

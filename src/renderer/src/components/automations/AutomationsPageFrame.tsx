@@ -3,6 +3,7 @@ import { cn } from '@/lib/class-names'
 import { RAIL_PAGE_GUTTER_X, RailPageBody } from '@/components/rail-page/RailPage'
 import { useIsNarrowerThan } from '@/components/rail-page/use-is-narrower-than'
 import { RailPageBand } from '@/components/rail-page/RailPageHeader'
+import { CocoAutomationSafetyNotice } from './CocoAutomationSafetyNotice'
 
 /**
  * One column for every Automations page: the header and the body share width and gutter.
@@ -52,6 +53,7 @@ export function AutomationsPageFrame({
       {bodyScroll === 'page' ? (
         <div className="scrollbar-sleek min-h-0 flex-1 overflow-auto">
           <div className={cn(AUTOMATIONS_PAGE_CONTAINER_CLASS, 'pb-10')}>
+            <CocoAutomationSafetyNotice />
             {pageNotice}
             {notice}
             {children}
@@ -59,6 +61,7 @@ export function AutomationsPageFrame({
         </div>
       ) : (
         <RailPageBody className={cn(AUTOMATIONS_PAGE_CONTAINER_CLASS, 'pb-4')}>
+          <CocoAutomationSafetyNotice />
           {pageNotice}
           {notice}
           {children}

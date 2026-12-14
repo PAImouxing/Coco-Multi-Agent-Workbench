@@ -2,6 +2,13 @@
 
 > 所有 Windows 安装包与自动更新元数据托管于公开仓库：[PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.2.27 (2026-12-13)
+
+- **全面回归 Orca 原生视觉与工作台架构、双模式渐进披露与深度审查零回归加固**：
+  - **单一原生工作台与 Orca 设计系统**：将 `App.tsx` 主入口切回原生 `AppWorkspaceShell` 并挂载全宽底部 `StatusBar`；彻底废除旧版 `CocoCodexShell` 硬编码浅色视觉规范，全站与扩展样式（含 90° 圆角地铁图与任务中心）100% 映射至 `main.css` 动态语义 Token，原生支持浅色、暗黑与动态主题；
+  - **「简洁模式（默认）↔ 专业模式」自由切换**：新增持久化双模式存储（含跨窗口同步），在底部状态条与设置侧栏提供一键切换；简洁模式默认仅保留高频入口与核心设置，专业模式一键展开完整 Orca 开发台（多 Worktree、分屏终端、内置浏览器、右侧栏 Diff、16+ 项设置）；
+  - **Coco 独有能力全量融合与 P0 断链清零**：新增 Orca 风格 `CocoCollaborationHubPage`（多模型协作 | Bot 团队 | 群组规则与成员）与 `CocoUnifiedTasksPage`（因果轨任务中心 | 原生工作区任务清单），启用原生 `AutomationsPage` 并注入 2026 防封只读官方 API Key 守护提示；吸收 Codex (`gpt-6.3-astra medium`) 独立深度审查意见，全量修复 Bot 团队冷启动加载与切换、地铁图暗黑变量作用域、GitHub/Linear 任务深链与来源精准只读回跳、协作群组模块级同步去重及底部多模型缓存用量条。
+
 ## v1.2.26 (2026-12-13)
 
 - **协作三大板块重构（多模型协作 | Bot 团队 | 定时任务）、仿 Orca 纸感侧栏与双轨大白话协议**：
