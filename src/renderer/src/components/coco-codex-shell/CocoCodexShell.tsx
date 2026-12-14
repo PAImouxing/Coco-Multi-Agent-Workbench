@@ -1,6 +1,7 @@
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import '@/assets/coco-orca-skin.css'
 import { useCocoChatSession } from './use-coco-chat-session'
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import React, { Suspense, useCallback, useMemo, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { AppChromeLayout } from '@/app-shell/chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '@/components/floating-terminal/workspace/use-floating-workspace-panel'
@@ -10,6 +11,7 @@ import { CocoCodexRail } from './CocoCodexRail'
 import { CocoCodexSidebar } from './CocoCodexSidebar'
 import { CocoSidebarResizer } from './CocoSidebarResizer'
 import { CocoWindowTitlebar } from './CocoWindowTitlebar'
+import { CocoBottomStatusBar } from './CocoBottomStatusBar'
 import { resolveTuiAgentForCocoEntry } from './coco-native-chat-launcher'
 import { CocoCodexComposer } from './CocoCodexComposer'
 import { useFirstRun, CocoFirstRun } from './CocoFirstRun'
@@ -24,6 +26,7 @@ import { useCocoCodexShellStore } from './coco-codex-shell-store'
 import { formatCocoProjectDisplayName } from './coco-codex-shell-persistence'
 import { useCocoShellExecution } from './use-coco-shell-execution'
 import { useCocoCrossModelReview } from './use-coco-cross-model-review'
+import { useCocoNavHistory } from './use-coco-nav-history'
 import { CocoCrossModelReviewDrawer } from './CocoCrossModelReviewDrawer'
 
 const Terminal = lazy(() => import('@/components/terminal/workbench/Terminal'))
@@ -48,6 +51,7 @@ export function CocoCodexShell(props: {
   const activeSettingsTab = useCocoCodexShellStore((s) => s.activeSettingsTab)
   const activeTeamArea = useCocoCodexShellStore((s) => s.activeTeamArea)
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
+  const setActiveTeamArea = useCocoCodexShellStore((s) => s.setActiveTeamArea)
   const sidebarCollapsed = useCocoCodexShellStore((s) => s.sidebarCollapsed)
   const sidebarWidth = useCocoCodexShellStore((s) => s.sidebarWidth)
   const toggleSidebarCollapsed = useCocoCodexShellStore((s) => s.toggleSidebarCollapsed)
@@ -56,7 +60,22 @@ export function CocoCodexShell(props: {
   const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
   const [draggingSidebar, setDraggingSidebar] = useState(false)
   const [previewSidebarWidth, setPreviewSidebarWidth] = useState<number | null>(null)
-  const effectiveSidebarWidth = previewSidebarWidth ?? sidebarWidth
+  const alignedSidebarWidth = sidebarWidth === 224 ? 236 : sidebarWidth
+  const effectiveSidebarWidth = previewSidebarWidth ?? alignedSidebarWidth
+  const { canGoBack, canGoForward, handleGoBack, handleGoForward } = useCocoNavHistory({
+    activeSection,
+    activeTeamArea,
+    setActiveSection,
+    setActiveTeamArea
+  })
+
+  const handleOpenSettings = useCallback(() => {
+    if (useAppStore.getState().activeView === 'health') {
+      useAppStore.getState().closeHealthPage()
+    }
+    setActiveSection('settings')
+  }, [setActiveSection])
+  const handleOpenHealthCenter = useCallback(() => useAppStore.getState().openHealthPage(), [])
   const handleCommitSidebarWidth = useCallback(
     (nextWidth: number) => {
       setSidebarWidth(nextWidth)
@@ -84,19 +103,6 @@ export function CocoCodexShell(props: {
 
   const { currentAgent, agentMap, matchedRawVault, activeSession, currentMessages } =
     useCocoChatSession()
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if ((event.ctrlKey || event.metaKey) && event.key === ',') {
-        event.preventDefault()
-        if (useAppStore.getState().activeView === 'health') {
-          useAppStore.getState().closeHealthPage()
-        }
-        setActiveSection(activeSection === 'settings' ? 'chat' : 'settings')
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeSection, setActiveSection])
 
   const activeContext = useMemo(() => {
     const matchedWt = activeWorktreeId
@@ -159,6 +165,9 @@ export function CocoCodexShell(props: {
     layout.showRightSidebarControls
 
   const handleCreateNewChat = useCallback(() => {
+    if (useAppStore.getState().activeView === 'health') {
+      useAppStore.getState().closeHealthPage()
+    }
     setActiveSection('chat')
     setActiveDrawer(null)
     createSession({
@@ -193,11 +202,18 @@ export function CocoCodexShell(props: {
     >
       <CocoWindowTitlebar
         sidebarCollapsed={sidebarCollapsed}
+        sidebarWidth={effectiveSidebarWidth}
+        canGoBack={canGoBack}
+        canGoForward={canGoForward}
         onToggleSidebar={toggleSidebarCollapsed}
+        onGoBack={handleGoBack}
+        onGoForward={handleGoForward}
         onNewChat={handleCreateNewChat}
+        onOpenSettings={handleOpenSettings}
+        onOpenHealthCenter={handleOpenHealthCenter}
       />
       <div className="coco-v2-body">
-        <CocoCodexRail />
+        {sidebarCollapsed ? <CocoCodexRail /> : null}
         {activeSection !== 'tasks' ? (
           <>
             <CocoCodexSidebar widthOverride={effectiveSidebarWidth} />
@@ -296,8 +312,6 @@ export function CocoCodexShell(props: {
                               canResumeVaultChat={Boolean(matchedRawVault)}
                               resumingVault={execution.resumingVault}
                               onResumeVaultChat={execution.handleResumeVaultChat}
-                              onOpenTerminal={() => execution.handleOpenTerminal(true)}
-                              onToggleDiff={execution.handleToggleDiff}
                             />
                           )}
                           {activeSession &&
@@ -392,6 +406,7 @@ export function CocoCodexShell(props: {
           </main>
         </div>
       </div>
+      <CocoBottomStatusBar />
       {customAgentModalOpen ? (
         <Suspense fallback={null}>
           <CocoCustomAgentDialog />

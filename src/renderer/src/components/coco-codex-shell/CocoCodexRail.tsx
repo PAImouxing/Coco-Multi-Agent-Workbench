@@ -2,13 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   Blocks,
-  ClipboardCheck,
   Clock,
   Globe,
   Home,
   Network,
   RefreshCw,
-  Settings
+  Settings,
+  Workflow
 } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import {
@@ -28,7 +28,9 @@ type RailPopoverKind = 'usage' | 'account' | null
 
 export function CocoCodexRail(): React.JSX.Element {
   const activeSection = useCocoCodexShellStore((s) => s.activeSection)
+  const activeTeamArea = useCocoCodexShellStore((s) => s.activeTeamArea)
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
+  const setActiveTeamArea = useCocoCodexShellStore((s) => s.setActiveTeamArea)
   const setActiveSettingsTab = useCocoCodexShellStore((s) => s.setActiveSettingsTab)
   const sidebarCollapsed = useCocoCodexShellStore((s) => s.sidebarCollapsed)
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
@@ -146,12 +148,13 @@ export function CocoCodexRail(): React.JSX.Element {
         <button
           type="button"
           className="coco-v2-rail-btn"
-          data-active={
-            activeSection === 'team' || activeSection === 'automations' ? 'true' : 'false'
-          }
-          data-tooltip="协作"
-          aria-label="协作"
-          onClick={() => handleSelectSection('team')}
+          data-active={activeSection === 'team' && activeTeamArea === 'group' ? 'true' : 'false'}
+          data-tooltip="多模型协作"
+          aria-label="多模型协作"
+          onClick={() => {
+            setActiveTeamArea('group')
+            handleSelectSection('team')
+          }}
         >
           <Network size={18} strokeWidth={1.75} />
         </button>
@@ -159,20 +162,34 @@ export function CocoCodexRail(): React.JSX.Element {
         <button
           type="button"
           className="coco-v2-rail-btn"
-          data-active={activeSection === 'tasks' ? 'true' : 'false'}
-          data-tooltip="任务中心"
-          aria-label="任务中心"
-          onClick={() => handleSelectSection('tasks')}
+          data-active={activeSection === 'team' && activeTeamArea === 'pipeline' ? 'true' : 'false'}
+          data-tooltip="Bot 团队"
+          aria-label="Bot 团队"
+          onClick={() => {
+            setActiveTeamArea('pipeline')
+            handleSelectSection('team')
+          }}
         >
-          <ClipboardCheck size={18} strokeWidth={1.75} />
+          <Workflow size={18} strokeWidth={1.75} />
+        </button>
+
+        <button
+          type="button"
+          className="coco-v2-rail-btn"
+          data-active={activeSection === 'automations' ? 'true' : 'false'}
+          data-tooltip="定时任务"
+          aria-label="定时任务"
+          onClick={() => handleSelectSection('automations')}
+        >
+          <Clock size={18} strokeWidth={1.75} />
         </button>
 
         <button
           type="button"
           className="coco-v2-rail-btn"
           data-active={activeSection === 'customize' ? 'true' : 'false'}
-          data-tooltip="自定义（技能 / 插件）"
-          aria-label="自定义"
+          data-tooltip="技能与插件"
+          aria-label="技能与插件"
           onClick={() => handleSelectSection('customize')}
         >
           <Blocks size={18} strokeWidth={1.75} />

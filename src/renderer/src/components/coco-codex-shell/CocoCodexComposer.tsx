@@ -22,11 +22,7 @@ import {
   resolveAttachedFileEntry,
   resolveTuiAgentForCocoEntry
 } from './coco-native-chat-launcher'
-import {
-  CocoComposerAttachments,
-  CocoComposerRightControls,
-  CocoComposerTray
-} from './CocoComposerTray'
+import { CocoComposerAttachments, CocoComposerRightControls } from './CocoComposerTray'
 import {
   CocoComposerMetricsStrip,
   useCocoQuotaActions,
@@ -63,7 +59,7 @@ export function CocoCodexComposer(props: {
     session: CocoRecentSession | null
   ) => void
 }): React.JSX.Element {
-  const { projectName, branchName, worktreeId, embeddedBridge = null } = props
+  const { worktreeId, embeddedBridge = null } = props
   const { onOpenTerminal, onOpenDiff, onOpenPreview } = props
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
@@ -254,13 +250,6 @@ export function CocoCodexComposer(props: {
   return (
     <div className="coco-v2-composer-dock">
       <div className="coco-v2-composer-wrap">
-        <CocoComposerTray
-          projectName={projectName}
-          branchName={branchName}
-          currentAgent={currentAgent}
-          onOpenPopover={(kind, target) => openPopoverAt(kind, target)}
-        />
-
         <div className="coco-v2-composer-card">
           <CocoComposerAttachments attachedFiles={attachedFiles} onRemove={removeAttachedFile} />
 
@@ -347,14 +336,6 @@ export function CocoCodexComposer(props: {
                 {permissionMode === 'approve' ? <ShieldCheck size={13} /> : <Zap size={13} />}
                 <span>{permissionMode === 'approve' ? '帮我批准' : '自动执行'}</span>
               </button>
-
-              <CocoComposerMetricsStrip
-                tokenLabel={metrics.tokenLabel}
-                contextChip={contextChip}
-                limitLabel={metrics.limitLabel}
-                activeOpenTab={openMenu === 'quota' ? quotaTab : null}
-                onToggleTab={(tab, target) => openPopoverAt('quota', target, tab)}
-              />
             </div>
 
             <CocoComposerRightControls
@@ -366,6 +347,16 @@ export function CocoCodexComposer(props: {
               embeddedBridge={embeddedBridge}
               onOpenPopover={(kind, target) => openPopoverAt(kind, target)}
               onSend={handleSend}
+            />
+          </div>
+
+          <div className="coco-orca-composer-telemetry-row">
+            <CocoComposerMetricsStrip
+              tokenLabel={metrics.tokenLabel}
+              contextChip={contextChip}
+              limitLabel={metrics.limitLabel}
+              activeOpenTab={openMenu === 'quota' ? quotaTab : null}
+              onToggleTab={(tab, target) => openPopoverAt('quota', target, tab)}
             />
           </div>
         </div>

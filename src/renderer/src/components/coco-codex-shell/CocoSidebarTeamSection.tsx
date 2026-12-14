@@ -56,9 +56,19 @@ export function CocoSidebarTeamSection(props: {
     onDeleteGroup,
     onDeletePipeline
   } = props
-  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(() =>
-    workspace.activeGroupId ? { [workspace.activeGroupId]: true } : {}
-  )
+  const [toggledGroupState, setToggledGroupState] = useState<{
+    anchorActiveId: string | undefined
+    expanded: Record<string, boolean>
+  }>(() => ({
+    anchorActiveId: workspace.activeGroupId,
+    expanded: workspace.activeGroupId ? { [workspace.activeGroupId]: true } : {}
+  }))
+  const expandedIds: Record<string, boolean> =
+    toggledGroupState.anchorActiveId === workspace.activeGroupId
+      ? toggledGroupState.expanded
+      : workspace.activeGroupId
+        ? { [workspace.activeGroupId]: true }
+        : {}
   const [ctxMenu, setCtxMenu] = useState<{
     x: number
     y: number
@@ -85,37 +95,21 @@ export function CocoSidebarTeamSection(props: {
     }
   }, [ctxMenu])
 
-  useEffect(() => {
-    if (!workspace.activeGroupId) {
-      return
-    }
-    setExpandedIds((prev) =>
-      prev[workspace.activeGroupId] ? prev : { ...prev, [workspace.activeGroupId]: true }
-    )
-  }, [workspace.activeGroupId])
-
   const employeeMap = new Map(workspace.employees.map((emp) => [emp.id, emp]))
 
   const toggleGroup = (groupId: string): void => {
-    setExpandedIds((prev) => ({ ...prev, [groupId]: !prev[groupId] }))
+    setToggledGroupState({
+      anchorActiveId: workspace.activeGroupId,
+      expanded: { ...expandedIds, [groupId]: !expandedIds[groupId] }
+    })
   }
 
   return (
     <>
       {activeTeamArea === 'group' ? (
         <>
-          <button
-            type="button"
-            className="coco-v5-new-btn"
-            title="新建多模型协作群聊"
-            aria-label="新建群聊"
-            onClick={onOpenNewTeamModal}
-          >
-            <Plus size={13} strokeWidth={2.2} />
-            <span>新建群聊</span>
-          </button>
           {workspace.groups.length === 0 ? (
-            <div className="coco-v2-popover-note">还没有群聊，点上方「新建群聊」开始。</div>
+            <div className="coco-v2-popover-note">还没有群聊，点下方「新建群聊」开始。</div>
           ) : (
             workspace.groups.map((group) => {
               const isSelected = activeTeamArea === 'group' && group.id === workspace.activeGroupId
@@ -137,7 +131,10 @@ export function CocoSidebarTeamSection(props: {
                     title="点击查看群聊，右键可管理或删除"
                     onClick={() => {
                       onSelectGroup(group.id)
-                      setExpandedIds((prev) => ({ ...prev, [group.id]: true }))
+                      setToggledGroupState({
+                        anchorActiveId: group.id,
+                        expanded: { [group.id]: true }
+                      })
                     }}
                     onContextMenu={(event) => {
                       event.preventDefault()
@@ -152,7 +149,10 @@ export function CocoSidebarTeamSection(props: {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault()
                         onSelectGroup(group.id)
-                        setExpandedIds((prev) => ({ ...prev, [group.id]: true }))
+                        setToggledGroupState({
+                          anchorActiveId: group.id,
+                          expanded: { [group.id]: true }
+                        })
                       }
                     }}
                   >
@@ -262,29 +262,21 @@ export function CocoSidebarTeamSection(props: {
               )
             })
           )}
+          <button
+            type="button"
+            className="coco-orca-add-row-btn"
+            title="新建多模型协作群聊"
+            aria-label="新建群聊"
+            onClick={onOpenNewTeamModal}
+          >
+            <Plus size={13} strokeWidth={1.8} />
+            <span>新建群聊</span>
+          </button>
         </>
       ) : (
         <>
-          <button
-            type="button"
-            className="coco-v5-new-btn"
-            title="新建常用 Bot 团队"
-            aria-label="新建团队"
-            onClick={onOpenNewPipelineModal}
-          >
-            <Plus size={13} strokeWidth={2.2} />
-            <span>新建团队</span>
-          </button>
           {pipelines.length === 0 ? (
-            <button
-              type="button"
-              className="coco-v2-bt-side-item"
-              data-active={activeTeamArea === 'pipeline' ? 'true' : 'false'}
-              onClick={onOpenNewPipelineModal}
-            >
-              <span className="coco-v2-status-dot" data-ready="false" />
-              <span className="coco-v2-bt-side-item-name">还没有团队，点这里新建</span>
-            </button>
+            <div className="coco-v2-popover-note">还没有常用团队，点下方「新建团队」开始。</div>
           ) : (
             pipelines.map((pipe) => (
               <button
@@ -315,6 +307,16 @@ export function CocoSidebarTeamSection(props: {
               </button>
             ))
           )}
+          <button
+            type="button"
+            className="coco-orca-add-row-btn"
+            title="新建常用 Bot 团队"
+            aria-label="新建团队"
+            onClick={onOpenNewPipelineModal}
+          >
+            <Plus size={13} strokeWidth={1.8} />
+            <span>新建团队</span>
+          </button>
         </>
       )}
 

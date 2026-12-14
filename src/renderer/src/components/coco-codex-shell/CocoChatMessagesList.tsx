@@ -1,5 +1,5 @@
 import React from 'react'
-import { GitCompare, MessageSquareText, Terminal as TerminalIcon } from 'lucide-react'
+import { MessageSquareText } from 'lucide-react'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import type { CocoAgentEntry, CocoChatMessage } from './coco-codex-shell-store'
 
@@ -10,8 +10,8 @@ export function CocoChatMessagesList(props: {
   canResumeVaultChat: boolean
   resumingVault: boolean
   onResumeVaultChat: () => void
-  onOpenTerminal: () => void
-  onToggleDiff: () => void
+  onOpenTerminal?: () => void
+  onToggleDiff?: () => void
 }): React.JSX.Element {
   const {
     messages,
@@ -19,18 +19,16 @@ export function CocoChatMessagesList(props: {
     fallbackAgent,
     canResumeVaultChat,
     resumingVault,
-    onResumeVaultChat,
-    onOpenTerminal,
-    onToggleDiff
+    onResumeVaultChat
   } = props
 
   if (messages.length === 0) {
     return (
       <section className="coco-v2-welcome" aria-label="欢迎画布">
         <div className="coco-v2-welcome-mark">
-          <CocoAgentIcon agent={fallbackAgent} size={22} />
+          <CocoAgentIcon agent={fallbackAgent} size={44} staysBot botState="idle" />
         </div>
-        <h1 className="coco-v2-welcome-heading">你想让我们在 {fallbackAgent.name} 中构建什么？</h1>
+        <h1 className="coco-v2-welcome-heading">你想在 {fallbackAgent.name} 中构建什么？</h1>
       </section>
     )
   }
@@ -59,8 +57,8 @@ export function CocoChatMessagesList(props: {
           )
         })}
 
-        <div className="coco-v2-msg-actions">
-          {canResumeVaultChat ? (
+        {canResumeVaultChat ? (
+          <div className="coco-v2-msg-actions">
             <button
               type="button"
               className="coco-v2-btn-primary"
@@ -70,16 +68,8 @@ export function CocoChatMessagesList(props: {
               <MessageSquareText size={13} />
               <span>{resumingVault ? '正在恢复会话…' : '在原生对话中继续此会话'}</span>
             </button>
-          ) : null}
-          <button type="button" className="coco-v2-pill-btn" onClick={onOpenTerminal}>
-            <TerminalIcon size={12} />
-            <span>打开终端</span>
-          </button>
-          <button type="button" className="coco-v2-pill-btn" onClick={onToggleDiff}>
-            <GitCompare size={12} />
-            <span>查看 Diff</span>
-          </button>
-        </div>
+          </div>
+        ) : null}
       </div>
     </div>
   )

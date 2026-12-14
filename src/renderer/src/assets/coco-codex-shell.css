@@ -7503,3 +7503,5 @@
 .coco-v5-sb-dot[data-active='true'] {
   background: #22c55e;
 }
+
+@import './coco-orca-skin.css';

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Blocks, ChevronRight, Sparkles } from 'lucide-react'
+import { Blocks, Sparkles } from 'lucide-react'
 import { useCocoCodexShellStore, type CocoCustomizeTabId } from './coco-codex-shell-store'
 
 const CUSTOMIZE_NAV_ITEMS: readonly {
@@ -22,7 +22,6 @@ const CUSTOMIZE_NAV_ITEMS: readonly {
 export function CocoSidebarCustomizeSection(): React.JSX.Element {
   const activeTab = useCocoCodexShellStore((s) => s.activeCustomizeTab)
   const setActiveTab = useCocoCodexShellStore((s) => s.setActiveCustomizeTab)
-  const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
 
   return (
     <div className="coco-v2-customize-nav" data-coco-customize-nav="v2">
@@ -46,20 +45,6 @@ export function CocoSidebarCustomizeSection(): React.JSX.Element {
           </span>
         </button>
       ))}
-
-      <button
-        type="button"
-        className="coco-v2-customize-footer-note"
-        onClick={() => setActiveSection('team')}
-      >
-        <span className="coco-v2-customize-footer-head">
-          <span>工作伙伴（Bots）已归口</span>
-          <ChevronRight size={13} strokeWidth={1.8} />
-        </span>
-        <span className="coco-v2-customize-footer-desc">
-          Bot 创建、岗位红线与成员统一在「多 Bot 协同」管理。
-        </span>
-      </button>
     </div>
   )
 }

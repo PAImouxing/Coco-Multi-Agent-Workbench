@@ -76,36 +76,18 @@ export function CocoSidebarRecentSection(props: {
               已选 {selectedIds.size} ×
             </button>
           </span>
-        ) : (
+        ) : showExternalVaultHistory && externalVaultCount > 0 ? (
           <span className="coco-v2-section-right">
-            {showExternalVaultHistory && externalVaultCount > 0 ? (
-              <button
-                type="button"
-                className="coco-v2-ext-clear"
-                title={`一键清空全部 ${externalVaultCount} 条本机扫描历史（可在弹窗中勾选同步删盘）`}
-                onClick={onClearAllExternalVault}
-              >
-                清空
-              </button>
-            ) : null}
-            {externalVaultCount > 0 || showExternalVaultHistory ? (
-              <button
-                type="button"
-                className="coco-v2-ext-toggle"
-                data-active={showExternalVaultHistory ? 'true' : 'false'}
-                title={
-                  showExternalVaultHistory
-                    ? '收起本机外部 CLI/IDE 历史，仅显示 Coco 自身对话'
-                    : `按需展开本机扫描到的 ${externalVaultCount} 条外部历史`
-                }
-                onClick={onToggleExternalVaultHistory}
-              >
-                {showExternalVaultHistory ? '隐藏本机' : `本机 ${externalVaultCount}`}
-              </button>
-            ) : null}
-            <span>{totalDisplayed}</span>
+            <button
+              type="button"
+              className="coco-v2-ext-clear"
+              title={`一键清空全部 ${externalVaultCount} 条本机扫描历史（可在弹窗中勾选同步删盘）`}
+              onClick={onClearAllExternalVault}
+            >
+              清空
+            </button>
           </span>
-        )}
+        ) : null}
       </div>
 
       {totalDisplayed === 0 ? (

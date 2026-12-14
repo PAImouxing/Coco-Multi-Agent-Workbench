@@ -122,7 +122,7 @@ export function CocoAutomationTimelineInspector(props: {
       activeOperationCount={activeOperationCount}
       ariaLabel="定时任务运行轨与防封护栏边栏"
       tablistAriaLabel="定时任务检视标签"
-      emptyGraphHint="当前任务尚无运行记录。启用调度或点击「立即运行」后，这里会按单轨心跳线展示每次执行与预检结果。"
+      emptyGraphHint="当前任务尚无运行记录。开启定时或点击「立即运行」后，这里会按时间顺序展示每次运行与检查结果。"
       emptyFilterHint="当前筛选条件下暂无异常运行记录，切换「全部」查看完整运行轨。"
       renderExtraPane={() => (
         <div className="coco-tl-pane-pad">

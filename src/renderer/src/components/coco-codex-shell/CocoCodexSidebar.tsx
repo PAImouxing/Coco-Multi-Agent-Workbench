@@ -1,7 +1,5 @@
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { CocoCollaborationTabs } from './CocoCollaborationTabs'
 import React, { useCallback, useMemo, useRef, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   deleteTeamGroupAndCleanup,
@@ -18,7 +16,6 @@ import {
   useCocoCodexShellStore,
   type CocoRecentSession
 } from './coco-codex-shell-store'
-import { formatCocoProjectDisplayName } from './coco-codex-shell-persistence'
 import { filterAvailableVaultSessions } from './coco-vault-session-actions'
 import { useCocoSidebarSelection } from './use-coco-sidebar-selection'
 import { CocoAddTeamBotModal } from './CocoAddTeamBotModal'
@@ -28,8 +25,8 @@ import { CocoSidebarAgentList } from './CocoSidebarAgentList'
 import { CocoSidebarRecentSection } from './CocoSidebarRecentSection'
 import { CocoSidebarCustomizeSection } from './CocoSidebarCustomizeSection'
 import { CocoSidebarSettingsSection } from './CocoSidebarSettingsSection'
-import { CocoSidebarStatusBar } from './CocoSidebarStatusBar'
 import { CocoSidebarTeamSection } from './CocoSidebarTeamSection'
+import { CocoSidebarOrcaFooter, CocoSidebarOrcaNav } from './CocoSidebarOrcaChrome'
 import { useCocoSidebarPipelines } from './use-coco-sidebar-pipelines'
 
 export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.JSX.Element | null {
@@ -38,6 +35,8 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   const sidebarWidth = props.widthOverride ?? storeSidebarWidth
   const activeSection = useCocoCodexShellStore((s) => s.activeSection)
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
+  const activeTeamArea = useCocoCodexShellStore((s) => s.activeTeamArea)
+  const setActiveTeamArea = useCocoCodexShellStore((s) => s.setActiveTeamArea)
   const activeSettingsTab = useCocoCodexShellStore((s) => s.activeSettingsTab)
   const setActiveSettingsTab = useCocoCodexShellStore((s) => s.setActiveSettingsTab)
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
@@ -80,13 +79,12 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
     [rawTeamWorkspace]
   )
 
-  const [repoMenuOpen, setRepoMenuOpen] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
   const [renameTarget, setRenameTarget] = useState<CocoRecentSession | null>(null)
   const [newTeamModalOpen, setNewTeamModalOpen] = useState(false)
   const [addBotTargetGroup, setAddBotTargetGroup] = useState<MultiModelTeamGroup | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
-  const closeRepoMenu = useCallback(() => setRepoMenuOpen(false), [])
+  const closeRepoMenu = useCallback(() => {}, [])
   const { automationSummary } = teamPipelines
 
   const allAgents = useMemo(() => getAllCocoAgents(customAgents), [customAgents])
@@ -104,14 +102,8 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
     return repos[0] ?? null
   }, [repos, worktreesByRepo, activeWorktreeId])
 
-  const visibleSessions = useMemo(
-    () => recentSessions.filter((item) => !item.archived),
-    [recentSessions]
-  )
-  const archivedSessions = useMemo(
-    () => recentSessions.filter((item) => item.archived),
-    [recentSessions]
-  )
+  const visibleSessions = useMemo(() => recentSessions.filter((i) => !i.archived), [recentSessions])
+  const archivedSessions = useMemo(() => recentSessions.filter((i) => i.archived), [recentSessions])
   const availableVaultSessions = useMemo(
     () => filterAvailableVaultSessions(vaultSessions, recentSessions, hiddenVaultKeys),
     [vaultSessions, recentSessions, hiddenVaultKeys]
@@ -143,7 +135,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
     activeSessionId,
     agentMap,
     fallbackAgent: allAgents[0],
-    repoMenuOpen,
+    repoMenuOpen: false,
     hasExternalModalOpen: Boolean(renameTarget || newTeamModalOpen || addBotTargetGroup),
     menuRef,
     onCloseRepoMenu: closeRepoMenu,
@@ -182,7 +174,17 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
     setActiveWorktree(worktreeId)
     setActiveView('terminal')
     setActiveSection('chat')
-    setRepoMenuOpen(false)
+  }
+
+  const ensureExitHealth = (): void => {
+    const appState = useAppStore.getState()
+    if (appState.activeView === 'health') {
+      appState.closeHealthPage()
+    }
+  }
+
+  const handleOpenSearchPalette = (): void => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))
   }
 
   const selectTeamTarget = (groupId: string, memberId: string | null): void => {
@@ -196,18 +198,19 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   }
 
   return (
-    <aside className="coco-v2-sidebar" aria-label="二级侧栏" style={{ width: `${sidebarWidth}px` }}>
-      <div className="coco-v2-sidebar-header">
-        <button
-          type="button"
-          className="coco-v2-brand-trigger"
-          onClick={() => setRepoMenuOpen((v) => !v)}
-          title="切换或导入项目"
-        >
-          <span>{formatCocoProjectDisplayName(activeRepo?.displayName)}</span>
-          <ChevronDown size={13} strokeWidth={1.8} />
-        </button>
-      </div>
+    <aside className="coco-v2-sidebar" aria-label="侧栏导航" style={{ width: `${sidebarWidth}px` }}>
+      <CocoSidebarOrcaNav
+        activeSection={activeSection}
+        activeTeamArea={activeTeamArea}
+        onOpenSearch={handleOpenSearchPalette}
+        onSelectSection={(section, teamArea) => {
+          ensureExitHealth()
+          if (teamArea) {
+            setActiveTeamArea(teamArea)
+          }
+          setActiveSection(section)
+        }}
+      />
 
       <div className="coco-v2-sidebar-scroll">
         {activeSection === 'chat' ? (
@@ -288,50 +291,47 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
           </>
         ) : null}
 
-        {activeSection === 'team' || activeSection === 'automations' ? (
-          <>
-            <CocoCollaborationTabs />
-            {activeSection === 'team' ? (
-              <CocoSidebarTeamSection
-                workspace={teamWorkspace}
-                activeTeamArea={teamPipelines.activeTeamArea}
-                selectedMemberId={
-                  teamPipelines.activeTeamArea === 'group' ? selectedTeamMemberId : null
-                }
-                pipelines={teamPipelines.botPipelines}
-                activePipelineId={teamPipelines.activePipelineId}
-                onOpenNewTeamModal={() => setNewTeamModalOpen(true)}
-                onSelectGroup={(id) => {
-                  teamPipelines.setActiveTeamArea('group')
-                  selectTeamTarget(id, null)
-                }}
-                onSelectMember={(id, mid) => {
-                  teamPipelines.setActiveTeamArea('group')
-                  selectTeamTarget(id, mid)
-                }}
-                onOpenAddBotModal={setAddBotTargetGroup}
-                onSelectPipeline={teamPipelines.selectPipeline}
-                onOpenNewPipelineModal={teamPipelines.openNewPipelineModal}
-                onDeleteGroup={(g) => {
-                  void updateSettings({
-                    multiModelTeamWorkspace: deleteTeamGroupAndCleanup(teamWorkspace, g.id)
-                  })
-                  toast.success(`已删除群聊「${g.name}」`)
-                }}
-                onDeletePipeline={(p) => {
-                  void teamPipelines
-                    .deletePipeline(p.id)
-                    .then((ok) => ok && toast.success(`已删除团队「${p.name}」`))
-                    .catch(() => toast.error('删除团队失败'))
-                }}
-              />
-            ) : (
-              <div className="coco-v2-popover-note">
-                已启用 {automationSummary.enabled} 项，共 {automationSummary.total}{' '}
-                项。执行结果见任务列表。
-              </div>
-            )}
-          </>
+        {activeSection === 'team' ? (
+          <CocoSidebarTeamSection
+            workspace={teamWorkspace}
+            activeTeamArea={teamPipelines.activeTeamArea}
+            selectedMemberId={
+              teamPipelines.activeTeamArea === 'group' ? selectedTeamMemberId : null
+            }
+            pipelines={teamPipelines.botPipelines}
+            activePipelineId={teamPipelines.activePipelineId}
+            onOpenNewTeamModal={() => setNewTeamModalOpen(true)}
+            onSelectGroup={(id) => {
+              teamPipelines.setActiveTeamArea('group')
+              selectTeamTarget(id, null)
+            }}
+            onSelectMember={(id, mid) => {
+              teamPipelines.setActiveTeamArea('group')
+              selectTeamTarget(id, mid)
+            }}
+            onOpenAddBotModal={setAddBotTargetGroup}
+            onSelectPipeline={teamPipelines.selectPipeline}
+            onOpenNewPipelineModal={teamPipelines.openNewPipelineModal}
+            onDeleteGroup={(g) => {
+              void updateSettings({
+                multiModelTeamWorkspace: deleteTeamGroupAndCleanup(teamWorkspace, g.id)
+              })
+              toast.success(`已删除群聊「${g.name}」`)
+            }}
+            onDeletePipeline={(p) => {
+              void teamPipelines
+                .deletePipeline(p.id)
+                .then((ok) => ok && toast.success(`已删除团队「${p.name}」`))
+                .catch(() => toast.error('删除团队失败'))
+            }}
+          />
+        ) : null}
+
+        {activeSection === 'automations' ? (
+          <div className="coco-v2-popover-note">
+            已启用 {automationSummary.enabled} 项，共 {automationSummary.total}{' '}
+            项。执行结果见任务列表。
+          </div>
         ) : null}
 
         {activeSection === 'settings' ? (
@@ -344,14 +344,16 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
         {activeSection === 'customize' ? <CocoSidebarCustomizeSection /> : null}
       </div>
 
-      {activeSection === 'team' || activeSection === 'automations' ? (
-        <CocoSidebarStatusBar
-          enabledAutomations={automationSummary.enabled}
-          totalAutomations={automationSummary.total}
-          employeeCount={teamWorkspace.employees.length}
-          onClick={() => setActiveSection('automations')}
-        />
-      ) : null}
+      <CocoSidebarOrcaFooter
+        activeSection={activeSection}
+        onOpenSettings={(tab) => {
+          ensureExitHealth()
+          if (tab) {
+            setActiveSettingsTab(tab)
+          }
+          setActiveSection('settings')
+        }}
+      />
 
       {addBotTargetGroup ? (
         <CocoAddTeamBotModal
@@ -369,7 +371,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
 
       <CocoSidebarPopovers
         menuRef={menuRef}
-        repoMenuOpen={repoMenuOpen}
+        repoMenuOpen={false}
         allWorktrees={allWorktrees}
         contextMenu={sel.contextMenu}
         renameTarget={renameTarget}

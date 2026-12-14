@@ -1,12 +1,12 @@
 # Coco 热交接卡（开局唯一必读，硬上限 ≤ 4 KB）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-13` | 基线：`v1.4` | 状态：`#116`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-14` | 基线：`v1.4` | 状态：`#118`
 
 ## 1. 当前状态快照
 
-- **基线与发版** 线上 `PAImouxing/Coco-Releases` Latest 为 **`v1.2.26`**（已推 `coco/main`；本机已装 `Coco.exe 1.2.26.0`，`app.asar` 零泄漏；旧壁纸仍在 `stash@{0}`）。
-- **本轮 #116（协作三大板块重构 + 仿 Orca 视觉精修 + `v1.2.26` 正式发版）** ① 历经 Claude Opus 5.5 + Codex 双独立评审定稿高保真原型 `proto-src/17-collab-v2.*`；② 正式源码重构左侧「协作」为「多模型协作 | Bot 团队 | 定时任务」，落地全宽新建按钮、28px 柔和色头像双行抽屉成员、右键删除、26px 仿 Orca 底部状态条；③ 新增静态双轨大白话协议 `plain-human-tone.ts`（对内专业、对外大白话，不破缓存）并升级时间线为精确 90° 圆角地铁轨，补齐 Bot 团队高危丢弃二次确认与定时任务托盘/API Key 提示；④ `check:coco` 13/13 全绿并完成 `v1.2.26` 打包、装机与线上发布。
-- **下一步** 下一窗可基于 `v1.2.26` 深化多模型协作自动拉人运行时（实时两池同步 + 成果置顶面板）与定时任务挂载 Bot 团队真 Dry-Run 通道校验，或开展本地只读多态视觉精调。
+- **基线** `main`（`v1.2.27`），线上与本机均 **`v1.2.27`**（壁纸在 `stash@{0}`）。
+- **本轮 #118（Orca 纯净浅色壳层 + `BotMark` 正式封装与发版 `v1.2.27`）** 永锁 `CocoCodexShell` 纯净浅色壳，完整移植 `agent-hud-open`（Apache-2.0）`BotMark` 动效图标引擎（含 12 扩展代理 PNG + Gemini SVG），封装 236px `#F5F5F5` 一体化侧栏 + 扁平 5 导航 + 10px 圆角纯白画布 + Orca 顶栏与视图历史 + 26px 底栏 + 主页纯聊天探讨与五页统一标尺；`vitest` 79/79、`check:coco` 13/13、隔离态 6 页实拍 0 错与 `codex` 只读点审 `NO_BLOCKER` 全绿发版。
+- **下一步** 待用户确认下一阶段演进目标（如深化多模型协作自动拉人运行时、定时挂载 Bot 团队真 Dry-Run 通道校验等）。
 
 ## 2. 本项目核心红线（详见 `AGENTS.md`）
 
@@ -28,6 +28,6 @@
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先读 D:\软件\coco\AGENTS.md 和 HANDOFF.md，首行标「已核验 HANDOFF（Coco #116）」。禁预载归档，禁碰正式版 Orca，守 2026 防封 ToS 和干净 Windows 视角。严禁用 Coco 客户端向真实 AI 发对话或派真实子代理测试，仅 Vitest、Mock、静态门禁和不发消息的只读实拍。
-线上 Coco-Releases Latest 为 v1.2.26（本机已装 1.2.26.0），协作三大板块（多模型协作/Bot 团队/定时任务）重构、仿 Orca 纸感侧栏、内置双轨大白话协议与 90° 圆角时间线已封装发版且 check:coco:release 全绿，工作区干净。请待我说明下一阶段目标后按三卡口/四问先对齐计划。
+请先读 D:\软件\coco\AGENTS.md 和 HANDOFF.md，首行标「已核验 HANDOFF（Coco #118）」。禁预载归档，禁碰正式版 Orca，守 2026 防封 ToS 和干净 Windows 视角。严禁用 Coco 客户端向真实 AI 发对话或派真实子代理测试，仅 Vitest、Mock、静态门禁和不发消息的只读实拍。
+当前基线 v1.2.27（永锁 CocoCodexShell 纯净浅色壳，已落地 Orca 视觉壳层与全站 agent-hud-open BotMark 动效图标，13/13 门禁与 6 页实拍 0 错全绿）。请等我说明下一阶段目标。
 ```
