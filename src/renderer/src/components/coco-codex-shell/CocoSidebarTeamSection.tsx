@@ -38,6 +38,8 @@ export function CocoSidebarTeamSection(props: {
   onOpenAddBotModal: (group: MultiModelTeamGroup) => void
   onSelectPipeline: (pipelineId: string) => void
   onOpenNewPipelineModal: () => void
+  onDeleteGroup?: (group: MultiModelTeamGroup) => void
+  onDeletePipeline?: (pipeline: BotPipelineDefinition) => void
 }): React.JSX.Element {
   const {
     workspace,
@@ -50,11 +52,38 @@ export function CocoSidebarTeamSection(props: {
     onSelectMember,
     onOpenAddBotModal,
     onSelectPipeline,
-    onOpenNewPipelineModal
+    onOpenNewPipelineModal,
+    onDeleteGroup,
+    onDeletePipeline
   } = props
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(() =>
     workspace.activeGroupId ? { [workspace.activeGroupId]: true } : {}
   )
+  const [ctxMenu, setCtxMenu] = useState<{
+    x: number
+    y: number
+    kind: 'group' | 'pipeline'
+    group?: MultiModelTeamGroup
+    pipeline?: BotPipelineDefinition
+  } | null>(null)
+
+  useEffect(() => {
+    if (!ctxMenu) {
+      return
+    }
+    const close = (): void => setCtxMenu(null)
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        close()
+      }
+    }
+    window.addEventListener('mousedown', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [ctxMenu])
 
   useEffect(() => {
     if (!workspace.activeGroupId) {
@@ -75,20 +104,18 @@ export function CocoSidebarTeamSection(props: {
     <>
       {activeTeamArea === 'group' ? (
         <>
-          <div className="coco-v2-bt-side-head">
-            <span>群聊（{workspace.groups.length}）</span>
-            <button
-              type="button"
-              className="coco-v2-bt-side-add"
-              title="新建多模型协作群组"
-              aria-label="新建多模型协作群组"
-              onClick={onOpenNewTeamModal}
-            >
-              <Plus size={13} strokeWidth={2} />
-            </button>
-          </div>
+          <button
+            type="button"
+            className="coco-v5-new-btn"
+            title="新建多模型协作群聊"
+            aria-label="新建群聊"
+            onClick={onOpenNewTeamModal}
+          >
+            <Plus size={13} strokeWidth={2.2} />
+            <span>新建群聊</span>
+          </button>
           {workspace.groups.length === 0 ? (
-            <div className="coco-v2-popover-note">当前暂无协作群组，点击上方 + 新建。</div>
+            <div className="coco-v2-popover-note">还没有群聊，点上方「新建群聊」开始。</div>
           ) : (
             workspace.groups.map((group) => {
               const isSelected = activeTeamArea === 'group' && group.id === workspace.activeGroupId
@@ -107,10 +134,19 @@ export function CocoSidebarTeamSection(props: {
                     data-active={isSelected && !selectedMemberId ? 'true' : 'false'}
                     role="button"
                     tabIndex={0}
-                    title="点击查看或修改群设置"
+                    title="点击查看群聊，右键可管理或删除"
                     onClick={() => {
                       onSelectGroup(group.id)
                       setExpandedIds((prev) => ({ ...prev, [group.id]: true }))
+                    }}
+                    onContextMenu={(event) => {
+                      event.preventDefault()
+                      setCtxMenu({
+                        x: Math.min(event.clientX, window.innerWidth - 170),
+                        y: Math.min(event.clientY, window.innerHeight - 100),
+                        kind: 'group',
+                        group
+                      })
                     }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
@@ -136,60 +172,78 @@ export function CocoSidebarTeamSection(props: {
                       data-ready={group.nativeBotGroupId ? 'true' : 'false'}
                     />
                     <span className="coco-v2-bot-tree-name">{group.name}</span>
-                    <span className="coco-v2-bot-tree-count">{Math.max(1, members.length)}</span>
+                    <span className="coco-v2-bot-tree-count">{Math.max(1, members.length)}人</span>
                   </div>
 
                   {isOpen ? (
                     <div className="coco-v2-bot-tree-children">
                       <button
                         type="button"
-                        className="coco-v2-bot-tree-member"
+                        className="coco-v5-member-row"
                         data-active={
                           isSelected && selectedMemberId === commanderTargetId ? 'true' : 'false'
                         }
-                        title="总协调主管：点击打开群员设置"
+                        title="总指挥：点击查看或修改设置"
                         onClick={() => onSelectMember(group.id, commanderTargetId)}
                       >
-                        {commanderMember ? (
-                          <CocoBotAvatar
-                            avatar={commanderMember.avatar}
-                            agentId={commanderMember.agentId}
-                            name={commanderMember.name}
-                            size={15}
-                          />
-                        ) : (
-                          <CocoAgentIconById agentId={group.commanderAgent} size={14} />
-                        )}
-                        <span className="coco-v2-bot-tree-member-name">
-                          {commanderMember
-                            ? commanderMember.name.split(' · ')[0]
-                            : group.commanderAgent}
+                        <span className="coco-v5-avatar c0">
+                          {commanderMember ? (
+                            <CocoBotAvatar
+                              avatar={commanderMember.avatar}
+                              agentId={commanderMember.agentId}
+                              name={commanderMember.name}
+                              size={16}
+                            />
+                          ) : (
+                            <CocoAgentIconById agentId={group.commanderAgent} size={15} />
+                          )}
                         </span>
-                        <span className="coco-v2-bot-tree-member-tag">总管</span>
+                        <span className="coco-v5-member-meta">
+                          <span className="coco-v5-member-top">
+                            <span className="coco-v5-member-name">
+                              {commanderMember
+                                ? commanderMember.name.split(' · ')[0]
+                                : group.commanderAgent}
+                            </span>
+                            <span className="coco-v5-member-tag">总指挥</span>
+                          </span>
+                          <span className="coco-v5-member-preview">
+                            {commanderMember?.roleTitle || '拆方案并自动叫助手分工'}
+                          </span>
+                        </span>
                       </button>
 
-                      {nonCommanderMembers.map((member) => (
+                      {nonCommanderMembers.map((member, mIdx) => (
                         <button
                           key={member.id}
                           type="button"
-                          className="coco-v2-bot-tree-member"
+                          className="coco-v5-member-row"
                           data-active={
                             isSelected && selectedMemberId === member.id ? 'true' : 'false'
                           }
-                          title={`${member.name} — ${member.roleTitle}（点击打开群员设置）`}
+                          title={`${member.name} — ${member.roleTitle}`}
                           onClick={() => onSelectMember(group.id, member.id)}
                         >
-                          <CocoBotAvatar
-                            avatar={member.avatar}
-                            agentId={member.agentId}
-                            name={member.name}
-                            size={15}
-                          />
-                          <span className="coco-v2-bot-tree-member-name">
-                            {member.name.split(' · ')[0]}
+                          <span className={`coco-v5-avatar c${(mIdx + 1) % 5}`}>
+                            <CocoBotAvatar
+                              avatar={member.avatar}
+                              agentId={member.agentId}
+                              name={member.name}
+                              size={16}
+                            />
                           </span>
-                          <span className="coco-v2-bot-tree-member-tag">
-                            {resolveMemberShortTag(member)}
+                          <span className="coco-v5-member-meta">
+                            <span className="coco-v5-member-top">
+                              <span className="coco-v5-member-name">
+                                {member.name.split(' · ')[0]}
+                              </span>
+                              <span className="coco-v5-member-tag">
+                                {resolveMemberShortTag(member)}
+                              </span>
+                            </span>
+                            <span className="coco-v5-member-preview">
+                              {member.roleTitle || '待命协作'}
+                            </span>
                           </span>
                         </button>
                       ))}
@@ -200,7 +254,7 @@ export function CocoSidebarTeamSection(props: {
                         onClick={() => onOpenAddBotModal(group)}
                       >
                         <Plus size={12} />
-                        <span>添加 Bot</span>
+                        <span>拉入助手</span>
                       </button>
                     </div>
                   ) : null}
@@ -211,18 +265,16 @@ export function CocoSidebarTeamSection(props: {
         </>
       ) : (
         <>
-          <div className="coco-v2-bt-side-head">
-            <span>工作流（{pipelines.length}）</span>
-            <button
-              type="button"
-              className="coco-v2-bt-side-add"
-              title="新建工作流"
-              aria-label="新建工作流"
-              onClick={onOpenNewPipelineModal}
-            >
-              <Plus size={13} strokeWidth={2} />
-            </button>
-          </div>
+          <button
+            type="button"
+            className="coco-v5-new-btn"
+            title="新建常用 Bot 团队"
+            aria-label="新建团队"
+            onClick={onOpenNewPipelineModal}
+          >
+            <Plus size={13} strokeWidth={2.2} />
+            <span>新建团队</span>
+          </button>
           {pipelines.length === 0 ? (
             <button
               type="button"
@@ -231,7 +283,7 @@ export function CocoSidebarTeamSection(props: {
               onClick={onOpenNewPipelineModal}
             >
               <span className="coco-v2-status-dot" data-ready="false" />
-              <span className="coco-v2-bt-side-item-name">新建首条机械流水线…</span>
+              <span className="coco-v2-bt-side-item-name">还没有团队，点这里新建</span>
             </button>
           ) : (
             pipelines.map((pipe) => (
@@ -242,8 +294,17 @@ export function CocoSidebarTeamSection(props: {
                 data-active={
                   activeTeamArea === 'pipeline' && activePipelineId === pipe.id ? 'true' : 'false'
                 }
-                title={`${pipe.name}（${pipe.steps.length} 步）`}
+                title={`${pipe.name}（${pipe.steps.length} 步，右键可删除）`}
                 onClick={() => onSelectPipeline(pipe.id)}
+                onContextMenu={(event) => {
+                  event.preventDefault()
+                  setCtxMenu({
+                    x: Math.min(event.clientX, window.innerWidth - 170),
+                    y: Math.min(event.clientY, window.innerHeight - 100),
+                    kind: 'pipeline',
+                    pipeline: pipe
+                  })
+                }}
               >
                 <span
                   className="coco-v2-status-dot"
@@ -256,6 +317,72 @@ export function CocoSidebarTeamSection(props: {
           )}
         </>
       )}
+
+      {ctxMenu ? (
+        <div
+          className="coco-v5-ctx-menu"
+          style={{ left: ctxMenu.x, top: ctxMenu.y }}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          {ctxMenu.kind === 'group' && ctxMenu.group ? (
+            <>
+              <button
+                type="button"
+                className="coco-v5-ctx-item"
+                onClick={() => {
+                  onSelectGroup(ctxMenu.group!.id)
+                  setCtxMenu(null)
+                }}
+              >
+                打开群聊与设置
+              </button>
+              {onDeleteGroup ? (
+                <>
+                  <div className="coco-v5-ctx-divider" />
+                  <button
+                    type="button"
+                    className="coco-v5-ctx-item danger"
+                    onClick={() => {
+                      onDeleteGroup(ctxMenu.group!)
+                      setCtxMenu(null)
+                    }}
+                  >
+                    删除这个群聊
+                  </button>
+                </>
+              ) : null}
+            </>
+          ) : ctxMenu.kind === 'pipeline' && ctxMenu.pipeline ? (
+            <>
+              <button
+                type="button"
+                className="coco-v5-ctx-item"
+                onClick={() => {
+                  onSelectPipeline(ctxMenu.pipeline!.id)
+                  setCtxMenu(null)
+                }}
+              >
+                打开团队设置
+              </button>
+              {onDeletePipeline ? (
+                <>
+                  <div className="coco-v5-ctx-divider" />
+                  <button
+                    type="button"
+                    className="coco-v5-ctx-item danger"
+                    onClick={() => {
+                      onDeletePipeline(ctxMenu.pipeline!)
+                      setCtxMenu(null)
+                    }}
+                  >
+                    删除这个团队
+                  </button>
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      ) : null}
     </>
   )
 }

@@ -169,15 +169,24 @@ export function buildArcPathGeometry(
   const { trunkX, laneXs, subX, railW } = metrics
   if (arc.kind === 'roundtrip' && y2 > y1 + 4) {
     const lx = laneXs[arc.lane] ?? laneXs[0]
-    const bend = Math.min(20, (y2 - y1) * 0.26)
-    const d = `M ${trunkX} ${y1} C ${lx} ${y1 + 2}, ${lx} ${y1 + bend}, ${lx} ${y1 + bend + 4} L ${lx} ${y2 - bend - 4} C ${lx} ${y2 - bend}, ${lx} ${y2 - 2}, ${trunkX} ${y2}`
-    return { d, overlayX: lx, overlayY: (y1 + y2) / 2 }
+    const spanY = y2 - y1
+    const dx = Math.max(8, lx - trunkX)
+    const r = Math.min(10, dx * 0.55, spanY * 0.24)
+    const d = `M ${trunkX} ${y1} L ${lx - r} ${y1} Q ${lx} ${y1}, ${lx} ${y1 + r} L ${lx} ${y2 - r} Q ${lx} ${y2}, ${lx - r} ${y2} L ${trunkX} ${y2}`
+    return {
+      d,
+      dashed: arc.tone === 'wait' ? '4 3' : undefined,
+      overlayX: lx,
+      overlayY: (y1 + y2) / 2
+    }
   }
   if (arc.kind === 'retry' && y2 > y1 + 4) {
     const isCompact = railW <= 86
     const lx = isCompact ? laneXs[0] - 2 : laneXs[0] + 6
-    const bend = Math.min(18, (y2 - y1) * 0.3)
-    const d = `M ${trunkX} ${y1} C ${lx} ${y1 + 2}, ${lx} ${y1 + bend}, ${lx} ${y1 + bend + 2} L ${lx} ${y2 - bend - 2} C ${lx} ${y2 - bend}, ${lx} ${y2 - 2}, ${trunkX} ${y2}`
+    const spanY = y2 - y1
+    const dx = Math.max(8, lx - trunkX)
+    const r = Math.min(9, dx * 0.55, spanY * 0.24)
+    const d = `M ${trunkX} ${y1} L ${lx - r} ${y1} Q ${lx} ${y1}, ${lx} ${y1 + r} L ${lx} ${y2 - r} Q ${lx} ${y2}, ${lx - r} ${y2} L ${trunkX} ${y2}`
     return { d, dashed: '4 3', overlayX: lx, overlayY: (y1 + y2) / 2 }
   }
   if (arc.kind === 'broken') {

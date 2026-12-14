@@ -1,3 +1,4 @@
+import { COCO_PLAIN_HUMAN_TONE_PROTOCOL } from './plain-human-tone'
 import type {
   MultiModelTeamGroup,
   MultiModelTeamWorkspaceState,
@@ -73,7 +74,10 @@ function normalizeImportedRules(raw: unknown): TeamGroupRules {
 }
 
 export function buildGroupLaunchPrompt(group: MultiModelTeamGroup, memoryDirPath: string): string {
-  return `进入协同群「${group.name}」，先读取本群独立记忆库（${memoryDirPath} 下的 BASELINE.md 与 STATE_LOG.md）报锚点，之后严格按 /${group.skillId} 调度在群 Bot 员工并执行一轮合一与三问前置。`
+  return [
+    `进入协同群「${group.name}」，先读取本群独立记忆库（${memoryDirPath} 下的 BASELINE.md 与 STATE_LOG.md）报锚点，之后按 /${group.skillId} 调度在群助手分工协作。`,
+    COCO_PLAIN_HUMAN_TONE_PROTOCOL
+  ].join('\n\n')
 }
 
 export function exportTeamGroupTemplateJson(

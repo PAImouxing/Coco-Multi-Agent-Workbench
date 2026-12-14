@@ -7,7 +7,12 @@ import {
   ShieldCheck,
   Terminal as TerminalIcon
 } from 'lucide-react'
-import type { CocoCustomizeTabId, CocoDrawerKind, CocoShellSection } from './coco-codex-shell-store'
+import {
+  useCocoCodexShellStore,
+  type CocoCustomizeTabId,
+  type CocoDrawerKind,
+  type CocoShellSection
+} from './coco-codex-shell-store'
 import { getCocoSettingsTabMeta, type CocoSettingsTabId } from './coco-settings-helper'
 import type { CocoReviewChipSummary } from './use-coco-cross-model-review'
 
@@ -50,11 +55,15 @@ export function CocoShellTopbar(props: {
     onTogglePreview
   } = props
 
+  const activeTeamArea = useCocoCodexShellStore((s) => s.activeTeamArea)
+
   const sectionTitle =
     activeSection === 'chat'
       ? title
       : activeSection === 'team'
-        ? '群聊'
+        ? activeTeamArea === 'pipeline'
+          ? 'Bot 团队'
+          : '多模型协作'
         : activeSection === 'tasks'
           ? '任务中心'
           : activeSection === 'automations'

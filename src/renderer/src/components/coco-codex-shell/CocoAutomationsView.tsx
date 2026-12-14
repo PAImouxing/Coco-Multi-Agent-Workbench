@@ -242,7 +242,7 @@ export function CocoAutomationsView(): React.JSX.Element {
                 </span>
               </div>
               <p className="coco-v2-page-subtitle">
-                实时同步本机调度器，支持随时启停、立即运行、删除或从场景模板一键创建
+                到点自动跑，保持 Coco 开在托盘即可。随时可暂停、试跑或删除。
               </p>
             </div>
             <div className="coco-v2-canvas-actions">
@@ -276,10 +276,7 @@ export function CocoAutomationsView(): React.JSX.Element {
           <div className="coco-v2-compliance-banner">
             <span className="coco-v2-item-main">
               <ShieldAlert size={15} />
-              <span>
-                项目任务仅通过官方 API Key
-                按量计费。启用及每次执行前检查密钥，仅读取本机项目，不使用订阅。
-              </span>
+              <span>定时任务仅走官方 API Key 按量计费（不碰登录账号），需保持 Coco 开在托盘。</span>
             </span>
           </div>
 
@@ -297,9 +294,9 @@ export function CocoAutomationsView(): React.JSX.Element {
               </div>
             ) : automations.length === 0 ? (
               <div className="coco-v2-empty-card">
-                <h2 className="coco-v2-empty-title">当前暂无后台定时任务</h2>
+                <h2 className="coco-v2-empty-title">还没有定时任务</h2>
                 <p className="coco-v2-empty-desc">
-                  从下方场景模板一键创建真实调度任务，或打开完整原生调度器配置复杂事件触发与前置检查脚本。
+                  从下面选一个常见模板直接建，或者点「新建任务」自己设时间。
                 </p>
                 <div className="coco-v2-empty-actions">
                   <button

@@ -25,7 +25,7 @@ export function CocoCollaborationTabs() {
             }
           }}
         >
-          {['群聊', '工作流', '定时任务'][i]}
+          {['多模型协作', 'Bot 团队', '定时任务'][i]}
         </button>
       ))}
     </div>

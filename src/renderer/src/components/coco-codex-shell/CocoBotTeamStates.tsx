@@ -60,9 +60,9 @@ export function CocoBotTeamTopbar(props: {
         <span className="coco-v2-status-dot coco-v2-bt-dot" data-bt-state={dotState} />
         <span className="coco-v2-bt-topbar-name">{activePipeline?.name || 'Bot 团队'}</span>
         <span className="coco-v2-bt-topbar-meta">
-          · 无状态机械流水线 ·{' '}
+          · 固定流程团队 ·{' '}
           {totalUsableModels === 0
-            ? '尚未配置模型 · 首次引导'
+            ? '先配置一个可用模型'
             : describePipelineRunStatus(activeRun?.status)}
         </span>
       </div>
@@ -77,7 +77,7 @@ export function CocoBotTeamTopbar(props: {
                 data-active={activeTab === 'builder' ? 'true' : 'false'}
                 onClick={() => onChangeTab('builder')}
               >
-                流水线编排
+                流程步骤
               </button>
               <button
                 type="button"
@@ -95,7 +95,7 @@ export function CocoBotTeamTopbar(props: {
                 onClick={onStop}
               >
                 <Square size={12} />
-                <span>停止并强杀</span>
+                <span>停止</span>
               </button>
             ) : (
               <>
@@ -107,7 +107,7 @@ export function CocoBotTeamTopbar(props: {
                     onClick={onResume}
                   >
                     <RefreshCw size={12} />
-                    <span>从失败步续跑</span>
+                    <span>重试失败步骤</span>
                   </button>
                 ) : null}
                 <button
@@ -117,7 +117,7 @@ export function CocoBotTeamTopbar(props: {
                   onClick={onStart}
                 >
                   <Play size={12} />
-                  <span>{activeRun ? '重新运行流水线' : '运行流水线'}</span>
+                  <span>{activeRun ? '再跑一遍' : '跑一遍'}</span>
                 </button>
               </>
             )}

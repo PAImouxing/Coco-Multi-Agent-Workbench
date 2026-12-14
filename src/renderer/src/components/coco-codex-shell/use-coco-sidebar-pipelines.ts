@@ -62,6 +62,18 @@ export function useCocoSidebarPipelines(activeSection: string) {
       setActiveTeamArea('pipeline')
       setSelectedTeamMemberId(null)
       setNewBotTeamModalOpen(true)
+    },
+    deletePipeline: async (pipelineId: string): Promise<boolean> => {
+      const api = window.api?.pipelines
+      if (!api) {
+        return false
+      }
+      const next = await api.delete(pipelineId)
+      setBotPipelines(next)
+      if (activePipelineId === pipelineId) {
+        setActivePipelineId(next[0]?.id ?? null)
+      }
+      return true
     }
   }
 }

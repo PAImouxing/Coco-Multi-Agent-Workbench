@@ -4,6 +4,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 import {
+  deleteTeamGroupAndCleanup,
   normalizeMultiModelTeamWorkspace,
   type MultiModelTeamGroup
 } from '../../../../shared/orchestration/multi-model-team-groups'
@@ -27,6 +28,7 @@ import { CocoSidebarAgentList } from './CocoSidebarAgentList'
 import { CocoSidebarRecentSection } from './CocoSidebarRecentSection'
 import { CocoSidebarCustomizeSection } from './CocoSidebarCustomizeSection'
 import { CocoSidebarSettingsSection } from './CocoSidebarSettingsSection'
+import { CocoSidebarStatusBar } from './CocoSidebarStatusBar'
 import { CocoSidebarTeamSection } from './CocoSidebarTeamSection'
 import { useCocoSidebarPipelines } from './use-coco-sidebar-pipelines'
 
@@ -310,6 +312,18 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
                 onOpenAddBotModal={setAddBotTargetGroup}
                 onSelectPipeline={teamPipelines.selectPipeline}
                 onOpenNewPipelineModal={teamPipelines.openNewPipelineModal}
+                onDeleteGroup={(g) => {
+                  void updateSettings({
+                    multiModelTeamWorkspace: deleteTeamGroupAndCleanup(teamWorkspace, g.id)
+                  })
+                  toast.success(`已删除群聊「${g.name}」`)
+                }}
+                onDeletePipeline={(p) => {
+                  void teamPipelines
+                    .deletePipeline(p.id)
+                    .then((ok) => ok && toast.success(`已删除团队「${p.name}」`))
+                    .catch(() => toast.error('删除团队失败'))
+                }}
               />
             ) : (
               <div className="coco-v2-popover-note">
@@ -330,27 +344,13 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
         {activeSection === 'customize' ? <CocoSidebarCustomizeSection /> : null}
       </div>
 
-      {teamPipelines.activeTeamArea === 'group' ? (
-        <div className="coco-v2-sidebar-footer">
-          <button
-            type="button"
-            className="coco-v2-sched-footer-btn"
-            data-active="false"
-            onClick={() => setActiveSection('automations')}
-            title="全局定时任务总控（仅允许官方 API Key）"
-          >
-            <span className="coco-v2-sched-footer-left">
-              <span
-                className="coco-v2-status-dot"
-                data-ready={automationSummary.enabled > 0 ? 'true' : 'false'}
-              />
-              <span>定时已启用</span>
-            </span>
-            <span className="coco-v2-sched-footer-count">
-              {automationSummary.enabled}/{automationSummary.total}
-            </span>
-          </button>
-        </div>
+      {activeSection === 'team' || activeSection === 'automations' ? (
+        <CocoSidebarStatusBar
+          enabledAutomations={automationSummary.enabled}
+          totalAutomations={automationSummary.total}
+          employeeCount={teamWorkspace.employees.length}
+          onClick={() => setActiveSection('automations')}
+        />
       ) : null}
 
       {addBotTargetGroup ? (

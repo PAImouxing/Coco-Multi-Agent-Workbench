@@ -14,6 +14,7 @@ export function CocoBotTeamDeliveryPanel(props: {
   const [artifactText, setArtifactText] = useState<string>('')
   const [rejectOpen, setRejectOpen] = useState(false)
   const [rejectFeedback, setRejectFeedback] = useState('')
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false)
 
   const artifactTabs = useMemo(
     () =>
@@ -64,7 +65,7 @@ export function CocoBotTeamDeliveryPanel(props: {
     <div className="coco-v2-bt-delivery">
       <div className="coco-v2-bt-delivery-head">
         <div className="coco-v2-bt-delivery-title-wrap">
-          <strong className="coco-v2-bt-delivery-title">运行产物与隔离变更审阅</strong>
+          <strong className="coco-v2-bt-delivery-title">本次成果与改动确认</strong>
           <span
             className="coco-v2-bt-badge"
             data-tone={
@@ -173,14 +174,12 @@ export function CocoBotTeamDeliveryPanel(props: {
       <div className="coco-v2-bt-delivery-foot">
         <div className="coco-v2-bt-delivery-status">
           {run.status === 'applied'
-            ? '已审核通过并将隔离变更安全应用回目标工作区，临时隔离目录已清理。'
+            ? '已放进项目，临时目录已清理。'
             : run.status === 'kept_branch'
-              ? `已保留隔离分支 ${run.isolation?.branchName ?? ''}，原工作区未改动。`
+              ? `已保留分支 ${run.isolation?.branchName ?? ''}，原项目未改动。`
               : run.status === 'discarded'
-                ? '已丢弃本次隔离改动并清理临时目录，原工作区保持零污染。'
-                : isGitWorktree
-                  ? '原工作区目前零改动。确认上方 Diff 无误后，再决定是否应用回当前分支：'
-                  : '原目录目前零改动（快照沙箱隔离中）。确认上方 Diff 无误后再决定是否应用：'}
+                ? '已丢弃本次改动，原项目保持原样。'
+                : `原项目目前未改动。确认上方 ${run.diffs.length} 个文件改动无误后，再决定是否放进项目：`}
         </div>
 
         {run.status === 'awaiting_approval' ? (
@@ -191,7 +190,7 @@ export function CocoBotTeamDeliveryPanel(props: {
               disabled={busy}
               onClick={() => setRejectOpen((v) => !v)}
             >
-              带意见打回写码步
+              提意见让它改
             </button>
             {isGitWorktree ? (
               <button
@@ -200,24 +199,50 @@ export function CocoBotTeamDeliveryPanel(props: {
                 disabled={busy}
                 onClick={onKeepBranch}
               >
-                保留隔离分支
+                先存到分支
               </button>
             ) : null}
-            <button
-              type="button"
-              className="coco-v2-btn-secondary coco-v2-bt-danger-btn"
-              disabled={busy}
-              onClick={onDiscard}
-            >
-              丢弃并清理
-            </button>
+            {confirmDiscardOpen ? (
+              <>
+                <button
+                  type="button"
+                  className="coco-v2-btn-secondary"
+                  disabled={busy}
+                  onClick={() => setConfirmDiscardOpen(false)}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="coco-v2-btn-secondary coco-v2-bt-danger-btn"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmDiscardOpen(false)
+                    onDiscard()
+                  }}
+                >
+                  确认丢弃（不可撤回）
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="coco-v2-btn-secondary coco-v2-bt-danger-btn"
+                disabled={busy}
+                onClick={() => setConfirmDiscardOpen(true)}
+              >
+                丢弃改动
+              </button>
+            )}
             <button
               type="button"
               className="coco-v2-btn-primary"
               disabled={busy}
               onClick={onApproveApply}
             >
-              {isGitWorktree ? '审核无误 · 应用回当前分支' : '审核无误 · 应用回原目录'}
+              {run.diffs.length > 0
+                ? `确认放进项目（改 ${run.diffs.length} 个文件）`
+                : '确认放进项目'}
             </button>
           </div>
         ) : null}

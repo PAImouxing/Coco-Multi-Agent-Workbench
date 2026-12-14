@@ -56,11 +56,11 @@ export function CocoTeamChatPanel(props: {
           <div className="coco-v2-team-chat-empty">
             <div className="coco-v2-empty-card">
               <h2 className="coco-v2-empty-title">
-                {roomSyncing ? '正在初始化原位指挥群聊…' : `「${group.name}」原位指挥群聊待就绪`}
+                {roomSyncing ? '正在准备群聊…' : `「${group.name}」已准备好`}
               </h2>
               <p className="coco-v2-empty-desc">
                 {roomSyncError ||
-                  '同步后会直接在本画布原位挂载多模型群聊：只读军师自动受物理审批拦截，输入 @ 弹出微信式选人浮层，自动接力默认 3 轮熔断。'}
+                  '点下面按钮即可进入群聊。你在群里直接说想法，总指挥会按分工叫助手一起做，改完没问题直接放进项目。'}
               </p>
               <div className="coco-v2-empty-actions">
                 <button
@@ -70,10 +70,10 @@ export function CocoTeamChatPanel(props: {
                   onClick={onSyncRoom}
                 >
                   <RefreshCw size={14} />
-                  <span>{roomSyncing ? '同步中…' : '同步并进入原位群聊'}</span>
+                  <span>{roomSyncing ? '准备中…' : '进入群聊'}</span>
                 </button>
                 <button type="button" className="coco-v2-btn-secondary" onClick={onOpenOverview}>
-                  先检查成员与工作区
+                  查看群成员与目录
                 </button>
               </div>
             </div>
