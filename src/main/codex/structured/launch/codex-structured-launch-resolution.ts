@@ -146,21 +146,51 @@ export function codexStructuredLaunchPart(
   return async (basis) => {
     const { record } = basis
     const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome)
-    const { command, prefixArgs, configuredProgram } = await resolveCodexStructuredInvocation({
-      ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
-      refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
-      resolveWorkingDirectory: basis.launchDirectory,
-      resolveEnvironment: basis.environment
-    })
-    const environment = await basis.environment()
-    const args = codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const resumeThreadId = head?.handle.nativeId ?? null
     // Match the first turn's model to avoid duplicate prompt injection on a model switch.
     const model = record.options?.model
-    const visuals = await basis.visuals()
-    const launchDirectory = await basis.launchDirectory()
-    const selectedHome = await deps.prepareLaunchAccountHome?.(record, launchDirectory)
+    // Why: independent launch inputs resolve in parallel to shave cold-start wall clock across chat, group, and scheduled runs.
+    const [
+      { command, prefixArgs, configuredProgram },
+      rawLaunchArgs,
+      visuals,
+      launchDirectory,
+      linkedSkills,
+      supersedeIfUnsaved
+    ] = await Promise.all([
+      resolveCodexStructuredInvocation({
+        ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
+        refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
+        resolveWorkingDirectory: basis.launchDirectory,
+        resolveEnvironment: basis.environment
+      }),
+      deps.resolveLaunchArgs(),
+      basis.visuals(),
+      basis.launchDirectory(),
+      basis.linkedSkills(),
+      // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.
+      // Turns written since this thread's creation fence ran on it, even before Codex echoed the send.
+      resumeThreadId !== null && head?.origin === 'created'
+        ? nothingExchangedOn(
+            deps.savedSession,
+            record.sessionId,
+            resumeThreadId,
+            head.mintedAtFence
+          )
+        : Promise.resolve(false)
+    ])
+    const args = codexStructuredLaunchArgs(rawLaunchArgs)
+    // Read environment after command resolution so a missing-program refresh is reflected.
+    const [environment, selectedHome, developerInstructions, offered] = await Promise.all([
+      basis.environment(),
+      deps.prepareLaunchAccountHome?.(record, launchDirectory) ?? Promise.resolve(null),
+      basis.instructions(linkedSkillsSection(linkedSkills.projects, [])),
+      // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
+      // Its tools may take the daemon's front unless the run is kept on a shared server, which has
+      // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
+      basis.toolServers(!configuredProgram && codexPooledRunOf(record.sessionId) === null)
+    ])
     const accountHome = selectedHome
       ? requireLegacyAgentSessionAccountHome(selectedHome)
       : recordHome
@@ -175,24 +205,16 @@ export function codexStructuredLaunchPart(
         toHome: accountHome.path
       })
     }
-    const linkedSkills = await basis.linkedSkills()
-    const developerInstructions = await basis.instructions(
-      linkedSkillsSection(linkedSkills.projects, [])
-    )
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
-    // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
-    // Its tools may take the daemon's front unless the run is kept on a shared server, which has
-    // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
-    const offered = await basis.toolServers(
-      !configuredProgram && codexPooledRunOf(record.sessionId) === null
-    )
-    const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
-      ...(await (
-        await import('../../../bots/bot-tools-codex')
-      ).readCodexInheritedToolNames(codexHome)),
-      ...(await agentOwnMcpServerNames('codex', environment, launchDirectory)),
-      ...codexArgsMcpServerNames(args)
-    ])
+    const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => {
+      const [inheritedToolNames, ownToolNames] = await Promise.all([
+        import('../../../bots/bot-tools-codex').then((mod) =>
+          mod.readCodexInheritedToolNames(codexHome)
+        ),
+        agentOwnMcpServerNames('codex', environment, launchDirectory)
+      ])
+      return [...inheritedToolNames, ...ownToolNames, ...codexArgsMcpServerNames(args)]
+    })
     // A front only the skipped host servers needed isn't this launch's: it may share a server.
     if (offered.front !== null && !tools.usesRelay) {
       pinProviderRelayFront(record.sessionId, null)
@@ -205,17 +227,6 @@ export function codexStructuredLaunchPart(
               codexBotToolsThreadConfig(tools, await readCodexStdioToolNames(codexHome))
           )
         : null
-    // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.
-    // Turns written since this thread's creation fence ran on it, even before Codex echoed the send.
-    const supersedeIfUnsaved =
-      resumeThreadId !== null &&
-      head?.origin === 'created' &&
-      (await nothingExchangedOn(
-        deps.savedSession,
-        record.sessionId,
-        resumeThreadId,
-        head.mintedAtFence
-      ))
     return {
       launch: {
         command,

@@ -1,4 +1,5 @@
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { mapVaultAgentToCocoAgentId } from './coco-agent-migration'
 import type {
   ProviderRateLimits,
   RateLimitBucket,
@@ -222,6 +223,24 @@ export function resolveCocoAgentQuota(
     }
   }
 
+  if (agent.kind === 'api') {
+    return {
+      sourceLabel: `${agent.name}（官方 / 中转站 API 直连）`,
+      primaryLabel: '计费模式',
+      primaryValue: '按量计费',
+      primaryRemainPercent: null,
+      primaryResetText: '',
+      secondaryLabel: '轮询策略',
+      secondaryValue: '零后台轮询',
+      secondaryRemainPercent: null,
+      secondaryResetText: '',
+      shortBarText: 'API · 按量计费',
+      buckets: [],
+      complianceNote: '通过本地加密存储的 API 令牌直连上游接口，仅在发送或手动检测模型时发起请求。',
+      canRefresh: false
+    }
+  }
+
   return {
     sourceLabel: `${agent.name}（自定义 CLI）`,
     primaryLabel: '计费模式',
@@ -239,22 +258,7 @@ export function resolveCocoAgentQuota(
   }
 }
 
-export function mapVaultAgentToCocoAgentId(vaultAgent: string): string {
-  const lower = vaultAgent.toLowerCase()
-  if (lower.includes('claude')) {
-    return 'claude'
-  }
-  if (lower.includes('codex') || lower.includes('openai')) {
-    return 'codex'
-  }
-  if (lower.includes('antigravity') || lower.includes('agy')) {
-    return 'antigravity'
-  }
-  if (lower.includes('gemini')) {
-    return 'gemini'
-  }
-  return 'claude'
-}
+export { mapVaultAgentToCocoAgentId }
 
 export function sumVaultTokensForAgent(
   sessions: readonly AiVaultSession[],

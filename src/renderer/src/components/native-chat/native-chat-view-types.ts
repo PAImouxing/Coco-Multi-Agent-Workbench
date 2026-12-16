@@ -3,6 +3,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatSession } from '../../../../shared/native-chat/native-chat-types'
 import type { NativeChatContextUsageSummary } from '../../../../shared/native-chat/native-chat-context-usage-summary'
+import type { SessionOptionDescriptor } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { NativeChatContextMenuActions } from './pane/actions/use-native-chat-context-menu'
 
 export type NativeChatEmbeddedBridge = {
@@ -14,10 +15,11 @@ export type NativeChatEmbeddedBridge = {
   canCompact: boolean
   sendBlockedReason: string | null
   contextUsage: NativeChatContextUsageSummary | null
+  optionSnapshot?: readonly SessionOptionDescriptor[]
   send: (text: string) => boolean | 'queued' | Promise<boolean>
   stop: () => void
   compact: () => Promise<{ ok: boolean; error: string | null }>
-  setOption: (id: string, value: string) => Promise<boolean>
+  setOption: (id: string, value: string | boolean) => Promise<boolean>
   getPrecedingUserPrompt?: (messageId: string) => string | null
 }
 
@@ -34,6 +36,7 @@ export type NativeChatEmbeddedHostOptions = {
   onBridgeChange?: (bridge: NativeChatEmbeddedBridge | null) => void
   onCrossModelReviewMessage?: (payload: NativeChatCrossModelReviewPayload) => void
   onAssistantTurnCompleted?: (payload: NativeChatCrossModelReviewPayload) => void
+  onTurnEnded?: () => void
 }
 
 export type NativeChatBridgeViewProps = {

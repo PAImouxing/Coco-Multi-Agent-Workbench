@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type React from 'react'
 import type { CocoRecentSession } from './coco-codex-shell-store'
+import { resolveCocoAgentById } from './coco-agent-catalog'
 import { mapVaultAgentToCocoAgentId } from './coco-codex-quota-helper'
 import {
   formatVaultSessionDisplayTitle,
@@ -48,12 +49,12 @@ export function useCocoSidebarSelection({
   const orderedRecentSessions = useMemo<CocoRecentSession[]>(() => {
     const rawVaultAsRecent = topVaultSessions.map((vs) => {
       const mappedAgentId = mapVaultAgentToCocoAgentId(vs.agent)
-      const boundAgent = agentMap.get(mappedAgentId) ?? fallbackAgent
+      const boundAgent = resolveCocoAgentById(mappedAgentId, agentMap)
       const label = formatVaultSessionDisplayTitle(vs, boundAgent.name)
       return toRawVaultRecentSession(vs, mappedAgentId, label)
     })
     return [...visibleSessions, ...rawVaultAsRecent]
-  }, [visibleSessions, topVaultSessions, agentMap, fallbackAgent])
+  }, [visibleSessions, topVaultSessions, agentMap])
 
   const orderedRecentIds = useMemo(
     () => orderedRecentSessions.map((item) => item.id),
@@ -145,7 +146,7 @@ export function useCocoSidebarSelection({
     }
     const targets = availableVaultSessions.map((vs) => {
       const mappedAgentId = mapVaultAgentToCocoAgentId(vs.agent)
-      const boundAgent = agentMap.get(mappedAgentId) ?? fallbackAgent
+      const boundAgent = resolveCocoAgentById(mappedAgentId, agentMap)
       const label = formatVaultSessionDisplayTitle(vs, boundAgent.name)
       return toRawVaultRecentSession(vs, mappedAgentId, label)
     })

@@ -71,4 +71,10 @@ export type PipelinesApi = {
   recordTaskEvidence: (input: TaskRecordEventInput) => Promise<TaskRecord>
   linkTaskSession: (request: TaskManualLinkRequest) => Promise<TaskRecord>
   unlinkTaskSession: (request: TaskManualUnlinkRequest) => Promise<TaskRecord | null>
+  prewarmStandby?: (request: {
+    agent: string
+    workDir: string
+    permissionMode?: 'ask' | 'auto'
+  }) => Promise<{ started: boolean; reason?: string }>
+  clearStandby?: (reason?: string) => Promise<void>
 }

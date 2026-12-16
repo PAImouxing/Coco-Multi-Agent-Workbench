@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { useAppStore } from '@/store/index'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { resolveCocoAgentById } from './coco-agent-catalog'
+import { discardApiDirectChat } from './use-coco-api-direct-chat'
 import {
   useCocoCodexShellStore,
   type CocoAgentEntry,
@@ -23,7 +25,7 @@ import {
 export function useCocoSidebarDelete(params: {
   vaultSessions: readonly AiVaultSession[]
   agentMap: ReadonlyMap<string, CocoAgentEntry>
-  fallbackAgent: CocoAgentEntry
+  fallbackAgent: CocoAgentEntry | null
   hideVaultSessions: (keys: readonly string[]) => void
   setShowExternalVaultHistory: (show: boolean) => void
   deleteSession: (sessionId: string) => void
@@ -77,7 +79,10 @@ export function useCocoSidebarDelete(params: {
         scope,
         targets: sessions.map((session) => ({
           session,
-          agentName: (agentMap.get(session.agentId) ?? fallbackAgent).name
+          agentName: (session.agentId
+            ? resolveCocoAgentById(session.agentId, agentMap)
+            : (fallbackAgent ?? resolveCocoAgentById('', agentMap))
+          ).name
         }))
       })
     },
@@ -85,6 +90,7 @@ export function useCocoSidebarDelete(params: {
   )
 
   const removeSessionLocallyFromCoco = (session: CocoRecentSession): void => {
+    discardApiDirectChat(session.id)
     const appState = useAppStore.getState()
     if (session.nativeTabId) {
       appState.closeUnifiedTab(session.nativeTabId, { preserveWorktreeSelection: true })

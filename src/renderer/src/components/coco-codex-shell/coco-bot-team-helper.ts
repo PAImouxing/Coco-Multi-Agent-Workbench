@@ -14,12 +14,19 @@ import type { CocoAgentEntry } from './coco-codex-shell-types'
 export function toPipelineCustomAgentHints(
   customAgents: readonly CocoAgentEntry[]
 ): PipelineCustomAgentHint[] {
-  return customAgents.map((item) => ({
-    id: item.id,
-    name: item.name,
-    kind: item.kind,
-    commandOrUrl: item.commandOrUrl
-  }))
+  const out: PipelineCustomAgentHint[] = []
+  for (const item of customAgents) {
+    if (item.kind === 'api') {
+      continue
+    }
+    out.push({
+      id: item.id,
+      name: item.name,
+      kind: item.kind,
+      commandOrUrl: item.commandOrUrl
+    })
+  }
+  return out
 }
 
 export function formatPipelineDuration(durationMs: number): string {

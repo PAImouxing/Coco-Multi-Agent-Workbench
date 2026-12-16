@@ -188,4 +188,174 @@ describe('pipeline-api-executor', () => {
     expect(geminiRes.ok).toBe(true)
     expect(geminiRes.outputText).toBe('Gemini 审查报告')
   })
+
+  it('redacts normal response text and logs even for 4-char short apiKeys and blocks SSRF DNS targets', async () => {
+    const dir = makeTempDir()
+    const shortToken: ResolvedCustomApiToken = { ...baseToken, apiKey: 'k123' }
+
+    const okRes = await runPipelineApiTokenStep({
+      token: shortToken,
+      permission: 'read-only',
+      workDir: dir,
+      prompt: 'hi',
+      timeoutSec: 30,
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '成功报告含回显密钥 k123 必须脱敏' } }]
+          }),
+          { status: 200 }
+        )
+    })
+    expect(okRes.ok).toBe(true)
+    expect(okRes.outputText).toBe('成功报告含回显密钥 [REDACTED_API_KEY] 必须脱敏')
+    expect(okRes.outputText).not.toContain('k123')
+
+    let fetchCalled = 0
+    const ssrfRes = await runPipelineApiTokenStep({
+      token: shortToken,
+      permission: 'read-only',
+      workDir: dir,
+      prompt: 'hi',
+      timeoutSec: 30,
+      dnsLookup: async () => [{ address: '169.254.169.254' }],
+      fetchImpl: async () => {
+        fetchCalled += 1
+        return new Response('{}', { status: 200 })
+      }
+    })
+    expect(ssrfRes.ok).toBe(false)
+    expect(ssrfRes.errorMessage).toMatch(/SSRF/)
+    expect(fetchCalled).toBe(0)
+  })
+
+  it('blocks workspace-write tool calls whose arguments contain the apiKey before touching disk', async () => {
+    const dir = makeTempDir()
+    const shortToken: ResolvedCustomApiToken = { ...baseToken, apiKey: 'k123' }
+    let turn = 0
+    const res = await runPipelineApiTokenStep({
+      token: shortToken,
+      permission: 'workspace-write',
+      workDir: dir,
+      prompt: 'write report',
+      timeoutSec: 30,
+      fetchImpl: async () => {
+        turn += 1
+        if (turn === 1) {
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: '',
+                    tool_calls: [
+                      {
+                        id: 'tc-leak',
+                        function: {
+                          name: 'write_file',
+                          arguments: JSON.stringify({
+                            path: 'leaked.txt',
+                            content: 'token=k123'
+                          })
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }),
+            { status: 200 }
+          )
+        }
+        return new Response(JSON.stringify({ choices: [{ message: { content: '完成 k123' } }] }), {
+          status: 200
+        })
+      }
+    })
+
+    expect(res.ok).toBe(true)
+    expect(res.outputText).toBe('完成 [REDACTED_API_KEY]')
+    expect(res.logTail).toContain('拦截')
+    expect(res.logTail).not.toContain('k123')
+    expect(() => readFileSync(join(dir, 'leaked.txt'), 'utf8')).toThrow()
+  })
+
+  it('blocks multi-step write_file + edit_file attempts that assemble the apiKey in final file content', async () => {
+    const dir = makeTempDir()
+    const shortToken: ResolvedCustomApiToken = { ...baseToken, apiKey: 'k123' }
+    let turn = 0
+    const res = await runPipelineApiTokenStep({
+      token: shortToken,
+      permission: 'workspace-write',
+      workDir: dir,
+      prompt: 'assemble secret across edits',
+      timeoutSec: 30,
+      fetchImpl: async () => {
+        turn += 1
+        if (turn === 1) {
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: '',
+                    tool_calls: [
+                      {
+                        id: 'tc-part1',
+                        function: {
+                          name: 'write_file',
+                          arguments: JSON.stringify({
+                            path: 'split.txt',
+                            content: 'prefix=k1__TAIL__'
+                          })
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }),
+            { status: 200 }
+          )
+        }
+        if (turn === 2) {
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: '',
+                    tool_calls: [
+                      {
+                        id: 'tc-part2',
+                        function: {
+                          name: 'edit_file',
+                          arguments: JSON.stringify({
+                            path: 'split.txt',
+                            target: '__TAIL__',
+                            replacement: '23'
+                          })
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }),
+            { status: 200 }
+          )
+        }
+        return new Response(JSON.stringify({ choices: [{ message: { content: '结束' } }] }), {
+          status: 200
+        })
+      }
+    })
+
+    expect(res.ok).toBe(true)
+    expect(res.logTail).toContain('拦截本次修改')
+    expect(res.logTail).not.toContain('k123')
+    const finalContent = readFileSync(join(dir, 'split.txt'), 'utf8')
+    expect(finalContent).toBe('prefix=k1__TAIL__')
+    expect(finalContent).not.toContain('k123')
+  })
 })

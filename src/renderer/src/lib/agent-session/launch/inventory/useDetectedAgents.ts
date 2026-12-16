@@ -172,12 +172,19 @@ export function useDetectedAgents(
       ? s.runtimeAgentDetectionNeedsServerUpdate[recordKey] === true
       : false
   )
+  const localDetectionFailed = useAppStateValue((s) =>
+    targetKind === 'local'
+      ? s.readLocalAgentInventory?.(localWorktreeId, includeDisabled).state === 'failed'
+      : false
+  )
   const detectionFailed =
-    detectedIds === null &&
-    !isLoading &&
-    !isRefreshing &&
-    remoteTargetKey !== null &&
-    observedRemoteTargetKeys.has(remoteTargetKey)
+    targetKind === 'local'
+      ? localDetectionFailed
+      : detectedIds === null &&
+        !isLoading &&
+        !isRefreshing &&
+        remoteTargetKey !== null &&
+        observedRemoteTargetKeys.has(remoteTargetKey)
   const localProbePending = targetKind === 'local' && (isLoading || isRefreshing)
   // Refresh the inventory’s host; refreshing local PATH while showing remote agents would silently do nothing.
   const refresh = useCallback((): Promise<TuiAgent[]> => {

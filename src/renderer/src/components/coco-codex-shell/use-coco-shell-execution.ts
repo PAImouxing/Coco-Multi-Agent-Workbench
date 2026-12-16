@@ -9,21 +9,25 @@ import {
   type CocoAgentEntry,
   type CocoRecentSession
 } from './coco-codex-shell-store'
+import { dispatchApiDirectSessionPrompt } from './coco-api-direct-dispatch'
 import {
   buildGeminiCliSetupCommand,
   normalizeValidHttpUrl,
   buildStructuredLaunchOptions,
-  dispatchCustomCliPtyInput,
   launchStructuredChatForCoco,
   resolveTuiAgentForCocoEntry
 } from './coco-native-chat-launcher'
+import { dispatchActiveSessionPtyInput, dispatchRawPtyCommandWhenReady } from './coco-pty-dispatch'
 import { resolveCocoPromptDispatchMode } from './coco-agent-capability-routing'
+import { getCachedAgentModelCatalog } from '@/components/team-preset/useTeamAgentModelCatalog'
+import { resolveCocoComposerCapabilities } from './coco-composer-capabilities'
+import { resolveEffectiveSessionModelId } from './coco-send-model-guard'
 
 export { resolveCocoPromptDispatchMode }
 
 export function useCocoShellExecution(params: {
   activeSession: CocoRecentSession | null
-  currentAgent: CocoAgentEntry
+  currentAgent: CocoAgentEntry | null
   matchedRawVault: AiVaultSession | null
 }) {
   const { activeSession, currentAgent } = params
@@ -133,7 +137,7 @@ export function useCocoShellExecution(params: {
       }
       const url =
         targetUrl ||
-        (currentAgent.kind === 'web'
+        (currentAgent?.kind === 'web'
           ? currentAgent.commandOrUrl || 'https://gemini.google.com'
           : 'http://localhost:5173')
       const wtId = resolveEffectiveWorktreeId()
@@ -143,7 +147,7 @@ export function useCocoShellExecution(params: {
       }
       setActiveView('terminal')
       const existingBrowsers = useAppStore.getState().browserTabsByWorktree[wtId] ?? []
-      if (targetUrl || currentAgent.kind === 'web' || existingBrowsers.length === 0) {
+      if (targetUrl || currentAgent?.kind === 'web' || existingBrowsers.length === 0) {
         const safeUrl = normalizeValidHttpUrl(url)
         if (!safeUrl) {
           toast.error('网页地址无效')
@@ -174,6 +178,10 @@ export function useCocoShellExecution(params: {
         handleOpenPreview(agent.commandOrUrl || 'https://gemini.google.com', true)
         return
       }
+      if (dispatchMode === 'api-direct') {
+        dispatchApiDirectSessionPrompt(agent, prompt, session, () => setActiveDrawer(null))
+        return
+      }
       const wtId = resolveEffectiveWorktreeId()
       if (!wtId) {
         promptAddRepo('开始对话')
@@ -192,10 +200,22 @@ export function useCocoShellExecution(params: {
       const tuiAgent = resolveTuiAgentForCocoEntry(agent)
       if (dispatchMode === 'structured-chat' && tuiAgent) {
         setActiveView('terminal')
+        const selectedModelId = resolveEffectiveSessionModelId({
+          agentId: agent.id,
+          activeSession: session,
+          selectedModelByAgent: shellState.selectedModelByAgent
+        })
+        const capabilities = resolveCocoComposerCapabilities({
+          tuiAgent,
+          selectedModelId,
+          catalog: getCachedAgentModelCatalog(tuiAgent, wtId)
+        })
         const launchOptions = buildStructuredLaunchOptions({
-          modelId: shellState.selectedModelByAgent[agent.id],
+          modelId: selectedModelId,
           thinkingLevel: shellState.thinkingLevel,
-          permissionMode: shellState.permissionMode
+          permissionMode: shellState.permissionMode,
+          fastMode: shellState.fastModeByAgent[agent.id] === true,
+          capabilities
         })
         launchStructuredChatForCoco({
           tuiAgent,
@@ -230,22 +250,13 @@ export function useCocoShellExecution(params: {
         shellState.bindSessionPtyTab(session.id, tab.id)
       }
       useAppStore.getState().setActiveTab(tab.id)
-      dispatchCustomCliPtyInput({
-        getTabs: () =>
-          useAppStore.getState().activeWorktreeId === wtId &&
-          useCocoCodexShellStore.getState().activeSessionId === session.id &&
-          useCocoCodexShellStore.getState().activeAgentId === agent.id
-            ? (useAppStore.getState().tabsByWorktree[wtId] ?? [])
-            : [],
+      dispatchActiveSessionPtyInput({
+        worktreeId: wtId,
         tabId: tab.id,
         agent,
         prompt,
-        alreadyStarted: Boolean(boundTab && session?.ptyStarted),
-        onDelivered: () => {
-          if (session) {
-            useCocoCodexShellStore.getState().markSessionPtyStarted(session.id)
-          }
-        }
+        session,
+        alreadyStarted: Boolean(boundTab && session?.ptyStarted)
       })
       setActiveDrawer('terminal')
     },
@@ -268,20 +279,11 @@ export function useCocoShellExecution(params: {
     setActiveView('terminal')
     const tab = createTab(wtId)
     useAppStore.getState().setActiveTab(tab.id)
-    const cmd = buildGeminiCliSetupCommand()
-    const tryWrite = (attempt: number): void => {
-      const target = (useAppStore.getState().tabsByWorktree[wtId] ?? []).find(
-        (t) => t.id === tab.id
-      )
-      if (target?.ptyId) {
-        window.api.pty.write(target.ptyId, `${cmd}\r`, 'launch')
-        return
-      }
-      if (attempt < 12) {
-        window.setTimeout(() => tryWrite(attempt + 1), 250)
-      }
-    }
-    tryWrite(0)
+    dispatchRawPtyCommandWhenReady({
+      worktreeId: wtId,
+      tabId: tab.id,
+      command: buildGeminiCliSetupCommand()
+    })
     setActiveDrawer('terminal')
   }, [createTab, promptAddRepo, resolveEffectiveWorktreeId, setActiveDrawer, setActiveView])
 

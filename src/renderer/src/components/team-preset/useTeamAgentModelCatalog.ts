@@ -1,62 +1,85 @@
-import { useEffect, useMemo, useState } from 'react'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import type { AgentSessionUnavailable } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { TeamAgentModelChoice } from '../../../../shared/orchestration/team-group-model-options'
-import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import {
+  cachedMetadataByKey,
+  catalogCacheKey,
+  fetchAgentDiscoveredCatalog,
+  fetchSavedAgentModelCatalog,
+  getAgentModelCatalogSnapshot,
+  liveVerifiedKeys,
+  savedCheckedKeys,
+  subscribeAgentModelCatalog,
+  type AgentDiscoveredCatalogEntry,
+  type AgentModelCatalogStoreSnapshot
+} from './team-agent-model-catalog-store'
 
-const cachedCatalogByAgent = new Map<string, TeamAgentModelChoice[]>()
-const inflightByAgent = new Map<string, Promise<TeamAgentModelChoice[]>>()
+export {
+  getCachedAgentModelCatalog,
+  getCachedAgentModelUnavailable,
+  isAgentModelCatalogLoading,
+  isUnsupportedRelistError,
+  resetAgentModelCatalogCacheForTests,
+  seedAgentModelCatalogForTests,
+  type AgentDiscoveredCatalogEntry
+} from './team-agent-model-catalog-store'
 
-async function fetchAgentDiscoveredModels(agentId: string): Promise<TeamAgentModelChoice[]> {
-  const existing = inflightByAgent.get(agentId)
-  if (existing) {
-    return existing
-  }
-  const target = structuredAgentSessionTargetForHost(LOCAL_EXECUTION_HOST_ID)
-  if (!target) {
-    return []
-  }
-
-  const task = callStructuredAgentSession<AgentSessionModelCatalogResult>(
-    target,
-    'agentSession.modelCatalog',
-    { agent: agentId, waitForListing: true }
-  )
-    .then((result) => {
-      const models =
-        result && 'models' in result && Array.isArray(result.models)
-          ? result.models
-              .filter((m) => typeof m.id === 'string' && m.id.trim().length > 0)
-              .map((m) => ({
-                id: m.id.trim(),
-                label:
-                  typeof m.label === 'string' && m.label.trim().length > 0
-                    ? m.label.trim()
-                    : m.id.trim()
-              }))
-          : []
-      cachedCatalogByAgent.set(agentId, models)
-      return models
-    })
-    .catch(() => cachedCatalogByAgent.get(agentId) ?? [])
-    .finally(() => {
-      inflightByAgent.delete(agentId)
-    })
-
-  inflightByAgent.set(agentId, task)
-  return task
+export type RefreshAgentCatalogResult = {
+  ok: boolean
+  error?: string
 }
 
 export type TeamAgentModelCatalogState = {
   discoveredByAgent: Readonly<Record<string, readonly TeamAgentModelChoice[]>>
+  catalogByAgent: Readonly<Record<string, AgentDiscoveredCatalogEntry>>
+  unavailableByAgent: Readonly<Record<string, AgentSessionUnavailable>>
   loadingAgents: ReadonlySet<string>
+  refreshAgents: (
+    targets?: readonly string[],
+    options?: { forceRelist?: boolean }
+  ) => Promise<RefreshAgentCatalogResult>
+}
+
+function collectCachedRecord<V>(
+  cache: ReadonlyMap<string, V>,
+  agents: readonly string[],
+  scopeKey: string
+): Record<string, V> {
+  const out: Record<string, V> = {}
+  for (const id of agents) {
+    const cached = cache.get(catalogCacheKey(id, scopeKey))
+    if (cached) {
+      out[id] = cached
+    }
+  }
+  return out
+}
+
+function deriveScopedCatalogState(
+  snapshot: AgentModelCatalogStoreSnapshot,
+  agents: readonly string[],
+  scopeKey: string
+) {
+  const loadingAgents = new Set<string>()
+  for (const id of agents) {
+    if (snapshot.loadingKeys.has(catalogCacheKey(id, scopeKey))) {
+      loadingAgents.add(id)
+    }
+  }
+  return {
+    discoveredByAgent: collectCachedRecord(snapshot.catalogByKey, agents, scopeKey),
+    catalogByAgent: collectCachedRecord(snapshot.metadataByKey, agents, scopeKey),
+    unavailableByAgent: collectCachedRecord(snapshot.unavailableByKey, agents, scopeKey),
+    loadingAgents
+  }
 }
 
 export function useTeamAgentModelCatalog(
   agentIds: readonly string[],
-  enabled = true
+  enabled = true,
+  scopeKey = ''
 ): TeamAgentModelCatalogState {
+  const cleanScope = scopeKey.trim()
   const uniqueKey = useMemo(
     () =>
       Array.from(new Set(agentIds.map((id) => id.trim()).filter(Boolean)))
@@ -66,69 +89,60 @@ export function useTeamAgentModelCatalog(
   )
   const uniqueAgents = useMemo(() => (uniqueKey ? uniqueKey.split('|') : []), [uniqueKey])
 
-  const [discoveredByAgent, setDiscoveredByAgent] = useState<
-    Record<string, readonly TeamAgentModelChoice[]>
-  >(() => {
-    const initial: Record<string, readonly TeamAgentModelChoice[]> = {}
-    for (const id of uniqueAgents) {
-      const cached = cachedCatalogByAgent.get(id)
-      if (cached) {
-        initial[id] = cached
+  const snapshot = useSyncExternalStore(
+    subscribeAgentModelCatalog,
+    getAgentModelCatalogSnapshot,
+    getAgentModelCatalogSnapshot
+  )
+
+  const { discoveredByAgent, catalogByAgent, unavailableByAgent, loadingAgents } = useMemo(
+    () => deriveScopedCatalogState(snapshot, uniqueAgents, cleanScope),
+    [cleanScope, snapshot, uniqueAgents]
+  )
+
+  const refreshAgents = useCallback(
+    async (
+      targets?: readonly string[],
+      options?: { forceRelist?: boolean }
+    ): Promise<RefreshAgentCatalogResult> => {
+      const list = Array.from(
+        new Set((targets ?? uniqueAgents).map((id) => id.trim()).filter(Boolean))
+      )
+      if (list.length === 0) {
+        return { ok: true }
       }
-    }
-    return initial
-  })
-  const [loadingAgents, setLoadingAgents] = useState<ReadonlySet<string>>(() => new Set())
+      const forceRelist = options?.forceRelist !== false
+      const outcomes = await Promise.all(
+        list.map((agentId) => fetchAgentDiscoveredCatalog(agentId, cleanScope, { forceRelist }))
+      )
+      const failed = outcomes.find((item) => !item.ok)
+      return failed ? { ok: false, error: failed.error } : { ok: true }
+    },
+    [cleanScope, uniqueAgents]
+  )
 
   useEffect(() => {
-    if (!enabled || uniqueAgents.length === 0) {
+    if (uniqueAgents.length === 0) {
       return
     }
-    let cancelled = false
-    const toFetch = uniqueAgents.filter((id) => !cachedCatalogByAgent.has(id))
-    if (toFetch.length === 0) {
-      setDiscoveredByAgent((prev) => {
-        let changed = false
-        const next = { ...prev }
-        for (const id of uniqueAgents) {
-          const cached = cachedCatalogByAgent.get(id)
-          if (cached && prev[id] !== cached) {
-            next[id] = cached
-            changed = true
-          }
-        }
-        return changed ? next : prev
+    if (!enabled) {
+      const toReadSaved = uniqueAgents.filter((id) => {
+        const key = catalogCacheKey(id, cleanScope)
+        return !cachedMetadataByKey.has(key) && !savedCheckedKeys.has(key)
       })
-      return
-    }
-
-    setLoadingAgents((prev) => {
-      const next = new Set(prev)
-      for (const id of toFetch) {
-        next.add(id)
+      for (const agentId of toReadSaved) {
+        void fetchSavedAgentModelCatalog(agentId, cleanScope)
       }
-      return next
-    })
-
-    void Promise.all(
-      toFetch.map(async (agentId) => {
-        const models = await fetchAgentDiscoveredModels(agentId)
-        if (cancelled) {
-          return
-        }
-        setDiscoveredByAgent((prev) => ({ ...prev, [agentId]: models }))
-        setLoadingAgents((prev) => {
-          const next = new Set(prev)
-          next.delete(agentId)
-          return next
-        })
-      })
-    )
-
-    return () => {
-      cancelled = true
+      return
     }
-  }, [enabled, uniqueAgents])
 
-  return { discoveredByAgent, loadingAgents }
+    const toFetch = uniqueAgents.filter(
+      (id) => !liveVerifiedKeys.has(catalogCacheKey(id, cleanScope))
+    )
+    for (const agentId of toFetch) {
+      void fetchAgentDiscoveredCatalog(agentId, cleanScope)
+    }
+  }, [cleanScope, enabled, uniqueAgents])
+
+  return { discoveredByAgent, catalogByAgent, unavailableByAgent, loadingAgents, refreshAgents }
 }

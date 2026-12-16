@@ -4,25 +4,18 @@ import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { Plus, ShieldCheck, Zap } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { useTeamAgentModelCatalog } from '@/components/team-preset/useTeamAgentModelCatalog'
 import { useSessionDraft } from './coco-composer-session'
 import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
+import { useCocoVisibleAgents } from './coco-agent-capability-routing'
 import {
-  DEFAULT_MODEL_SENTINEL,
-  getAllCocoAgents,
   useCocoCodexShellStore,
   type CocoAgentEntry,
   type CocoRecentSession
 } from './coco-codex-shell-store'
-import { collectDetectedCocoAgents } from './coco-codex-shell-types'
 import { resolveCocoAgentQuota } from './coco-codex-quota-helper'
 import { buildComposerContextChip } from './coco-codex-context-helper'
-import {
-  mapCocoPermissionToChatMode,
-  mapThinkingLevelToEffort,
-  resolveAttachedFileEntry,
-  resolveTuiAgentForCocoEntry
-} from './coco-native-chat-launcher'
+import { resolveAttachedFileEntry } from './coco-native-chat-launcher'
+import { useCocoComposerModelOptions } from './use-coco-composer-fast-mode'
 import { CocoComposerAttachments, CocoComposerRightControls } from './CocoComposerTray'
 import {
   CocoComposerMetricsStrip,
@@ -45,10 +38,13 @@ import {
 type DropdownKind = ComposerDropdownKind
 
 export function CocoCodexComposer(props: {
+  currentAgent: CocoAgentEntry
   projectName: string
   branchName: string
   worktreeId?: string
   embeddedBridge?: NativeChatEmbeddedBridge | null
+  isApiStreaming?: boolean
+  onStopApiStream?: () => void
   onOpenTerminal: () => void
   onOpenDiff: () => void
   onOpenPreview: () => void
@@ -60,17 +56,10 @@ export function CocoCodexComposer(props: {
     session: CocoRecentSession | null
   ) => void
 }): React.JSX.Element {
-  const { worktreeId, embeddedBridge = null } = props
+  const { currentAgent, worktreeId, embeddedBridge = null } = props
   const { onOpenTerminal, onOpenDiff, onOpenPreview } = props
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
-  const customAgents = useCocoCodexShellStore((s) => s.customAgents)
-  const selectedModelByAgent = useCocoCodexShellStore((s) => s.selectedModelByAgent)
-  const setAgentModel = useCocoCodexShellStore((s) => s.setAgentModel)
-  const thinkingLevel = useCocoCodexShellStore((s) => s.thinkingLevel)
-  const setThinkingLevel = useCocoCodexShellStore((s) => s.setThinkingLevel)
-  const permissionMode = useCocoCodexShellStore((s) => s.permissionMode)
-  const togglePermissionMode = useCocoCodexShellStore((s) => s.togglePermissionMode)
 
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
@@ -78,11 +67,13 @@ export function CocoCodexComposer(props: {
   const openModal = useAppStore((s) => s.openModal)
   const rateLimits = useAppStore((s) => s.rateLimits)
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
-  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
-  const localDetectedAgentIdsByContext = useAppStore((s) => s.localDetectedAgentIdsByContext)
-  const disabledTuiAgents = useAppStore((s) => s.settings?.disabledTuiAgents)
 
   const sessionId = useCocoCodexShellStore((s) => s.activeSessionId)
+  const recentSessions = useCocoCodexShellStore((s) => s.recentSessions)
+  const activeSession = useMemo(
+    () => recentSessions.find((item) => item.id === sessionId) ?? null,
+    [recentSessions, sessionId]
+  )
   const draftKey = JSON.stringify([worktreeId, sessionId, activeAgentId])
   const { draft, setDraft, attachedFiles, addAttachedFile, removeAttachedFile } =
     useSessionDraft(draftKey)
@@ -109,37 +100,37 @@ export function CocoCodexComposer(props: {
     [installedSkills, draft, slashDismissed]
   )
 
-  const detectedAgents = useMemo(
-    () => collectDetectedCocoAgents(detectedAgentIds, localDetectedAgentIdsByContext),
-    [detectedAgentIds, localDetectedAgentIdsByContext]
-  )
-  const allAgents = useMemo(
-    () => getAllCocoAgents(customAgents, detectedAgents, disabledTuiAgents),
-    [customAgents, detectedAgents, disabledTuiAgents]
-  )
-  const currentAgent = useMemo(
-    () => allAgents.find((a) => a.id === activeAgentId) ?? allAgents[0],
-    [allAgents, activeAgentId]
-  )
-  const currentTuiAgent = useMemo(() => resolveTuiAgentForCocoEntry(currentAgent), [currentAgent])
-  const catalogIds = useMemo(() => (currentTuiAgent ? [currentTuiAgent] : []), [currentTuiAgent])
-  const modelCatalog = useTeamAgentModelCatalog(catalogIds, openMenu === 'model')
-  const discoveredModels = useMemo(
-    () => (currentTuiAgent ? (modelCatalog.discoveredByAgent[currentTuiAgent] ?? []) : []),
-    [currentTuiAgent, modelCatalog.discoveredByAgent]
-  )
-  const loadingModels = currentTuiAgent ? modelCatalog.loadingAgents.has(currentTuiAgent) : false
-  const currentModelId = selectedModelByAgent[currentAgent.id] || DEFAULT_MODEL_SENTINEL
-  const currentModelLabel = useMemo(() => {
-    if (currentAgent.kind === 'web') {
-      return '内置浏览器'
-    }
-    if (currentModelId === DEFAULT_MODEL_SENTINEL) {
-      return '默认模型'
-    }
-    const found = discoveredModels.find((item) => item.id === currentModelId)
-    return found?.label ?? currentModelId
-  }, [currentAgent.kind, currentModelId, discoveredModels])
+  const allAgents = useCocoVisibleAgents()
+  const {
+    discoveredModels,
+    loadingModels,
+    isStructuredAgent,
+    catalogUnavailable,
+    currentModelId,
+    currentModelLabel,
+    supportsEffort,
+    effortSettable,
+    effortDisabledReason,
+    supportedEffortOptions,
+    effectiveEffort,
+    effectiveThinkingLabel,
+    permissionMode,
+    fastModeSupported,
+    fastModeSettable,
+    fastModeDisabledReason,
+    fastModeEnabled,
+    refreshModels,
+    handleTogglePermissionMode,
+    handleSelectModel,
+    handleSelectThinking,
+    handleToggleFastMode
+  } = useCocoComposerModelOptions({
+    currentAgent,
+    activeSession,
+    worktreeId,
+    openMenu,
+    embeddedBridge
+  })
 
   const allWorktrees = useMemo(
     () =>
@@ -208,29 +199,8 @@ export function CocoCodexComposer(props: {
     }
   }
 
-  const handleTogglePermissionMode = (): void => {
-    const next = permissionMode === 'approve' ? 'auto' : 'approve'
-    togglePermissionMode()
-    if (embeddedBridge) {
-      void embeddedBridge.setOption('permissionMode', mapCocoPermissionToChatMode(next))
-    }
-  }
-
-  const handleSelectModel = (agentId: string, modelId: string): void => {
-    setAgentModel(agentId, modelId)
-    if (embeddedBridge && agentId === currentAgent.id && modelId !== DEFAULT_MODEL_SENTINEL) {
-      void embeddedBridge.setOption('model', modelId)
-    }
-  }
-
-  const handleSelectThinking = (level: typeof thinkingLevel): void => {
-    setThinkingLevel(level)
-    if (embeddedBridge) {
-      void embeddedBridge.setOption('effort', mapThinkingLevelToEffort(level))
-    }
-  }
-
   const handleSend = useCocoChatSend(props, currentAgent, draftKey)
+  const isApiAgent = currentAgent.kind === 'api'
   if (currentAgent.kind === 'web') {
     return (
       <div className="coco-v2-msg-actions">
@@ -246,24 +216,32 @@ export function CocoCodexComposer(props: {
     <div className="coco-v2-composer-dock">
       <div className="coco-v2-composer-wrap">
         <div className="coco-v2-composer-card">
-          <CocoComposerAttachments attachedFiles={attachedFiles} onRemove={removeAttachedFile} />
+          {!isApiAgent ? (
+            <CocoComposerAttachments attachedFiles={attachedFiles} onRemove={removeAttachedFile} />
+          ) : null}
 
-          <CocoSlashSkillMenu
-            skills={matchedSlashSkills}
-            activeIndex={slashIndex}
-            onHoverIndex={setSlashIndex}
-            onPickSkill={(skill) => {
-              setDraft(`/${skill.name} `)
-              setSlashDismissed(false)
-              setSlashIndex(0)
-            }}
-          />
+          {!isApiAgent ? (
+            <CocoSlashSkillMenu
+              skills={matchedSlashSkills}
+              activeIndex={slashIndex}
+              onHoverIndex={setSlashIndex}
+              onPickSkill={(skill) => {
+                setDraft(`/${skill.name} `)
+                setSlashDismissed(false)
+                setSlashIndex(0)
+              }}
+            />
+          ) : null}
 
           <textarea
             ref={textareaRef}
             className="coco-v2-composer-textarea"
             rows={2}
-            placeholder="随心输入，输入 / 唤出本机技能，Enter 发送，Shift + Enter 换行"
+            placeholder={
+              isApiAgent
+                ? '输入消息，Enter 发送，Shift + Enter 换行'
+                : '随心输入，输入 / 唤出本机技能，Enter 发送，Shift + Enter 换行'
+            }
             value={draft}
             onChange={(e) => {
               setDraft(e.target.value)
@@ -275,6 +253,7 @@ export function CocoCodexComposer(props: {
                 return
               }
               if (
+                !isApiAgent &&
                 handleSlashMenuKeyDown({
                   event: e,
                   skills: matchedSlashSkills,
@@ -296,50 +275,66 @@ export function CocoCodexComposer(props: {
             }}
           />
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              const files = Array.from(e.target.files ?? [])
-              for (const file of files) {
-                addAttachedFile(resolveAttachedFileEntry(file, window.api.fs?.getPathForFile))
-              }
-              e.target.value = ''
-            }}
-          />
+          {!isApiAgent ? (
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? [])
+                for (const file of files) {
+                  addAttachedFile(resolveAttachedFileEntry(file, window.api.fs?.getPathForFile))
+                }
+                e.target.value = ''
+              }}
+            />
+          ) : null}
 
           <div className="coco-v2-composer-footer">
             <div className="coco-v2-composer-left">
-              <button
-                type="button"
-                className="coco-v2-icon-btn"
-                title="附加本地文件真实路径"
-                aria-label="附加文件"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Plus size={15} />
-              </button>
+              {!isApiAgent ? (
+                <>
+                  <button
+                    type="button"
+                    className="coco-v2-icon-btn"
+                    title="附加本地文件真实路径"
+                    aria-label="附加文件"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Plus size={15} />
+                  </button>
 
-              <button
-                type="button"
-                className="coco-v2-select-trigger"
-                onClick={handleTogglePermissionMode}
-                title="点击切换执行审批模式（确认后执行 / 自动执行）"
-              >
-                {permissionMode === 'approve' ? <ShieldCheck size={13} /> : <Zap size={13} />}
-                <span>{permissionMode === 'approve' ? '帮我批准' : '自动执行'}</span>
-              </button>
+                  <button
+                    type="button"
+                    className="coco-v2-select-trigger"
+                    onClick={handleTogglePermissionMode}
+                    title="点击切换执行审批模式（确认后执行 / 自动执行）"
+                  >
+                    {permissionMode === 'approve' ? <ShieldCheck size={13} /> : <Zap size={13} />}
+                    <span>{permissionMode === 'approve' ? '帮我批准' : '自动执行'}</span>
+                  </button>
+                </>
+              ) : null}
             </div>
 
             <CocoComposerRightControls
               isWebAgent={false}
               openMenu={openMenu}
               currentModelLabel={currentModelLabel}
-              thinkingLevel={thinkingLevel}
+              supportsEffort={supportsEffort}
+              thinkingLabel={effectiveThinkingLabel}
+              effortSettable={effortSettable}
+              effortDisabledReason={effortDisabledReason}
+              fastModeSupported={fastModeSupported}
+              fastModeSettable={fastModeSettable}
+              fastModeDisabledReason={fastModeDisabledReason}
+              fastModeActive={fastModeEnabled}
+              onToggleFastMode={handleToggleFastMode}
               draft={draft}
               embeddedBridge={embeddedBridge}
+              isApiStreaming={props.isApiStreaming}
+              onStopApiStream={props.onStopApiStream}
               onOpenPopover={(kind, target) => openPopoverAt(kind, target)}
               onSend={handleSend}
             />
@@ -366,7 +361,18 @@ export function CocoCodexComposer(props: {
         currentModelId={currentModelId}
         modelOptions={discoveredModels}
         loadingModels={loadingModels}
-        thinkingLevel={thinkingLevel}
+        isStructuredAgent={isStructuredAgent}
+        catalogUnavailable={catalogUnavailable}
+        onRefreshModels={refreshModels}
+        effortOptions={supportedEffortOptions}
+        effectiveEffort={effectiveEffort}
+        effortSettable={effortSettable}
+        effortDisabledReason={effortDisabledReason}
+        fastModeSupported={fastModeSupported}
+        fastModeSettable={fastModeSettable}
+        fastModeDisabledReason={fastModeDisabledReason}
+        fastModeEnabled={fastModeEnabled}
+        onToggleFastMode={handleToggleFastMode}
         onClose={() => setOpenMenu(null)}
         onSelectWorktree={setActiveWorktree}
         onOpenAddRepo={() => openModal('add-repo')}

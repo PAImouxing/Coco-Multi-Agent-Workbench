@@ -4,6 +4,7 @@ import { asReattachHistory } from '../../history/acp-reattach-history'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import { acpClientInfo } from '../../launch/acp-client-info'
 import { withAcpSpawnWindow } from '../../launch/acp-launch-gate'
+import { cleanupUnusedPrivateTempConnect } from '../../launch/acp-private-temp'
 import {
   acpLaunchConnect,
   currentAcpLaunchAccount
@@ -13,9 +14,19 @@ import {
   type AcpStructuredLaunch
 } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
+import {
+  createAcpAgentConnection,
+  type AcpAgentConnection
+} from '../../process/acp-agent-connection'
 import { launchRelayedAcpAgent, type AcpRelayedProcess } from '../../process/acp-kept-agent'
 import { keptAcpLaunchPermission } from '../../process/acp-kept-launch-permission'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
+import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import { createOpenCodeAcpConnection } from '../../../opencode/acp/opencode-acp-connection'
+import {
+  buildStandbyLaunchKey,
+  sharedStandbyPrewarmPool
+} from '../../../provider-process/standby-prewarm'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
 import { withAcpUrlElicitation } from '../../requests/acp-url-elicitation'
 import { acpSharedToolLaunch } from '../acp-shared-tool-launch'
@@ -71,8 +82,6 @@ export async function spawnAcpStructuredConnection(input: {
       closedBeforeSpawn()
     },
     async (releaseWindow, handoff) => {
-      // Keep the last abort check and spawn synchronous when no temp directory is needed.
-      const connect = await acpLaunchConnect(deps, launch, closedBeforeSpawn)
       const { command, args, cwd } = launch
       const processLaunch = { command, args, cwd, ...acpProcessEnvironment(launch) }
       const shared = acpSharedToolLaunch(launch, { sessionId })
@@ -90,11 +99,52 @@ export async function spawnAcpStructuredConnection(input: {
           await relayed.managed.close().catch(() => undefined)
         }
         const fullAccess = launchPermission.permission === 'full-access'
-        // The last wait before the synchronous spawn.
-        const spawning = await shared.beforeSpawn(
-          currentAcpLaunchAccount(launch, closedBeforeSpawn)
-        )
-        const connection = shared.connecting(connect)(processLaunch, {
+        let standbyHandle: Awaited<
+          ReturnType<typeof sharedStandbyPrewarmPool.take<AcpAgentConnection>>
+        > = null
+        // Why: complete standby lookup and private temp setup BEFORE the final account check so
+        // currentAcpLaunchAccount stays the last async wait before synchronous spawn/takeover.
+        if (
+          !relayed &&
+          !launch.appBoundGrants &&
+          !launch.kept &&
+          !launch.toolFree &&
+          !launch.release &&
+          Boolean(spec.sharedToolProcess) &&
+          !processLaunch.env?.ORCA_TERMINAL_HANDLE &&
+          !processLaunch.env?.[NATIVE_CHAT_SCRATCH_DIR_ENV] &&
+          (deps.connect === createAcpAgentConnection ||
+            deps.connect === createOpenCodeAcpConnection)
+        ) {
+          const standbyKey = buildStandbyLaunchKey({
+            kind: 'acp',
+            command: processLaunch.command,
+            args: processLaunch.args,
+            cwd: processLaunch.cwd,
+            env: processLaunch.env,
+            envToDelete: processLaunch.envToDelete
+          })
+          standbyHandle = await shared.beforeSpawn(
+            sharedStandbyPrewarmPool.take<AcpAgentConnection>(standbyKey, 'acp', acquire.signal)
+          )
+          if (standbyHandle && (standbyHandle.value.closed || standbyHandle.value.exited)) {
+            await standbyHandle.dispose().catch(() => undefined)
+            standbyHandle = null
+          }
+        }
+        const freshConnect = standbyHandle
+          ? null
+          : await shared.beforeSpawn(acpLaunchConnect(deps, launch, closedBeforeSpawn))
+        // The last wait before the synchronous spawn / standby takeover.
+        let spawning: AcpStructuredLaunch
+        try {
+          spawning = await shared.beforeSpawn(currentAcpLaunchAccount(launch, closedBeforeSpawn))
+        } catch (error) {
+          await standbyHandle?.dispose().catch(() => undefined)
+          await cleanupUnusedPrivateTempConnect(freshConnect)
+          throw error
+        }
+        const connectionOptions = {
           ...(relayed ? { relayed } : {}),
           clientInfo: acpClientInfo(spec),
           // Only a chat can show a URL request's card, so other connections never advertise it.
@@ -102,7 +152,7 @@ export async function spawnAcpStructuredConnection(input: {
           retryBusyPrompts: spec.agent === 'omp',
           ...(spec.signIn ? { signIn: spec.signIn } : {}),
           ...acpRunRequests(launch, input.getSession, input.prompts),
-          onExtensionNotification: (method, params) =>
+          onExtensionNotification: (method: string, params: unknown) =>
             whenLane(() => {
               relayed?.turns.observeSessionUpdate(params)
               if (slot.reattaching) {
@@ -111,14 +161,14 @@ export async function spawnAcpStructuredConnection(input: {
               const sent = slot.reattaching ? asReattachHistory(params) : params
               slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
             }),
-          onDiagnostic: (message) =>
+          onDiagnostic: (message: string) =>
             deps.logger?.warn('ACP agent protocol diagnostic', {
               scope: 'acp-diagnostic',
               sessionId,
               message
             }),
           // Protocol loss may leave the process alive; stdout EOF alone does not trigger this.
-          onClose: (error) => {
+          onClose: (error: Error) => {
             slot.disposeChildObserver?.()
             const session = input.getSession()
             session?.historyCatchUp?.abort()
@@ -133,7 +183,23 @@ export async function spawnAcpStructuredConnection(input: {
             session?.historyCatchUp?.abort()
             input.onExit(session)
           }
-        })
+        }
+        const connection: AcpStructuredConnection = shared.connecting(() => {
+          if (standbyHandle) {
+            try {
+              closedBeforeSpawn()
+              standbyHandle.value.adoptStandbyOptions(connectionOptions)
+              return standbyHandle.value
+            } catch (error) {
+              void standbyHandle.dispose().catch(() => undefined)
+              throw error
+            }
+          }
+          if (!freshConnect) {
+            throw new Error('ACP launch connector unavailable')
+          }
+          return freshConnect(processLaunch, connectionOptions)
+        })()
         if (!spec.permissionModeConfig) {
           input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
         }

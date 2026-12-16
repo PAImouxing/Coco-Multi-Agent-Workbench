@@ -16,6 +16,7 @@ import { syncTeamGroupNativeRoomOnly } from '@/components/team-preset/teamGroupN
 import { TeamGroupCreateDialog } from '@/components/team-preset/TeamGroupCreateDialog'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
 import { COCO_TEAM_COMMANDER_FALLBACK_ID } from './coco-codex-shell-types'
+import { useCocoStandbyPrewarm } from './use-coco-standby-prewarm'
 import { matchGroupRepoAndWorktrees } from './coco-team-room-helper'
 import type { GroupInspectorTabKey } from './CocoGroupTimelineInspector'
 import { useGroupTimelineMirror } from './use-group-timeline-mirror'
@@ -174,6 +175,13 @@ export function CocoTeamRoomView(props: {
       team.workspace
     ]
   )
+
+  useCocoStandbyPrewarm({
+    enabled: viewTab === 'chat' && Boolean(activeGroup),
+    agentId: activeGroup?.commanderAgent?.trim() || null,
+    workDir: activeGroup?.projectDir?.trim() || matchedWorktrees.worktrees[0]?.path || '',
+    permissionMode: 'ask'
+  })
 
   useEffect(() => {
     if (

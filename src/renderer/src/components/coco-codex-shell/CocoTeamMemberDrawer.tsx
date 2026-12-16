@@ -19,7 +19,7 @@ function resolveInitialAvatar(
   if (member?.avatar) {
     return { ...member.avatar }
   }
-  return { kind: 'ai', value: member?.agentId || fallbackAgentId || 'claude' }
+  return { kind: 'ai', value: member?.agentId || fallbackAgentId || 'codex' }
 }
 
 function resolveInitialTagPreset(roleTag?: string): { preset: string; custom: string } {
@@ -60,7 +60,7 @@ export function CocoTeamMemberDrawer(props: {
   } = props
 
   const isCommander = isCommanderFallback || member?.coreRole === 'commander'
-  const initialAgentId = member?.agentId || group.commanderAgent || agentOptions[0]?.id || 'claude'
+  const initialAgentId = member?.agentId || group.commanderAgent || agentOptions[0]?.id || ''
   const initialTagState = resolveInitialTagPreset(
     member?.roleTag || (isCommander ? '总管' : member?.roleTitle)
   )

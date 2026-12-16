@@ -5,17 +5,20 @@ import {
   Home,
   MessageSquarePlus,
   Plus,
+  Radar,
   Search,
   Settings,
   Sparkles,
   Users
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { normalizeMultiModelTeamWorkspace } from '../../../../shared/orchestration/multi-model-team-groups'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store/index'
 import { CocoAgentIcon } from './CocoAgentIcons'
-import { getAllCocoAgents, useCocoCodexShellStore } from './coco-codex-shell-store'
-import { collectDetectedCocoAgents } from './coco-codex-shell-types'
+import { useCocoVisibleAgents } from './coco-agent-capability-routing'
+import { openCocoGeneralSettings } from './coco-api-tokens-client'
+import { useCocoCodexShellStore } from './coco-codex-shell-store'
 
 type PaletteCommand = {
   id: string
@@ -33,27 +36,28 @@ export function CocoCommandPalette(): React.JSX.Element | null {
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
 
-  const customAgents = useCocoCodexShellStore((s) => s.customAgents)
   const recentSessions = useCocoCodexShellStore((s) => s.recentSessions)
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
   const setActiveCustomizeTab = useCocoCodexShellStore((s) => s.setActiveCustomizeTab)
   const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const setSelectedTeamMemberId = useCocoCodexShellStore((s) => s.setSelectedTeamMemberId)
-  const setCustomAgentModalOpen = useCocoCodexShellStore((s) => s.setCustomAgentModalOpen)
+  const openAddAgentModal = useCocoCodexShellStore((s) => s.openAddAgentModal)
+  const setOnboardingDetectModalOpen = useCocoCodexShellStore((s) => s.setOnboardingDetectModalOpen)
   const createSession = useCocoCodexShellStore((s) => s.createSession)
   const selectSession = useCocoCodexShellStore((s) => s.selectSession)
 
   const rawTeamWorkspace = useAppStore((s) => s.settings?.multiModelTeamWorkspace)
-  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
-  const localDetectedAgentIdsByContext = useAppStore((s) => s.localDetectedAgentIdsByContext)
-  const disabledTuiAgents = useAppStore((s) => s.settings?.disabledTuiAgents)
   const updateSettings = useAppStore((s) => s.updateSettings)
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       const isModK = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k'
       if (isModK) {
+        const shellState = useCocoCodexShellStore.getState()
+        if (!open && (shellState.onboardingDetectModalOpen || shellState.customAgentModalOpen)) {
+          return
+        }
         event.preventDefault()
         setOpen((prev) => {
           const next = !prev
@@ -84,14 +88,7 @@ export function CocoCommandPalette(): React.JSX.Element | null {
     () => normalizeMultiModelTeamWorkspace(rawTeamWorkspace),
     [rawTeamWorkspace]
   )
-  const detectedAgents = useMemo(
-    () => collectDetectedCocoAgents(detectedAgentIds, localDetectedAgentIdsByContext),
-    [detectedAgentIds, localDetectedAgentIdsByContext]
-  )
-  const allAgents = useMemo(
-    () => getAllCocoAgents(customAgents, detectedAgents, disabledTuiAgents),
-    [customAgents, detectedAgents, disabledTuiAgents]
-  )
+  const allAgents = useCocoVisibleAgents()
 
   const allCommands = useMemo<PaletteCommand[]>(() => {
     const navCommands: PaletteCommand[] = [
@@ -99,11 +96,20 @@ export function CocoCommandPalette(): React.JSX.Element | null {
         id: 'nav:new-chat',
         group: '导航与动作',
         title: '新建对话',
-        subtitle: '在当前代理下开启空白会话',
+        subtitle: allAgents.length > 0 ? '在当前代理下开启空白会话' : '请先检测并添加至少一个代理',
         keywords: 'new chat session 新建 对话',
         icon: <MessageSquarePlus size={14} />,
         run: () => {
           setActiveDrawer(null)
+          if (allAgents.length === 0) {
+            setOnboardingDetectModalOpen(true)
+            toast.info('请先添加至少一个代理后再新建对话')
+            return
+          }
+          const latestActive = useCocoCodexShellStore.getState().activeAgentId
+          if (!allAgents.some((item) => item.id === latestActive)) {
+            setActiveAgentId(allAgents[0].id)
+          }
           createSession()
         }
       },
@@ -168,16 +174,25 @@ export function CocoCommandPalette(): React.JSX.Element | null {
         subtitle: '网络、模型、外观与工作区配置',
         keywords: 'settings preferences 设置',
         icon: <Settings size={14} />,
-        run: () => setActiveSection('settings')
+        run: () => openCocoGeneralSettings()
+      },
+      {
+        id: 'nav:detect-local-agents',
+        group: '导航与动作',
+        title: '检测本机 AI 代理',
+        subtitle: '扫描本机已安装的 44 个内置工具并按需加入侧栏',
+        keywords: 'detect scan onboard local agent 检测 扫描 本机 代理',
+        icon: <Radar size={14} />,
+        run: () => setOnboardingDetectModalOpen(true)
       },
       {
         id: 'nav:add-agent',
         group: '导航与动作',
-        title: '添加自定义代理',
-        subtitle: '接入新的本机 CLI 或网页端模型（自动识别图标）',
-        keywords: 'add custom agent 自定义 代理 模型',
+        title: '添加代理',
+        subtitle: '接入本机代理或配置官方 / 中转站 API 令牌',
+        keywords: 'add custom agent api token 自定义 添加 代理 令牌 模型',
         icon: <Plus size={14} />,
-        run: () => setCustomAgentModalOpen(true)
+        run: () => openAddAgentModal('builtin')
       }
     ]
 
@@ -185,7 +200,12 @@ export function CocoCommandPalette(): React.JSX.Element | null {
       id: `agent:${agent.id}`,
       group: '切换代理',
       title: agent.name,
-      subtitle: agent.kind === 'web' ? '网页端 · 人工访问' : agent.commandOrUrl || '本机 CLI',
+      subtitle:
+        agent.kind === 'web'
+          ? '网页端 · 人工访问'
+          : agent.kind === 'api'
+            ? `API 直连 · ${agent.commandOrUrl || '加密令牌'}`
+            : agent.commandOrUrl || '本机 CLI',
       keywords: `${agent.id} ${agent.name} ${agent.commandOrUrl || ''} agent 代理`,
       icon: <CocoAgentIcon agent={agent} size={15} />,
       run: () => {
@@ -238,7 +258,8 @@ export function CocoCommandPalette(): React.JSX.Element | null {
     setActiveCustomizeTab,
     setActiveDrawer,
     setActiveSection,
-    setCustomAgentModalOpen,
+    openAddAgentModal,
+    setOnboardingDetectModalOpen,
     setSelectedTeamMemberId,
     teamWorkspace,
     updateSettings

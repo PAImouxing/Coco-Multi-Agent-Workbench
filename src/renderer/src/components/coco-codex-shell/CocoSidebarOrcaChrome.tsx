@@ -109,8 +109,8 @@ export function CocoSidebarOrcaFooter(props: {
         <button
           type="button"
           className="coco-orca-footer-icon-btn"
-          title="帮助与关于"
-          aria-label="帮助"
+          title="使用引导与环境设置"
+          aria-label="使用引导"
           onClick={() => onOpenSettings('about')}
         >
           <HelpCircle size={14} strokeWidth={1.75} />

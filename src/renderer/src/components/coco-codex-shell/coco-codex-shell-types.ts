@@ -2,42 +2,34 @@ import type {
   AiVaultAgent,
   AiVaultSession
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import {
-  TUI_AGENT_CONFIG,
-  getTuiAgentLaunchCommand,
-  isTuiAgent
-} from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { CustomApiTokenProvider } from '../../../../shared/api-tokens/custom-api-tokens'
 import type { BotPipelineDefinition } from '../../../../shared/pipelines/pipeline-types'
 import type { CrossModelReviewGuardMode } from '../../../../shared/pipelines/cross-model-review-types'
 import type { CocoSettingsTabId } from './coco-settings-helper'
+import type { CocoThinkingLevel } from './coco-thinking-effort'
+export * from './coco-thinking-effort'
+export { BUILTIN_COCO_AGENTS, DEFAULT_MODEL_SENTINEL } from './coco-agent-catalog'
 
-export const DEFAULT_MODEL_SENTINEL = '__cli_default__'
 export const DEFAULT_SIDEBAR_WIDTH = 224
 export const MIN_SIDEBAR_WIDTH = 180
 export const MAX_SIDEBAR_WIDTH = 460
 
 export function clampCocoSidebarWidth(width: number, viewportWidth?: number): number {
-  if (!Number.isFinite(width)) {
-    return DEFAULT_SIDEBAR_WIDTH
-  }
+  const safe = Number.isFinite(width) ? width : DEFAULT_SIDEBAR_WIDTH
   const viewportMax =
     typeof viewportWidth === 'number' && Number.isFinite(viewportWidth) && viewportWidth > 0
       ? Math.max(MIN_SIDEBAR_WIDTH, Math.floor(viewportWidth * 0.45))
       : MAX_SIDEBAR_WIDTH
-  const upper = Math.min(MAX_SIDEBAR_WIDTH, viewportMax)
-  return Math.round(Math.max(MIN_SIDEBAR_WIDTH, Math.min(upper, width)))
+  return Math.round(Math.max(MIN_SIDEBAR_WIDTH, Math.min(viewportMax, MAX_SIDEBAR_WIDTH, safe)))
 }
 
 export type CocoShellSection = 'chat' | 'team' | 'tasks' | 'automations' | 'customize' | 'settings'
 export type CocoTeamArea = 'group' | 'pipeline'
 export type CocoCustomizeTabId = 'skills' | 'plugins'
-export type CocoAgentKind = 'cli' | 'web'
+export type CocoAgentKind = 'cli' | 'web' | 'api'
 export type CocoAgentIconKind = 'claude' | 'codex' | 'antigravity' | 'gemini' | 'custom'
 export type CocoDrawerKind = 'diff' | 'terminal' | 'preview' | 'native-chat' | 'review' | null
-export type CocoThinkingLevel = '低' | '中' | '高'
 export type CocoPermissionMode = 'approve' | 'auto'
 
 export type CocoAttachedFile = {
@@ -50,6 +42,8 @@ export type CocoChatMessage = {
   id: string
   role: 'user' | 'assistant'
   content: string
+  reasoning?: string
+  error?: string
   agentId: string
   model: string
   createdAt: number
@@ -65,12 +59,20 @@ export type CocoAgentEntry = {
   description?: string
   builtIn: boolean
   defaultModel: string
+  apiTokenId?: string
+  apiProvider?: CustomApiTokenProvider
+  apiModels?: string[]
 }
+
+export type CocoCustomAgentEntry = CocoAgentEntry & { kind: 'cli' | 'web' }
 
 export type CocoRecentSession = {
   id: string
   title: string
   agentId: string
+  modelId?: string
+  /** 绑定首次发送时的 `${provider}|${origin}` 指纹，防止令牌换服务后旧历史跨主机发送。 */
+  apiEndpointFingerprint?: string
   worktreeId?: string
   branch?: string
   nativeTabId?: string
@@ -91,13 +93,18 @@ export type PersistedShellState = {
   sidebarCollapsed: boolean
   sidebarWidth?: number
   activeAgentId: string
-  customAgents: CocoAgentEntry[]
+  addedBuiltinAgentIds?: string[]
+  addedApiTokenIds?: string[]
+  onboardingAgentDetectDone?: boolean
+  pendingLegacyDetectedSync?: boolean
+  customAgents: CocoCustomAgentEntry[]
   recentSessions: CocoRecentSession[]
   hiddenVaultKeys?: string[]
   showExternalVaultHistory?: boolean
   activeSessionId: string | null
   messagesBySession: Record<string, CocoChatMessage[]>
   selectedModelByAgent: Record<string, string>
+  fastModeByAgent?: Record<string, boolean>
   thinkingLevel: CocoThinkingLevel
   permissionMode: CocoPermissionMode
   crossReviewGuardMode?: CrossModelReviewGuardMode
@@ -118,14 +125,21 @@ export type CocoCodexShellState = {
   sidebarCollapsed: boolean
   sidebarWidth: number
   activeAgentId: string
-  customAgents: CocoAgentEntry[]
+  addedBuiltinAgentIds: string[]
+  addedApiTokenIds: string[]
+  onboardingAgentDetectDone: boolean
+  onboardingDetectModalOpen: boolean
+  pendingLegacyDetectedSync: boolean
+  customAgents: CocoCustomAgentEntry[]
   recentSessions: CocoRecentSession[]
   hiddenVaultKeys: string[]
   showExternalVaultHistory: boolean
   activeSessionId: string | null
   activeDrawer: CocoDrawerKind
   customAgentModalOpen: boolean
+  customAgentModalInitialTab: 'builtin' | 'api'
   selectedModelByAgent: Record<string, string>
+  fastModeByAgent: Record<string, boolean>
   thinkingLevel: CocoThinkingLevel
   permissionMode: CocoPermissionMode
   crossReviewGuardMode: CrossModelReviewGuardMode
@@ -150,6 +164,12 @@ export type CocoCodexShellState = {
   setSidebarWidth: (width: number) => void
   setActiveAgentId: (agentId: string) => void
   setAgentModel: (agentId: string, modelId: string) => void
+  setSessionModel: (
+    sessionId: string,
+    modelId: string,
+    opts?: { syncAgentDefault?: boolean }
+  ) => void
+  setAgentFastMode: (agentId: string, enabled: boolean) => void
   setThinkingLevel: (level: CocoThinkingLevel) => void
   togglePermissionMode: () => void
   setCrossReviewGuardMode: (mode: CrossModelReviewGuardMode) => void
@@ -159,17 +179,42 @@ export type CocoCodexShellState = {
     content: string,
     context?: { worktreeId?: string; branch?: string }
   ) => CocoRecentSession | null
+  appendAssistantMessage: (
+    sessionId: string,
+    msg: {
+      id?: string
+      content: string
+      reasoning?: string
+      error?: string
+      agentId: string
+      model: string
+      createdAt?: number
+    }
+  ) => void
+  addBuiltinAgents: (agentIds: readonly string[], options?: { activateFirst?: boolean }) => string[]
+  addApiTokenAgent: (
+    tokenId: string,
+    options?: { defaultModel?: string; activate?: boolean }
+  ) => string
   addCustomAgent: (input: {
     name: string
-    kind: CocoAgentKind
+    kind: 'cli' | 'web'
     badgeText?: string
     commandOrUrl?: string
-  }) => CocoAgentEntry
+  }) => CocoCustomAgentEntry
+  removeAgent: (agentId: string, visibleOrderIds?: readonly string[]) => string
   removeCustomAgent: (agentId: string) => void
+  completeOnboardingDetect: () => void
+  setOnboardingDetectModalOpen: (open: boolean) => void
+  syncLegacyDetectedAgents: (
+    detectedIds: readonly string[],
+    disabledTuiAgents?: readonly string[] | null
+  ) => void
   createSession: (input?: {
     title?: string
     worktreeId?: string
     branch?: string
+    modelId?: string
   }) => CocoRecentSession
   openVaultSession: (session: AiVaultSession, mappedAgentId: string) => void
   archiveVaultSession: (session: AiVaultSession, mappedAgentId: string, label: string) => void
@@ -184,50 +229,13 @@ export type CocoCodexShellState = {
   removeVaultSessionById: (vaultId: string) => void
   bindSessionNativeTab: (sessionId: string, nativeTabId: string) => void
   bindSessionPtyTab: (sessionId: string, ptyTabId: string) => void
+  bindSessionApiFingerprint: (sessionId: string, fingerprint: string) => void
   markSessionPtyStarted: (sessionId: string) => void
   setActiveDrawer: (drawer: CocoDrawerKind) => void
   toggleDrawer: (drawer: Exclude<CocoDrawerKind, null>) => void
   setCustomAgentModalOpen: (open: boolean) => void
+  openAddAgentModal: (tab?: 'builtin' | 'api') => void
 }
-
-export const BUILTIN_COCO_AGENTS: CocoAgentEntry[] = [
-  {
-    id: 'claude',
-    name: 'Claude Code',
-    kind: 'cli',
-    iconKind: 'claude',
-    commandOrUrl: 'claude',
-    builtIn: true,
-    defaultModel: DEFAULT_MODEL_SENTINEL
-  },
-  {
-    id: 'codex',
-    name: 'Codex',
-    kind: 'cli',
-    iconKind: 'codex',
-    commandOrUrl: 'codex',
-    builtIn: true,
-    defaultModel: DEFAULT_MODEL_SENTINEL
-  },
-  {
-    id: 'antigravity',
-    name: 'Antigravity',
-    kind: 'cli',
-    iconKind: 'antigravity',
-    commandOrUrl: 'agy -p',
-    builtIn: true,
-    defaultModel: DEFAULT_MODEL_SENTINEL
-  },
-  {
-    id: 'gemini',
-    name: 'Gemini',
-    kind: 'cli',
-    iconKind: 'gemini',
-    commandOrUrl: 'gemini',
-    builtIn: true,
-    defaultModel: DEFAULT_MODEL_SENTINEL
-  }
-]
 
 export function collectDetectedCocoAgents(
   detectedAgentIds?: readonly string[] | null,
@@ -247,60 +255,13 @@ export function collectDetectedCocoAgents(
   return map
 }
 
-export function getAllCocoAgents(
-  customAgents: readonly CocoAgentEntry[],
-  detectedAgents?: Readonly<Record<string, boolean>> | null,
-  disabledTuiAgents?: readonly string[] | null
-): CocoAgentEntry[] {
-  const result: CocoAgentEntry[] = [...BUILTIN_COCO_AGENTS]
-  const seen = new Set<string>(result.map((agent) => agent.id))
-
-  if (detectedAgents) {
-    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
-    const platform: NodeJS.Platform = /mac/i.test(ua)
-      ? 'darwin'
-      : /linux/i.test(ua)
-        ? 'linux'
-        : 'win32'
-    for (const [id, cfg] of Object.entries(TUI_AGENT_CONFIG)) {
-      if (
-        !isTuiAgent(id) ||
-        seen.has(id) ||
-        detectedAgents[id] !== true ||
-        !isTuiAgentEnabled(id, disabledTuiAgents)
-      ) {
-        continue
-      }
-      const displayName = tuiAgentDisplayName(id) ?? id
-      seen.add(id)
-      result.push({
-        id,
-        name: displayName,
-        kind: 'cli',
-        iconKind: 'custom',
-        commandOrUrl: getTuiAgentLaunchCommand(cfg, platform),
-        description: `${displayName} CLI`,
-        builtIn: true,
-        defaultModel: DEFAULT_MODEL_SENTINEL
-      })
-    }
-  }
-
-  for (const agent of customAgents) {
-    if (!seen.has(agent.id)) {
-      seen.add(agent.id)
-      result.push(agent)
-    }
-  }
-  return result
-}
-
 export {
   buildSafeCliCommand,
   normalizeCustomBadge,
   persistShellSnapshot,
   readPersistedState,
   sanitizePersistedCustomAgents,
+  sanitizePersistedFastModeByAgent,
   sanitizePersistedHiddenVaultKeys,
   writePersistedState
 } from './coco-codex-shell-persistence'

@@ -51,5 +51,7 @@ export const pipelinesApi: PipelinesApi = {
   listTaskCenter: (options) => ipcRenderer.invoke('pipelines:listTaskCenter', options),
   recordTaskEvidence: (input) => ipcRenderer.invoke('pipelines:recordTaskEvidence', input),
   linkTaskSession: (request) => ipcRenderer.invoke('pipelines:linkTaskSession', request),
-  unlinkTaskSession: (request) => ipcRenderer.invoke('pipelines:unlinkTaskSession', request)
+  unlinkTaskSession: (request) => ipcRenderer.invoke('pipelines:unlinkTaskSession', request),
+  prewarmStandby: (request) => ipcRenderer.invoke('pipelines:prewarmStandby', request),
+  clearStandby: (reason) => ipcRenderer.invoke('pipelines:clearStandby', reason)
 }

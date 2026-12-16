@@ -1,181 +1,176 @@
-import React, { useState } from 'react'
-import { useCocoCodexShellStore, type CocoAgentKind } from './coco-codex-shell-store'
-import { normalizeValidHttpUrl } from './coco-native-chat-launcher'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { X } from 'lucide-react'
+import { useAppStore } from '@/store/index'
+import { listSupportedBuiltinTuiAgents } from './coco-agent-catalog'
+import { useCocoCodexShellStore } from './coco-codex-shell-store'
+import { CocoAddAgentApiTab } from './CocoAddAgentApiTab'
+import { CocoAddAgentBuiltinTab } from './CocoAddAgentBuiltinTab'
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 export function CocoCustomAgentDialog(): React.JSX.Element | null {
   const open = useCocoCodexShellStore((s) => s.customAgentModalOpen)
+  const initialTab = useCocoCodexShellStore((s) => s.customAgentModalInitialTab)
   const setOpen = useCocoCodexShellStore((s) => s.setCustomAgentModalOpen)
-  const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
-  const addCustomAgent = useCocoCodexShellStore((s) => s.addCustomAgent)
+  const addedBuiltinAgentIds = useCocoCodexShellStore((s) => s.addedBuiltinAgentIds)
+  const disabledTuiAgents = useAppStore((s) => s.settings?.disabledTuiAgents)
 
-  const [name, setName] = useState('')
-  const [badgeText, setBadgeText] = useState('')
-  const [kind, setKind] = useState<CocoAgentKind>('cli')
-  const [commandOrUrl, setCommandOrUrl] = useState('')
-  const [errorText, setErrorText] = useState<string | null>(null)
+  const [tabOverride, setTabOverride] = useState<{
+    openInitial: 'builtin' | 'api'
+    tab: 'builtin' | 'api'
+  } | null>(null)
+  const activeTab =
+    tabOverride && tabOverride.openInitial === initialTab ? tabOverride.tab : initialTab
+  const wasOpenRef = useRef(false)
+  const modalRef = useRef<HTMLDivElement | null>(null)
+  const previousFocusRef = useRef<HTMLElement | null>(null)
+
+  const addableCount = useMemo(() => {
+    const supported = listSupportedBuiltinTuiAgents()
+    const addedSet = new Set(addedBuiltinAgentIds)
+    const disabledSet = new Set<string>(disabledTuiAgents ?? [])
+    return supported.filter((id) => !(addedSet.has(id) && !disabledSet.has(id))).length
+  }, [addedBuiltinAgentIds, disabledTuiAgents])
+
+  const handleClose = useCallback((): void => {
+    setTabOverride(null)
+    setOpen(false)
+  }, [setOpen])
+
+  useEffect(() => {
+    if (open && !wasOpenRef.current) {
+      previousFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null
+      requestAnimationFrame(() => {
+        const firstFocusable = modalRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)
+        ;(firstFocusable ?? modalRef.current)?.focus()
+      })
+    } else if (!open && wasOpenRef.current) {
+      const target = previousFocusRef.current
+      previousFocusRef.current = null
+      if (target && target.isConnected) {
+        requestAnimationFrame(() => target.focus())
+      }
+    }
+    wasOpenRef.current = open
+  }, [open])
+
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        handleClose()
+        return
+      }
+      if (event.key !== 'Tab' || !modalRef.current) {
+        return
+      }
+      const focusables = Array.from(
+        modalRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+      )
+      if (focusables.length === 0) {
+        event.preventDefault()
+        modalRef.current.focus()
+        return
+      }
+      const first = focusables[0]
+      const last = focusables.at(-1) ?? first
+      const active = document.activeElement
+      if (event.shiftKey) {
+        if (active === first || !modalRef.current.contains(active)) {
+          event.preventDefault()
+          last.focus()
+        }
+      } else if (active === last || !modalRef.current.contains(active)) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, handleClose])
 
   if (!open) {
     return null
   }
 
-  const handleSubmit = (event: React.FormEvent): void => {
-    event.preventDefault()
-    const cleanName = name.trim()
-    if (!cleanName) {
-      setErrorText('请输入代理名称。')
-      return
-    }
-    const cleanTarget = commandOrUrl.trim()
-    if (kind === 'web') {
-      const normalizedUrl = normalizeValidHttpUrl(cleanTarget)
-      if (!normalizedUrl) {
-        setErrorText('请输入合法的 http:// 或 https:// 网页地址。')
-        return
-      }
-      addCustomAgent({ name: cleanName, badgeText, kind: 'web', commandOrUrl: normalizedUrl })
-    } else {
-      if (!cleanTarget) {
-        setErrorText('请输入可在本机终端直接执行的 CLI 命令（例如 kimi、aider、opencode）。')
-        return
-      }
-      addCustomAgent({ name: cleanName, badgeText, kind: 'cli', commandOrUrl: cleanTarget })
-    }
-    setName('')
-    setBadgeText('')
-    setCommandOrUrl('')
-    setKind('cli')
-    setErrorText(null)
-  }
-
   return (
     <div
-      className="coco-v2-modal-backdrop"
+      className="coco-v2-modal-backdrop coco-add-agent-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="添加自定义代理"
+      aria-labelledby="coco-add-agent-title"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
-          setErrorText(null)
-          setOpen(false)
+          handleClose()
         }
       }}
     >
-      <form className="coco-v2-modal" onSubmit={handleSubmit}>
-        <h2 className="coco-v2-modal-title">添加自定义代理</h2>
-        <p className="coco-v2-modal-desc">
-          仅接入真实可用入口：本机已安装的官方 CLI（自动匹配原生结构化对话或独立
-          PTY），或通过内置浏览器人工访问的网页端。
-        </p>
-
-        <div className="coco-v2-field">
-          <label className="coco-v2-field-label" htmlFor="coco-agent-name">
-            代理名称
-          </label>
-          <input
-            id="coco-agent-name"
-            className="coco-v2-input"
-            placeholder="例如：Kimi CLI / DeepSeek 网页端"
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value)
-              setErrorText(null)
-            }}
-            autoFocus
-            required
-          />
-        </div>
-
-        <div className="coco-v2-field">
-          <label className="coco-v2-field-label" htmlFor="coco-agent-badge">
-            图标徽章（可选，1~2 字；留空自动取首字）
-          </label>
-          <input
-            id="coco-agent-badge"
-            className="coco-v2-input"
-            placeholder="例如：KM 或 DS"
-            maxLength={2}
-            value={badgeText}
-            onChange={(e) => setBadgeText(e.target.value)}
-          />
-        </div>
-
-        <div className="coco-v2-field">
-          <span className="coco-v2-field-label">接入方式</span>
-          <div className="coco-v2-canvas-actions">
-            <button
-              type="button"
-              className="coco-v2-pill-btn"
-              data-active={kind === 'cli' ? 'true' : 'false'}
-              onClick={() => {
-                setKind('cli')
-                setErrorText(null)
-              }}
-            >
-              本机官方 CLI
-            </button>
-            <button
-              type="button"
-              className="coco-v2-pill-btn"
-              data-active={kind === 'web' ? 'true' : 'false'}
-              onClick={() => {
-                setKind('web')
-                setErrorText(null)
-              }}
-            >
-              内置浏览器网页端
-            </button>
+      <div
+        ref={modalRef}
+        tabIndex={-1}
+        className="coco-add-agent-modal"
+        data-coco-add-agent-modal="true"
+      >
+        <div className="coco-onboard-head">
+          <div className="coco-onboard-head-text">
+            <h2 id="coco-add-agent-title" className="coco-onboard-title">
+              添加代理
+            </h2>
+            <p className="coco-onboard-sub">
+              可直接检测添加内置本机代理，或配置官方 / 中转站 API 令牌在主页直连对话。
+            </p>
           </div>
-        </div>
-
-        <div className="coco-v2-field">
-          <label className="coco-v2-field-label" htmlFor="coco-agent-target">
-            {kind === 'web' ? '网页地址（https://）' : '本机可执行 CLI 命令'}
-          </label>
-          <input
-            id="coco-agent-target"
-            className="coco-v2-input"
-            placeholder={
-              kind === 'web'
-                ? 'https://chat.deepseek.com'
-                : '例如：kimi / aider / opencode / qwen-code'
-            }
-            value={commandOrUrl}
-            onChange={(e) => {
-              setCommandOrUrl(e.target.value)
-              setErrorText(null)
-            }}
-            required
-          />
-        </div>
-
-        {errorText ? <div className="coco-v2-dialog-error">{errorText}</div> : null}
-
-        <div className="coco-v2-modal-footer">
           <button
             type="button"
-            className="coco-v2-btn-secondary"
-            onClick={() => {
-              setOpen(false)
-              setActiveSection('settings')
-            }}
+            className="coco-v2-icon-btn"
+            title="关闭 (Esc)"
+            aria-label="关闭添加代理弹窗"
+            onClick={handleClose}
           >
-            前往设置配 API Key
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="coco-add-agent-tabs" role="tablist" aria-label="代理接入类型">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'builtin'}
+            className="coco-add-agent-tab"
+            data-active={activeTab === 'builtin' ? 'true' : 'false'}
+            onClick={() => setTabOverride({ openInitial: initialTab, tab: 'builtin' })}
+          >
+            <span>本机代理库</span>
+            <span className="coco-add-agent-tab-count">{addableCount}</span>
           </button>
           <button
             type="button"
-            className="coco-v2-btn-secondary"
-            onClick={() => {
-              setErrorText(null)
-              setOpen(false)
-            }}
+            role="tab"
+            aria-selected={activeTab === 'api'}
+            className="coco-add-agent-tab"
+            data-active={activeTab === 'api' ? 'true' : 'false'}
+            onClick={() => setTabOverride({ openInitial: initialTab, tab: 'api' })}
           >
-            取消
-          </button>
-          <button type="submit" className="coco-v2-btn-primary">
-            添加代理
+            <span>API 令牌 / 中转站</span>
           </button>
         </div>
-      </form>
+
+        {activeTab === 'builtin' ? (
+          <CocoAddAgentBuiltinTab onClose={handleClose} />
+        ) : (
+          <CocoAddAgentApiTab onClose={handleClose} />
+        )}
+      </div>
     </div>
   )
 }

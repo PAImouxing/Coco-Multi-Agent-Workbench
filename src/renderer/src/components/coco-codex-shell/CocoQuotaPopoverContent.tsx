@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react'
 import { ChevronDown, Clock, Gauge, RefreshCw, Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { runWithFinally } from './coco-async-finally'
+import { openCocoAgentSettings } from './coco-api-tokens-client'
 import { CocoAgentIcon } from './CocoAgentIcons'
-import { useCocoCodexShellStore, type CocoAgentEntry } from './coco-codex-shell-store'
+import type { CocoAgentEntry } from './coco-codex-shell-store'
 import type { CocoAgentQuotaSnapshot } from './coco-codex-quota-helper'
 import type { CocoComposerContextChip } from './coco-codex-context-helper'
 import { CocoContextPopoverTab } from './CocoContextPopoverTab'
@@ -21,8 +22,6 @@ export function useCocoQuotaActions(agentId: string): {
   const codexSummary = useAppStore((s) => s.codexUsageSummary)
   const fetchClaudeUsage = useAppStore((s) => s.fetchClaudeUsage)
   const fetchCodexUsage = useAppStore((s) => s.fetchCodexUsage)
-  const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
-  const setActiveSettingsTab = useCocoCodexShellStore((s) => s.setActiveSettingsTab)
   const [refreshing, setRefreshing] = useState(false)
 
   // 按需读取本机离线历史汇总（零网络请求、不轮询），避免缓存命中率永远为空
@@ -50,12 +49,7 @@ export function useCocoQuotaActions(agentId: string): {
   }
 
   const openAgentSettings = (): void => {
-    const appState = useAppStore.getState()
-    if (appState.activeView === 'health') {
-      appState.closeHealthPage()
-    }
-    setActiveSettingsTab('agents')
-    setActiveSection('settings')
+    openCocoAgentSettings()
   }
 
   return { refreshing, refreshQuota, openAgentSettings }

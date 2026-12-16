@@ -58,6 +58,32 @@ function acpTempRoot(dataRoot: string, logger?: StructuredAgentSessionLogger): s
   return join(owner, createHash('sha256').update(dataRoot).digest('hex').slice(0, 8))
 }
 
+const unusedTempCleanup = new WeakMap<object, () => Promise<void>>()
+
+/** Transfers unused private-temp cleanup ownership when a connector is wrapped. */
+export function forwardUnusedPrivateTempCleanup(source: object, target: object): void {
+  const cleanup = unusedTempCleanup.get(source)
+  if (cleanup) {
+    unusedTempCleanup.delete(source)
+    unusedTempCleanup.set(target, cleanup)
+  }
+}
+
+/** Removes a private temp directory allocated by `acpPrivateTempConnect` if the launch aborts before spawn. */
+export async function cleanupUnusedPrivateTempConnect(
+  connect: object | null | undefined
+): Promise<void> {
+  if (!connect) {
+    return
+  }
+  const cleanup = unusedTempCleanup.get(connect)
+  if (!cleanup) {
+    return
+  }
+  unusedTempCleanup.delete(connect)
+  await cleanup().catch(() => undefined)
+}
+
 export async function acpPrivateTempConnect<
   Connection extends Pick<AcpStructuredConnection, 'onExit'> = AcpStructuredConnection
 >(
@@ -73,7 +99,8 @@ export async function acpPrivateTempConnect<
   const folder = await acpRunFolder(root, deps.logger).catch((error: unknown) => {
     throw launchPreparationFailure(error)
   })
-  return (launch, options) => {
+  const wrapped: ConnectAcpAgent<Connection> = (launch, options) => {
+    unusedTempCleanup.delete(wrapped)
     try {
       closedBeforeSpawn()
       const env = { ...launch.env, TMPDIR: folder.path, TEMP: folder.path, TMP: folder.path }
@@ -85,4 +112,6 @@ export async function acpPrivateTempConnect<
       throw error
     }
   }
+  unusedTempCleanup.set(wrapped, () => folder.remove())
+  return wrapped
 }

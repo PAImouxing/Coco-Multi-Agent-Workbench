@@ -16,6 +16,9 @@
   --coco-text-muted: #8a8a93;
   --coco-border-hairline: rgba(0, 0, 0, 0.08);
   --coco-border-subtle: rgba(0, 0, 0, 0.14);
+  --coco-focus-border: rgba(23, 23, 26, 0.24);
+  --coco-focus-ring: rgba(23, 23, 26, 0.055);
+  --coco-kbd-focus-ring: rgba(23, 23, 26, 0.56);
   --coco-accent-blue: #17171a;
   --coco-accent-blue-hover: #2d2d32;
   --coco-primary-fg: #ffffff;
@@ -83,6 +86,9 @@
   --coco-text-muted: #71717a;
   --coco-border-hairline: rgba(255, 255, 255, 0.09);
   --coco-border-subtle: rgba(255, 255, 255, 0.16);
+  --coco-focus-border: rgba(244, 244, 245, 0.28);
+  --coco-focus-ring: rgba(244, 244, 245, 0.08);
+  --coco-kbd-focus-ring: rgba(244, 244, 245, 0.72);
   --coco-accent-blue: #f4f4f5;
   --coco-accent-blue-hover: #e4e4e7;
   --coco-primary-fg: #111113;
@@ -1003,8 +1009,84 @@
 .coco-v2-popover-title {
   padding: 4px 8px 6px;
   font-size: 11px;
+  line-height: 16px;
   font-weight: 500;
   color: var(--coco-text-muted);
+}
+
+.coco-v2-popover-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.coco-v2-fast-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--coco-text-muted);
+  cursor: pointer;
+  line-height: 1;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.coco-v2-fast-toggle:hover {
+  background-color: var(--coco-bg-subtle);
+  color: var(--coco-text-primary);
+}
+
+.coco-v2-fast-toggle[data-active='true'] {
+  color: var(--coco-quota-warn);
+  background-color: color-mix(in srgb, var(--coco-quota-warn) 12%, transparent);
+  border-color: color-mix(in srgb, var(--coco-quota-warn) 35%, transparent);
+}
+
+.coco-v2-popover-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--coco-text-muted);
+  cursor: pointer;
+  line-height: 1;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.coco-v2-popover-action-btn:hover {
+  background-color: var(--coco-bg-subtle);
+  color: var(--coco-text-primary);
+}
+
+.coco-v2-popover-action-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.coco-v2-spin {
+  animation: coco-v2-spin-keyframes 0.9s linear infinite;
+}
+
+@keyframes coco-v2-spin-keyframes {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .coco-v2-popover-row {
@@ -1147,10 +1229,14 @@
   color: var(--coco-text-primary);
   font-size: 13px;
   outline: none;
+  transition:
+    border-color 140ms var(--coco-ease-apple),
+    box-shadow 140ms var(--coco-ease-apple);
 }
 
 .coco-v2-input:focus {
-  border-color: var(--coco-accent-blue);
+  border-color: var(--coco-focus-border);
+  box-shadow: 0 0 0 2px var(--coco-focus-ring);
 }
 
 .coco-v2-modal-footer {
@@ -1455,10 +1541,10 @@
 }
 
 .coco-v2-composer-card:focus-within {
-  border-color: var(--coco-accent-blue);
+  border-color: var(--coco-focus-border);
   box-shadow:
-    0 6px 22px rgba(17, 17, 19, 0.07),
-    0 0 0 3px rgba(0, 104, 220, 0.1);
+    0 5px 18px rgba(17, 17, 19, 0.06),
+    0 0 0 2px var(--coco-focus-ring);
 }
 
 .coco-v2-composer-textarea {
@@ -2531,7 +2617,8 @@
 }
 
 .coco-v2-memory-editor:focus {
-  border-color: var(--coco-accent-blue);
+  border-color: var(--coco-focus-border);
+  box-shadow: 0 0 0 2px var(--coco-focus-ring);
   background-color: var(--coco-bg-canvas);
 }
 
@@ -2714,7 +2801,8 @@
 }
 
 .coco-v2-textarea:focus {
-  border-color: var(--coco-accent-blue);
+  border-color: var(--coco-focus-border);
+  box-shadow: 0 0 0 2px var(--coco-focus-ring);
 }
 
 .coco-v2-input-mono {
@@ -2848,7 +2936,8 @@
 }
 
 .coco-v2-settings-search-box:focus-within {
-  border-color: var(--coco-text-primary);
+  border-color: var(--coco-focus-border);
+  box-shadow: 0 0 0 2px var(--coco-focus-ring);
   color: var(--coco-text-primary);
 }
 
@@ -3854,6 +3943,14 @@
   gap: 10px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--coco-border-hairline);
+  transition:
+    border-color 140ms var(--coco-ease-apple),
+    box-shadow 140ms var(--coco-ease-apple);
+}
+
+.coco-v2-palette-search:focus-within {
+  border-bottom-color: var(--coco-focus-border);
+  box-shadow: inset 0 -1px 0 var(--coco-focus-border);
 }
 
 .coco-v2-palette-search-icon {
@@ -4349,17 +4446,25 @@
   margin-bottom: 14px;
 }
 
-/* Apple HIG 无障碍底座：统一键盘聚焦环 + 减弱动效与高对比度系统偏好 */
+/* Apple HIG 无障碍底座：仅键盘导航呈现清晰对比焦点环；已具替代柔和焦点态的输入控件屏蔽重叠轮廓，避免双层黑框 */
 .coco-v2-shell button:focus-visible,
 .coco-v2-shell a:focus-visible,
 .coco-v2-shell input:focus-visible,
+.coco-v2-shell textarea:focus-visible,
 .coco-v2-shell select:focus-visible,
 .coco-v2-shell [tabindex]:focus-visible {
-  outline: 2px solid var(--coco-accent-blue);
+  outline: 2px solid var(--coco-kbd-focus-ring);
   outline-offset: 2px;
 }
 
-.coco-v2-shell textarea.coco-v2-composer-textarea:focus-visible {
+.coco-v2-shell .coco-v2-input:focus-visible,
+.coco-v2-shell .coco-v2-textarea:focus-visible,
+.coco-v2-shell .coco-v2-memory-editor:focus-visible,
+.coco-v2-shell .coco-v2-composer-textarea:focus-visible,
+.coco-v2-shell .coco-v2-settings-search-input:focus-visible,
+.coco-v2-shell .coco-v2-palette-input:focus-visible,
+.coco-v2-shell .coco-v2-bt-goal-input:focus-visible,
+.coco-v2-shell .coco-v2-review-textarea:focus-visible {
   outline: none;
 }
 
@@ -4677,6 +4782,14 @@
   border-radius: 12px;
   border: 1px solid var(--coco-border-hairline);
   background: var(--coco-bg-canvas);
+  transition:
+    border-color 140ms var(--coco-ease-apple),
+    box-shadow 140ms var(--coco-ease-apple);
+}
+
+.coco-v2-bt-goal-box:focus-within {
+  border-color: var(--coco-focus-border);
+  box-shadow: 0 0 0 2px var(--coco-focus-ring);
 }
 
 .coco-v2-bt-goal-label {
@@ -5415,6 +5528,11 @@
   color: var(--coco-text-primary);
   resize: vertical;
   outline: none;
+}
+
+.coco-v2-review-textarea:focus {
+  border-color: var(--coco-focus-border);
+  box-shadow: 0 0 0 2px var(--coco-focus-ring);
 }
 
 .coco-v2-review-warn-banner {

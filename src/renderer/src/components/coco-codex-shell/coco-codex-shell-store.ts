@@ -1,18 +1,25 @@
 import { create } from 'zustand'
+import { getVisibleCocoAgents } from './coco-agent-catalog'
+import {
+  buildTokenEndpointFingerprint,
+  parseApiTokenIdFromAgentId,
+  useCocoApiTokensStore
+} from './coco-api-tokens-client'
 import {
   clampCocoSidebarWidth,
   DEFAULT_MODEL_SENTINEL,
-  getAllCocoAgents,
-  normalizeCustomBadge,
+  normalizeCocoThinkingLevel,
   persistShellSnapshot as persistSnapshot,
-  type CocoAgentEntry,
   type CocoChatMessage,
   type CocoCodexShellState
 } from './coco-codex-shell-types'
 import { loadInitialShellSlice } from './coco-codex-shell-persistence'
+import { createCocoShellAgentActions } from './coco-codex-shell-agent-actions'
 import { createCocoShellSessionActions } from './coco-codex-shell-session-actions'
 
 export * from './coco-codex-shell-types'
+export * from './coco-agent-catalog'
+export { pickDefaultTeamRoles, resolveSupportedNativeBotAgent } from './coco-agent-migration'
 
 const initial = loadInitialShellSlice()
 
@@ -35,6 +42,7 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   ...initial,
   activeDrawer: null,
   customAgentModalOpen: false,
+  customAgentModalInitialTab: 'builtin',
   pendingComposerDraft: null,
   vaultSessions: [],
   attachedFiles: [],
@@ -47,6 +55,8 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   toggleDrawer: (drawer) =>
     set((s) => ({ activeDrawer: s.activeDrawer === drawer ? null : drawer })),
   setCustomAgentModalOpen: (open) => set({ customAgentModalOpen: open }),
+  openAddAgentModal: (tab = 'builtin') =>
+    set({ customAgentModalInitialTab: tab, customAgentModalOpen: true }),
   setActiveSection: (section) => set({ activeSection: section }),
   setActiveCustomizeTab: (tab) => set({ activeCustomizeTab: tab }),
   setActiveSettingsTab: (tab) => set({ activeSettingsTab: tab }),
@@ -84,8 +94,11 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
       () =>
         set((s) => {
           const activeSession = s.recentSessions.find((item) => item.id === s.activeSessionId)
-          // Why: switching agents while viewing another agent's chat should open a fresh chat for the target agent instead of locking the composer.
-          const shouldClearSession = Boolean(activeSession && activeSession.agentId !== agentId)
+          // Why: switching agents while viewing another agent's chat (including raw vault previews not in recentSessions) should open a fresh chat for the target agent instead of locking or misbinding the composer.
+          const shouldClearSession = Boolean(
+            s.activeSessionId &&
+            (activeSession ? activeSession.agentId !== agentId : s.activeAgentId !== agentId)
+          )
           return {
             activeAgentId: agentId,
             ...(shouldClearSession ? { activeSessionId: null, activeDrawer: null } : {})
@@ -99,7 +112,44 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
         set((s) => ({ selectedModelByAgent: { ...s.selectedModelByAgent, [agentId]: modelId } })),
       get
     ),
-  setThinkingLevel: (level) => persist(() => set({ thinkingLevel: level }), get),
+  setSessionModel: (sessionId, modelId, options) =>
+    persist(
+      () =>
+        set((s) => {
+          const target = s.recentSessions.find((item) => item.id === sessionId)
+          const shouldSyncAgent = options?.syncAgentDefault !== false
+          return {
+            recentSessions: s.recentSessions.map((item) =>
+              item.id === sessionId ? { ...item, modelId } : item
+            ),
+            ...(target && shouldSyncAgent
+              ? {
+                  selectedModelByAgent: {
+                    ...s.selectedModelByAgent,
+                    [target.agentId]: modelId
+                  }
+                }
+              : {})
+          }
+        }),
+      get
+    ),
+  setAgentFastMode: (agentId, enabled) =>
+    persist(
+      () =>
+        set((s) => {
+          const next = { ...s.fastModeByAgent }
+          if (enabled) {
+            next[agentId] = true
+          } else {
+            delete next[agentId]
+          }
+          return { fastModeByAgent: next }
+        }),
+      get
+    ),
+  setThinkingLevel: (level) =>
+    persist(() => set({ thinkingLevel: normalizeCocoThinkingLevel(level) }), get),
   togglePermissionMode: () =>
     persist(
       () => set((s) => ({ permissionMode: s.permissionMode === 'approve' ? 'auto' : 'approve' })),
@@ -118,25 +168,65 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
       return null
     }
     const state = get()
-    const allAgents = getAllCocoAgents(state.customAgents)
-    const agent = allAgents.find((a) => a.id === state.activeAgentId) ?? allAgents[0]
-    const model = state.selectedModelByAgent[agent.id] || DEFAULT_MODEL_SENTINEL
+    const visibleAgents = getVisibleCocoAgents({
+      addedBuiltinAgentIds: state.addedBuiltinAgentIds,
+      addedApiTokenIds: state.addedApiTokenIds,
+      apiTokens: useCocoApiTokensStore.getState().tokens,
+      customAgents: state.customAgents
+    })
+    const agent = visibleAgents.find((a) => a.id === state.activeAgentId)
     let session = state.recentSessions.find((item) => item.id === state.activeSessionId) ?? null
-    if (agent.kind === 'web' || agent.id !== state.activeAgentId) {
+    if (!agent || agent.kind === 'web') {
       return null
     }
-    if (session && (session.agentId !== agent.id || session.worktreeId !== context?.worktreeId)) {
+    if (
+      session &&
+      (session.agentId !== agent.id ||
+        (agent.kind !== 'api' && session.worktreeId !== context?.worktreeId))
+    ) {
       session = null
     }
+    const currentApiFingerprint =
+      agent.kind === 'api'
+        ? (() => {
+            const tokenId = agent.apiTokenId ?? parseApiTokenIdFromAgentId(agent.id)
+            const matched = tokenId
+              ? useCocoApiTokensStore.getState().tokens.find((item) => item.id === tokenId)
+              : null
+            return matched ? buildTokenEndpointFingerprint(matched) : undefined
+          })()
+        : undefined
+    const existingHistoryCount = session ? (state.messagesBySession[session.id]?.length ?? 0) : 0
+    if (agent.kind === 'api' && session) {
+      // 已有历史消息但缺少接口指纹或指纹不匹配的旧会话禁止自动认领或继续写入
+      if (
+        (existingHistoryCount > 0 && !session.apiEndpointFingerprint) ||
+        (session.apiEndpointFingerprint &&
+          currentApiFingerprint &&
+          session.apiEndpointFingerprint !== currentApiFingerprint)
+      ) {
+        return null
+      }
+    }
+    const model =
+      session?.modelId ||
+      state.selectedModelByAgent[agent.id] ||
+      agent.defaultModel ||
+      DEFAULT_MODEL_SENTINEL
     if (!session) {
       session = get().createSession({
         title: Array.from(clean).slice(0, 18).join(''),
         worktreeId: context?.worktreeId,
-        branch: context?.branch
+        branch: context?.branch,
+        modelId: model
       })
     }
     const sessionId = session.id
     const now = Date.now()
+    const apiFingerprint =
+      agent.kind === 'api' && !session.apiEndpointFingerprint && existingHistoryCount === 0
+        ? currentApiFingerprint
+        : undefined
     const userMsg: CocoChatMessage = {
       id: `msg-u-${now}`,
       role: 'user',
@@ -147,7 +237,13 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     }
     set((s) => ({
       recentSessions: s.recentSessions.map((i) =>
-        i.id === sessionId ? { ...i, updatedAt: now } : i
+        i.id === sessionId
+          ? {
+              ...i,
+              updatedAt: now,
+              ...(apiFingerprint ? { apiEndpointFingerprint: apiFingerprint } : {})
+            }
+          : i
       ),
       messagesBySession: {
         ...s.messagesBySession,
@@ -159,33 +255,34 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     return get().recentSessions.find((item) => item.id === sessionId) ?? session
   },
 
-  addCustomAgent: (input) => {
-    const cleanName = input.name.trim() || '自定义代理'
-    const entry: CocoAgentEntry = {
-      id: `custom-${Date.now()}`,
-      name: cleanName,
-      kind: input.kind,
-      iconKind: 'custom',
-      badgeText: normalizeCustomBadge(cleanName, input.badgeText),
-      commandOrUrl: input.commandOrUrl?.trim() || undefined,
-      builtIn: false,
-      defaultModel: DEFAULT_MODEL_SENTINEL
+  appendAssistantMessage: (sessionId, msg) => {
+    // 防止已删除会话在迟到回调中把孤立消息写回 localStorage
+    if (!get().recentSessions.some((item) => item.id === sessionId)) {
+      return
+    }
+    const now = msg.createdAt ?? Date.now()
+    const assistantMsg: CocoChatMessage = {
+      id: msg.id ?? `msg-a-${now}`,
+      role: 'assistant',
+      content: msg.content,
+      ...(msg.reasoning ? { reasoning: msg.reasoning } : {}),
+      ...(msg.error ? { error: msg.error } : {}),
+      agentId: msg.agentId,
+      model: msg.model,
+      createdAt: now
     }
     set((s) => ({
-      customAgents: [...s.customAgents, entry],
-      activeAgentId: entry.id,
-      customAgentModalOpen: false
-    }))
-    persistSnapshot(get())
-    return entry
-  },
-  removeCustomAgent: (agentId) => {
-    set((s) => ({
-      customAgents: s.customAgents.filter((item) => item.id !== agentId),
-      activeAgentId: s.activeAgentId === agentId ? 'claude' : s.activeAgentId
+      recentSessions: s.recentSessions.map((i) =>
+        i.id === sessionId ? { ...i, updatedAt: now } : i
+      ),
+      messagesBySession: {
+        ...s.messagesBySession,
+        [sessionId]: [...(s.messagesBySession[sessionId] ?? []), assistantMsg]
+      }
     }))
     persistSnapshot(get())
   },
 
+  ...createCocoShellAgentActions(set, get),
   ...createCocoShellSessionActions(set, get)
 }))

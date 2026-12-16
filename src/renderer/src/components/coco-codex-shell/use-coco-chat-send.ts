@@ -1,18 +1,39 @@
 import { useRef, useLayoutEffect } from 'react'
 import { toast } from 'sonner'
+import {
+  getCachedAgentModelCatalog,
+  getCachedAgentModelUnavailable,
+  isAgentModelCatalogLoading
+} from '@/components/team-preset/useTeamAgentModelCatalog'
 import { useAppStore } from '@/store/index'
 import { checkChatBinding, useSessionDraft } from './coco-composer-session'
 import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
 import {
+  DEFAULT_MODEL_SENTINEL,
   useCocoCodexShellStore,
   type CocoAgentEntry,
   type CocoRecentSession
 } from './coco-codex-shell-store'
+import { parseApiTokenIdFromAgentId, useCocoApiTokensStore } from './coco-api-tokens-client'
+import { isApiSessionStreaming } from './use-coco-api-direct-chat'
 import {
   formatPromptWithAttachments,
   resolveTuiAgentForCocoEntry
 } from './coco-native-chat-launcher'
+import { resolveCocoPromptDispatchMode } from './coco-agent-capability-routing'
+import {
+  readConfirmedLiveModelId,
+  resolveEffectiveSessionModelId,
+  validateSelectedModelForSend
+} from './coco-send-model-guard'
 import { findStructuredTabById } from './CocoEmbeddedNativeChat'
+
+export {
+  resolveEffectiveSessionModelId,
+  validateSelectedModelForSend,
+  type SendModelValidationResult
+} from './coco-send-model-guard'
+
 export function useCocoChatSend(
   props: {
     projectName: string
@@ -36,9 +57,9 @@ export function useCocoChatSend(
   const { worktreeId, branchName, embeddedBridge, onUserMessageSent, onExecuteAgentPrompt } = props
   const { draft, attachedFiles, begin, finish } = useSessionDraft(draftKey)
   const currentTuiAgent = resolveTuiAgentForCocoEntry(currentAgent)
+  const dispatchMode = resolveCocoPromptDispatchMode(currentAgent)
   const openModal = useAppStore((s) => s.openModal)
   const sessionId = useCocoCodexShellStore((s) => s.activeSessionId)
-  const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
   const recordUserMessage = useCocoCodexShellStore((s) => s.recordUserMessage)
   const latestBridge = useRef(embeddedBridge)
   const sendSeqRef = useRef(0)
@@ -53,7 +74,12 @@ export function useCocoChatSend(
     if (!clean || currentAgent.kind === 'web') {
       return
     }
-    if (!worktreeId || !props.workDir) {
+    const isApiDirect = dispatchMode === 'api-direct'
+    if (isApiDirect && isApiSessionStreaming(sessionId)) {
+      toast.info('当前回复正在生成中，请先停止或等待完成')
+      return
+    }
+    if (!isApiDirect && (!worktreeId || !props.workDir)) {
       openModal('add-repo')
       return
     }
@@ -63,14 +89,20 @@ export function useCocoChatSend(
       if (
         store.activeSessionId !== sessionId ||
         store.activeAgentId !== currentAgent.id ||
-        app.activeWorktreeId !== worktreeId ||
+        (!isApiDirect && app.activeWorktreeId !== worktreeId) ||
         store.activeSection !== 'chat'
       ) {
         return '对话已变化，未发送'
       }
       const session = store.recentSessions.find((item) => item.id === sessionId)
+      if (isApiDirect) {
+        if (sessionId && (!session || session.agentId !== currentAgent.id)) {
+          return '对话已变化，未发送'
+        }
+        return null
+      }
       const tab = findStructuredTabById(
-        { [worktreeId]: app.unifiedTabsByWorktree[worktreeId] },
+        worktreeId ? { [worktreeId]: app.unifiedTabsByWorktree[worktreeId] } : {},
         session?.nativeTabId
       )
       if (
@@ -97,17 +129,105 @@ export function useCocoChatSend(
       toast.info(blocked)
       return
     }
+
+    const shellSnapshot = useCocoCodexShellStore.getState()
+    const activeSessionSnapshot = shellSnapshot.recentSessions.find((item) => item.id === sessionId)
+    const lockedModelId = resolveEffectiveSessionModelId({
+      agentId: currentAgent.id,
+      activeSession: activeSessionSnapshot,
+      selectedModelByAgent: shellSnapshot.selectedModelByAgent,
+      liveOptionSnapshot: latestBridge.current?.optionSnapshot
+    })
+    // Why: only backfill legacy sessions lacking `modelId` from confirmed (reported/applied) live reports, never default/dispatched/global fallback.
+    const confirmedLiveModel = readConfirmedLiveModelId(latestBridge.current?.optionSnapshot)
+    if (activeSessionSnapshot && !activeSessionSnapshot.modelId && confirmedLiveModel) {
+      shellSnapshot.setSessionModel(activeSessionSnapshot.id, confirmedLiveModel, {
+        syncAgentDefault: false
+      })
+    }
+    const apiTokenId = isApiDirect
+      ? (currentAgent.apiTokenId ?? parseApiTokenIdFromAgentId(currentAgent.id))
+      : null
+    const apiToken = apiTokenId
+      ? (useCocoApiTokensStore.getState().tokens.find((item) => item.id === apiTokenId) ?? null)
+      : null
+    const cachedCatalog = currentTuiAgent
+      ? getCachedAgentModelCatalog(currentTuiAgent, worktreeId)
+      : undefined
+    const catalogLoading = currentTuiAgent
+      ? isAgentModelCatalogLoading(currentTuiAgent, worktreeId)
+      : false
+    const cachedUnavailable = currentTuiAgent
+      ? (getCachedAgentModelUnavailable(currentTuiAgent, worktreeId) ??
+        cachedCatalog?.unavailable ??
+        null)
+      : null
+    const modelCheck = validateSelectedModelForSend({
+      agentName: currentAgent.name,
+      dispatchMode,
+      selectedModelId: lockedModelId,
+      catalog: cachedCatalog,
+      catalogLoading,
+      catalogUnavailable: cachedUnavailable,
+      liveOptionSnapshot: latestBridge.current?.optionSnapshot,
+      apiToken,
+      sessionEndpointFingerprint: activeSessionSnapshot?.apiEndpointFingerprint,
+      sessionHasHistory: Boolean(
+        activeSessionSnapshot &&
+        (shellSnapshot.messagesBySession[activeSessionSnapshot.id]?.length ?? 0) > 0
+      ),
+      hasActiveBridge: Boolean(embeddedBridge && sessionId)
+    })
+    if (!modelCheck.ok) {
+      toast.error(modelCheck.reason)
+      return
+    }
+
     if (!begin()) {
       return
     }
     let accepted = false
     const deliver = async () => {
       const seq = ++sendSeqRef.current
-      const fullPrompt = formatPromptWithAttachments(clean, attachedFiles)
+      const fullPrompt = isApiDirect ? clean : formatPromptWithAttachments(clean, attachedFiles)
       const guardMode = useCocoCodexShellStore.getState().crossReviewGuardMode
       const initialBaseline = guardMode === 'manual' ? 'skipped' : 'pending'
       let targetSessionId: string | null = null
-      if (embeddedBridge && sessionId) {
+      if (!isApiDirect && embeddedBridge && sessionId) {
+        if (modelCheck.syncModelId) {
+          const synced = await latestBridge.current?.setOption('model', modelCheck.syncModelId)
+          if (!synced) {
+            toast.error(`未能锁定所选模型“${modelCheck.syncModelId}”，已取消发送并保留草稿`)
+            return
+          }
+          if (validate()) {
+            toast.info('对话已变化，未发送')
+            return
+          }
+          if (modelCheck.verifyAfterSync) {
+            // Allow one microtask for bridge snapshot propagation after setOption resolves.
+            await Promise.resolve()
+            const postSync = validateSelectedModelForSend({
+              agentName: currentAgent.name,
+              dispatchMode,
+              selectedModelId: modelCheck.syncModelId,
+              catalog: cachedCatalog,
+              catalogLoading: false,
+              catalogUnavailable: cachedUnavailable,
+              liveOptionSnapshot: latestBridge.current?.optionSnapshot,
+              hasActiveBridge: true,
+              phase: 'post-sync'
+            })
+            if (!postSync.ok || postSync.syncModelId) {
+              toast.error(
+                !postSync.ok
+                  ? postSync.reason
+                  : `未能确认当前会话已锁定模型“${modelCheck.syncModelId}”，已取消发送并保留草稿`
+              )
+              return
+            }
+          }
+        }
         if (
           !latestBridge.current?.canSend ||
           latestBridge.current.isWorking ||
@@ -122,17 +242,39 @@ export function useCocoChatSend(
           onUserMessageSent(sessionId, initialBaseline, fullPrompt)
         }
       } else {
-        const session = recordUserMessage(fullPrompt, { worktreeId, branch: branchName })
+        const session = recordUserMessage(
+          fullPrompt,
+          isApiDirect ? undefined : { worktreeId, branch: branchName }
+        )
         if (!session) {
           return
         }
+        if (isApiDirect && apiToken) {
+          const boundModel =
+            lockedModelId && lockedModelId !== DEFAULT_MODEL_SENTINEL
+              ? lockedModelId
+              : apiToken.defaultModel.trim() || apiToken.models[0]?.trim() || ''
+          if (boundModel && session.modelId !== boundModel) {
+            useCocoCodexShellStore
+              .getState()
+              .setSessionModel(session.id, boundModel, { syncAgentDefault: false })
+          }
+        }
         targetSessionId = session.id
-        onUserMessageSent(session.id, initialBaseline, fullPrompt)
+        if (!isApiDirect) {
+          onUserMessageSent(session.id, initialBaseline, fullPrompt)
+        }
         onExecuteAgentPrompt(currentAgent, fullPrompt, session)
         accepted = true
       }
-      // 仅开启跨模型复核护栏（smart-guard / auto-repair）时在后台异步采集 Git 基线，彻底解除发消息前阻塞
-      if (guardMode !== 'manual' && targetSessionId && window.api.pipelines?.beginReviewTurn) {
+      // 仅开启跨模型复核护栏（smart-guard / auto-repair）且非纯文本 API 直连时在后台异步采集 Git 基线
+      if (
+        !isApiDirect &&
+        guardMode !== 'manual' &&
+        targetSessionId &&
+        props.workDir &&
+        window.api.pipelines?.beginReviewTurn
+      ) {
         const capturedSessionId = targetSessionId
         void window.api.pipelines
           .beginReviewTurn(props.workDir)
@@ -152,7 +294,6 @@ export function useCocoChatSend(
           })
           .catch(() => {})
       }
-      void fetchRateLimits()
     }
     try {
       await deliver()

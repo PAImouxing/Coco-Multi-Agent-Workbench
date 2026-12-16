@@ -1,5 +1,7 @@
 import type { StoreApi } from 'zustand'
+import { discardApiDirectChat } from './use-coco-api-direct-chat'
 import {
+  DEFAULT_MODEL_SENTINEL,
   persistShellSnapshot as persistSnapshot,
   type CocoCodexShellState,
   type CocoRecentSession
@@ -30,12 +32,15 @@ type CocoShellSessionActionKeys =
   | 'removeVaultSessionById'
   | 'bindSessionNativeTab'
   | 'bindSessionPtyTab'
+  | 'bindSessionApiFingerprint'
   | 'markSessionPtyStarted'
 
 const persist = (fn: () => void, get: ShellGetState): void => {
   fn()
   persistSnapshot(get())
 }
+
+let nextSessionSeq = 0
 
 const patchRecentSession = (
   sessions: readonly CocoRecentSession[],
@@ -49,10 +54,15 @@ export function createCocoShellSessionActions(
 ): Pick<CocoCodexShellState, CocoShellSessionActionKeys> {
   return {
     createSession: (input) => {
+      const state = get()
+      const agentId = state.activeAgentId
+      const inheritedModel =
+        input?.modelId?.trim() || state.selectedModelByAgent[agentId] || DEFAULT_MODEL_SENTINEL
       const session: CocoRecentSession = {
-        id: `session-${Date.now()}`,
+        id: `session-${Date.now()}-${++nextSessionSeq}`,
         title: input?.title?.trim() || '新对话',
-        agentId: get().activeAgentId,
+        agentId,
+        modelId: inheritedModel,
         worktreeId: input?.worktreeId,
         branch: input?.branch,
         updatedAt: Date.now()
@@ -149,14 +159,16 @@ export function createCocoShellSessionActions(
         get
       )
     },
-    deleteSession: (sessionId) =>
+    deleteSession: (sessionId) => {
+      discardApiDirectChat(sessionId)
       persist(
         () =>
           set((s) =>
             applyDeleteSession(s.recentSessions, s.messagesBySession, s.activeSessionId, sessionId)
           ),
         get
-      ),
+      )
+    },
     removeVaultSessionById: (vaultId) =>
       set((s) => ({ vaultSessions: filterVaultSessionsById(s.vaultSessions, vaultId) })),
     bindSessionNativeTab: (sessionId, nativeTabId) =>
@@ -172,6 +184,16 @@ export function createCocoShellSessionActions(
         () =>
           set((s) => ({
             recentSessions: patchRecentSession(s.recentSessions, sessionId, { ptyTabId })
+          })),
+        get
+      ),
+    bindSessionApiFingerprint: (sessionId, apiEndpointFingerprint) =>
+      persist(
+        () =>
+          set((s) => ({
+            recentSessions: patchRecentSession(s.recentSessions, sessionId, {
+              apiEndpointFingerprint
+            })
           })),
         get
       ),

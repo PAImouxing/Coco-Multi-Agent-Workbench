@@ -2,12 +2,17 @@ import React from 'react'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useAppStore } from '@/store/index'
 import { CocoAgentIcon } from './CocoAgentIcons'
+import { openCocoAgentSettings } from './coco-api-tokens-client'
 import type { CocoAgentEntry } from './coco-codex-shell-store'
 import { resolveTuiAgentForCocoEntry } from './coco-native-chat-launcher'
 
-export function useFirstRun(agent: CocoAgentEntry, project: boolean) {
+export function useFirstRun(agent: CocoAgentEntry | null, project: boolean) {
   const { detectedIds, isLoading, refresh, detectionFailed } = useDetectedAgents({ kind: 'local' })
   const limits = useAppStore((s) => s.rateLimits)
+  const [confirmed, setConfirmed] = React.useState<string>()
+  if (!agent || agent.kind === 'api') {
+    return null
+  }
   const status =
     agent.id === 'codex'
       ? limits.codex
@@ -17,7 +22,6 @@ export function useFirstRun(agent: CocoAgentEntry, project: boolean) {
           ? limits.antigravity
           : null
   const cli = resolveTuiAgentForCocoEntry(agent)
-  const [confirmed, setConfirmed] = React.useState<string>()
   const installed = cli && detectedIds?.includes(cli)
   const step =
     agent.kind === 'web'
@@ -104,7 +108,7 @@ export function CocoFirstRun({
             type="button"
             className="coco-v2-pill-btn"
             onClick={() => {
-              useAppStore.getState().openSettingsTarget({ pane: 'agents', repoId: null })
+              openCocoAgentSettings()
             }}
           >
             配置代理与 API Key

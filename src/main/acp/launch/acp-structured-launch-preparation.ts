@@ -8,7 +8,7 @@ import {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { acpPrivateTempConnect } from './acp-private-temp'
+import { acpPrivateTempConnect, forwardUnusedPrivateTempCleanup } from './acp-private-temp'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import type { AcpKeptLaunch, AcpLaunchSpec, AcpPreparedAccount } from './acp-launch-contract'
@@ -141,7 +141,7 @@ export function acpReleaseWithChild<
   if (!release) {
     return connect
   }
-  return (...args) => {
+  const wrapped = (...args: Args): Connection => {
     try {
       const connection = connect(...args)
       connection.onExit(() => void release().catch(() => undefined))
@@ -151,6 +151,8 @@ export function acpReleaseWithChild<
       throw error
     }
   }
+  forwardUnusedPrivateTempCleanup(connect, wrapped)
+  return wrapped
 }
 
 /** The connect function a launch spawns through: private temp folder, and its files released with the child. */

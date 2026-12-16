@@ -1,13 +1,18 @@
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import { MessageSquareText } from 'lucide-react'
+import { CommentMarkdownAsync } from '@/components/comment-markdown/comment-markdown-lazy'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { CocoAgentIcon } from './CocoAgentIcons'
+import { resolveCocoAgentById } from './coco-agent-catalog'
+import { useCocoApiTokensStore } from './coco-api-tokens-client'
 import type { CocoAgentEntry, CocoChatMessage } from './coco-codex-shell-store'
+import type { CocoActiveApiStream } from './use-coco-api-direct-chat'
 
 export function CocoChatMessagesList(props: {
   messages: readonly CocoChatMessage[]
+  streamingMessage?: CocoActiveApiStream | null
   agentMap: ReadonlyMap<string, CocoAgentEntry>
-  fallbackAgent: CocoAgentEntry
+  fallbackAgent: CocoAgentEntry | null
   canResumeVaultChat: boolean
   resumingVault: boolean
   onResumeVaultChat: () => void
@@ -18,6 +23,7 @@ export function CocoChatMessagesList(props: {
 }): React.JSX.Element {
   const {
     messages,
+    streamingMessage = null,
     agentMap,
     fallbackAgent,
     canResumeVaultChat,
@@ -28,8 +34,22 @@ export function CocoChatMessagesList(props: {
   } = props
   const { detectedIds } = useDetectedAgents({ kind: 'local' })
   const geminiInstalled = detectedIds?.includes('gemini') ?? false
+  const apiTokens = useCocoApiTokensStore((s) => s.tokens)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const stickToBottomRef = useRef(true)
 
-  if (messages.length === 0) {
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el || !stickToBottomRef.current) {
+      return
+    }
+    el.scrollTop = el.scrollHeight
+  }, [messages.length, streamingMessage?.text, streamingMessage?.reasoning])
+
+  if (messages.length === 0 && !streamingMessage) {
+    if (!fallbackAgent) {
+      return <section className="coco-v2-welcome" aria-label="欢迎画布" />
+    }
     return (
       <section className="coco-v2-welcome" aria-label="欢迎画布">
         <div className="coco-v2-welcome-mark">
@@ -54,8 +74,19 @@ export function CocoChatMessagesList(props: {
     )
   }
 
+  const streamAgent = streamingMessage
+    ? resolveCocoAgentById(streamingMessage.agentId, agentMap, undefined, undefined, apiTokens)
+    : null
+
   return (
-    <div className="coco-v2-messages-scroll">
+    <div
+      ref={scrollRef}
+      className="coco-v2-messages-scroll"
+      onScroll={(e) => {
+        const el = e.currentTarget
+        stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64
+      }}
+    >
       <div className="coco-v2-messages-inner">
         {messages.map((msg) => {
           if (msg.role === 'user') {
@@ -65,7 +96,9 @@ export function CocoChatMessagesList(props: {
               </div>
             )
           }
-          const msgAgent = agentMap.get(msg.agentId) ?? fallbackAgent
+          const msgAgent = msg.agentId
+            ? resolveCocoAgentById(msg.agentId, agentMap, undefined, undefined, apiTokens)
+            : (fallbackAgent ?? resolveCocoAgentById('', agentMap, undefined, undefined, apiTokens))
           return (
             <div key={msg.id} className="coco-v2-msg-assistant">
               <div className="coco-v2-msg-head">
@@ -73,10 +106,62 @@ export function CocoChatMessagesList(props: {
                 <span>{msgAgent.name}</span>
                 {msg.model ? <span className="coco-v2-msg-model-tag">{msg.model}</span> : null}
               </div>
-              <div className="coco-v2-msg-body">{msg.content}</div>
+              {msg.reasoning ? (
+                <details className="coco-v2-reasoning-box">
+                  <summary className="coco-v2-reasoning-summary">思考过程</summary>
+                  <div className="coco-v2-reasoning-body">{msg.reasoning}</div>
+                </details>
+              ) : null}
+              {msg.content ? (
+                <div className="coco-v2-msg-body coco-v2-msg-markdown">
+                  <CommentMarkdownAsync
+                    content={msg.content}
+                    singleTildeStrikethrough={false}
+                    unknownHtmlAsText
+                  />
+                </div>
+              ) : null}
+              {msg.error ? (
+                <div className="coco-v2-msg-error" role="alert">
+                  {msg.error}
+                </div>
+              ) : null}
             </div>
           )
         })}
+
+        {streamingMessage && streamAgent ? (
+          <div className="coco-v2-msg-assistant" data-streaming="true">
+            <div className="coco-v2-msg-head">
+              <CocoAgentIcon agent={streamAgent} />
+              <span>{streamAgent.name}</span>
+              {streamingMessage.modelId ? (
+                <span className="coco-v2-msg-model-tag">{streamingMessage.modelId}</span>
+              ) : null}
+              <span className="coco-v2-stream-badge">生成中</span>
+            </div>
+            {streamingMessage.reasoning ? (
+              <details className="coco-v2-reasoning-box" open>
+                <summary className="coco-v2-reasoning-summary">思考中…</summary>
+                <div className="coco-v2-reasoning-body">{streamingMessage.reasoning}</div>
+              </details>
+            ) : null}
+            {streamingMessage.text ? (
+              <div className="coco-v2-msg-body coco-v2-msg-markdown">
+                <CommentMarkdownAsync
+                  content={streamingMessage.text}
+                  growing
+                  singleTildeStrikethrough={false}
+                  unknownHtmlAsText
+                />
+              </div>
+            ) : !streamingMessage.reasoning ? (
+              <div className="coco-v2-msg-body coco-v2-stream-placeholder">
+                正在连接模型并接收流式回复…
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {canResumeVaultChat ? (
           <div className="coco-v2-msg-actions">

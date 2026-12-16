@@ -1,7 +1,9 @@
 import { useRef, useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
-import { getAllCocoAgents, useCocoCodexShellStore } from './coco-codex-shell-store'
-import { collectDetectedCocoAgents } from './coco-codex-shell-types'
+import { useCocoVisibleAgents } from './coco-agent-capability-routing'
+import { resolveCocoAgentById } from './coco-agent-catalog'
+import { parseApiTokenIdFromAgentId, useCocoApiTokensStore } from './coco-api-tokens-client'
+import { collectDetectedCocoAgents, useCocoCodexShellStore } from './coco-codex-shell-store'
 import {
   hasPersistedActiveAgentId,
   resolveCocoAgentIdFromDefaultTuiAgent
@@ -16,6 +18,9 @@ import {
 export function useCocoChatSession() {
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
+  const onboardingAgentDetectDone = useCocoCodexShellStore((s) => s.onboardingAgentDetectDone)
+  const pendingLegacyDetectedSync = useCocoCodexShellStore((s) => s.pendingLegacyDetectedSync)
+  const syncLegacyDetectedAgents = useCocoCodexShellStore((s) => s.syncLegacyDetectedAgents)
   const activeSessionId = useCocoCodexShellStore((s) => s.activeSessionId)
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
   const recentSessions = useCocoCodexShellStore((s) => s.recentSessions)
@@ -25,23 +30,17 @@ export function useCocoChatSession() {
   const defaultTuiAgent = useAppStore((s) => s.settings?.defaultTuiAgent)
   const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
   const localDetectedAgentIdsByContext = useAppStore((s) => s.localDetectedAgentIdsByContext)
+  const isDetectingLocalAgentsByContext = useAppStore((s) => s.isDetectingLocalAgentsByContext)
+  const isRefreshingLocalAgentsByContext = useAppStore((s) => s.isRefreshingLocalAgentsByContext)
   const disabledTuiAgents = useAppStore((s) => s.settings?.disabledTuiAgents)
   const ensureNativeDetectedAgents = useAppStore((s) => s.ensureNativeDetectedAgents)
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
   const onboardingAgentSyncedRef = useRef(hasPersistedActiveAgentId())
-  const detectedAgents = useMemo(
-    () => collectDetectedCocoAgents(detectedAgentIds, localDetectedAgentIdsByContext),
-    [detectedAgentIds, localDetectedAgentIdsByContext]
-  )
-  const allAgents = useMemo(
-    () => getAllCocoAgents(customAgents, detectedAgents, disabledTuiAgents),
-    [customAgents, detectedAgents, disabledTuiAgents]
-  )
-  const agentMap = useMemo(() => new Map(allAgents.map((a) => [a.id, a])), [allAgents])
-  const currentAgent = useMemo(
-    () => allAgents.find((a) => a.id === activeAgentId) ?? allAgents[0],
-    [allAgents, activeAgentId]
-  )
+  const apiTokens = useCocoApiTokensStore((s) => s.tokens)
+  const apiTokensLoaded = useCocoApiTokensStore((s) => s.loaded)
+  const awaitingApiTokens = !apiTokensLoaded && Boolean(parseApiTokenIdFromAgentId(activeAgentId))
+  const visibleAgents = useCocoVisibleAgents()
+  const agentMap = useMemo(() => new Map(visibleAgents.map((a) => [a.id, a])), [visibleAgents])
   const matchedRawVault = useMemo(
     () =>
       activeSessionId
@@ -58,10 +57,37 @@ export function useCocoChatSession() {
       return null
     }
     const mappedAgentId = mapVaultAgentToCocoAgentId(matchedRawVault.agent)
-    const boundAgent = agentMap.get(mappedAgentId) ?? allAgents[0]
+    const boundAgent = resolveCocoAgentById(
+      mappedAgentId,
+      agentMap,
+      customAgents,
+      undefined,
+      apiTokens
+    )
     const label = formatVaultSessionDisplayTitle(matchedRawVault, boundAgent.name)
     return toRawVaultRecentSession(matchedRawVault, mappedAgentId, label)
-  }, [recentSessions, activeSessionId, matchedRawVault, agentMap, allAgents])
+  }, [recentSessions, activeSessionId, matchedRawVault, agentMap, customAgents, apiTokens])
+  const currentAgent = useMemo(() => {
+    if (activeSession) {
+      // Why: final invariant — a historical session may only bind a composer whose visible agent matches the session owner.
+      return visibleAgents.find((a) => a.id === activeSession.agentId) ?? null
+    }
+    const direct = visibleAgents.find((a) => a.id === activeAgentId)
+    if (direct) {
+      return direct
+    }
+    if (awaitingApiTokens) {
+      return null
+    }
+    return visibleAgents[0] ?? null
+  }, [visibleAgents, activeAgentId, activeSession, awaitingApiTokens])
+  const sessionAgent = useMemo(
+    () =>
+      activeSession
+        ? resolveCocoAgentById(activeSession.agentId, agentMap, customAgents, undefined, apiTokens)
+        : currentAgent,
+    [activeSession, agentMap, customAgents, apiTokens, currentAgent]
+  )
   const currentMessages = useMemo(() => {
     if (!activeSessionId) {
       return []
@@ -81,13 +107,14 @@ export function useCocoChatSession() {
 
   useEffect(() => {
     let cancelled = false
+    void useCocoApiTokensStore.getState().ensureLoaded()
     const rateLimitTimer = window.setTimeout(() => {
       if (!cancelled) {
         void fetchRateLimits()
       }
     }, 1200)
     void ensureNativeDetectedAgents?.().catch(() => {
-      // 首次探测失败时静默保留 4 核心代理
+      // 首次探测失败时静默保持当前列表
     })
     void window.api.aiVault
       .listSessions()
@@ -106,10 +133,62 @@ export function useCocoChatSession() {
   }, [ensureNativeDetectedAgents, fetchRateLimits, setVaultSessions])
 
   useEffect(() => {
-    if (onboardingAgentSyncedRef.current || !defaultTuiAgent) {
+    if (!pendingLegacyDetectedSync) {
       return
     }
-    const availableIds = new Set(allAgents.map((item) => item.id))
+    const appState = useAppStore.getState()
+    // Why: ensureNativeDetectedAgents() probes the native host context; require native host success AND wait for any other already-started local/WSL probes to settle so Windows-first completion never drops in-flight WSL agents.
+    const nativeOutcome = appState.readLocalAgentInventory?.(undefined, false, true)
+    if (nativeOutcome?.state !== 'successful') {
+      return
+    }
+    const hasInFlightContextProbe =
+      Object.values(isDetectingLocalAgentsByContext ?? {}).some(Boolean) ||
+      Object.values(isRefreshingLocalAgentsByContext ?? {}).some(Boolean)
+    if (hasInFlightContextProbe) {
+      return
+    }
+    const mergedDetectedMap = collectDetectedCocoAgents(
+      nativeOutcome.ids ?? detectedAgentIds,
+      localDetectedAgentIdsByContext
+    )
+    syncLegacyDetectedAgents(Object.keys(mergedDetectedMap), disabledTuiAgents)
+  }, [
+    pendingLegacyDetectedSync,
+    detectedAgentIds,
+    localDetectedAgentIdsByContext,
+    isDetectingLocalAgentsByContext,
+    isRefreshingLocalAgentsByContext,
+    disabledTuiAgents,
+    syncLegacyDetectedAgents
+  ])
+
+  useEffect(() => {
+    if (activeSession || awaitingApiTokens) {
+      return
+    }
+    const targetId = currentAgent?.id ?? ''
+    if (activeAgentId !== targetId) {
+      setActiveAgentId(targetId)
+    }
+  }, [activeSession, awaitingApiTokens, currentAgent?.id, activeAgentId, setActiveAgentId])
+
+  useEffect(() => {
+    if (
+      activeSession ||
+      awaitingApiTokens ||
+      !onboardingAgentDetectDone ||
+      onboardingAgentSyncedRef.current ||
+      !defaultTuiAgent ||
+      visibleAgents.length === 0
+    ) {
+      return
+    }
+    const availableIds = new Set(visibleAgents.map((item) => item.id))
+    if (parseApiTokenIdFromAgentId(activeAgentId) && availableIds.has(activeAgentId)) {
+      onboardingAgentSyncedRef.current = true
+      return
+    }
     const mapped = resolveCocoAgentIdFromDefaultTuiAgent(defaultTuiAgent, availableIds)
     if (mapped) {
       onboardingAgentSyncedRef.current = true
@@ -117,7 +196,23 @@ export function useCocoChatSession() {
         setActiveAgentId(mapped)
       }
     }
-  }, [defaultTuiAgent, allAgents, activeAgentId, setActiveAgentId])
+  }, [
+    activeSession,
+    awaitingApiTokens,
+    onboardingAgentDetectDone,
+    defaultTuiAgent,
+    visibleAgents,
+    activeAgentId,
+    setActiveAgentId
+  ])
 
-  return { currentAgent, agentMap, matchedRawVault, activeSession, currentMessages }
+  return {
+    visibleAgents,
+    currentAgent,
+    sessionAgent,
+    agentMap,
+    matchedRawVault,
+    activeSession,
+    currentMessages
+  }
 }

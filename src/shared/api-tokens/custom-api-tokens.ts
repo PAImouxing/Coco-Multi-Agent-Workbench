@@ -1,3 +1,20 @@
+import { validateCustomApiBaseUrl } from './custom-api-url-policy'
+
+export {
+  API_ENDPOINT_FINGERPRINT_PREFIX,
+  buildApiEndpointFingerprint,
+  isBlockedRemoteTargetIp,
+  isIpLiteralHostname,
+  isLoopbackHostname,
+  sanitizeDisplayBaseUrlForNotice,
+  sanitizeSummaryBaseUrl,
+  validateCustomApiBaseUrl,
+  validateCustomApiRequestUrl,
+  type ValidateBaseUrlResult
+} from './custom-api-url-policy'
+
+export const MIN_CUSTOM_API_KEY_LENGTH = 4
+
 export type CustomApiTokenProvider = 'openai' | 'anthropic' | 'google' | 'openai-compatible'
 
 export const CUSTOM_API_TOKEN_PROVIDERS: readonly CustomApiTokenProvider[] = [
@@ -30,6 +47,7 @@ export type CustomApiTokenSummary = {
   maskedApiKey: string
   defaultModel: string
   models: string[]
+  manualModels?: string[]
   enabled: boolean
   updatedAt: number
 }
@@ -65,7 +83,23 @@ export type SaveCustomApiTokenInput = {
   apiKey?: string
   defaultModel?: string
   models?: string[]
+  manualModels?: string[]
   enabled?: boolean
+}
+
+export type SyncCustomApiModelsInput = {
+  id: string
+  expectedProvider: CustomApiTokenProvider
+  expectedBaseUrl: string
+  expectedUpdatedAt: number
+  discoveredModels: readonly string[]
+}
+
+export type SyncCustomApiModelsResult = {
+  updated: boolean
+  reason?: 'stale' | 'not_found' | 'disabled'
+  summary: CustomApiTokenSummary | null
+  summaries: CustomApiTokenSummary[]
 }
 
 export type LegacyLocalCustomApiToken = {
@@ -77,6 +111,22 @@ export type LegacyLocalCustomApiToken = {
   defaultModel?: string
   models?: string[]
   enabled?: boolean
+}
+
+export type LegacyMigrationSkippedItem = {
+  index: number
+  id?: string
+  name: string
+  provider: string
+  baseUrl: string
+  reason: string
+}
+
+export type MigrateLegacyCustomApiTokensResult = {
+  summaries: CustomApiTokenSummary[]
+  migratedIds: string[]
+  migratedIndexes: number[]
+  skipped: LegacyMigrationSkippedItem[]
 }
 
 export function isCustomApiTokenProvider(value: unknown): value is CustomApiTokenProvider {
@@ -138,9 +188,79 @@ export function resolveEffectiveBaseUrl(
   provider: CustomApiTokenProvider,
   baseUrl?: string | null
 ): string {
-  const trimmed = (baseUrl ?? '').trim().replace(/\/+$/, '')
-  if (trimmed) {
-    return trimmed
+  const rawTrimmed = (baseUrl ?? '').trim()
+  if (!rawTrimmed) {
+    return CUSTOM_API_TOKEN_DEFAULT_BASE_URL[provider]
   }
-  return CUSTOM_API_TOKEN_DEFAULT_BASE_URL[provider]
+  // 非空地址先校验再规范化，防止仅含斜杠等损坏值被剥空后静默回退默认官方服务
+  const validated = validateCustomApiBaseUrl(rawTrimmed)
+  return validated.ok ? validated.normalizedUrl : rawTrimmed
 }
+
+export function resolveEffectiveApiEndpoint(
+  provider: CustomApiTokenProvider,
+  baseUrl?: string | null
+): string | null {
+  const effective = resolveEffectiveBaseUrl(provider, baseUrl)
+  if (!effective) {
+    return null
+  }
+  const validated = validateCustomApiBaseUrl(effective)
+  return validated.ok ? validated.normalizedUrl : null
+}
+
+export function isSameApiEndpoint(
+  providerA: CustomApiTokenProvider,
+  baseUrlA: string | null | undefined,
+  providerB: CustomApiTokenProvider,
+  baseUrlB: string | null | undefined
+): boolean {
+  if (providerA !== providerB) {
+    return false
+  }
+  const targetA = resolveEffectiveApiEndpoint(providerA, baseUrlA)
+  const targetB = resolveEffectiveApiEndpoint(providerB, baseUrlB)
+  return targetA !== null && targetA === targetB
+}
+
+export type ProbeCustomApiModelsInput = {
+  provider: CustomApiTokenProvider
+  baseUrl: string
+  apiKey?: string
+  tokenId?: string
+}
+
+export type ProbeCustomApiModelsResult = {
+  ok: boolean
+  models: string[]
+  endpoint: string
+  status?: number
+  error?: string
+}
+
+export type ApiDirectChatMessage = {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export type StartCustomApiChatStreamInput = {
+  requestId: string
+  tokenId: string
+  model: string
+  expectedEndpointFingerprint: string
+  messages: readonly ApiDirectChatMessage[]
+  systemPrompt?: string
+}
+
+export type StartCustomApiChatStreamResult = {
+  accepted: boolean
+  requestId: string
+  error?: string
+}
+
+export type CustomApiChatStreamEvent =
+  | { type: 'delta'; requestId: string; text: string }
+  | { type: 'reasoning'; requestId: string; text: string }
+  | { type: 'done'; requestId: string }
+  | { type: 'aborted'; requestId: string }
+  | { type: 'error'; requestId: string; error: string; status?: number }

@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react'
 import { Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { MULTI_MODEL_AGENT_OPTIONS } from '../../../../shared/orchestration/multi-model-team-preset'
+import { toSupportedNativeBotAgent } from '../../../../shared/orchestration/team-group-native-room-types'
 import type {
   MultiModelTeamGroup,
   TeamBotAvatar,
@@ -9,51 +10,20 @@ import type {
 } from '../../../../shared/orchestration/multi-model-team-groups'
 import {
   BOT_ROLE_PRESETS,
-  BOT_UPLOAD_AVATAR_SIZE_PX,
   PIXEL_BOT_PRESETS,
   getBotRolePreset,
   validateUploadedAvatarDataUrl
 } from './bot-role-presets'
+import { cropImageFileToWebpDataUrl } from './coco-avatar-crop'
 import { COCO_AI_AVATAR_CATALOG, CocoBotAvatar } from './CocoBotAvatar'
+import { useCocoVisibleAgents } from './coco-agent-capability-routing'
+import { mergeTeamBotAgentOptions, resolveDefaultTeamBotAgentId } from './coco-agent-migration'
+
+export { cropImageFileToWebpDataUrl }
 
 type AvatarTab = 'pixel' | 'ai' | 'upload'
 
 const CUSTOM_TAG_SENTINEL = '__custom__'
-
-export async function cropImageFileToWebpDataUrl(file: File): Promise<string> {
-  const rawDataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result || ''))
-    reader.onerror = () => reject(new Error('读取图片失败'))
-    reader.readAsDataURL(file)
-  })
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const el = new Image()
-    el.onload = () => resolve(el)
-    el.onerror = () => reject(new Error('无法解析所选图片'))
-    el.src = rawDataUrl
-  })
-  const canvas = document.createElement('canvas')
-  canvas.width = BOT_UPLOAD_AVATAR_SIZE_PX
-  canvas.height = BOT_UPLOAD_AVATAR_SIZE_PX
-  const ctx = canvas.getContext('2d')
-  if (!ctx) {
-    throw new Error('当前环境不支持头像裁剪')
-  }
-  const side = Math.min(img.width, img.height)
-  const sx = Math.floor((img.width - side) / 2)
-  const sy = Math.floor((img.height - side) / 2)
-  ctx.drawImage(img, sx, sy, side, side, 0, 0, BOT_UPLOAD_AVATAR_SIZE_PX, BOT_UPLOAD_AVATAR_SIZE_PX)
-  const webpHi = canvas.toDataURL('image/webp', 0.82)
-  if (validateUploadedAvatarDataUrl(webpHi).ok) {
-    return webpHi
-  }
-  const webpLo = canvas.toDataURL('image/webp', 0.58)
-  if (validateUploadedAvatarDataUrl(webpLo).ok) {
-    return webpLo
-  }
-  return canvas.toDataURL('image/png')
-}
 
 export function CocoAddTeamBotModal(props: {
   group: MultiModelTeamGroup
@@ -65,10 +35,20 @@ export function CocoAddTeamBotModal(props: {
   const defaultPreset = BOT_ROLE_PRESETS[0]
   const defaultPixel = PIXEL_BOT_PRESETS[existingCount % PIXEL_BOT_PRESETS.length]
 
+  const visibleAgents = useCocoVisibleAgents()
+  const agentSelectOptions = useMemo(
+    () => mergeTeamBotAgentOptions(MULTI_MODEL_AGENT_OPTIONS, visibleAgents),
+    [visibleAgents]
+  )
+  const defaultBotAgentId = resolveDefaultTeamBotAgentId(
+    visibleAgents,
+    group.executorAgent,
+    agentSelectOptions
+  )
   const [name, setName] = useState('')
   const [tagPreset, setTagPreset] = useState<string>(defaultPreset.id)
   const [customTag, setCustomTag] = useState('')
-  const [agentId, setAgentId] = useState('codex')
+  const [agentId, setAgentId] = useState(defaultBotAgentId)
   const [modelId, setModelId] = useState('')
   const [readOnly, setReadOnly] = useState<boolean>(defaultPreset.defaultReadOnly)
   const [prompt, setPrompt] = useState<string>(defaultPreset.prompt)
@@ -153,12 +133,17 @@ export function CocoAddTeamBotModal(props: {
       toast.error('请输入自定义岗位短签')
       return
     }
+    const supportedAgentId = toSupportedNativeBotAgent(agentId)
+    if (!supportedAgentId) {
+      toast.error('当前所选代理暂不支持原生多模型协同房间，请改选受支持的官方 CLI 代理')
+      return
+    }
     const employee: TeamBotEmployee = {
       id: `emp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       name: trimmedName,
       roleTitle: resolvedTag || '协同成员',
       roleTag: resolvedTag || undefined,
-      agentId,
+      agentId: supportedAgentId,
       ...(modelId.trim() ? { modelId: modelId.trim() } : {}),
       readOnly,
       duties: prompt.trim() || '自定义协同岗位',
@@ -360,7 +345,7 @@ export function CocoAddTeamBotModal(props: {
                 value={agentId}
                 onChange={(event) => setAgentId(event.target.value)}
               >
-                {MULTI_MODEL_AGENT_OPTIONS.map((opt) => (
+                {agentSelectOptions.map((opt) => (
                   <option key={opt.id} value={opt.id}>
                     {opt.label}
                   </option>

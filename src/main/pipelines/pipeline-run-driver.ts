@@ -133,11 +133,16 @@ export async function drivePipelineRunLoop(params: {
               })
       }
 
-      if (run.isolation && run.isolation.kind !== 'read-only') {
-        run = { ...run, diffs: await collectIsolationDiffs(run.isolation) }
-      }
       const transition = advancePipelineAfterStep({ run, definition, stepIndex, outcome })
       run = transition.run
+      // Why: skip git diff scans after read-only analysis and pure shell-gate steps; still collect after write steps or on entering approval.
+      if (
+        run.isolation &&
+        run.isolation.kind !== 'read-only' &&
+        (step.permission === 'workspace-write' || transition.action === 'await-approval')
+      ) {
+        run = { ...run, diffs: await collectIsolationDiffs(run.isolation) }
+      }
       await onRunUpdate(run)
       if (transition.action === 'run-step') {
         stepIndex = transition.stepIndex

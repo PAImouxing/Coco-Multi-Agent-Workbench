@@ -55,8 +55,15 @@ export function CocoEmbeddedNativeChat(props: {
   onBridgeChange: (bridge: NativeChatEmbeddedBridge | null) => void
   onCrossModelReviewMessage?: (payload: NativeChatCrossModelReviewPayload) => void
   onAssistantTurnCompleted?: (payload: NativeChatCrossModelReviewPayload) => void
+  onTurnEnded?: () => void
 }): React.JSX.Element | null {
-  const { nativeTabId, onBridgeChange, onCrossModelReviewMessage, onAssistantTurnCompleted } = props
+  const {
+    nativeTabId,
+    onBridgeChange,
+    onCrossModelReviewMessage,
+    onAssistantTurnCompleted,
+    onTurnEnded
+  } = props
   const tab = useAppStore((state) =>
     findStructuredTabById(state.unifiedTabsByWorktree, nativeTabId)
   )
@@ -101,9 +108,10 @@ export function CocoEmbeddedNativeChat(props: {
       hideComposer: true,
       onBridgeChange: handleBridgeChange,
       onCrossModelReviewMessage,
-      onAssistantTurnCompleted
+      onAssistantTurnCompleted,
+      onTurnEnded
     }),
-    [handleBridgeChange, onCrossModelReviewMessage, onAssistantTurnCompleted]
+    [handleBridgeChange, onCrossModelReviewMessage, onAssistantTurnCompleted, onTurnEnded]
   )
 
   if (!tab || !target || !viewTab) {

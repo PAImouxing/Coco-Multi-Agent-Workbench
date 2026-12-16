@@ -16,7 +16,7 @@ import {
 export function useCocoVaultResume(
   params: {
     activeSession: CocoRecentSession | null
-    currentAgent: CocoAgentEntry
+    currentAgent: CocoAgentEntry | null
     matchedRawVault: AiVaultSession | null
   },
   resolveEffectiveWorktreeId: () => string | null,
@@ -29,7 +29,7 @@ export function useCocoVaultResume(
   const [resumingVault, setResumingVault] = useState(false)
 
   const handleResumeVaultChat = useCallback((): void => {
-    if (!matchedRawVault || resumingVault) {
+    if (!matchedRawVault || !currentAgent || resumingVault) {
       return
     }
     const wtId = resolveEffectiveWorktreeId()

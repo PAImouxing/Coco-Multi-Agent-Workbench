@@ -1,4 +1,26 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import {
+  forgetHostStructuredAgents,
+  readHostStructuredAgentsForRuntime
+} from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import type * as HostStructuredAgentsModule from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+
+const hostStructuredAgentsMock = vi.hoisted<{
+  agents: readonly { agent: string }[] | undefined
+}>(() => ({
+  agents: undefined
+}))
+
+vi.mock('@/runtime/native-chat/agent-catalogs/host-structured-agents', async (importOriginal) => {
+  const actual = await importOriginal<typeof HostStructuredAgentsModule>()
+  return {
+    ...actual,
+    readHostStructuredAgentsForRuntime: (
+      ...args: Parameters<typeof actual.readHostStructuredAgentsForRuntime>
+    ) => hostStructuredAgentsMock.agents ?? actual.readHostStructuredAgentsForRuntime(...args)
+  }
+})
 
 type MockTab = {
   id: string
@@ -56,10 +78,11 @@ import {
   resolveTuiAgentForCocoEntry
 } from './coco-native-chat-launcher'
 import { resolveCocoPromptDispatchMode } from './use-coco-shell-execution'
+import { getVisibleCocoAgents } from './coco-agent-catalog'
+import { resolveInitialShellSliceFromPersisted } from './coco-codex-shell-persistence'
 import {
   BUILTIN_COCO_AGENTS,
   DEFAULT_MODEL_SENTINEL,
-  getAllCocoAgents,
   sanitizePersistedCustomAgents,
   type CocoAgentEntry
 } from './coco-codex-shell-types'
@@ -193,6 +216,10 @@ describe('launchStructuredChatForCoco routing and tab binding', () => {
     launchAgentInNewTabWithOutcomeMock.mockReset()
     mockStoreState.unifiedTabsByWorktree = {}
     mockStoreState.listeners.clear()
+    setLocalRuntimeCapabilitiesForTests(null)
+    hostStructuredAgentsMock.agents = undefined
+    forgetHostStructuredAgents(['local'])
+    expect(readHostStructuredAgentsForRuntime('local', null)).toBeUndefined()
   })
 
   it('omits requestedSurface and binds new host-published agent tab immediately via store subscribe', () => {
@@ -342,11 +369,21 @@ describe('45-agent dispatch capability & sidebar catalog sync regressions', () =
     expect(resolveCocoPromptDispatchMode(webAgent)).toBe('web')
   })
 
-  it('includes detected enabled TUI agents, excludes disabled ones, and keeps 4 builtins on clean Windows', () => {
-    const clean = getAllCocoAgents([], {}, [])
-    expect(clean.map((a) => a.id)).toEqual(['claude', 'codex', 'antigravity', 'gemini'])
+  it('shows only explicitly added agents on clean Windows, filters disabled ones, and preserves 4 builtins for legacy upgrades', () => {
+    const clean = getVisibleCocoAgents({
+      addedBuiltinAgentIds: [],
+      customAgents: [],
+      disabledTuiAgents: [],
+      platform: 'win32'
+    })
+    expect(clean).toEqual([])
 
-    const synced = getAllCocoAgents([], { grok: true, trae: true }, ['trae'])
+    const synced = getVisibleCocoAgents({
+      addedBuiltinAgentIds: ['claude', 'codex', 'antigravity', 'gemini', 'grok', 'trae'],
+      customAgents: [],
+      disabledTuiAgents: ['trae'],
+      platform: 'win32'
+    })
     expect(synced.map((a) => a.id)).toContain('grok')
     expect(synced.map((a) => a.id)).not.toContain('trae')
     expect(synced.slice(0, 4).map((a) => a.id)).toEqual([
@@ -355,5 +392,192 @@ describe('45-agent dispatch capability & sidebar catalog sync regressions', () =
       'antigravity',
       'gemini'
     ])
+
+    const legacy = resolveInitialShellSliceFromPersisted({
+      shellEnabled: true,
+      activeAgentId: 'codex'
+    })
+    expect(legacy.onboardingAgentDetectDone).toBe(true)
+    expect(legacy.onboardingDetectModalOpen).toBe(false)
+    expect(legacy.addedBuiltinAgentIds).toEqual(['claude', 'codex', 'antigravity', 'gemini'])
+  })
+
+  it('omits effort, fastMode, and serviceTier when unsupported or when fastMode is off', () => {
+    const unsupportedCaps = {
+      supportsEffort: false,
+      supportedEfforts: [],
+      fastMode: { supported: false as const }
+    }
+    expect(
+      buildStructuredLaunchOptions({
+        modelId: DEFAULT_MODEL_SENTINEL,
+        thinkingLevel: '高',
+        permissionMode: 'approve',
+        fastMode: true,
+        capabilities: unsupportedCaps
+      })
+    ).toEqual({ permissionMode: 'ask' })
+
+    const codexCaps = {
+      supportsEffort: true,
+      supportedEfforts: ['low', 'medium', 'high'],
+      fastMode: {
+        supported: true as const,
+        optionId: 'serviceTier' as const,
+        fastValue: 'priority',
+        standardValue: 'default'
+      }
+    }
+    expect(
+      buildStructuredLaunchOptions({
+        modelId: 'gpt-5.4',
+        thinkingLevel: '中',
+        permissionMode: 'auto',
+        fastMode: false,
+        capabilities: codexCaps
+      })
+    ).toEqual({
+      model: 'gpt-5.4',
+      effort: 'medium',
+      permissionMode: 'auto'
+    })
+
+    expect(
+      buildStructuredLaunchOptions({
+        modelId: 'gpt-5.4',
+        thinkingLevel: '高',
+        permissionMode: 'auto',
+        fastMode: true,
+        capabilities: codexCaps
+      })
+    ).toEqual({
+      model: 'gpt-5.4',
+      effort: 'high',
+      permissionMode: 'auto',
+      serviceTier: 'priority'
+    })
+
+    const claudeCaps = {
+      supportsEffort: true,
+      supportedEfforts: ['low', 'high'],
+      fastMode: {
+        supported: true as const,
+        optionId: 'fastMode' as const,
+        fastValue: 'true' as const,
+        standardValue: 'false' as const
+      }
+    }
+    expect(
+      buildStructuredLaunchOptions({
+        modelId: 'claude-opus-4-6',
+        thinkingLevel: '高',
+        permissionMode: 'approve',
+        fastMode: true,
+        capabilities: claudeCaps
+      })
+    ).toEqual({
+      model: 'claude-opus-4-6',
+      effort: 'high',
+      permissionMode: 'ask',
+      fastMode: 'true'
+    })
+  })
+
+  it('passes requestedSurface chat immediately once local capabilities and host agents are ready', () => {
+    setLocalRuntimeCapabilitiesForTests(['agent-session'])
+    hostStructuredAgentsMock.agents = [{ agent: 'codex' }, { agent: 'antigravity' }]
+    launchAgentInNewTabWithOutcomeMock.mockReturnValue({
+      surface: { kind: 'local-chat', tabId: 'tab-ready' },
+      pasteDraftAfterLaunch: false
+    })
+    const onBindNativeTab = vi.fn()
+    const onOpenNativeSurface = vi.fn()
+    const onFallbackTerminal = vi.fn()
+
+    const res = launchStructuredChatForCoco({
+      tuiAgent: 'antigravity',
+      worktreeId: 'wt1',
+      prompt: 'hi',
+      launchOptions: { permissionMode: 'ask' },
+      callbacks: { onBindNativeTab, onOpenNativeSurface, onFallbackTerminal }
+    })
+
+    expect(res).toEqual({ started: true, surfaceKind: 'local-chat' })
+    expect(launchAgentInNewTabWithOutcomeMock.mock.calls[0]?.[0]).toMatchObject({
+      requestedSurface: 'chat',
+      preferredSurface: 'chat'
+    })
+    expect(onBindNativeTab).toHaveBeenCalledWith('tab-ready')
+    expect(onOpenNativeSurface).toHaveBeenCalledTimes(1)
+    expect(onFallbackTerminal).not.toHaveBeenCalled()
+  })
+
+  it('dispatches custom CLI PTY input immediately via store subscription without 250ms polling and cancels on switch', () => {
+    const writes: [string, string, string][] = []
+    const onDelivered = vi.fn()
+    const listeners = new Set<() => void>()
+    const tabs: { id: string; ptyId?: string | null }[] = [{ id: 'tab-pty', ptyId: null }]
+    const customAgent: CocoAgentEntry = {
+      id: 'custom-pty',
+      name: 'MyPty',
+      kind: 'cli',
+      iconKind: 'custom',
+      commandOrUrl: 'my-pty',
+      builtIn: false,
+      defaultModel: DEFAULT_MODEL_SENTINEL
+    }
+
+    dispatchCustomCliPtyInput({
+      getTabs: () => tabs,
+      tabId: 'tab-pty',
+      agent: customAgent,
+      prompt: '秒发验证',
+      alreadyStarted: false,
+      writePty: (ptyId, data, source) => writes.push([ptyId, data, source]),
+      onDelivered,
+      subscribeTabs: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      isStillActive: () => true
+    })
+
+    expect(writes).toHaveLength(0)
+    expect(listeners.size).toBe(1)
+
+    // Emit store update immediately (0ms elapsed): must write at once and unsubscribe.
+    tabs[0] = { id: 'tab-pty', ptyId: 'pty-99' }
+    for (const listener of Array.from(listeners)) {
+      listener()
+    }
+    expect(writes).toEqual([['pty-99', 'my-pty "秒发验证"\r', 'launch']])
+    expect(onDelivered).toHaveBeenCalledTimes(1)
+    expect(listeners.size).toBe(0)
+
+    // Switching away before PTY attaches cancels cleanly and never mis-delivers.
+    let active = true
+    const staleTabs: { id: string; ptyId?: string | null }[] = [{ id: 'tab-stale', ptyId: null }]
+    const staleWrites: string[] = []
+    dispatchCustomCliPtyInput({
+      getTabs: () => staleTabs,
+      tabId: 'tab-stale',
+      agent: customAgent,
+      prompt: '不应误发',
+      alreadyStarted: false,
+      writePty: (ptyId) => staleWrites.push(ptyId),
+      subscribeTabs: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      isStillActive: () => active
+    })
+
+    active = false
+    for (const listener of Array.from(listeners)) {
+      listener()
+    }
+    expect(listeners.size).toBe(0)
+    staleTabs[0] = { id: 'tab-stale', ptyId: 'pty-late' }
+    expect(staleWrites).toEqual([])
   })
 })

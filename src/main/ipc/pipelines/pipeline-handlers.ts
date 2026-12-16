@@ -2,6 +2,12 @@ import { dialog, ipcMain } from 'electron'
 import { getCrossModelReviewService } from '../../pipelines/cross-model-review-service'
 import { getBotPipelineService } from '../../pipelines/pipeline-service'
 import { getTaskCenterStore } from '../../task-center/task-center-store'
+import {
+  clearStructuredAgentStandby,
+  prewarmStructuredAgentStandby,
+  type StandbyPrewarmHostContext,
+  type StandbyPrewarmRequest
+} from '../../runtime/agent-session/prewarm/structured-agent-standby-prewarm'
 import type { CustomCliAgentHint } from '../../pipelines/pipeline-model-catalog'
 import type { CrossModelReviewRequest } from '../../../shared/pipelines/cross-model-review-types'
 import type { BotPipelineDefinition } from '../../../shared/pipelines/pipeline-types'
@@ -11,7 +17,7 @@ import type {
   TaskRecordEventInput
 } from '../../../shared/task-center/task-center-types'
 
-export function registerBotPipelineHandlers(): void {
+export function registerBotPipelineHandlers(standbyContext?: StandbyPrewarmHostContext): void {
   ipcMain.handle('pipelines:list', () => getBotPipelineService().listDefinitions())
   ipcMain.handle('pipelines:save', (_event, definition: BotPipelineDefinition) =>
     getBotPipelineService().saveDefinition(definition)
@@ -121,5 +127,13 @@ export function registerBotPipelineHandlers(): void {
   )
   ipcMain.handle('pipelines:unlinkTaskSession', (_event, request: TaskManualUnlinkRequest) =>
     getTaskCenterStore().unlinkSessionManually(request)
+  )
+  ipcMain.handle('pipelines:prewarmStandby', (_event, request: StandbyPrewarmRequest) =>
+    standbyContext
+      ? prewarmStructuredAgentStandby(request, standbyContext)
+      : Promise.resolve({ started: false, reason: 'unavailable' })
+  )
+  ipcMain.handle('pipelines:clearStandby', (_event, reason?: string) =>
+    clearStructuredAgentStandby(reason)
   )
 }

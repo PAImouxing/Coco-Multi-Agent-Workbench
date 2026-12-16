@@ -2,6 +2,7 @@ import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import { recordAgentSessionRuntimeEndAsync } from '../records/agent-session-runtime-end-record'
+import { disposeAllStandbyPrewarm } from '../prewarm/structured-agent-standby-prewarm'
 
 export type InstalledRuntime = {
   host: StructuredAgentSessionHost
@@ -33,9 +34,10 @@ export async function tearDownRuntime(
   const endWrite = recordAgentSessionRuntimeEndAsync(trigger)
   try {
     // Stop delivery before recovery can wake queued sends and start children teardown would kill.
+    const standbyShutdown = disposeAllStandbyPrewarm().catch(() => undefined)
     const backgroundWork = installed.stopBackgroundWork?.()
     installed.host.stopDelivery()
-    await backgroundWork
+    await Promise.all([standbyShutdown, backgroundWork])
     // Drain an in-flight recovery before stopping children; recovery may still
     // be writing lifecycle rows or acquiring a replacement child.
     await installed.waitForRecovery()

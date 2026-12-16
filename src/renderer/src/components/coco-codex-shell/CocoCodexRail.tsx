@@ -1,22 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Activity,
-  Blocks,
-  Clock,
-  Globe,
-  Home,
-  Network,
-  RefreshCw,
-  Settings,
-  Workflow
-} from 'lucide-react'
+import { Activity, Blocks, Clock, Globe, Home, Network, Settings, Workflow } from 'lucide-react'
 import { useAppStore } from '@/store/index'
-import {
-  getAllCocoAgents,
-  useCocoCodexShellStore,
-  type CocoShellSection
-} from './coco-codex-shell-store'
-import { collectDetectedCocoAgents } from './coco-codex-shell-types'
+import { useCocoVisibleAgents } from './coco-agent-capability-routing'
+import { openCocoAgentSettings, openCocoGeneralSettings } from './coco-api-tokens-client'
+import { useCocoCodexShellStore, type CocoShellSection } from './coco-codex-shell-store'
 import { resolveCocoAgentQuota } from './coco-codex-quota-helper'
 import { CocoQuotaPopoverContent, useCocoQuotaActions } from './CocoQuotaPopoverContent'
 
@@ -27,16 +14,12 @@ export function CocoCodexRail(): React.JSX.Element {
   const activeTeamArea = useCocoCodexShellStore((s) => s.activeTeamArea)
   const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
   const setActiveTeamArea = useCocoCodexShellStore((s) => s.setActiveTeamArea)
-  const setActiveSettingsTab = useCocoCodexShellStore((s) => s.setActiveSettingsTab)
   const sidebarCollapsed = useCocoCodexShellStore((s) => s.sidebarCollapsed)
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
-  const customAgents = useCocoCodexShellStore((s) => s.customAgents)
+  const setOnboardingDetectModalOpen = useCocoCodexShellStore((s) => s.setOnboardingDetectModalOpen)
 
   const rateLimits = useAppStore((s) => s.rateLimits)
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
-  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
-  const localDetectedAgentIdsByContext = useAppStore((s) => s.localDetectedAgentIdsByContext)
-  const disabledTuiAgents = useAppStore((s) => s.settings?.disabledTuiAgents)
 
   const [openPopover, setOpenPopover] = useState<RailPopoverKind>(null)
   const [appVersion, setAppVersion] = useState('')
@@ -59,21 +42,14 @@ export function CocoCodexRail(): React.JSX.Element {
     }
   }, [])
 
-  const detectedAgents = useMemo(
-    () => collectDetectedCocoAgents(detectedAgentIds, localDetectedAgentIdsByContext),
-    [detectedAgentIds, localDetectedAgentIdsByContext]
-  )
-  const allAgents = useMemo(
-    () => getAllCocoAgents(customAgents, detectedAgents, disabledTuiAgents),
-    [customAgents, detectedAgents, disabledTuiAgents]
-  )
+  const allAgents = useCocoVisibleAgents()
   const currentAgent = useMemo(
-    () => allAgents.find((a) => a.id === activeAgentId) ?? allAgents[0],
+    () => allAgents.find((a) => a.id === activeAgentId) ?? allAgents[0] ?? null,
     [allAgents, activeAgentId]
   )
 
   const usageInfo = useMemo(
-    () => resolveCocoAgentQuota(currentAgent, rateLimits),
+    () => (currentAgent ? resolveCocoAgentQuota(currentAgent, rateLimits) : null),
     [currentAgent, rateLimits]
   )
 
@@ -122,12 +98,14 @@ export function CocoCodexRail(): React.JSX.Element {
     useAppStore.getState().openHealthPage()
   }
 
-  const { refreshing, refreshQuota, openAgentSettings } = useCocoQuotaActions(currentAgent.id)
+  const { refreshing, refreshQuota, openAgentSettings } = useCocoQuotaActions(
+    currentAgent?.id ?? ''
+  )
 
   const handleToggleUsage = (): void => {
     const next = openPopover === 'usage' ? null : 'usage'
     setOpenPopover(next)
-    if (next === 'usage') {
+    if (next === 'usage' && currentAgent && currentAgent.kind === 'cli') {
       void fetchRateLimits()
     }
   }
@@ -202,7 +180,13 @@ export function CocoCodexRail(): React.JSX.Element {
           type="button"
           className="coco-v2-rail-btn"
           data-active={openPopover === 'usage' ? 'true' : 'false'}
-          data-tooltip={openPopover === 'usage' ? undefined : `${currentAgent.name} 额度`}
+          data-tooltip={
+            openPopover === 'usage'
+              ? undefined
+              : currentAgent
+                ? `${currentAgent.name} 额度`
+                : '代理额度（尚未添加代理）'
+          }
           aria-label="当前代理额度"
           aria-expanded={openPopover === 'usage'}
           onClick={handleToggleUsage}
@@ -230,17 +214,47 @@ export function CocoCodexRail(): React.JSX.Element {
           role="dialog"
           aria-label="当前代理额度"
         >
-          <CocoQuotaPopoverContent
-            agent={currentAgent}
-            usageInfo={usageInfo}
-            activeTab="quota"
-            refreshing={refreshing}
-            onRefresh={() => void refreshQuota()}
-            onOpenAgentSettings={() => {
-              setOpenPopover(null)
-              openAgentSettings()
-            }}
-          />
+          {currentAgent && usageInfo ? (
+            <CocoQuotaPopoverContent
+              agent={currentAgent}
+              usageInfo={usageInfo}
+              activeTab="quota"
+              refreshing={refreshing}
+              onRefresh={() => void refreshQuota()}
+              onOpenAgentSettings={() => {
+                setOpenPopover(null)
+                openAgentSettings()
+              }}
+            />
+          ) : (
+            <>
+              <div className="coco-v2-popover-title">尚未添加代理</div>
+              <div className="coco-v2-popover-note">
+                请先检测并添加本机代理，或前往设置配置官方 / 中转站 API 令牌。
+              </div>
+              <button
+                type="button"
+                className="coco-v2-popover-btn"
+                onClick={() => {
+                  setOpenPopover(null)
+                  setOnboardingDetectModalOpen(true)
+                }}
+              >
+                <span>检测本机代理</span>
+              </button>
+              <button
+                type="button"
+                className="coco-v2-popover-btn"
+                onClick={() => {
+                  setOpenPopover(null)
+                  openAgentSettings()
+                }}
+              >
+                <span>管理代理与 API Key</span>
+                <Settings size={14} />
+              </button>
+            </>
+          )}
         </div>
       ) : null}
 
@@ -258,39 +272,27 @@ export function CocoCodexRail(): React.JSX.Element {
             type="button"
             className="coco-v2-popover-btn"
             onClick={() => {
-              setActiveSettingsTab('general')
-              handleSelectSection('settings')
+              setOpenPopover(null)
+              openCocoGeneralSettings()
             }}
           >
-            <span>设置（Ctrl+,）</span>
+            <span>常规设置（Ctrl+,）</span>
             <Settings size={14} />
           </button>
           <button
             type="button"
             className="coco-v2-popover-btn"
             onClick={() => {
-              setActiveSettingsTab('network')
-              handleSelectSection('settings')
+              setOpenPopover(null)
+              openCocoAgentSettings()
             }}
           >
-            <span>客户端网络</span>
+            <span>代理与 API 令牌</span>
             <Globe size={14} />
           </button>
           <button type="button" className="coco-v2-popover-btn" onClick={handleOpenHealthCenter}>
             <span>环境体检与自愈</span>
             <Activity size={14} />
-          </button>
-          <div className="coco-v2-popover-divider" />
-          <button
-            type="button"
-            className="coco-v2-popover-btn"
-            onClick={() => {
-              setActiveSettingsTab('about')
-              handleSelectSection('settings')
-            }}
-          >
-            <span>关于与更新</span>
-            <RefreshCw size={14} />
           </button>
         </div>
       ) : null}

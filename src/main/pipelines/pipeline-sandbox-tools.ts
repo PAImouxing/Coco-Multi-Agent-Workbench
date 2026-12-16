@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import { containsApiSecret } from '../api-tokens/custom-api-protocol-urls'
 import { pathExists } from '../storage/coco-async-file-io'
 
 const MAX_READ_CHARS = 32_000
@@ -100,7 +101,8 @@ export async function executeSandboxTool(
   workDir: string,
   allowWrite: boolean,
   name: string,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  options?: { forbiddenSecret?: string }
 ): Promise<string> {
   try {
     if (name === 'list_dir') {
@@ -180,6 +182,9 @@ export async function executeSandboxTool(
         return '错误：缺少 path 参数'
       }
       const target = resolveSafeSandboxPath(workDir, reqPath)
+      if (options?.forbiddenSecret && containsApiSecret(content, options.forbiddenSecret)) {
+        return '错误：写入内容包含敏感 API 密钥，为防止密钥明文落盘已拦截本次写入。'
+      }
       await mkdir(dirname(target), { recursive: true })
       await writeFile(target, content, 'utf8')
       return `已写入 ${reqPath}（${content.length} 字符）`
@@ -203,7 +208,11 @@ export async function executeSandboxTool(
       if (!current.includes(targetText)) {
         return `未在 ${reqPath} 中找到完全匹配的 target 片段，请先 read_file 核对原文。`
       }
-      await writeFile(target, current.replace(targetText, replacement), 'utf8')
+      const nextContent = current.replace(targetText, () => replacement)
+      if (options?.forbiddenSecret && containsApiSecret(nextContent, options.forbiddenSecret)) {
+        return '错误：编辑后的最终文件内容包含敏感 API 密钥，为防止密钥明文落盘已拦截本次修改。'
+      }
+      await writeFile(target, nextContent, 'utf8')
       return `已更新 ${reqPath}`
     }
 

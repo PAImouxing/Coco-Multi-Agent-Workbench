@@ -9,7 +9,11 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 export type LocalAgentRefreshOptions = { wakeWslDistro?: boolean; userInitiated?: boolean }
 
 export type LocalDetectedAgentState = {
-  readLocalAgentInventory: (worktreeId?: string | null) => {
+  readLocalAgentInventory: (
+    worktreeId?: string | null,
+    includeDisabled?: boolean,
+    nativeHost?: boolean
+  ) => {
     ids: TuiAgent[] | null
     state: 'pending' | 'successful' | 'failed'
   }

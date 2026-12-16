@@ -1,6 +1,10 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathExists } from '../storage/coco-async-file-io'
+import {
+  resolveEffectiveBaseUrl,
+  validateCustomApiBaseUrl
+} from '../../shared/api-tokens/custom-api-tokens'
 import type { CustomApiTokenStore } from '../api-tokens/custom-api-token-store'
 import type { StepOutcomeInput } from '../../shared/pipelines/pipeline-state-machine'
 import {
@@ -125,11 +129,23 @@ export async function executePipelineAgentStep(params: {
     const token = params.model.tokenId
       ? await params.tokenStore.resolveById(params.model.tokenId)
       : null
-    if (!token) {
+    if (!token || !token.enabled) {
       return {
         ok: false,
         failureClass: 'auth_blocked',
-        errorMessage: '无法解密所选自定义 API 令牌，请在「设置 → 代理与 API Key」检查令牌状态。',
+        errorMessage:
+          '所选自定义 API 令牌已禁用、已删除或无法解密，请在「设置 → 代理与 API Key」检查令牌状态。',
+        durationMs: 0
+      }
+    }
+    const urlCheck = validateCustomApiBaseUrl(
+      resolveEffectiveBaseUrl(token.provider, token.baseUrl)
+    )
+    if (!urlCheck.ok) {
+      return {
+        ok: false,
+        failureClass: 'auth_blocked',
+        errorMessage: urlCheck.error,
         durationMs: 0
       }
     }

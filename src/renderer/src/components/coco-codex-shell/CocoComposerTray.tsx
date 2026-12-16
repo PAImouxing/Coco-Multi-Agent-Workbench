@@ -1,6 +1,6 @@
 import React from 'react'
-import { ArrowUp, ChevronDown, Ellipsis, Folder, Paperclip, Square, X } from 'lucide-react'
-import type { CocoAgentEntry, CocoThinkingLevel } from './coco-codex-shell-store'
+import { ArrowUp, ChevronDown, Ellipsis, Folder, Paperclip, Square, X, Zap } from 'lucide-react'
+import type { CocoAgentEntry } from './coco-codex-shell-store'
 import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import type { ComposerDropdownKind } from './CocoComposerMenus'
@@ -82,9 +82,19 @@ export function CocoComposerRightControls(props: {
   isWebAgent: boolean
   openMenu: ComposerDropdownKind
   currentModelLabel: string
-  thinkingLevel: CocoThinkingLevel
+  supportsEffort: boolean
+  thinkingLabel: string | null
+  effortSettable?: boolean
+  effortDisabledReason?: string
+  fastModeSupported?: boolean
+  fastModeSettable?: boolean
+  fastModeDisabledReason?: string
+  fastModeActive?: boolean
+  onToggleFastMode?: () => void | Promise<void>
   draft: string
   embeddedBridge: NativeChatEmbeddedBridge | null
+  isApiStreaming?: boolean
+  onStopApiStream?: () => void
   onOpenPopover: (kind: Exclude<ComposerDropdownKind, null>, target: HTMLElement) => void
   onSend: () => void
 }): React.JSX.Element {
@@ -92,14 +102,31 @@ export function CocoComposerRightControls(props: {
     isWebAgent,
     openMenu,
     currentModelLabel,
-    thinkingLevel,
+    supportsEffort,
+    thinkingLabel,
+    effortSettable = true,
+    effortDisabledReason,
+    fastModeSupported = false,
+    fastModeSettable = true,
+    fastModeDisabledReason,
+    fastModeActive = false,
+    onToggleFastMode,
     draft,
     embeddedBridge,
+    isApiStreaming = false,
+    onStopApiStream,
     onOpenPopover,
     onSend
   } = props
-  const canStop = Boolean(embeddedBridge?.isWorking && embeddedBridge.canStop)
+  const canStop = Boolean((embeddedBridge?.isWorking && embeddedBridge.canStop) || isApiStreaming)
   const hasDraft = Boolean(draft.trim())
+  const handleStop = (): void => {
+    if (isApiStreaming) {
+      onStopApiStream?.()
+      return
+    }
+    embeddedBridge?.stop()
+  }
 
   return (
     <div className="coco-v2-composer-right">
@@ -115,15 +142,41 @@ export function CocoComposerRightControls(props: {
             <ChevronDown size={12} />
           </button>
 
-          <button
-            type="button"
-            className="coco-v2-select-trigger"
-            data-open={openMenu === 'thinking' ? 'true' : 'false'}
-            onClick={(e) => onOpenPopover('thinking', e.currentTarget)}
-          >
-            <span>{thinkingLevel}</span>
-            <ChevronDown size={12} />
-          </button>
+          {supportsEffort && thinkingLabel ? (
+            <button
+              type="button"
+              className="coco-v2-select-trigger"
+              data-open={openMenu === 'thinking' ? 'true' : 'false'}
+              title={
+                !effortSettable && effortDisabledReason
+                  ? `思考深度（${effortDisabledReason}）`
+                  : fastModeActive
+                    ? '思考深度（极速模式已开启）'
+                    : '思考深度'
+              }
+              onClick={(e) => onOpenPopover('thinking', e.currentTarget)}
+            >
+              <span>{thinkingLabel}</span>
+              <ChevronDown size={12} />
+            </button>
+          ) : fastModeSupported ? (
+            <button
+              type="button"
+              className="coco-v2-fast-toggle"
+              aria-pressed={fastModeActive}
+              aria-label="极速模式"
+              disabled={!fastModeSettable}
+              data-active={fastModeActive ? 'true' : 'false'}
+              title={
+                fastModeSettable
+                  ? '官方优先极速通道，回复更快但额度消耗更高'
+                  : fastModeDisabledReason || '当前会话暂不可切换极速模式'
+              }
+              onClick={() => void onToggleFastMode?.()}
+            >
+              <Zap size={12} />
+            </button>
+          ) : null}
         </>
       ) : null}
 
@@ -133,7 +186,7 @@ export function CocoComposerRightControls(props: {
           className="coco-v2-stop-btn"
           title="停止当前生成"
           aria-label="停止当前生成"
-          onClick={() => embeddedBridge?.stop()}
+          onClick={handleStop}
         >
           <Square size={11} fill="currentColor" />
         </button>
@@ -145,7 +198,7 @@ export function CocoComposerRightControls(props: {
           className="coco-v2-send-btn coco-v2-send-btn-stop"
           title="停止当前生成"
           aria-label="停止当前生成"
-          onClick={() => embeddedBridge?.stop()}
+          onClick={handleStop}
         >
           <Square size={12} fill="currentColor" />
         </button>
@@ -155,7 +208,7 @@ export function CocoComposerRightControls(props: {
           className="coco-v2-send-btn"
           title={embeddedBridge ? '发送消息到当前对话' : '发送并开始对话'}
           aria-label="发送消息"
-          disabled={!hasDraft}
+          disabled={!hasDraft || isApiStreaming}
           onClick={onSend}
         >
           <ArrowUp size={15} strokeWidth={2.2} />

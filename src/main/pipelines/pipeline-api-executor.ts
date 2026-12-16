@@ -5,6 +5,14 @@ import {
   type PipelineStepPermission
 } from '../../shared/pipelines/pipeline-types'
 import {
+  createGuardedCustomApiFetch,
+  resolveElectronSessionProxy,
+  type CustomApiDnsLookup,
+  type CustomApiPinnedTransportFetch
+} from '../api-tokens/custom-api-guarded-fetch'
+import { containsApiSecret, redactApiSecret } from '../api-tokens/custom-api-protocol-urls'
+import { electronHttpClient } from '../host/electron-http-client'
+import {
   invokeCustomApiProvider,
   type PipelineFetchImpl,
   type ProviderMessage
@@ -28,11 +36,26 @@ export type PipelineApiExecutionResult = {
   errorMessage: string | null
 }
 
-function redactSecret(text: string, secret: string): string {
-  if (!secret || secret.length < 6) {
-    return text
+function containsSecretInToolValue(value: unknown, secret: string): boolean {
+  if (typeof value === 'string') {
+    return containsApiSecret(value, secret)
   }
-  return text.split(secret).join('[REDACTED_API_KEY]')
+  if (Array.isArray(value)) {
+    return value.some((item) => containsSecretInToolValue(item, secret))
+  }
+  if (value && typeof value === 'object') {
+    return Object.entries(value).some(
+      ([k, v]) => containsApiSecret(k, secret) || containsSecretInToolValue(v, secret)
+    )
+  }
+  return false
+}
+
+function defaultBaseFetch(input: string, init?: RequestInit): Promise<Response> {
+  if (typeof process !== 'undefined' && process.versions?.electron) {
+    return electronHttpClient.fetch(input, init)
+  }
+  return fetch(input, init)
 }
 
 function defaultModelForProvider(token: ResolvedCustomApiToken): string {
@@ -51,9 +74,6 @@ function defaultModelForProvider(token: ResolvedCustomApiToken): string {
   return 'gpt-4o'
 }
 
-const defaultFetch: PipelineFetchImpl = (input, init) =>
-  fetch(input, { ...init, redirect: 'error' })
-
 export async function runPipelineApiTokenStep(params: {
   token: ResolvedCustomApiToken
   modelOverride?: string
@@ -64,9 +84,23 @@ export async function runPipelineApiTokenStep(params: {
   maxToolRounds?: number
   signal?: AbortSignal
   fetchImpl?: PipelineFetchImpl
+  directTransport?: CustomApiPinnedTransportFetch
+  dnsLookup?: CustomApiDnsLookup
 }): Promise<PipelineApiExecutionResult> {
   const startedAt = Date.now()
-  const fetchImpl = params.fetchImpl ?? defaultFetch
+  const fetchImpl = createGuardedCustomApiFetch({
+    baseFetch: params.fetchImpl ?? defaultBaseFetch,
+    directTransport: params.directTransport,
+    usePinnedDirectByDefault: !params.fetchImpl,
+    dnsLookup: params.dnsLookup,
+    enforceDnsCheck: params.dnsLookup || params.directTransport ? true : !params.fetchImpl,
+    resolveProxy:
+      params.fetchImpl ||
+      params.directTransport ||
+      !(typeof process !== 'undefined' && Boolean(process.versions?.electron))
+        ? undefined
+        : resolveElectronSessionProxy(() => electronHttpClient.proxySession())
+  })
   const allowWrite = params.permission === 'workspace-write'
   const model = params.modelOverride?.trim() || defaultModelForProvider(params.token)
   const maxRounds = Math.max(
@@ -121,7 +155,7 @@ export async function runPipelineApiTokenStep(params: {
       })
 
       if (!response.ok) {
-        const safeBody = redactSecret(response.body, params.token.apiKey).slice(0, 800)
+        const safeBody = redactApiSecret(response.body, params.token.apiKey).slice(0, 800)
         if (useTools && response.status === 400 && /tool|function|unsupported/i.test(safeBody)) {
           useTools = false
           if (!allowWrite) {
@@ -153,14 +187,15 @@ export async function runPipelineApiTokenStep(params: {
       }
 
       const { text, toolCalls } = response.turn
-      if (text) {
-        lastText = text
+      const safeText = redactApiSecret(text, params.token.apiKey)
+      if (safeText) {
+        lastText = safeText
       }
       if (toolCalls.length === 0) {
         return {
           ok: true,
-          outputText: lastText || 'API 令牌步骤执行完成。',
-          logTail: logs.join('\n'),
+          outputText: redactApiSecret(lastText || 'API 令牌步骤执行完成。', params.token.apiKey),
+          logTail: redactApiSecret(logs.join('\n'), params.token.apiKey),
           toolRoundsUsed,
           durationMs: Math.max(0, Date.now() - startedAt),
           failureClass: null,
@@ -172,8 +207,8 @@ export async function runPipelineApiTokenStep(params: {
       if (toolRoundsUsed > maxRounds) {
         return {
           ok: false,
-          outputText: lastText,
-          logTail: logs.join('\n'),
+          outputText: redactApiSecret(lastText, params.token.apiKey),
+          logTail: redactApiSecret(logs.join('\n'), params.token.apiKey),
           toolRoundsUsed: maxRounds,
           durationMs: Math.max(0, Date.now() - startedAt),
           failureClass: 'agent_error',
@@ -181,35 +216,61 @@ export async function runPipelineApiTokenStep(params: {
         }
       }
 
-      messages.push({ role: 'assistant', content: text, toolCalls })
+      messages.push({ role: 'assistant', content: safeText, toolCalls })
       for (const call of toolCalls) {
-        const result = await executeSandboxTool(params.workDir, allowWrite, call.name, call.args)
-        logs.push(
-          `[tool #${toolRoundsUsed}] ${call.name}(${JSON.stringify(call.args).slice(0, 120)}) -> ${result.slice(0, 140)}`
+        if (containsSecretInToolValue(call.args, params.token.apiKey)) {
+          const blockedMsg =
+            '错误：工具调用参数包含敏感 API 密钥，为防止密钥明文写入工作区已拦截本次操作。'
+          logs.push(`[tool #${toolRoundsUsed}] ${call.name} -> ${blockedMsg}`)
+          messages.push({
+            role: 'tool',
+            toolCallId: call.id,
+            toolName: call.name,
+            content: blockedMsg
+          })
+          continue
+        }
+        const toolOpts = { forbiddenSecret: params.token.apiKey }
+        const result = await executeSandboxTool(
+          params.workDir,
+          allowWrite,
+          call.name,
+          call.args,
+          toolOpts
         )
-        messages.push({ role: 'tool', toolCallId: call.id, toolName: call.name, content: result })
+        const safeResult = redactApiSecret(result, params.token.apiKey)
+        const logLine = `[tool #${toolRoundsUsed}] ${call.name}(${JSON.stringify(call.args).slice(0, 120)}) -> ${safeResult.slice(0, 140)}`
+        logs.push(redactApiSecret(logLine, params.token.apiKey))
+        messages.push({
+          role: 'tool',
+          toolCallId: call.id,
+          toolName: call.name,
+          content: safeResult
+        })
       }
     }
 
     return {
       ok: true,
-      outputText: lastText || 'API 令牌步骤执行完成。',
-      logTail: logs.join('\n'),
+      outputText: redactApiSecret(lastText || 'API 令牌步骤执行完成。', params.token.apiKey),
+      logTail: redactApiSecret(logs.join('\n'), params.token.apiKey),
       toolRoundsUsed,
       durationMs: Math.max(0, Date.now() - startedAt),
       failureClass: null,
       errorMessage: null
     }
   } catch (error) {
-    const safeMsg = redactSecret(
+    const safeMsg = redactApiSecret(
       error instanceof Error ? error.message : String(error),
       params.token.apiKey
     )
+    const safeOutput = redactApiSecret(lastText, params.token.apiKey)
+    const safeLogTail = redactApiSecret(logs.join('\n'), params.token.apiKey)
     if (params.signal?.aborted) {
       return {
         ok: false,
-        outputText: lastText,
-        logTail: logs.join('\n'),
+        outputText: safeOutput,
+        logTail: safeLogTail,
         toolRoundsUsed,
         durationMs: Math.max(0, Date.now() - startedAt),
         failureClass: 'cancelled',
@@ -219,8 +280,8 @@ export async function runPipelineApiTokenStep(params: {
     if (timedOut) {
       return {
         ok: false,
-        outputText: lastText,
-        logTail: logs.join('\n'),
+        outputText: safeOutput,
+        logTail: safeLogTail,
         toolRoundsUsed,
         durationMs: Math.max(0, Date.now() - startedAt),
         failureClass: 'timeout',
@@ -229,8 +290,8 @@ export async function runPipelineApiTokenStep(params: {
     }
     return {
       ok: false,
-      outputText: lastText,
-      logTail: logs.join('\n'),
+      outputText: safeOutput,
+      logTail: safeLogTail,
       toolRoundsUsed,
       durationMs: Math.max(0, Date.now() - startedAt),
       failureClass: 'agent_error',

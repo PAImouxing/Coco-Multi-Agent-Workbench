@@ -6,7 +6,11 @@ import {
 } from '../../../../shared/task-center/task-center-derivation'
 import { useAppStore } from '@/store/index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getAllCocoAgents, useCocoCodexShellStore } from './coco-codex-shell-store'
+import {
+  buildBuiltinCocoAgentEntry,
+  listSupportedBuiltinTuiAgents,
+  useCocoCodexShellStore
+} from './coco-codex-shell-store'
 import { buildSameProjectLinkCandidates } from './coco-task-center-context'
 import {
   CocoTaskCenterDetailDrawer,
@@ -61,8 +65,8 @@ export function CocoTaskCenterView(props: {
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
 
   const agentMap = useMemo(() => {
-    const all = getAllCocoAgents(customAgents)
-    return new Map(all.map((a) => [a.id, a]))
+    const builtins = listSupportedBuiltinTuiAgents().map((id) => buildBuiltinCocoAgentEntry(id))
+    return new Map([...builtins, ...customAgents].map((a) => [a.id, a]))
   }, [customAgents])
 
   const linkedSessionIds = useMemo(() => {

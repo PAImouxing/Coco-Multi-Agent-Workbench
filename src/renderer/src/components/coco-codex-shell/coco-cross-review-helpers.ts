@@ -139,12 +139,18 @@ export function usePipelineReviewerCatalog(customAgents: readonly CocoAgentEntry
   const [loaded, setLoaded] = useState(false)
   const hints = useMemo(
     () =>
-      customAgents.map((item) => ({
-        id: item.id,
-        name: item.name,
-        kind: item.kind,
-        commandOrUrl: item.commandOrUrl
-      })),
+      customAgents.flatMap((item) =>
+        item.kind === 'cli' || item.kind === 'web'
+          ? [
+              {
+                id: item.id,
+                name: item.name,
+                kind: item.kind,
+                commandOrUrl: item.commandOrUrl
+              }
+            ]
+          : []
+      ),
     [customAgents]
   )
   const refresh = useCallback(async () => {

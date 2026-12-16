@@ -13,7 +13,7 @@ export type UseCocoSidebarSelectionParams = {
   vaultSessions: readonly AiVaultSession[]
   activeSessionId: string | null
   agentMap: ReadonlyMap<string, CocoAgentEntry>
-  fallbackAgent: CocoAgentEntry
+  fallbackAgent: CocoAgentEntry | null
   repoMenuOpen: boolean
   hasExternalModalOpen: boolean
   menuRef: React.RefObject<HTMLDivElement | null>

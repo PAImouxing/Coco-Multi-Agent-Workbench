@@ -7,6 +7,7 @@ import {
 import type { StructuredAgentContextUsage } from '../../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import type { AgentSessionConversationCommand } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { StructuredAgentSessionCommandOutcome } from '../../../../shared/agent-session/view/structured-agent-session-composer'
+import type { SessionOptionDescriptor } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { NativeChatEmbeddedHostOptions } from './native-chat-view-types'
 
 function extractMessageText(message: NativeChatMessage): string {
@@ -45,7 +46,8 @@ export function useNativeChatEmbeddedBridge(
     isWorking: boolean
     messages?: readonly NativeChatMessage[]
     contextUsage: StructuredAgentContextUsage | null
-    setStructuredOption: (id: string, value: string) => Promise<boolean>
+    optionSnapshot?: readonly SessionOptionDescriptor[]
+    setStructuredOption: (id: string, value: string | boolean) => Promise<boolean>
   },
   transport: {
     send: (text: string, attachments: []) => boolean | 'queued' | Promise<boolean>
@@ -58,6 +60,7 @@ export function useNativeChatEmbeddedBridge(
 ): void {
   const onBridgeChange = props.embeddedHost?.onBridgeChange
   const onAssistantTurnCompleted = props.embeddedHost?.onAssistantTurnCompleted
+  const onTurnEnded = props.embeddedHost?.onTurnEnded
   const messagesRef = useRef<readonly NativeChatMessage[]>(controller.messages ?? [])
   messagesRef.current = controller.messages ?? []
   const getPrecedingUserPrompt = useCallback(
@@ -69,7 +72,12 @@ export function useNativeChatEmbeddedBridge(
   useEffect(() => {
     const wasWorking = wasWorkingRef.current
     wasWorkingRef.current = controller.isWorking
-    if (!wasWorking || controller.isWorking || !onAssistantTurnCompleted) {
+    if (!wasWorking || controller.isWorking) {
+      return
+    }
+    // Always fire onTurnEnded even for tool-only, cancelled, failed, or textless turns.
+    onTurnEnded?.()
+    if (!onAssistantTurnCompleted) {
       return
     }
     const latestAssistant = messagesRef.current
@@ -85,7 +93,7 @@ export function useNativeChatEmbeddedBridge(
       userPrompt: findPrecedingUserPrompt(messagesRef.current, latestAssistant.id),
       authorModel: latestAssistant.model
     })
-  }, [controller.isWorking, controller.messages, onAssistantTurnCompleted])
+  }, [controller.isWorking, controller.messages, onAssistantTurnCompleted, onTurnEnded])
   const contextUsage = useMemo(
     () => (controller.contextUsage ? summarizeContextUsage(controller.contextUsage) : null),
     [controller.contextUsage]
@@ -114,6 +122,7 @@ export function useNativeChatEmbeddedBridge(
       canCompact,
       sendBlockedReason: transport.sendBlockedReason ?? null,
       contextUsage,
+      optionSnapshot: controller.optionSnapshot,
       send: sendText,
       stop: () => onStop?.(),
       compact,
@@ -125,6 +134,7 @@ export function useNativeChatEmbeddedBridge(
     props.tabId,
     props.sessionId,
     controller.isWorking,
+    controller.optionSnapshot,
     controller.setStructuredOption,
     onStop,
     canSend,

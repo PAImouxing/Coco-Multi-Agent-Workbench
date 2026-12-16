@@ -1,13 +1,11 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { readHostStructuredAgentsForRuntime } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { useAppStore } from '@/store/index'
-import {
-  collectDetectedCocoAgents,
-  getAllCocoAgents,
-  type CocoAgentEntry
-} from './coco-codex-shell-types'
+import { getVisibleCocoAgents } from './coco-agent-catalog'
+import { useCocoApiTokensStore } from './coco-api-tokens-client'
+import type { CocoAgentEntry } from './coco-codex-shell-types'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
 
 const KNOWN_STRUCTURED_CHAT_AGENTS = new Set<TuiAgent>([
@@ -45,7 +43,7 @@ export function isStructuredChatCapableAgent(agent: TuiAgent): boolean {
 }
 
 export function resolveTuiAgentForCocoEntry(agent: CocoAgentEntry): TuiAgent | null {
-  if (agent.kind === 'web') {
+  if (agent.kind === 'web' || agent.kind === 'api') {
     return null
   }
   if (isTuiAgent(agent.id)) {
@@ -64,25 +62,37 @@ export function resolveTuiAgentForCocoEntry(agent: CocoAgentEntry): TuiAgent | n
 /** 主页发消息分流：仅按代理能力决定走原生聊天、真 PTY 终端或内置网页，不被 agentDefaultSurface 劫持。 */
 export function resolveCocoPromptDispatchMode(
   agent: CocoAgentEntry
-): 'web' | 'structured-chat' | 'terminal-pty' {
+): 'web' | 'api-direct' | 'structured-chat' | 'terminal-pty' {
   if (agent.kind === 'web') {
     return 'web'
+  }
+  if (agent.kind === 'api') {
+    return 'api-direct'
   }
   const tuiAgent = resolveTuiAgentForCocoEntry(agent)
   return tuiAgent && isStructuredChatCapableAgent(tuiAgent) ? 'structured-chat' : 'terminal-pty'
 }
 
 export function useCocoVisibleAgents(): CocoAgentEntry[] {
+  const addedBuiltinAgentIds = useCocoCodexShellStore((s) => s.addedBuiltinAgentIds)
+  const addedApiTokenIds = useCocoCodexShellStore((s) => s.addedApiTokenIds)
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
-  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
-  const localDetectedAgentIdsByContext = useAppStore((s) => s.localDetectedAgentIdsByContext)
   const disabledTuiAgents = useAppStore((s) => s.settings?.disabledTuiAgents)
-  const detectedAgents = useMemo(
-    () => collectDetectedCocoAgents(detectedAgentIds, localDetectedAgentIdsByContext),
-    [detectedAgentIds, localDetectedAgentIdsByContext]
-  )
+  const apiTokens = useCocoApiTokensStore((s) => s.tokens)
+
+  useEffect(() => {
+    void useCocoApiTokensStore.getState().ensureLoaded()
+  }, [])
+
   return useMemo(
-    () => getAllCocoAgents(customAgents, detectedAgents, disabledTuiAgents),
-    [customAgents, detectedAgents, disabledTuiAgents]
+    () =>
+      getVisibleCocoAgents({
+        addedBuiltinAgentIds,
+        addedApiTokenIds,
+        apiTokens,
+        customAgents,
+        disabledTuiAgents
+      }),
+    [addedBuiltinAgentIds, addedApiTokenIds, apiTokens, customAgents, disabledTuiAgents]
   )
 }

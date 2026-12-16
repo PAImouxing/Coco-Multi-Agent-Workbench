@@ -51,12 +51,14 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
   const actions = {
     ...createEmptyLocalDetectedAgentState(),
 
-    readLocalAgentInventory: (id?: string | null) =>
+    readLocalAgentInventory: (id?: string | null, includeDisabled = false, nativeHost = false) =>
       readLocalAgentInventoryOutcome(
         get(),
         id,
         lifecycle.failedDetectContextKeys,
-        lifecycle.keptThroughFailure
+        lifecycle.keptThroughFailure,
+        includeDisabled,
+        nativeHost
       ),
     ensureNativeDetectedAgents: (): Promise<TuiAgent[]> => {
       nativeInventoryRequested = true

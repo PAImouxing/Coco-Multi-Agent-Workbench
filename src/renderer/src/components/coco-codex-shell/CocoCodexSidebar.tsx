@@ -11,6 +11,8 @@ import {
   appendEmployeeToGroup,
   createGroupAndInitMemory
 } from '@/components/team-preset/teamGroupWorkspaceMutations'
+import { planSidebarTeamCreation } from './coco-agent-migration'
+import { openCocoSettingsByTab } from './coco-api-tokens-client'
 import { useCocoCodexShellStore, type CocoRecentSession } from './coco-codex-shell-store'
 import { useCocoVisibleAgents } from './coco-agent-capability-routing'
 import { filterAvailableVaultSessions } from './coco-vault-session-actions'
@@ -30,32 +32,15 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   const storeSidebarWidth = useCocoCodexShellStore((s) => s.sidebarWidth)
   const sidebarWidth = props.widthOverride ?? storeSidebarWidth
   const activeSection = useCocoCodexShellStore((s) => s.activeSection)
-  const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
   const activeTeamArea = useCocoCodexShellStore((s) => s.activeTeamArea)
-  const setActiveTeamArea = useCocoCodexShellStore((s) => s.setActiveTeamArea)
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
-  const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
-  const removeCustomAgent = useCocoCodexShellStore((s) => s.removeCustomAgent)
   const recentSessions = useCocoCodexShellStore((s) => s.recentSessions)
   const hiddenVaultKeys = useCocoCodexShellStore((s) => s.hiddenVaultKeys)
   const showExternalVaultHistory = useCocoCodexShellStore((s) => s.showExternalVaultHistory)
   const vaultSessions = useCocoCodexShellStore((s) => s.vaultSessions)
   const activeSessionId = useCocoCodexShellStore((s) => s.activeSessionId)
-  const openVaultSession = useCocoCodexShellStore((s) => s.openVaultSession)
-  const archiveVaultSession = useCocoCodexShellStore((s) => s.archiveVaultSession)
-  const hideVaultSessions = useCocoCodexShellStore((s) => s.hideVaultSessions)
-  const setShowExternalVaultHistory = useCocoCodexShellStore((s) => s.setShowExternalVaultHistory)
-  const toggleExternalVaultHistory = useCocoCodexShellStore((s) => s.toggleExternalVaultHistory)
-  const selectSession = useCocoCodexShellStore((s) => s.selectSession)
-  const setActiveDrawer = useCocoCodexShellStore((s) => s.setActiveDrawer)
-  const renameSession = useCocoCodexShellStore((s) => s.renameSession)
-  const archiveSession = useCocoCodexShellStore((s) => s.archiveSession)
-  const restoreSession = useCocoCodexShellStore((s) => s.restoreSession)
-  const deleteSession = useCocoCodexShellStore((s) => s.deleteSession)
-  const removeVaultSessionById = useCocoCodexShellStore((s) => s.removeVaultSessionById)
-  const setCustomAgentModalOpen = useCocoCodexShellStore((s) => s.setCustomAgentModalOpen)
   const selectedTeamMemberId = useCocoCodexShellStore((s) => s.selectedTeamMemberId)
-  const setSelectedTeamMemberId = useCocoCodexShellStore((s) => s.setSelectedTeamMemberId)
+  const shellActions = useCocoCodexShellStore.getState()
   const teamPipelines = useCocoSidebarPipelines(activeSection)
 
   const repos = useAppStore((s) => s.repos)
@@ -127,18 +112,18 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
     vaultSessions,
     activeSessionId,
     agentMap,
-    fallbackAgent: allAgents[0],
+    fallbackAgent: allAgents[0] ?? null,
     repoMenuOpen: false,
     hasExternalModalOpen: Boolean(renameTarget || newTeamModalOpen || addBotTargetGroup),
     menuRef,
     onCloseRepoMenu: closeRepoMenu,
-    archiveVaultSession,
-    hideVaultSessions,
-    setShowExternalVaultHistory,
-    archiveSession,
-    restoreSession,
-    deleteSession,
-    removeVaultSessionById
+    archiveVaultSession: shellActions.archiveVaultSession,
+    hideVaultSessions: shellActions.hideVaultSessions,
+    setShowExternalVaultHistory: shellActions.setShowExternalVaultHistory,
+    archiveSession: shellActions.archiveSession,
+    restoreSession: shellActions.restoreSession,
+    deleteSession: shellActions.deleteSession,
+    removeVaultSessionById: shellActions.removeVaultSessionById
   })
 
   if (sidebarCollapsed) {
@@ -146,7 +131,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   }
 
   const handleActivateSessionRow = (session: CocoRecentSession): void => {
-    selectSession(session.id)
+    shellActions.selectSession(session.id)
     const appState = useAppStore.getState()
     const targetWtId = session.worktreeId ?? activeWorktreeId ?? undefined
     if (session.worktreeId) {
@@ -154,19 +139,19 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
     }
     if (session.nativeTabId && appState.getTab(session.nativeTabId)) {
       appState.activateTab(session.nativeTabId, { worktreeId: targetWtId })
-      setActiveDrawer(null)
+      shellActions.setActiveDrawer(null)
       return
     }
     if (session.ptyTabId) {
       appState.setActiveTab(session.ptyTabId)
     }
-    setActiveDrawer(null)
+    shellActions.setActiveDrawer(null)
   }
 
   const handleSelectWorktree = (worktreeId: string): void => {
     setActiveWorktree(worktreeId)
     setActiveView('terminal')
-    setActiveSection('chat')
+    shellActions.setActiveSection('chat')
   }
 
   const ensureExitHealth = (): void => {
@@ -181,12 +166,12 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   }
 
   const selectTeamTarget = (groupId: string, memberId: string | null): void => {
-    setSelectedTeamMemberId(memberId)
+    shellActions.setSelectedTeamMemberId(memberId)
     if (teamWorkspace.activeGroupId !== groupId) {
       void updateSettings({ multiModelTeamWorkspace: { ...teamWorkspace, activeGroupId: groupId } })
     }
     if (activeSection !== 'team') {
-      setActiveSection('team')
+      shellActions.setActiveSection('team')
     }
   }
 
@@ -199,12 +184,12 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
         onSelectSection={(section, teamArea) => {
           ensureExitHealth()
           if (section === 'chat') {
-            setActiveDrawer(null)
+            shellActions.setActiveDrawer(null)
           }
           if (teamArea) {
-            setActiveTeamArea(teamArea)
+            shellActions.setActiveTeamArea(teamArea)
           }
-          setActiveSection(section)
+          shellActions.setActiveSection(section)
         }}
       />
 
@@ -214,12 +199,29 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
             <CocoSidebarAgentList
               allAgents={allAgents}
               activeAgentId={activeAgentId}
-              onOpenCustomAgent={() => setCustomAgentModalOpen(true)}
+              onOpenCustomAgent={() => shellActions.openAddAgentModal('builtin')}
+              onOpenDetectModal={() => shellActions.setOnboardingDetectModalOpen(true)}
               onSelectAgent={(agentId) => {
-                setActiveDrawer(null)
-                setActiveAgentId(agentId)
+                shellActions.setActiveDrawer(null)
+                shellActions.setActiveAgentId(agentId)
               }}
-              onRemoveCustomAgent={removeCustomAgent}
+              onRemoveAgent={(agentId) => {
+                const target = agentMap.get(agentId)
+                shellActions.removeAgent(
+                  agentId,
+                  allAgents.map((item) => item.id)
+                )
+                if (!target) {
+                  return
+                }
+                toast.info(
+                  target.kind === 'api'
+                    ? `已从侧栏移除「${target.name}」（加密密钥仍保存在设置中，随时可重新添加）`
+                    : target.builtIn
+                      ? `已从侧栏移除「${target.name}」（不卸载本机工具，随时可重新添加）`
+                      : `已删除自定义代理「${target.name}」`
+                )
+              }}
             />
 
             <CocoSidebarRecentSection
@@ -230,16 +232,16 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
               activeSessionId={activeSessionId}
               selectedIds={sel.recentSelectedSet}
               agentMap={agentMap}
-              fallbackAgent={allAgents[0]}
+              fallbackAgent={allAgents[0] ?? null}
               onRowClick={sel.handleRecentRowClick}
               onActivateSession={handleActivateSessionRow}
-              onOpenVaultSession={openVaultSession}
+              onOpenVaultSession={shellActions.openVaultSession}
               onToggleExternalVaultHistory={() => {
                 const next = !showExternalVaultHistory
                 if (!next && sel.selectionScope === 'recent') {
                   sel.clearSelection()
                 }
-                toggleExternalVaultHistory()
+                shellActions.toggleExternalVaultHistory()
                 sel.showFeedback(
                   next
                     ? '已按需展开本机外部历史（删除默认仅从 Coco 移除）'
@@ -259,26 +261,25 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
               showArchived={showArchived}
               selectedIds={sel.archivedSelectedSet}
               agentMap={agentMap}
-              fallbackAgent={allAgents[0]}
-              onToggleShow={() => {
+              fallbackAgent={allAgents[0] ?? null}
+              onToggleShow={() =>
                 setShowArchived((v) => {
-                  const next = !v
-                  if (!next && sel.selectionScope === 'archived') {
+                  if (v && sel.selectionScope === 'archived') {
                     sel.clearSelection()
                   }
-                  return next
+                  return !v
                 })
-              }}
+              }
               onRowClick={sel.handleArchivedRowClick}
               onDeleteSelected={() => sel.handleDeleteSelected('archived')}
               onClearSelection={sel.clearSelection}
               onRestore={(id) => {
-                restoreSession(id)
+                shellActions.restoreSession(id)
                 const found = archivedSessions.find((item) => item.id === id)
                 const appState = useAppStore.getState()
                 if (found?.nativeTabId && appState.getTab(found.nativeTabId)) {
                   appState.activateTab(found.nativeTabId, { worktreeId: found.worktreeId })
-                  setActiveDrawer(null)
+                  shellActions.setActiveDrawer(null)
                 } else if (found?.ptyTabId) {
                   appState.setActiveTab(found.ptyTabId)
                 }
@@ -336,20 +337,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
         {activeSection === 'customize' ? <CocoSidebarCustomizeSection /> : null}
       </div>
 
-      <CocoSidebarOrcaFooter
-        activeSection={activeSection}
-        onOpenSettings={(tab) => {
-          ensureExitHealth()
-          const store = useAppStore.getState()
-          if (tab === 'agents') {
-            store.openSettingsTarget({ pane: 'agents', repoId: null })
-          } else if (tab === 'mcp') {
-            store.openSettingsTarget({ pane: 'mcp-servers', repoId: null })
-          } else {
-            store.openSettingsPage()
-          }
-        }}
-      />
+      <CocoSidebarOrcaFooter activeSection={activeSection} onOpenSettings={openCocoSettingsByTab} />
 
       {addBotTargetGroup ? (
         <CocoAddTeamBotModal
@@ -391,21 +379,25 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
         onForceRemoveFromCoco={sel.handleForceRemoveFromCoco}
         onSwitchDeleteToArchive={sel.switchDeleteToArchive}
         onCancelRename={() => setRenameTarget(null)}
-        onConfirmRename={renameSession}
+        onConfirmRename={shellActions.renameSession}
         onCancelNewTeam={() => setNewTeamModalOpen(false)}
         onConfirmNewTeam={(name) => {
+          const plan = planSidebarTeamCreation({
+            visibleAgents: allAgents,
+            ...useAppStore.getState()
+          })
+          if (!plan.ok) {
+            setNewTeamModalOpen(false)
+            if (plan.shouldOpenDetectModal) {
+              shellActions.setOnboardingDetectModalOpen(true)
+            }
+            toast.info(plan.notice)
+            return
+          }
           void createGroupAndInitMemory(
             teamWorkspace,
-            {
-              name,
-              commanderAgent: 'claude',
-              advisorAgent: 'antigravity',
-              executorAgent: 'codex',
-              projectDir: activeRepo?.path ?? null
-            },
-            async (nextWs) => {
-              await updateSettings({ multiModelTeamWorkspace: nextWs })
-            }
+            { name, ...plan.roles, projectDir: activeRepo?.path ?? null },
+            (ws) => updateSettings({ multiModelTeamWorkspace: ws })
           )
         }}
       />

@@ -27,6 +27,7 @@ import { AcpSessionRuntime } from '../protocol/acp-session-runtime'
 import { redactString, redactTextTail } from '../../../shared/observability/redactor'
 import type { AcpSessionRuntimeOptions } from '../protocol/acp-session-runtime-options'
 import { keptAcpSession, type AcpKeptSession, type AcpRelayedProcess } from './acp-kept-session'
+import { waitForAcpChildSpawned, waitForAcpStderrDrain } from './acp-agent-connection-helpers'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
 
 export type AcpSignInWatch = {
@@ -78,6 +79,7 @@ export class AcpAgentConnection extends AcpSessionRuntime {
   private readonly relayTurns: AcpRelayedProcess['turns'] | undefined
   private readonly lifecycle: AcpConnectionLifecycle
   private readonly diagnoseLifecycle: (message: string) => void
+  private readonly activeOptions: AcpAgentConnectionOptions
   readonly spawned: Promise<void>
 
   /** Any session the agent reports on this connection, including a subagent's child session. */
@@ -91,13 +93,14 @@ export class AcpAgentConnection extends AcpSessionRuntime {
   ) {
     // Invalid limits must fail before spawning an unowned child.
     const peer = resolveAcpPeerOptions({ ...options.peer, closeOnInputEnd: false })
-    const { signIn } = options
+    const activeOptions: AcpAgentConnectionOptions = { ...options }
     const lifecycle: AcpConnectionLifecycle = { closing: false }
     let answerAuth = (_signedIn: boolean): void => {}
     let signedOut = (): void => {}
     let unreadable = (): void => {}
     // Never retain sign-in links in diagnostics.
     const signInLine = (line: string, source: 'stdout' | 'stderr', cut = false): boolean => {
+      const signIn = activeOptions.signIn
       const link = signIn?.read(line, source)
       if (link === undefined) {
         return false
@@ -119,7 +122,7 @@ export class AcpAgentConnection extends AcpSessionRuntime {
         spawnImpl,
         site: 'acp-agent-teardown',
         ...(options.onOutput ? { onOutput: options.onOutput } : {}),
-        ...(signIn
+        ...(activeOptions.signIn
           ? {
               onStderrLine: (line: string, cut: boolean) => signInLine(line, 'stderr', cut),
               stderrLineMaxChars: SIGN_IN_LINE_MAX_CHARS
@@ -128,7 +131,7 @@ export class AcpAgentConnection extends AcpSessionRuntime {
       })
     const diagnose = (message: string): void => {
       try {
-        options.onDiagnostic?.(message)
+        activeOptions.onDiagnostic?.(message)
       } catch {
         /* Diagnostics cannot interrupt cleanup. */
       }
@@ -165,12 +168,12 @@ export class AcpAgentConnection extends AcpSessionRuntime {
           },
           (failure: unknown) => diagnose(`ACP agent cleanup failed: ${String(failure)}`)
         )
-        options.onClose?.(error)
+        activeOptions.onClose?.(error)
       }
     })
     answerAuth = (signedIn) => {
       if (!lifecycle.closing && !this.closed) {
-        signIn?.answered?.(signedIn)
+        activeOptions.signIn?.answered?.(signedIn)
       }
     }
     this.managed = managed
@@ -178,20 +181,9 @@ export class AcpAgentConnection extends AcpSessionRuntime {
     this.relayTurns = options.relayed?.turns
     this.lifecycle = lifecycle
     this.diagnoseLifecycle = diagnose
+    this.activeOptions = activeOptions
     const { child } = managed
-    this.spawned = new Promise((resolve) => {
-      if (child.pid !== undefined) {
-        resolve()
-        return
-      }
-      const done = (): void => {
-        child.removeListener('spawn', done)
-        child.removeListener('error', done)
-        resolve()
-      }
-      child.once('spawn', done)
-      child.once('error', done)
-    })
+    this.spawned = waitForAcpChildSpawned(child)
     child.on('error', (error) => {
       lifecycle.processError ??= error
       super.close(error)
@@ -221,7 +213,7 @@ export class AcpAgentConnection extends AcpSessionRuntime {
         withLostProviderOutcome(error, exit)
         super.close(error)
         try {
-          options.onExit?.(error, { expected, exit })
+          activeOptions.onExit?.(error, { expected, exit })
         } catch (failure) {
           diagnose(`ACP exit listener failed: ${String(failure)}`)
         }
@@ -238,6 +230,17 @@ export class AcpAgentConnection extends AcpSessionRuntime {
 
   override initialize(): Promise<InitializeResponse> {
     return this.kept?.initialize() ?? super.initialize()
+  }
+
+  /** Transfers a pre-initialized standby ACP connection to a real chat session exclusively. */
+  adoptStandbyOptions(nextOptions: AcpAgentConnectionOptions): void {
+    Object.assign(this.activeOptions, nextOptions)
+    this.adoptRuntimeOptions({
+      onRequest: nextOptions.onRequest,
+      onPermission: nextOptions.onPermission,
+      onExtensionNotification: nextOptions.onExtensionNotification,
+      onDiagnostic: nextOptions.onDiagnostic
+    })
   }
 
   protected override call<T>(
@@ -295,20 +298,8 @@ export class AcpAgentConnection extends AcpSessionRuntime {
 
   /** The stderr tail once an exited process's stderr ends, bounded for a descendant holding it. */
   async stderrTailAfterExit(): Promise<string> {
-    const stderr = this.managed.child.stderr
-    if (this.exited && !stderr.readableEnded && !stderr.destroyed) {
-      await new Promise<void>((resolve) => {
-        const finish = (): void => {
-          clearTimeout(timer)
-          stderr.removeListener('end', finish)
-          stderr.removeListener('close', finish)
-          resolve()
-        }
-        const timer = setTimeout(finish, PROVIDER_EXIT_OUTPUT_DRAIN_MS)
-        timer.unref?.()
-        stderr.once('end', finish)
-        stderr.once('close', finish)
-      })
+    if (this.exited) {
+      await waitForAcpStderrDrain(this.managed.child.stderr)
     }
     return this.stderrTail()
   }

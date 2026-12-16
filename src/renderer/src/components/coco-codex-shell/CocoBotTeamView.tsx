@@ -6,7 +6,7 @@ import {
   createStepsFromTemplate
 } from '../../../../shared/pipelines/pipeline-templates'
 import type { TimelineNode } from '../../../../shared/timeline'
-import { useCocoCodexShellStore } from './coco-codex-shell-store'
+import { openCocoAgentSettings } from './coco-api-tokens-client'
 import { createAppendedPipelineStep } from './coco-bot-team-helper'
 import { CocoBotTeamAddStepBar, CocoBotTeamPreflightBar } from './CocoBotTeamAddStepBar'
 import { CocoBotTeamDeliveryPanel } from './CocoBotTeamDeliveryPanel'
@@ -30,8 +30,6 @@ import { useCocoBotTeam } from './use-coco-bot-team'
 
 export function CocoBotTeamView(): React.JSX.Element {
   const bt = useCocoBotTeam()
-  const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
-  const setActiveSettingsTab = useCocoCodexShellStore((s) => s.setActiveSettingsTab)
   const [activeTab, setActiveTab] = useState<'builder' | 'runs'>('builder')
   const [inspectorTab, setInspectorTab] = useState<PipelineInspectorTabKey>('timeline')
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -150,8 +148,7 @@ export function CocoBotTeamView(): React.JSX.Element {
             {totalUsableModels === 0 ? (
               <CocoBotTeamZeroModelState
                 onOpenApiTokens={() => {
-                  setActiveSettingsTab('agents')
-                  setActiveSection('settings')
+                  openCocoAgentSettings()
                 }}
                 onOpenHealth={() => useAppStore.getState().openHealthPage()}
                 onRefresh={() => void bt.refreshCatalog()}

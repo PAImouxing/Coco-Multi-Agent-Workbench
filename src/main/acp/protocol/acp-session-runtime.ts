@@ -64,16 +64,21 @@ export class AcpSessionRuntime {
       {
         onRequest: (method, params, context) => this.handleRequest(method, params, context),
         onNotification: (method, params) => this.handleNotification(method, params),
-        onDiagnostic: options.onDiagnostic,
+        onDiagnostic: (message) => this.diagnose(message),
         onClose: (error) => {
           this.prompts.close(error)
-          options.onClose?.(error)
+          this.options.onClose?.(error)
         },
         ...(options.onOutputEnd ? { onOutputEnd: options.onOutputEnd } : {}),
-        onOtherLine: options.onOtherLine
+        onOtherLine: (line, cut) => this.options.onOtherLine?.(line, cut)
       },
       options.peer
     )
+  }
+
+  /** Rebinds live session callbacks when a pre-initialized standby connection is taken over. */
+  protected adoptRuntimeOptions(patch: Partial<AcpSessionRuntimeOptions>): void {
+    Object.assign(this.options, patch)
   }
 
   get closed(): boolean {

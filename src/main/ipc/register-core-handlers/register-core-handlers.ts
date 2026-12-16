@@ -30,6 +30,7 @@ import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings/settings'
 import { registerCustomApiTokenHandlers } from '../api-tokens/custom-api-tokens-handlers'
 import { registerBotPipelineHandlers } from '../pipelines/pipeline-handlers'
+import { disposeAllStandbyPrewarm } from '../../runtime/agent-session/prewarm/structured-agent-standby-prewarm'
 import { installFloatingWorkspaceKeybindingSync } from '../../keybindings/floating-workspace-keybinding-sync'
 import {
   registerLazySkillDeleteIpcHandlers,
@@ -127,7 +128,14 @@ export async function registerCoreHandlers(
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
     registerCustomApiTokenHandlers()
-    registerBotPipelineHandlers()
+    registerBotPipelineHandlers({
+      getSettings: () => store.getSettings(),
+      resolveAccountHome: (agent) => runtime.resolveStructuredAgentAccountHome(agent, 'catalog'),
+      getModelCatalog: () => runtime.structuredAgentModelCatalog()
+    })
+    app.once('will-quit', () => {
+      void disposeAllStandbyPrewarm()
+    })
     registerLazySkillsHandlers(store, runtime)
     registerLazySkillDeleteIpcHandlers(store, runtime)
     if (automations) {

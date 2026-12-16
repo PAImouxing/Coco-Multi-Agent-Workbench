@@ -5,6 +5,7 @@ import type {
   CrossModelReviewGuardMode,
   CrossModelReviewRecord
 } from '../../../../shared/pipelines/cross-model-review-types'
+import { openCocoAgentSettings } from './coco-api-tokens-client'
 import { formatGuardModeToast } from './coco-cross-review-helpers'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
 
@@ -15,8 +16,6 @@ export function useReviewActions(
 ) {
   const setGuardMode = useCocoCodexShellStore((s) => s.setCrossReviewGuardMode)
   const setPendingComposerDraft = useCocoCodexShellStore((s) => s.setPendingComposerDraft)
-  const setActiveSection = useCocoCodexShellStore((s) => s.setActiveSection)
-  const setActiveSettingsTab = useCocoCodexShellStore((s) => s.setActiveSettingsTab)
   const applyDraftToComposer = useCallback(() => {
     if (activeRecord && isHere()) {
       setPendingComposerDraft(buildCrossModelRepairDraft(activeRecord), scope)
@@ -37,9 +36,8 @@ export function useReviewActions(
   }, [activeRecord])
 
   const openModelSettings = useCallback(() => {
-    setActiveSection('settings')
-    setActiveSettingsTab('agents')
-  }, [setActiveSection, setActiveSettingsTab])
+    openCocoAgentSettings()
+  }, [])
 
   const updateGuardMode = useCallback(
     (mode: CrossModelReviewGuardMode) => {

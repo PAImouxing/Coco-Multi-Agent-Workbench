@@ -58,11 +58,14 @@ export function codexConnectionOpener(
   if (launch.appBoundGrants) {
     traceRelayFallback('its tools are bound to this app')
   }
-  const own = spawnRelayedCodexAppServerConnection({
-    chatKey: sessionId,
-    ...(launch.appBoundGrants ? { only: 'reattach' as const } : {}),
-    toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
-  })
+  const own = spawnRelayedCodexAppServerConnection(
+    {
+      chatKey: sessionId,
+      ...(launch.appBoundGrants ? { only: 'reattach' as const } : {}),
+      toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
+    },
+    { signal: startup.signal, allowStandby: !launch.appBoundGrants }
+  )
   // A run kept on a shared server is reattached there whatever the setting says now.
   const pooledRun = platform !== 'win32' && codexPooledRunOf(sessionId) !== null
   // A chat's own app-server runs under the terminal daemon where it can, so it survives a restart.
@@ -109,7 +112,10 @@ export function codexConnectionOpener(
         if (error instanceof CodexSharedServerUncontainedError && !stopped) {
           // The chat's own server from here: recovery may signal it.
           sharedOpeners.delete(open)
-          return spawnCodexAppServerConnection(connectionLaunch, handlers)
+          return spawnCodexAppServerConnection(connectionLaunch, handlers, undefined, {
+            signal: startup.signal,
+            allowStandby: !launch.appBoundGrants
+          })
         }
         throw error
       })

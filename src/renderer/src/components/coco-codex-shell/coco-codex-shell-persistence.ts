@@ -1,10 +1,12 @@
+import { DEFAULT_MODEL_SENTINEL, sanitizeAddedApiTokenIds } from './coco-agent-catalog'
+import { resolveOnboardingMigrationSlice } from './coco-agent-migration'
 import {
   clampCocoSidebarWidth,
-  DEFAULT_MODEL_SENTINEL,
   DEFAULT_SIDEBAR_WIDTH,
+  normalizeCocoThinkingLevel,
   type CocoAgentEntry,
-  type CocoAgentKind,
   type CocoCodexShellState,
+  type CocoCustomAgentEntry,
   type PersistedShellState
 } from './coco-codex-shell-types'
 import {
@@ -15,7 +17,7 @@ import {
 
 const STORAGE_KEY = 'coco-codex-shell-v2'
 
-function sanitizeCustomAgent(raw: unknown): CocoAgentEntry | null {
+function sanitizeCustomAgent(raw: unknown): CocoCustomAgentEntry | null {
   if (!raw || typeof raw !== 'object') {
     return null
   }
@@ -26,7 +28,7 @@ function sanitizeCustomAgent(raw: unknown): CocoAgentEntry | null {
     return null
   }
   const rawKind = entry.get('kind')
-  const kind: CocoAgentKind = rawKind === 'web' ? 'web' : 'cli'
+  const kind: 'cli' | 'web' = rawKind === 'web' ? 'web' : 'cli'
   const commandOrUrl =
     typeof entry.get('commandOrUrl') === 'string' ? String(entry.get('commandOrUrl')).trim() : ''
   const badgeText =
@@ -43,11 +45,25 @@ function sanitizeCustomAgent(raw: unknown): CocoAgentEntry | null {
   }
 }
 
-export function sanitizePersistedCustomAgents(raw: unknown): CocoAgentEntry[] {
+export function sanitizePersistedCustomAgents(raw: unknown): CocoCustomAgentEntry[] {
   if (!Array.isArray(raw)) {
     return []
   }
-  return raw.map(sanitizeCustomAgent).filter((item): item is CocoAgentEntry => item !== null)
+  return raw.map(sanitizeCustomAgent).filter((item): item is CocoCustomAgentEntry => item !== null)
+}
+
+export function sanitizePersistedFastModeByAgent(raw: unknown): Record<string, boolean> {
+  if (!raw || typeof raw !== 'object') {
+    return {}
+  }
+  const out: Record<string, boolean> = {}
+  for (const [key, value] of Object.entries(raw)) {
+    const cleanKey = key.trim()
+    if (cleanKey && value === true) {
+      out[cleanKey] = true
+    }
+  }
+  return out
 }
 
 export function sanitizePersistedHiddenVaultKeys(raw: unknown): string[] {
@@ -122,6 +138,10 @@ export function persistShellSnapshot(state: CocoCodexShellState): void {
     sidebarCollapsed: state.sidebarCollapsed,
     sidebarWidth: state.sidebarWidth,
     activeAgentId: state.activeAgentId,
+    addedBuiltinAgentIds: state.addedBuiltinAgentIds,
+    addedApiTokenIds: state.addedApiTokenIds,
+    onboardingAgentDetectDone: state.onboardingAgentDetectDone,
+    ...(state.pendingLegacyDetectedSync ? { pendingLegacyDetectedSync: true } : {}),
     customAgents: state.customAgents,
     recentSessions: state.recentSessions,
     hiddenVaultKeys: state.hiddenVaultKeys,
@@ -129,6 +149,7 @@ export function persistShellSnapshot(state: CocoCodexShellState): void {
     activeSessionId: state.activeSessionId,
     messagesBySession: state.messagesBySession,
     selectedModelByAgent: state.selectedModelByAgent,
+    fastModeByAgent: state.fastModeByAgent,
     thinkingLevel: state.thinkingLevel,
     permissionMode: state.permissionMode,
     crossReviewGuardMode: state.crossReviewGuardMode
@@ -171,8 +192,7 @@ export function formatCocoProjectDisplayName(name: string | null | undefined): s
   return clean
 }
 
-export function loadInitialShellSlice() {
-  const persisted = typeof window !== 'undefined' ? readPersistedState() : {}
+export function resolveInitialShellSliceFromPersisted(persisted: Partial<PersistedShellState>) {
   const rawInitialMessages =
     persisted.messagesBySession && typeof persisted.messagesBySession === 'object'
       ? persisted.messagesBySession
@@ -192,10 +212,10 @@ export function loadInitialShellSlice() {
     persisted.selectedModelByAgent && typeof persisted.selectedModelByAgent === 'object'
       ? persisted.selectedModelByAgent
       : {}
-  const thinkingLevel: CocoCodexShellState['thinkingLevel'] =
-    persisted.thinkingLevel === '低' || persisted.thinkingLevel === '高'
-      ? persisted.thinkingLevel
-      : '中'
+  const fastModeByAgent = sanitizePersistedFastModeByAgent(persisted.fastModeByAgent)
+  const thinkingLevel: CocoCodexShellState['thinkingLevel'] = normalizeCocoThinkingLevel(
+    persisted.thinkingLevel
+  )
   const permissionMode: CocoCodexShellState['permissionMode'] =
     persisted.permissionMode === 'auto' ? 'auto' : 'approve'
   const crossReviewGuardMode: CocoCodexShellState['crossReviewGuardMode'] =
@@ -204,24 +224,44 @@ export function loadInitialShellSlice() {
     persisted.crossReviewGuardMode === 'smart-guard'
       ? persisted.crossReviewGuardMode
       : 'smart-guard'
+  const customAgents = sanitizePersistedCustomAgents(persisted.customAgents)
+  const addedApiTokenIds = sanitizeAddedApiTokenIds(persisted.addedApiTokenIds)
+  const onboardingSlice = resolveOnboardingMigrationSlice({
+    persisted,
+    migratedActiveAgentId: migratePersistedAgentId(persisted.activeAgentId),
+    activeSessionId,
+    addedApiTokenIds,
+    customAgents,
+    recentSessions,
+    selectedModelByAgent,
+    fastModeByAgent
+  })
+
   return {
     sidebarCollapsed: persisted.sidebarCollapsed ?? false,
     sidebarWidth:
       typeof persisted.sidebarWidth === 'number'
         ? clampCocoSidebarWidth(persisted.sidebarWidth)
         : DEFAULT_SIDEBAR_WIDTH,
-    activeAgentId: persisted.activeAgentId ?? 'claude',
-    customAgents: sanitizePersistedCustomAgents(persisted.customAgents),
+    ...onboardingSlice,
+    addedApiTokenIds,
+    customAgents,
     recentSessions,
     hiddenVaultKeys,
     showExternalVaultHistory: persisted.showExternalVaultHistory === true,
     activeSessionId,
     selectedModelByAgent,
+    fastModeByAgent,
     thinkingLevel,
     permissionMode,
     crossReviewGuardMode,
     messagesBySession
   }
+}
+
+export function loadInitialShellSlice() {
+  const persisted = typeof window !== 'undefined' ? readPersistedState() : {}
+  return resolveInitialShellSliceFromPersisted(persisted)
 }
 
 export function buildSafeCliCommand(agent: CocoAgentEntry, prompt: string): string {

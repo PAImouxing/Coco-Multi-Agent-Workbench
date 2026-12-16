@@ -1,5 +1,6 @@
 import React from 'react'
 import { CocoAgentIcon } from './CocoAgentIcons'
+import { resolveCocoAgentById } from './coco-agent-catalog'
 import type { CocoAgentEntry, CocoRecentSession } from './coco-codex-shell-store'
 
 export function CocoSidebarArchivedSection(props: {
@@ -7,7 +8,7 @@ export function CocoSidebarArchivedSection(props: {
   showArchived: boolean
   selectedIds: ReadonlySet<string>
   agentMap: ReadonlyMap<string, CocoAgentEntry>
-  fallbackAgent: CocoAgentEntry
+  fallbackAgent: CocoAgentEntry | null
   onToggleShow: () => void
   onRowClick: (event: React.MouseEvent, sessionId: string) => void
   onDeleteSelected: () => void
@@ -68,7 +69,9 @@ export function CocoSidebarArchivedSection(props: {
       </div>
       {showArchived
         ? archivedSessions.map((session) => {
-            const boundAgent = agentMap.get(session.agentId) ?? fallbackAgent
+            const boundAgent = session.agentId
+              ? resolveCocoAgentById(session.agentId, agentMap)
+              : (fallbackAgent ?? resolveCocoAgentById('', agentMap))
             return (
               <div
                 key={session.id}

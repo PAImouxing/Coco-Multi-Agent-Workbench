@@ -1,36 +1,34 @@
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { adoptsCliConversations } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
-import { resumeAiVaultSessionInNewChat } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-launch'
+import { readLocalRuntimeCapabilitiesOrUnknown } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { readHostStructuredAgentsForRuntime } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { useAppStore } from '@/store/index'
 import {
   DEFAULT_MODEL_SENTINEL,
-  buildSafeCliCommand,
-  type CocoAgentEntry,
+  normalizeCocoThinkingLevel,
   type CocoAttachedFile,
   type CocoPermissionMode,
   type CocoThinkingLevel
 } from './coco-codex-shell-types'
+import {
+  pickSupportedEffort,
+  type CocoAgentComposerCapabilities
+} from './coco-composer-capabilities'
 
 export type StructuredLaunchOptionInput = {
   modelId?: string
   thinkingLevel: CocoThinkingLevel
   permissionMode: CocoPermissionMode
+  fastMode?: boolean
+  capabilities?: CocoAgentComposerCapabilities
 }
 
-export function mapThinkingLevelToEffort(level: CocoThinkingLevel): 'low' | 'medium' | 'high' {
-  if (level === '低') {
-    return 'low'
-  }
-  if (level === '高') {
-    return 'high'
-  }
-  return 'medium'
+export function mapThinkingLevelToEffort(level: CocoThinkingLevel): string {
+  return normalizeCocoThinkingLevel(level)
 }
 
 export function mapCocoPermissionToChatMode(mode: CocoPermissionMode): AgentChatPermissionMode {
@@ -41,8 +39,24 @@ export function buildStructuredLaunchOptions(
   input: StructuredLaunchOptionInput
 ): Record<string, string> {
   const options: Record<string, string> = {
-    effort: mapThinkingLevelToEffort(input.thinkingLevel),
     permissionMode: mapCocoPermissionToChatMode(input.permissionMode)
+  }
+  if (input.capabilities) {
+    if (input.capabilities.supportsEffort) {
+      const effort = pickSupportedEffort(
+        input.thinkingLevel,
+        input.capabilities.supportedEfforts,
+        input.capabilities.defaultEffort
+      )
+      if (effort) {
+        options.effort = effort
+      }
+    }
+    if (input.fastMode === true && input.capabilities.fastMode.supported) {
+      options[input.capabilities.fastMode.optionId] = input.capabilities.fastMode.fastValue
+    }
+  } else {
+    options.effort = mapThinkingLevelToEffort(input.thinkingLevel)
   }
   const cleanModel = input.modelId?.trim() ?? ''
   if (cleanModel && cleanModel !== DEFAULT_MODEL_SENTINEL) {
@@ -108,6 +122,14 @@ export type StructuredChatLaunchCallbacks = {
   onFallbackTerminal: (reason?: string) => void
 }
 
+function isLocalStructuredChatRuntimeReady(tuiAgent: TuiAgent): boolean {
+  if (readLocalRuntimeCapabilitiesOrUnknown() === null) {
+    return false
+  }
+  const registered = readHostStructuredAgentsForRuntime(LOCAL_EXECUTION_HOST_ID, null)
+  return Boolean(registered?.some((item) => item.agent === tuiAgent))
+}
+
 export function launchStructuredChatForCoco(args: {
   tuiAgent: TuiAgent
   worktreeId: string
@@ -124,11 +146,13 @@ export function launchStructuredChatForCoco(args: {
       .map((tab) => tab.id)
   )
 
-  // 不传 requestedSurface，避免首启能力尚未回传时短路跳过 awaitStructuredRouteHostAnswer
+  // 本地运行时能力与注册代理均已就绪时直通 chat，跳过多余准入往返；首启未就绪时省略以保留等待
+  const localReady = isLocalStructuredChatRuntimeReady(args.tuiAgent)
   const outcome = launchAgentInNewTabWithOutcome({
     requestId: createNonSecureContextUuid(),
     focusIntent: captureNativeChatComposerFocusIntent(),
     agent: args.tuiAgent,
+    ...(localReady ? { requestedSurface: 'chat' as const } : {}),
     preferredSurface: 'chat',
     worktreeId: args.worktreeId,
     prompt: args.prompt,
@@ -232,71 +256,8 @@ export function launchStructuredChatForCoco(args: {
   return { started: true, surfaceKind: 'local-terminal' }
 }
 
-export function dispatchCustomCliPtyInput(args: {
-  getTabs: () => { id: string; ptyId?: string | null }[]
-  tabId: string
-  agent: CocoAgentEntry
-  prompt: string
-  alreadyStarted: boolean
-  writePty?: (ptyId: string, data: string, source: TerminalInputKind) => void
-  onDelivered?: () => void
-}): void {
-  const writer =
-    args.writePty ?? ((ptyId, data, source) => window.api.pty.write(ptyId, data, source))
-  // 首次启动敲 CLI 启动命令；后续多轮直接送正文 stdin，避免反复重敲启动命令
-  const payload = args.alreadyStarted
-    ? args.prompt.replace(/\r?\n/g, ' ')
-    : buildSafeCliCommand(args.agent, args.prompt)
-  const source: TerminalInputKind = args.alreadyStarted ? 'driving' : 'launch'
-
-  const tryWrite = (attempt: number): void => {
-    const target = args.getTabs().find((t) => t.id === args.tabId)
-    if (target?.ptyId) {
-      writer(target.ptyId, `${payload}\r`, source)
-      args.onDelivered?.()
-      return
-    }
-    if (attempt < 10) {
-      window.setTimeout(() => tryWrite(attempt + 1), 250)
-    }
-  }
-  tryWrite(0)
-}
-
-/**
- * Clean-Windows-safe PowerShell one-liner: use `.cmd` shims to bypass default Restricted `.ps1`
- * ExecutionPolicy, install Node.js LTS via winget if npm is missing, then install `@google/gemini-cli`.
- */
-export function buildGeminiCliSetupCommand(): string {
-  return [
-    'if (Get-Command gemini.cmd -ErrorAction SilentlyContinue) { gemini.cmd; return }',
-    'if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) {',
-    '  if (Get-Command winget -ErrorAction SilentlyContinue) {',
-    "    Write-Host '未检测到 Node.js，正在通过 winget 安装 Node.js LTS…'",
-    '    winget install OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements',
-    "    $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')",
-    "  } else { Write-Host '请先安装 Node.js 20+ (https://nodejs.org/) 后重试'; return }",
-    '}',
-    "if (Get-Command npm.cmd -ErrorAction SilentlyContinue) { npm.cmd install -g @google/gemini-cli; gemini.cmd } else { Write-Host 'Node.js 已安装，请重启 Coco 后再次点击一键安装' }"
-  ].join('; ')
-}
-
-export async function resumeVaultSessionInNativeChat(
-  vaultSession: AiVaultSession,
-  worktreeId: string
-): Promise<string | null> {
-  if (!adoptsCliConversations(vaultSession.agent)) {
-    return 'terminal-only'
-  }
-  const agent = vaultSession.agent
-  return new Promise((accept, reject) => {
-    void resumeAiVaultSessionInNewChat(
-      vaultSession,
-      agent,
-      worktreeId,
-      createNonSecureContextUuid(),
-      undefined,
-      (settlement) => accept(settlement?.kind === 'structured' ? settlement.sessionId : null)
-    ).catch(reject)
-  })
-}
+export {
+  buildGeminiCliSetupCommand,
+  dispatchCustomCliPtyInput,
+  resumeVaultSessionInNativeChat
+} from './coco-pty-dispatch'

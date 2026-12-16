@@ -6,39 +6,34 @@ import { guardedSafeStorage } from '../host/safe-storage-availability'
 import { enqueuePathWrite, isErrnoCode } from '../storage/coco-async-file-io'
 import { writeSecureFile, isUnreadableError } from '../../shared/secure-storage/secure-file'
 import {
-  isCustomApiTokenProvider,
+  MIN_CUSTOM_API_KEY_LENGTH,
+  isSameApiEndpoint,
   maskCustomApiKey,
-  normalizeCustomApiTokenModels,
-  resolveEffectiveBaseUrl,
   type CustomApiTokenProvider,
   type CustomApiTokenSummary,
   type LegacyLocalCustomApiToken,
+  type MigrateLegacyCustomApiTokensResult,
   type ResolvedCustomApiToken,
-  type SaveCustomApiTokenInput
+  type SaveCustomApiTokenInput,
+  type SyncCustomApiModelsInput,
+  type SyncCustomApiModelsResult
 } from '../../shared/api-tokens/custom-api-tokens'
+import { applyLegacyTokensMigration } from './custom-api-token-migration'
+import {
+  applySyncDiscoveredModels,
+  createEmptyTokensFile,
+  nextTokenUpdatedAt,
+  parsePersistedTokensFileStrict,
+  toResolvedToken,
+  toTokenSummary,
+  validateSaveTokenFields,
+  type PersistedTokenRecord,
+  type PersistedTokensFile
+} from './custom-api-token-record'
 
 const STORE_DIR_NAME = 'coco-api-tokens'
 const STORE_FILE_NAME = 'custom-api-tokens.json.enc'
 const MAX_STORE_BYTES = 2 * 1024 * 1024
-
-type PersistedTokenRecord = {
-  id: string
-  name: string
-  provider: CustomApiTokenProvider
-  baseUrl: string
-  apiKeyCiphertext: string
-  maskedApiKey: string
-  defaultModel: string
-  models: string[]
-  enabled: boolean
-  updatedAt: number
-}
-
-type PersistedTokensFile = {
-  version: 1
-  format: 'coco-custom-api-tokens-safe-storage-v1'
-  entries: PersistedTokenRecord[]
-}
 
 export type CustomApiTokenCrypto = {
   isEncryptionAvailable: () => boolean
@@ -52,24 +47,6 @@ const defaultCrypto: CustomApiTokenCrypto = {
   decryptString: (cipherText) => guardedSafeStorage.decryptString(cipherText)
 }
 
-const emptyFile = (): PersistedTokensFile => ({
-  version: 1,
-  format: 'coco-custom-api-tokens-safe-storage-v1',
-  entries: []
-})
-
-const toSummary = (r: PersistedTokenRecord): CustomApiTokenSummary => ({
-  id: r.id,
-  name: r.name,
-  provider: r.provider,
-  baseUrl: r.baseUrl,
-  maskedApiKey: r.maskedApiKey,
-  defaultModel: r.defaultModel,
-  models: [...r.models],
-  enabled: r.enabled,
-  updatedAt: r.updatedAt
-})
-
 export class CustomApiTokenStore {
   private readonly filePath: string
   private readonly crypto: CustomApiTokenCrypto
@@ -80,38 +57,28 @@ export class CustomApiTokenStore {
   }
 
   private async readFile(): Promise<PersistedTokensFile> {
+    let fileStat: Awaited<ReturnType<typeof stat>>
     try {
-      const fileStat = await stat(this.filePath)
-      if (fileStat.size > MAX_STORE_BYTES) {
-        return emptyFile()
-      }
-      const parsed: PersistedTokensFile = JSON.parse(await readFile(this.filePath, 'utf8'))
-      if (
-        parsed?.version === 1 &&
-        parsed.format === 'coco-custom-api-tokens-safe-storage-v1' &&
-        Array.isArray(parsed.entries)
-      ) {
-        return {
-          ...parsed,
-          entries: parsed.entries.filter(
-            (i) =>
-              i &&
-              typeof i.id === 'string' &&
-              typeof i.name === 'string' &&
-              isCustomApiTokenProvider(i.provider) &&
-              typeof i.apiKeyCiphertext === 'string'
-          )
-        }
-      }
+      fileStat = await stat(this.filePath)
     } catch (error) {
       if (isErrnoCode(error, 'ENOENT')) {
-        return emptyFile()
+        return createEmptyTokensFile()
       }
       if (isUnreadableError(error)) {
         throw new Error('自定义 API 令牌加密库不可读，已拒绝覆盖以保护现有密钥。')
       }
+      throw new Error('读取自定义 API 令牌加密库失败，已拒绝覆盖以保护现有密钥。')
     }
-    return emptyFile()
+    if (fileStat.size > MAX_STORE_BYTES) {
+      throw new Error('自定义 API 令牌加密库体积超限，已拒绝覆盖以保护现有密钥。')
+    }
+    let raw: string
+    try {
+      raw = await readFile(this.filePath, 'utf8')
+    } catch {
+      throw new Error('自定义 API 令牌加密库不可读，已拒绝覆盖以保护现有密钥。')
+    }
+    return parsePersistedTokensFileStrict(raw)
   }
 
   private writeFile(data: PersistedTokensFile): void {
@@ -119,6 +86,8 @@ export class CustomApiTokenStore {
     if (Buffer.byteLength(serialized, 'utf8') > MAX_STORE_BYTES) {
       throw new Error('自定义 API 令牌库体积超出限制。')
     }
+    // 写入前强制跑严格解析自检，保证任意成功落盘的数据下次必定可读
+    parsePersistedTokensFileStrict(serialized)
     writeSecureFile(this.filePath, serialized)
   }
 
@@ -142,24 +111,11 @@ export class CustomApiTokenStore {
 
   private toResolved(entry: PersistedTokenRecord): ResolvedCustomApiToken | null {
     const apiKey = this.unsealApiKey(entry.apiKeyCiphertext)
-    if (!apiKey) {
-      return null
-    }
-    return {
-      id: entry.id,
-      name: entry.name,
-      provider: entry.provider,
-      baseUrl: entry.baseUrl,
-      apiKey,
-      defaultModel: entry.defaultModel,
-      models: [...entry.models],
-      enabled: entry.enabled,
-      updatedAt: entry.updatedAt
-    }
+    return apiKey ? toResolvedToken(entry, apiKey) : null
   }
 
   async listSummaries(): Promise<CustomApiTokenSummary[]> {
-    return (await this.readFile()).entries.map(toSummary)
+    return (await this.readFile()).entries.map(toTokenSummary)
   }
 
   async listResolvedEnabled(): Promise<ResolvedCustomApiToken[]> {
@@ -170,7 +126,10 @@ export class CustomApiTokenStore {
   }
 
   async resolveById(id: string): Promise<ResolvedCustomApiToken | null> {
-    const entry = (await this.readFile()).entries.find((item) => item.id === id)
+    const cleanId = id.trim()
+    const entry = cleanId
+      ? (await this.readFile()).entries.find((item) => item.id === cleanId)
+      : undefined
     return entry ? this.toResolved(entry) : null
   }
 
@@ -181,26 +140,37 @@ export class CustomApiTokenStore {
   }
 
   async save(input: SaveCustomApiTokenInput): Promise<CustomApiTokenSummary> {
-    const name = input.name.trim()
-    if (!name) {
-      throw new Error('请填写配置名称')
+    if (input.enabled !== undefined && typeof input.enabled !== 'boolean') {
+      throw new Error('API 令牌启用状态参数无效。')
     }
-    if (!isCustomApiTokenProvider(input.provider)) {
-      throw new Error('不支持的 API 令牌提供方协议')
-    }
-    const baseUrl = resolveEffectiveBaseUrl(input.provider, input.baseUrl)
-    const { defaultModel, models } = normalizeCustomApiTokenModels(input.models, input.defaultModel)
+    const { name, baseUrl, defaultModel, models, manualModels } = validateSaveTokenFields(input)
 
     return enqueuePathWrite(this.filePath, async () => {
       const file = await this.readFile()
       const now = Date.now()
-      const idx = input.id ? file.entries.findIndex((item) => item.id === input.id) : -1
+      const normalizedId = input.id?.trim() ?? ''
+      const idx = normalizedId ? file.entries.findIndex((item) => item.id === normalizedId) : -1
 
       if (idx !== -1) {
         const existing = file.entries[idx]
         const trimmedKey = input.apiKey?.trim() ?? ''
+        if (trimmedKey && trimmedKey.length < MIN_CUSTOM_API_KEY_LENGTH) {
+          throw new Error(
+            `API 令牌长度过短（至少 ${MIN_CUSTOM_API_KEY_LENGTH} 个字符），请填写有效密钥。`
+          )
+        }
+        // 换协议、域名或服务路径时禁止复用旧密文，防止密钥被重放发送到新服务
+        if (
+          !trimmedKey &&
+          !isSameApiEndpoint(existing.provider, existing.baseUrl, input.provider, baseUrl)
+        ) {
+          throw new Error(
+            '修改接口协议、域名或服务路径时，为防止密钥发往新服务，请重新填写 API 令牌。'
+          )
+        }
+        const nextManual = manualModels !== undefined ? manualModels : existing.manualModels
         const nextRecord: PersistedTokenRecord = {
-          ...existing,
+          id: existing.id,
           name,
           provider: input.provider,
           baseUrl,
@@ -208,20 +178,26 @@ export class CustomApiTokenStore {
           maskedApiKey: trimmedKey ? maskCustomApiKey(trimmedKey) : existing.maskedApiKey,
           defaultModel,
           models,
+          ...(nextManual !== undefined ? { manualModels: nextManual } : {}),
           enabled: input.enabled ?? existing.enabled,
-          updatedAt: now
+          updatedAt: nextTokenUpdatedAt(existing.updatedAt, now)
         }
         file.entries[idx] = nextRecord
         this.writeFile(file)
-        return toSummary(nextRecord)
+        return toTokenSummary(nextRecord)
       }
 
       const plainKey = input.apiKey?.trim() ?? ''
       if (!plainKey) {
         throw new Error('请填写 API 令牌')
       }
+      if (plainKey.length < MIN_CUSTOM_API_KEY_LENGTH) {
+        throw new Error(
+          `API 令牌长度过短（至少 ${MIN_CUSTOM_API_KEY_LENGTH} 个字符），请填写有效密钥。`
+        )
+      }
       const record: PersistedTokenRecord = {
-        id: input.id?.trim() || randomUUID(),
+        id: normalizedId || randomUUID(),
         name,
         provider: input.provider,
         baseUrl,
@@ -229,85 +205,84 @@ export class CustomApiTokenStore {
         maskedApiKey: maskCustomApiKey(plainKey),
         defaultModel,
         models,
+        ...(manualModels !== undefined ? { manualModels } : {}),
         enabled: input.enabled ?? true,
-        updatedAt: now
+        updatedAt: nextTokenUpdatedAt(0, now)
       }
       file.entries.push(record)
       this.writeFile(file)
-      return toSummary(record)
+      return toTokenSummary(record)
+    })
+  }
+
+  /** 原子刷新模型目录：在写入锁内重读最新记录并校验版本/协议/域名/启用态，仅替换探测集合并保留手工模型。 */
+  async syncDiscoveredModels(input: SyncCustomApiModelsInput): Promise<SyncCustomApiModelsResult> {
+    return enqueuePathWrite(this.filePath, async () => {
+      const file = await this.readFile()
+      const res = applySyncDiscoveredModels(file, input)
+      if (res.updated) {
+        this.writeFile(file)
+      }
+      return res
     })
   }
 
   async toggle(id: string, enabled: boolean): Promise<CustomApiTokenSummary[]> {
+    if (typeof enabled !== 'boolean') {
+      throw new Error('API 令牌启用状态参数无效。')
+    }
+    const cleanId = id.trim()
     return enqueuePathWrite(this.filePath, async () => {
       const file = await this.readFile()
       let changed = false
       for (const entry of file.entries) {
-        if (entry.id === id) {
+        if (entry.id === cleanId) {
           entry.enabled = enabled
-          entry.updatedAt = Date.now()
+          entry.updatedAt = nextTokenUpdatedAt(entry.updatedAt)
           changed = true
         }
       }
       if (changed) {
         this.writeFile(file)
       }
-      return file.entries.map(toSummary)
+      return file.entries.map(toTokenSummary)
     })
   }
 
   async delete(id: string): Promise<CustomApiTokenSummary[]> {
+    const cleanId = id.trim()
     return enqueuePathWrite(this.filePath, async () => {
       const file = await this.readFile()
-      const next = file.entries.filter((item) => item.id !== id)
+      const next = file.entries.filter((item) => item.id !== cleanId)
       if (next.length !== file.entries.length) {
         file.entries = next
         this.writeFile(file)
       }
-      return file.entries.map(toSummary)
+      return file.entries.map(toTokenSummary)
     })
   }
 
   async migrateLegacy(
     entries: readonly LegacyLocalCustomApiToken[]
-  ): Promise<CustomApiTokenSummary[]> {
+  ): Promise<MigrateLegacyCustomApiTokensResult> {
     if (!Array.isArray(entries) || entries.length === 0) {
-      return this.listSummaries()
+      return {
+        summaries: await this.listSummaries(),
+        migratedIds: [],
+        migratedIndexes: [],
+        skipped: []
+      }
     }
     return enqueuePathWrite(this.filePath, async () => {
       const file = await this.readFile()
-      const existingIds = new Set(file.entries.map((item) => item.id))
-      let changed = false
-      for (const raw of entries) {
-        const name = typeof raw?.name === 'string' ? raw.name.trim() : ''
-        const apiKey = typeof raw?.apiKey === 'string' ? raw.apiKey.trim() : ''
-        if (!name || !apiKey || !isCustomApiTokenProvider(raw?.provider)) {
-          continue
-        }
-        const id = raw.id?.trim() || randomUUID()
-        if (existingIds.has(id)) {
-          continue
-        }
-        const { defaultModel, models } = normalizeCustomApiTokenModels(raw.models, raw.defaultModel)
-        file.entries.push({
-          id,
-          name,
-          provider: raw.provider,
-          baseUrl: resolveEffectiveBaseUrl(raw.provider, raw.baseUrl),
-          apiKeyCiphertext: this.sealApiKey(apiKey),
-          maskedApiKey: maskCustomApiKey(apiKey),
-          defaultModel,
-          models,
-          enabled: raw.enabled ?? true,
-          updatedAt: Date.now()
-        })
-        existingIds.add(id)
-        changed = true
-      }
+      const { changed, result } = applyLegacyTokensMigration(file, entries, {
+        sealApiKey: (key) => this.sealApiKey(key),
+        unsealApiKey: (ciphertext) => this.unsealApiKey(ciphertext)
+      })
       if (changed) {
         this.writeFile(file)
       }
-      return file.entries.map(toSummary)
+      return result
     })
   }
 }

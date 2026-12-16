@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { resolveCocoAgentById } from './coco-agent-catalog'
 import type { CocoAgentEntry, CocoRecentSession } from './coco-codex-shell-store'
 import { mapVaultAgentToCocoAgentId } from './coco-codex-quota-helper'
 import {
@@ -18,7 +19,7 @@ export function CocoSidebarRecentSection(props: {
   activeSessionId: string | null
   selectedIds: ReadonlySet<string>
   agentMap: Map<string, CocoAgentEntry>
-  fallbackAgent: CocoAgentEntry
+  fallbackAgent: CocoAgentEntry | null
   onRowClick: (event: React.MouseEvent, sessionId: string, openDefault: () => void) => void
   onActivateSession: (session: CocoRecentSession) => void
   onOpenVaultSession: (session: AiVaultSession, mappedAgentId: string) => void
@@ -106,7 +107,9 @@ export function CocoSidebarRecentSection(props: {
       ) : null}
 
       {visibleSessions.map((session) => {
-        const boundAgent = agentMap.get(session.agentId) ?? fallbackAgent
+        const boundAgent = session.agentId
+          ? resolveCocoAgentById(session.agentId, agentMap)
+          : (fallbackAgent ?? resolveCocoAgentById('', agentMap))
         return (
           <button
             key={session.id}
@@ -131,7 +134,7 @@ export function CocoSidebarRecentSection(props: {
 
       {displayedVaultSessions.map((vs) => {
         const mappedAgentId = mapVaultAgentToCocoAgentId(vs.agent)
-        const boundAgent = agentMap.get(mappedAgentId) ?? fallbackAgent
+        const boundAgent = resolveCocoAgentById(mappedAgentId, agentMap)
         const label = formatVaultSessionDisplayTitle(vs, boundAgent.name)
         const tooltip = formatVaultSessionTooltip(vs, boundAgent.name, label)
         const vaultKey = getVaultSessionKey(vs)
