@@ -128,6 +128,7 @@ export async function runRelayCli(actions) {
   if (cmd === 'stop') {
     const state = readRelayState()
     state.enabled = false
+    state.adHocActive = false
     if (!TERMINAL_PHASES.has(state.phase)) {
       state.phase = 'completed'
     }
@@ -182,9 +183,14 @@ export async function runRelayCli(actions) {
   }
 
   if (cmd === 'handoff') {
+    const titleFromBase64 = args['title-base64']
+      ? Buffer.from(String(args['title-base64']), 'base64').toString('utf8').trim()
+      : ''
     const result = await executeHandoff({
       dryRun: Boolean(args['dry-run']),
       summary: typeof args.summary === 'string' ? args.summary : '',
+      title: titleFromBase64 || (typeof args.title === 'string' ? args.title : undefined),
+      handoffPath: typeof args.handoff === 'string' ? args.handoff : undefined,
       model: typeof args.model === 'string' ? args.model : undefined,
       force: Boolean(args.force)
     })

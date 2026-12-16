@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { evaluatePreToolUse, evaluateStop } from './coco-hooks.mjs'
 import { extractCodexTokensUsed } from './codex-ledger.mjs'
 import {
   completeCurrentStage,
@@ -274,5 +275,145 @@ test('prepareIsolationWorktree protects unmerged branch when worktree dir was de
     )
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('Ad-hoc handoff works without start/plan, inherits live model, reminds once on Stop >=200k, and trips circuit breaker on stagnant chain', async () => {
+  const dir = makeTempDir()
+  try {
+    const relayStatePath = path.join(dir, 'relay-state.json')
+    const statePath = path.join(dir, 'hooks-state.json')
+    const handoffPath = path.join(dir, 'HANDOFF.md')
+    fs.writeFileSync(handoffPath, '# Handoff v1\n', 'utf8')
+
+    // 1. Even with relay disabled, >=250k PreToolUse & >=200k Stop guide to ad-hoc handoff (Stop reminds once only)
+    const hookOpts = {
+      repoRoot: dir,
+      statePath,
+      relayStatePath,
+      getTelemetry: (id) => ({
+        conversationId: id,
+        model: 'gemini-4-neon-high',
+        contextTokens: 255_000
+      })
+    }
+    const denied = evaluatePreToolUse(
+      {
+        conversationId: 'adhoc-conv-1',
+        toolCall: { name: 'read_file', args: { Path: path.join(dir, 'src/a.ts') } }
+      },
+      hookOpts
+    )
+    assert.equal(denied.decision, 'deny')
+    assert.match(denied.reason, /coco-relay\.mjs handoff/)
+
+    const stop1 = evaluateStop(
+      { conversationId: 'adhoc-conv-1', terminationReason: 'NO_TOOL_CALL' },
+      hookOpts
+    )
+    assert.equal(stop1.decision, 'continue')
+    assert.match(stop1.reason, /coco-relay\.mjs handoff/)
+    const stop2 = evaluateStop(
+      { conversationId: 'adhoc-conv-1', terminationReason: 'NO_TOOL_CALL' },
+      hookOpts
+    )
+    assert.deepEqual(stop2, {})
+
+    // 2. Ad-hoc executeHandoff succeeds without start/plan, uses current telemetry model, keeps enabled=false
+    const sentBodies = []
+    const fakeFetch = async (_url, init) => {
+      sentBodies.push(JSON.parse(init.body))
+      return {
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({ conversation: { id: `adhoc-next-${sentBodies.length}` } })
+      }
+    }
+    const env = {
+      ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:9999',
+      ANTIGRAVITY_CSRF_TOKEN: 'csrf-test',
+      ANTIGRAVITY_PROJECT_ID: 'proj-coco'
+    }
+
+    const res1 = await executeHandoff({
+      statePath: relayStatePath,
+      repoRoot: dir,
+      handoffPath,
+      env,
+      conversationId: 'adhoc-conv-1',
+      title: '发版收尾',
+      summary: '剩余线上验真与推送',
+      fetchImpl: fakeFetch,
+      getRepoFp: () => 'fp-same',
+      getTelemetry: () => ({ model: 'gemini-4-neon-high', contextTokens: 255_000 })
+    })
+    assert.equal(res1.ok, true)
+    assert.equal(res1.status, 'created')
+    assert.equal(res1.mode, 'adhoc')
+    assert.equal(res1.inheritedModel, 'gemini-4-neon-high')
+    assert.equal(sentBodies[0].model, 'gemini-4-neon-high')
+    assert.equal(sentBodies[0].title, '发版收尾 [接力 #2]')
+    assert.match(sentBodies[0].prompt[0].text, /HANDOFF\.md/)
+    assert.doesNotMatch(sentBodies[0].prompt[0].text, /stage-done/)
+    assert.equal(readRelayState(relayStatePath, dir).enabled, false)
+
+    // Same conversation cannot duplicate handoff
+    const dup = await executeHandoff({
+      statePath: relayStatePath,
+      repoRoot: dir,
+      handoffPath,
+      env,
+      conversationId: 'adhoc-conv-1',
+      fetchImpl: fakeFetch,
+      getRepoFp: () => 'fp-same',
+      getTelemetry: () => ({ model: 'gemini-4-neon-high', contextTokens: 260_000 })
+    })
+    assert.equal(dup.status, 'already_handed_off')
+    assert.equal(sentBodies.length, 1)
+
+    // Chained child window with unchanged repo & HANDOFF trips circuit breaker on 2nd stagnant hop
+    const hop2 = await executeHandoff({
+      statePath: relayStatePath,
+      repoRoot: dir,
+      handoffPath,
+      env,
+      conversationId: 'adhoc-next-1',
+      fetchImpl: fakeFetch,
+      getRepoFp: () => 'fp-same',
+      getTelemetry: () => ({ model: 'gemini-4-neon-high', contextTokens: 210_000 })
+    })
+    assert.equal(hop2.ok, true)
+    assert.equal(hop2.nextRound, 3)
+
+    const hop3 = await executeHandoff({
+      statePath: relayStatePath,
+      repoRoot: dir,
+      handoffPath,
+      env,
+      conversationId: 'adhoc-next-2',
+      fetchImpl: fakeFetch,
+      getRepoFp: () => 'fp-same',
+      getTelemetry: () => ({ model: 'gemini-4-neon-high', contextTokens: 210_000 })
+    })
+    assert.equal(hop3.ok, false)
+    assert.equal(hop3.status, 'circuit_breaker')
+
+    // Brand-new unrelated window starts a fresh ad-hoc chain cleanly
+    const fresh = await executeHandoff({
+      statePath: relayStatePath,
+      repoRoot: dir,
+      handoffPath,
+      env,
+      conversationId: 'unrelated-new-conv',
+      fetchImpl: fakeFetch,
+      getRepoFp: () => 'fp-same',
+      getTelemetry: () => ({ model: 'gemini-4-neon-medium', contextTokens: 205_000 })
+    })
+    assert.equal(fresh.ok, true)
+    assert.equal(fresh.nextRound, 2)
+    assert.equal(fresh.inheritedModel, 'gemini-4-neon-medium')
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
   }
 })

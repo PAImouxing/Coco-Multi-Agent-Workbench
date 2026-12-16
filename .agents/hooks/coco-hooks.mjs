@@ -125,7 +125,7 @@ export function evaluatePreToolUse(payload, opts = {}) {
       const k = Math.round(telemetry.contextTokens / 1000)
       const nextStepHint = relayState.enabled
         ? '请立刻将剩余待办写入方案/交接文档并运行 `node .agents/hooks/coco-relay.mjs handoff` 开启下一棒。'
-        : '请立刻更新 HANDOFF.md 收口并提示换新窗口继续。'
+        : '请立刻更新 HANDOFF.md；若仍有未完成任务，请直接运行 `node .agents/hooks/coco-relay.mjs handoff --summary "剩余待办"` 自动开新窗续跑（若已全部完工则直接收工）。'
       if (name === 'run_command') {
         const cmd = String(args.CommandLine ?? '')
         if (!isRelayAllowedHardCommand(cmd)) {
@@ -373,15 +373,18 @@ export function evaluateStop(payload, opts = {}) {
     writeState(state, statePath)
   }
 
-  // 门禁已通过：若处于自动接力模式且未完工，禁止提前停下来等用户打字回复
+  // 门禁已通过：全窗口达到 200k/250k 且未交接时提醒自动开新窗；受管大改模式未完工时禁止提前停等用户打字
   const relayState = readRelayState(relayStatePath, repoRoot)
-  if (relayState.enabled && convId !== 'default' && relayState.lastConversationId !== convId) {
+  if (convId !== 'default' && relayState.lastConversationId !== convId) {
     const telemetry = getTelemetry(convId)
     const contextTokens = telemetry?.contextTokens ?? null
     const level =
       contextTokens !== null ? evaluateRelayThreshold(contextTokens, relayState.thresholds) : 'ok'
 
-    if (level !== 'ok' && !relayState.stopRemindedConversations?.[convId]) {
+    const shouldRemindHandoff = relayState.enabled
+      ? level !== 'ok'
+      : level === 'soft' || level === 'hard'
+    if (shouldRemindHandoff && !relayState.stopRemindedConversations?.[convId]) {
       relayState.stopRemindedConversations = {
         ...relayState.stopRemindedConversations,
         [convId]: true
@@ -390,13 +393,16 @@ export function evaluateStop(payload, opts = {}) {
       const k = Math.round(contextTokens / 1000)
       return {
         decision: 'continue',
-        reason: `Coco 自动接力提醒：当前上下文约 ${k}k，若方案仍有剩余待办，请确认已将后续事项写入 ${relayState.planPath} 与 ${relayState.handoffPath}，并运行 \`node .agents/hooks/coco-relay.mjs handoff\` 自动开启下一棒新窗口后再停止；若方案已全部做完，请运行 \`node .agents/hooks/coco-relay.mjs stop\`。`
+        reason: relayState.enabled
+          ? `Coco 自动接力提醒：当前上下文约 ${k}k，若方案仍有剩余待办，请确认已将后续事项写入 ${relayState.planPath} 与 ${relayState.handoffPath}，并运行 \`node .agents/hooks/coco-relay.mjs handoff\` 自动开启下一棒新窗口后再停止；若方案已全部做完，请运行 \`node .agents/hooks/coco-relay.mjs stop\`。`
+          : `Coco 全窗口自动交接提醒：当前上下文已达 ${k}k，若本轮仍有未完成事项，请先将剩余待办写入 ${relayState.handoffPath} 并运行 \`node .agents/hooks/coco-relay.mjs handoff --summary "剩余待办"\` 自动开新窗续跑；若任务已全部做完，请直接结束汇报。`
       }
     }
 
     const hasManagedWorkflow =
-      (Array.isArray(relayState.stages) && relayState.stages.length > 0) ||
-      ['final_gate', 'codex_review', 'ready_to_merge'].includes(relayState.phase)
+      relayState.enabled &&
+      ((Array.isArray(relayState.stages) && relayState.stages.length > 0) ||
+        ['final_gate', 'codex_review', 'ready_to_merge'].includes(relayState.phase))
     if (hasManagedWorkflow && !TERMINAL_PHASES.has(relayState.phase) && level === 'ok') {
       const pushCount = Number(relayState.stopPushesByConversation?.[convId] ?? 0)
       if (pushCount < 3) {

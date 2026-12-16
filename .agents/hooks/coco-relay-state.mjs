@@ -247,6 +247,7 @@ export function getActiveWorkDir(state, repoRoot = REPO_ROOT) {
 export function readRelayState(statePath = RELAY_STATE_PATH, repoRoot = REPO_ROOT) {
   const defaults = {
     enabled: false,
+    adHocActive: false,
     planPath: '',
     handoffPath: path.join(repoRoot, 'HANDOFF.md'),
     title: 'Coco 自动接力',
@@ -259,6 +260,7 @@ export function readRelayState(statePath = RELAY_STATE_PATH, repoRoot = REPO_ROO
     consecutiveNoProgress: 0,
     lastRepoFp: null,
     lastPlanFp: null,
+    lastHandoffFp: null,
     lastConversationId: null,
     lastNewConversationId: null,
     notifiedLevels: {},
@@ -329,12 +331,29 @@ export function buildRelayPrompt({
   nextRound,
   summary,
   previousConversationId,
-  state
+  state,
+  adHoc = false,
+  repoRoot = REPO_ROOT
 }) {
+  if (adHoc || !planPath) {
+    const lines = [
+      `这是全窗口自动交接第 #${nextRound} 棒（上一窗口：${previousConversationId || '未知'}）。`,
+      `请先只读以下文档，首行标明已核验 HANDOFF，然后直接承接剩余待办无缝继续执行：`,
+      `1. 项目规则：${path.join(repoRoot, 'AGENTS.md')}`,
+      `2. 最新交接与待办：${handoffPath}`
+    ]
+    if (summary && summary.trim()) {
+      lines.push(`上一棒交接摘要：${summary.trim()}`)
+    }
+    lines.push(
+      `接力规则：若剩余任务全部完成，按极简 4 块汇报正常收工（无需建新窗）；若中途上下文再次达到 200k 软兜底或 250k 硬上限且仍有未完成任务，请把最新进度写入 ${handoffPath} 并运行 \`node .agents/hooks/coco-relay.mjs handoff --summary "剩余待办"\` 自动开下一棒新窗。`
+    )
+    return lines.join('\n')
+  }
   const lines = [
     `这是自动接力第 #${nextRound} 棒（上一窗口：${previousConversationId || '未知'}）。`,
     `请先只读以下文档并严格按原始方案无缝继续推进，任务未全部完工前严禁停下来等用户回复“继续”：`,
-    `1. 项目规则：${path.join(REPO_ROOT, 'AGENTS.md')}`,
+    `1. 项目规则：${path.join(repoRoot, 'AGENTS.md')}`,
     `2. 原始总方案：${planPath}`,
     `3. 最新交接与待办：${handoffPath}`
   ]
@@ -377,12 +396,12 @@ export function buildThresholdHint(level, contextTokens, state) {
   if (level === 'soft') {
     return relayOn
       ? `[Coco 自动接力 · 200k 软兜底] 当前真实上下文约 ${k}k（允许略超 200k 但绝不能超过 250k）。请尽快完成手头最后收尾，把剩余待办写清到 ${planPath} 与 ${handoffPath}，随后执行 \`node .agents/hooks/coco-relay.mjs handoff\` 自动开启下一棒新窗口并停止本窗口。`
-      : `[Coco 上下文保护 · 200k 软兜底] 当前真实上下文约 ${k}k（最晚不超过 250k）。请尽快收尾当前步骤，更新 ${handoffPath} 后建议用户换新窗口继续。`
+      : `[Coco 上下文保护 · 200k 软兜底] 当前真实上下文约 ${k}k（最晚不超过 250k）。请尽快收尾当前步骤并更新 ${handoffPath}；若仍有未完成任务，请直接运行 \`node .agents/hooks/coco-relay.mjs handoff --summary "剩余待办"\` 自动开新窗续跑（若已全部完工则直接收工）。`
   }
   if (level === 'hard') {
     return relayOn
       ? `[Coco 自动接力 · 250k 硬上限] 当前真实上下文已达 ${k}k！请立刻停止开启任何新改动，马上把剩余待办写入 ${planPath} 与 ${handoffPath}，执行 \`node .agents/hooks/coco-relay.mjs handoff\` 自动开新窗接力，并结束当前窗口。`
-      : `[Coco 上下文保护 · 250k 硬上限] 当前真实上下文已达 ${k}k！已拦截新源码读取与常规改动，请立刻更新 ${handoffPath} 收口并换新窗口继续。`
+      : `[Coco 上下文保护 · 250k 硬上限] 当前真实上下文已达 ${k}k！已拦截新源码读取与常规改动，请立刻更新 ${handoffPath}；若仍有未完成任务，直接执行 \`node .agents/hooks/coco-relay.mjs handoff --summary "剩余待办"\` 自动开新窗续跑（若已全部完工则直接收工）。`
   }
   return null
 }

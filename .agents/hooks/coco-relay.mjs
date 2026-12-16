@@ -91,6 +91,7 @@ export function startRelaySession(opts = {}) {
 
   const state = {
     enabled: true,
+    adHocActive: false,
     planPath,
     handoffPath,
     title,
@@ -105,6 +106,7 @@ export function startRelaySession(opts = {}) {
     consecutiveNoProgress: 0,
     lastRepoFp: computeRepoSnapshot(activeDir),
     lastPlanFp: computeFileHash(planPath),
+    lastHandoffFp: computeFileHash(handoffPath),
     lastConversationId: null,
     lastNewConversationId: null,
     notifiedLevels: {},
@@ -379,11 +381,11 @@ export async function executeHandoff(opts = {}) {
     ((convId) => readConversationTelemetry(convId, { appDataDir: opts.appDataDir }))
 
   const state = readRelayState(statePath, repoRoot)
-  if (!state.enabled) {
-    return { ok: false, status: 'disabled', reason: '自动接力模式未开启，请先运行 start。' }
-  }
-
-  const activeWorkDir = getActiveWorkDir(state, repoRoot)
+  const adHoc = !state.enabled
+  const handoffPath = opts.handoffPath
+    ? path.resolve(repoRoot, String(opts.handoffPath))
+    : state.handoffPath || path.join(repoRoot, 'HANDOFF.md')
+  const activeWorkDir = adHoc ? repoRoot : getActiveWorkDir(state, repoRoot)
   const getRepoFp = opts.getRepoFp ?? (() => computeRepoSnapshot(activeWorkDir))
 
   const currentConvId = opts.conversationId ?? env.ANTIGRAVITY_CONVERSATION_ID ?? ''
@@ -391,49 +393,94 @@ export async function executeHandoff(opts = {}) {
     return {
       ok: true,
       status: 'already_handed_off',
+      mode: adHoc ? 'adhoc' : 'managed',
       newConversationId: state.lastNewConversationId,
       reason: '当前窗口已经触发过自动接力，跳过重复建窗。'
     }
   }
 
   const currentRepoFp = getRepoFp()
-  const currentPlanFp = computeFileHash(state.planPath)
-  // 无进展熔断只认实际施工目录代码实质变化，防止反复只改方案/交接文档绕过熔断
-  const hasRepoProgress = currentRepoFp !== null && currentRepoFp !== state.lastRepoFp
-  const hasProgress = hasRepoProgress || (state.relayCount === 1 && !state.lastRepoFp)
+  const currentPlanFp = adHoc ? null : computeFileHash(state.planPath)
+  const currentHandoffFp = computeFileHash(handoffPath)
 
-  const nextNoProgress = hasProgress ? 0 : (state.consecutiveNoProgress ?? 0) + 1
+  // 免方案模式按连续建窗链追踪进展，独立新窗口首次免方案交接默认重置链计数
+  const isContinuingAdHocChain =
+    adHoc &&
+    Boolean(state.adHocActive) &&
+    Boolean(currentConvId) &&
+    state.lastNewConversationId === currentConvId
+  const baseRelayCount = adHoc
+    ? isContinuingAdHocChain
+      ? (state.relayCount ?? 1)
+      : 1
+    : (state.relayCount ?? 1)
+  const prevNoProgress = adHoc
+    ? isContinuingAdHocChain
+      ? (state.consecutiveNoProgress ?? 0)
+      : 0
+    : (state.consecutiveNoProgress ?? 0)
+
+  let hasProgress = false
+  if (adHoc) {
+    if (!isContinuingAdHocChain) {
+      hasProgress = true
+    } else {
+      const repoChanged = currentRepoFp !== null && currentRepoFp !== state.lastRepoFp
+      const handoffChanged = currentHandoffFp !== null && currentHandoffFp !== state.lastHandoffFp
+      hasProgress = repoChanged || handoffChanged
+    }
+  } else {
+    // 受管大改模式无进展熔断只认实际施工目录代码实质变化，防止反复只改方案/交接文档绕过熔断
+    const hasRepoProgress = currentRepoFp !== null && currentRepoFp !== state.lastRepoFp
+    hasProgress = hasRepoProgress || (baseRelayCount === 1 && !state.lastRepoFp)
+  }
+
+  const nextNoProgress = hasProgress ? 0 : prevNoProgress + 1
   if (nextNoProgress >= MAX_CONSECUTIVE_NO_PROGRESS) {
-    state.enabled = false
-    state.phase = 'circuit_breaker'
-    state.consecutiveNoProgress = nextNoProgress
-    writeRelayState(state, statePath)
+    if (!dryRun) {
+      state.enabled = false
+      state.adHocActive = false
+      state.phase = 'circuit_breaker'
+      state.consecutiveNoProgress = nextNoProgress
+      writeRelayState(state, statePath)
+    }
     return {
       ok: false,
       status: 'circuit_breaker',
-      reason: `连续 ${nextNoProgress} 个窗口未检测到代码实质变化，已触发防死循环安全阀并暂停自动接力，请人工介入查看。`
+      mode: adHoc ? 'adhoc' : 'managed',
+      reason: adHoc
+        ? `连续 ${nextNoProgress} 个免方案交接窗口未检测到代码或 HANDOFF 进展，已触发防死循环熔断，请人工介入查看。`
+        : `连续 ${nextNoProgress} 个窗口未检测到代码实质变化，已触发防死循环安全阀并暂停自动接力，请人工介入查看。`
     }
   }
 
   const telemetry = currentConvId ? getTelemetry(currentConvId) : null
   const explicitModel =
     typeof opts.model === 'string' && opts.model.trim() ? opts.model.trim() : null
-  const inheritedModel = explicitModel ?? state.lockedModel ?? telemetry?.model ?? undefined
+  // 免方案模式直接继承当前窗口真实模型档位，避免误用历史旧大改残留的 lockedModel
+  const inheritedModel = adHoc
+    ? (explicitModel ?? telemetry?.model ?? undefined)
+    : (explicitModel ?? state.lockedModel ?? telemetry?.model ?? undefined)
   const projectId = opts.projectId ?? env.ANTIGRAVITY_PROJECT_ID ?? undefined
-  const nextRound = (state.relayCount ?? 1) + 1
+  const nextRound = baseRelayCount + 1
+  const explicitTitle =
+    typeof opts.title === 'string' && opts.title.trim() ? opts.title.trim() : null
+  const baseTitle = adHoc ? (explicitTitle ?? 'Coco 自动交接') : (explicitTitle ?? state.title)
 
   const requestBody = {
-    title: `${state.title} [接力 #${nextRound}]`,
+    title: `${baseTitle} [接力 #${nextRound}]`,
     tags: ['coco-relay'],
     prompt: [
       {
         text: buildRelayPrompt({
-          planPath: state.planPath,
-          handoffPath: state.handoffPath,
+          planPath: adHoc ? '' : state.planPath,
+          handoffPath,
           nextRound,
           summary,
           previousConversationId: currentConvId,
-          state
+          state: adHoc ? null : state,
+          adHoc,
+          repoRoot
         })
       }
     ]
@@ -449,6 +496,7 @@ export async function executeHandoff(opts = {}) {
     return {
       ok: true,
       status: 'dry_run',
+      mode: adHoc ? 'adhoc' : 'managed',
       nextRound,
       inheritedModel: inheritedModel ?? null,
       contextTokens: telemetry?.contextTokens ?? null,
@@ -459,13 +507,16 @@ export async function executeHandoff(opts = {}) {
   const response = await createNextConversation(requestBody, env, fetchImpl)
   const newConvId = response?.conversation?.id ?? null
 
+  state.adHocActive = adHoc
+  state.handoffPath = handoffPath
   state.relayCount = nextRound
   state.consecutiveNoProgress = nextNoProgress
   state.lastRepoFp = currentRepoFp
   state.lastPlanFp = currentPlanFp
+  state.lastHandoffFp = currentHandoffFp
   state.lastConversationId = currentConvId || null
   state.lastNewConversationId = newConvId
-  if (inheritedModel && (!state.lockedModel || explicitModel)) {
+  if (!adHoc && inheritedModel && (!state.lockedModel || explicitModel)) {
     state.lockedModel = inheritedModel
   }
   writeRelayState(state, statePath)
@@ -473,6 +524,7 @@ export async function executeHandoff(opts = {}) {
   return {
     ok: true,
     status: 'created',
+    mode: adHoc ? 'adhoc' : 'managed',
     nextRound,
     inheritedModel: inheritedModel ?? null,
     contextTokens: telemetry?.contextTokens ?? null,
