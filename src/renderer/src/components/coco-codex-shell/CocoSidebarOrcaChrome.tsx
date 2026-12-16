@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   Blocks,
   Clock,
@@ -92,6 +92,24 @@ export function CocoSidebarOrcaFooter(props: {
   onOpenSettings: (tab?: CocoSettingsTabId) => void
 }): React.JSX.Element {
   const { activeSection, onOpenSettings } = props
+  const [appVersion, setAppVersion] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    void window.api?.updater
+      ?.getVersion?.()
+      .then((ver) => {
+        if (!cancelled && typeof ver === 'string' && ver.trim()) {
+          setAppVersion(ver.trim())
+        }
+      })
+      .catch(() => {
+        // 浏览器预览环境无 updater 时静默回退
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   return (
     <div className="coco-orca-sidebar-footer">
@@ -116,7 +134,7 @@ export function CocoSidebarOrcaFooter(props: {
           <HelpCircle size={14} strokeWidth={1.75} />
         </button>
       </div>
-      <span className="coco-orca-version">Coco v1.2.27</span>
+      <span className="coco-orca-version">{appVersion ? `Coco v${appVersion}` : 'Coco'}</span>
     </div>
   )
 }
