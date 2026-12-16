@@ -27,9 +27,9 @@ function linkSharedNodeModules(repoRoot, worktreePath) {
   }
 }
 
-function isRegisteredWorktree(repoRoot, targetPath) {
+function isRegisteredWorktree(repoRoot, targetPath, git = runGit) {
   try {
-    const out = runGit(repoRoot, ['worktree', 'list', '--porcelain'])
+    const out = git(repoRoot, ['worktree', 'list', '--porcelain'])
     const normalizedTarget = path.resolve(targetPath).toLowerCase()
     for (const line of out.split(/\r?\n/)) {
       if (line.startsWith('worktree ')) {
@@ -45,11 +45,64 @@ function isRegisteredWorktree(repoRoot, targetPath) {
   return false
 }
 
+function hasLocalBranch(repoRoot, branch, git = runGit) {
+  try {
+    git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
+    return true
+  } catch {
+    return false
+  }
+}
+
+function inspectBranchUnmerged(repoRoot, baseCommit, branch, git = runGit) {
+  if (!hasLocalBranch(repoRoot, branch, git)) {
+    return { exists: false, unmergedDiffFiles: 0, diffFailed: false }
+  }
+  try {
+    const diffOut = git(repoRoot, [
+      'diff',
+      '--name-only',
+      baseCommit,
+      `refs/heads/${branch}`
+    ]).trim()
+    const unmergedDiffFiles = diffOut ? diffOut.split(/\r?\n/).filter(Boolean).length : 0
+    return { exists: true, unmergedDiffFiles, diffFailed: false }
+  } catch (err) {
+    // diff 核验失败必须 fail-closed，防止误判为“无未合回改动”而重置分支
+    return {
+      exists: true,
+      unmergedDiffFiles: null,
+      diffFailed: true,
+      error: err instanceof Error ? err.message : String(err)
+    }
+  }
+}
+
+function inspectWorktreeOrBranchUnmerged(repoRoot, baseCommit, branch, worktreePath, git = runGit) {
+  const branchState = inspectBranchUnmerged(repoRoot, baseCommit, branch, git)
+  if (branchState.exists || !worktreePath) {
+    return branchState
+  }
+  try {
+    const diffOut = git(worktreePath, ['diff', '--name-only', baseCommit, 'HEAD']).trim()
+    const unmergedDiffFiles = diffOut ? diffOut.split(/\r?\n/).filter(Boolean).length : 0
+    return { exists: false, unmergedDiffFiles, diffFailed: false }
+  } catch (err) {
+    return {
+      exists: false,
+      unmergedDiffFiles: null,
+      diffFailed: true,
+      error: err instanceof Error ? err.message : String(err)
+    }
+  }
+}
+
 export function prepareIsolationWorktree(opts = {}) {
   const repoRoot = path.resolve(opts.repoRoot ?? REPO_ROOT)
   const branch = opts.branch || DEFAULT_RELAY_BRANCH
   const worktreePath = path.resolve(opts.worktreePath ?? getDefaultWorktreePath(repoRoot))
   const noWorktree = Boolean(opts.noWorktree)
+  const git = opts.runGit ?? runGit
 
   if (noWorktree) {
     return normalizeIsolation(
@@ -67,8 +120,8 @@ export function prepareIsolationWorktree(opts = {}) {
   let baseBranch = null
   let baseCommit = null
   try {
-    baseBranch = runGit(repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD']).trim()
-    baseCommit = runGit(repoRoot, ['rev-parse', 'HEAD']).trim()
+    baseBranch = git(repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD']).trim()
+    baseCommit = git(repoRoot, ['rev-parse', 'HEAD']).trim()
   } catch {
     return normalizeIsolation(
       {
@@ -99,17 +152,23 @@ export function prepareIsolationWorktree(opts = {}) {
   }
 
   try {
-    const registered = isRegisteredWorktree(repoRoot, worktreePath)
+    const registered = isRegisteredWorktree(repoRoot, worktreePath, git)
     if (registered && fs.existsSync(worktreePath)) {
       const wtDirty = !isGitClean(worktreePath)
-      let unmergedDiffFiles = 0
-      try {
-        const diffOut = runGit(repoRoot, ['diff', '--name-only', baseCommit, branch]).trim()
-        unmergedDiffFiles = diffOut ? diffOut.split(/\r?\n/).filter(Boolean).length : 0
-      } catch {
-        unmergedDiffFiles = 0
-      }
-      if ((wtDirty || unmergedDiffFiles > 0) && !opts.forceReset) {
+      const diffState = inspectWorktreeOrBranchUnmerged(
+        repoRoot,
+        baseCommit,
+        branch,
+        worktreePath,
+        git
+      )
+      if (
+        (wtDirty || diffState.diffFailed || (diffState.unmergedDiffFiles ?? 0) > 0) &&
+        !opts.forceReset
+      ) {
+        const fallbackReason = diffState.diffFailed
+          ? `无法核验隔离分支 ${branch} 的未合回差异（${diffState.error || 'git diff 失败'}），按 fail-closed 保护策略不重置，安全降级为当前目录分段施工。`
+          : `检测到隔离施工区仍有未合回改动（dirty=${wtDirty}, diffFiles=${diffState.unmergedDiffFiles}），已保护现有分支 ${branch} 不重置，安全降级为当前目录分段施工。`
         return normalizeIsolation(
           {
             mode: 'in_place',
@@ -117,16 +176,16 @@ export function prepareIsolationWorktree(opts = {}) {
             baseCommit,
             branch,
             worktreePath,
-            fallbackReason: `检测到隔离施工区仍有未合回改动（dirty=${wtDirty}, diffFiles=${unmergedDiffFiles}），已保护现有分支 ${branch} 不重置，安全降级为当前目录分段施工。`,
+            fallbackReason,
             mergeStatus: 'skipped_in_place'
           },
           repoRoot
         )
       }
       // 仅确认无未合回残留时才重置持久化隔离施工区到当前干净基线
-      runGit(worktreePath, ['checkout', '-B', branch, baseCommit])
-      runGit(worktreePath, ['reset', '--hard', baseCommit])
-      runGit(worktreePath, ['clean', '-fd', '-e', 'node_modules'])
+      git(worktreePath, ['checkout', '-B', branch, baseCommit])
+      git(worktreePath, ['reset', '--hard', baseCommit])
+      git(worktreePath, ['clean', '-fd', '-e', 'node_modules'])
     } else {
       if (fs.existsSync(worktreePath)) {
         return normalizeIsolation(
@@ -142,7 +201,32 @@ export function prepareIsolationWorktree(opts = {}) {
           repoRoot
         )
       }
-      runGit(repoRoot, ['worktree', 'add', '-B', branch, worktreePath, baseCommit])
+      const branchState = inspectBranchUnmerged(repoRoot, baseCommit, branch, git)
+      if (
+        branchState.exists &&
+        (branchState.diffFailed || (branchState.unmergedDiffFiles ?? 0) > 0) &&
+        !opts.forceReset
+      ) {
+        const fallbackReason = branchState.diffFailed
+          ? `隔离目录已移除但分支 ${branch} 仍存在，且无法核验未合回差异（${branchState.error || 'git diff 失败'}），按 fail-closed 保护策略不重置，安全降级为当前目录分段施工。`
+          : `隔离目录已移除但分支 ${branch} 仍有未合回改动（diffFiles=${branchState.unmergedDiffFiles}），已保护现有分支不重置，安全降级为当前目录分段施工。`
+        return normalizeIsolation(
+          {
+            mode: 'in_place',
+            baseBranch,
+            baseCommit,
+            branch,
+            worktreePath,
+            fallbackReason,
+            mergeStatus: 'skipped_in_place'
+          },
+          repoRoot
+        )
+      }
+      if (registered) {
+        git(repoRoot, ['worktree', 'prune'])
+      }
+      git(repoRoot, ['worktree', 'add', '-B', branch, worktreePath, baseCommit])
     }
     linkSharedNodeModules(repoRoot, worktreePath)
     return normalizeIsolation(

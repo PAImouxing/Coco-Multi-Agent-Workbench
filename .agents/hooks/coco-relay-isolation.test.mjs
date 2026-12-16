@@ -10,6 +10,7 @@ import {
   executeHandoff,
   markFinalGatePassed,
   mergeIsolationToMain,
+  prepareIsolationWorktree,
   readRelayState,
   recordCodexReviewResult,
   startRelaySession
@@ -213,4 +214,65 @@ test('startRelaySession locks initial model tier and prevents silent downgrade w
   assert.equal(res.ok, true)
   assert.equal(res.inheritedModel, 'gemini-4-neon-high')
   assert.equal(sentBodies[0].model, 'gemini-4-neon-high')
+})
+
+test('prepareIsolationWorktree protects unmerged branch when worktree dir was deleted and fails closed on diff error', () => {
+  const { root, repo } = initTempGitRepo()
+  try {
+    const worktreePath = path.join(root, 'repo-relay-worktree')
+    const branch = 'coco/relay'
+
+    // Create branch with an unmerged commit, then remove worktree directory while leaving refs/heads/coco/relay intact
+    const first = prepareIsolationWorktree({ repoRoot: repo, worktreePath, branch })
+    assert.equal(first.mode, 'worktree')
+    fs.writeFileSync(path.join(worktreePath, 'app.txt'), 'unmerged-branch-work\n', 'utf8')
+    execFileSync('git', ['add', 'app.txt'], { cwd: worktreePath, stdio: 'ignore' })
+    execFileSync('git', ['commit', '-m', 'unmerged work'], { cwd: worktreePath, stdio: 'ignore' })
+    const branchHeadBefore = execFileSync('git', ['rev-parse', `refs/heads/${branch}`], {
+      cwd: repo,
+      encoding: 'utf8'
+    }).trim()
+
+    // Remove worktree directory (unlink node_modules junction first on Windows, leaving refs/heads/coco/relay intact)
+    fs.rmSync(path.join(worktreePath, 'node_modules'), { recursive: true, force: true })
+    execFileSync('git', ['worktree', 'remove', '--force', worktreePath], {
+      cwd: repo,
+      stdio: 'ignore'
+    })
+    assert.equal(fs.existsSync(worktreePath), false)
+
+    // 1. Must NOT reset refs/heads/coco/relay via `worktree add -B`; degrades safely to in_place
+    const protectedRes = prepareIsolationWorktree({ repoRoot: repo, worktreePath, branch })
+    assert.equal(protectedRes.mode, 'in_place')
+    assert.match(protectedRes.fallbackReason, /仍有未合回改动/)
+    const branchHeadAfter = execFileSync('git', ['rev-parse', `refs/heads/${branch}`], {
+      cwd: repo,
+      encoding: 'utf8'
+    }).trim()
+    assert.equal(branchHeadAfter, branchHeadBefore)
+
+    // 2. When git diff throws, must fail closed instead of treating diff as 0 and resetting
+    const failClosedRes = prepareIsolationWorktree({
+      repoRoot: repo,
+      worktreePath,
+      branch,
+      runGit: (cwd, args) => {
+        if (args[0] === 'diff') {
+          throw new Error('simulated diff failure')
+        }
+        return execFileSync('git', args, { cwd, encoding: 'utf8' })
+      }
+    })
+    assert.equal(failClosedRes.mode, 'in_place')
+    assert.match(failClosedRes.fallbackReason, /fail-closed/)
+    assert.equal(
+      execFileSync('git', ['rev-parse', `refs/heads/${branch}`], {
+        cwd: repo,
+        encoding: 'utf8'
+      }).trim(),
+      branchHeadBefore
+    )
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
 })
