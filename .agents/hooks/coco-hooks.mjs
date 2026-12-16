@@ -218,7 +218,7 @@ export function handlePostToolUse(payload, opts = {}) {
       const highRiskRoot = Boolean(
         rel &&
         !rel.startsWith('..') &&
-        /^(?:electron-builder\.config\.cjs|package\.json)$/i.test(normalizedRel)
+        /^(?:(?:config\/)?electron-builder\.config\.cjs|package\.json)$/i.test(normalizedRel)
       )
       if (inSrc || highRiskRoot) {
         touchedCode = true

@@ -133,6 +133,17 @@ test('Worktree isolation: reuses node_modules, zero-conflict squash merge withou
       execFileSync('git', ['status', '--porcelain=v1'], { cwd: repo, encoding: 'utf8' }).trim(),
       ''
     )
+
+    // 4. Restarting relay while unmerged conflict work exists in worktree must preserve it instead of hard-resetting
+    const stProtected = startRelaySession({
+      repoRoot: repo,
+      statePath: relayStatePath,
+      planPath,
+      worktreePath
+    })
+    assert.equal(stProtected.isolation.mode, 'in_place')
+    assert.match(stProtected.isolation.fallbackReason, /未合回改动/)
+    assert.equal(fs.readFileSync(path.join(worktreePath, 'app.txt'), 'utf8'), 'worktree-version\n')
   } finally {
     try {
       execFileSync(

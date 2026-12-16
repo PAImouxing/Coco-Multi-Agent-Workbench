@@ -101,14 +101,46 @@ export function prepareIsolationWorktree(opts = {}) {
   try {
     const registered = isRegisteredWorktree(repoRoot, worktreePath)
     if (registered && fs.existsSync(worktreePath)) {
-      // 重置持久化隔离施工区到当前干净基线，避免重拉依赖
+      const wtDirty = !isGitClean(worktreePath)
+      let unmergedDiffFiles = 0
+      try {
+        const diffOut = runGit(repoRoot, ['diff', '--name-only', baseCommit, branch]).trim()
+        unmergedDiffFiles = diffOut ? diffOut.split(/\r?\n/).filter(Boolean).length : 0
+      } catch {
+        unmergedDiffFiles = 0
+      }
+      if ((wtDirty || unmergedDiffFiles > 0) && !opts.forceReset) {
+        return normalizeIsolation(
+          {
+            mode: 'in_place',
+            baseBranch,
+            baseCommit,
+            branch,
+            worktreePath,
+            fallbackReason: `检测到隔离施工区仍有未合回改动（dirty=${wtDirty}, diffFiles=${unmergedDiffFiles}），已保护现有分支 ${branch} 不重置，安全降级为当前目录分段施工。`,
+            mergeStatus: 'skipped_in_place'
+          },
+          repoRoot
+        )
+      }
+      // 仅确认无未合回残留时才重置持久化隔离施工区到当前干净基线
       runGit(worktreePath, ['checkout', '-B', branch, baseCommit])
       runGit(worktreePath, ['reset', '--hard', baseCommit])
       runGit(worktreePath, ['clean', '-fd', '-e', 'node_modules'])
     } else {
       if (fs.existsSync(worktreePath)) {
-        runGit(repoRoot, ['worktree', 'prune'])
-        fs.rmSync(worktreePath, { recursive: true, force: true })
+        return normalizeIsolation(
+          {
+            mode: 'in_place',
+            baseBranch,
+            baseCommit,
+            branch,
+            worktreePath,
+            fallbackReason: `隔离目录 ${worktreePath} 已存在且未注册为受管 worktree，为防止误删已有文件已降级为当前目录分段施工。`,
+            mergeStatus: 'skipped_in_place'
+          },
+          repoRoot
+        )
       }
       runGit(repoRoot, ['worktree', 'add', '-B', branch, worktreePath, baseCommit])
     }
@@ -211,7 +243,7 @@ export function mergeIsolationToMain(opts = {}) {
       }
     }
 
-    // 在隔离分支内部打包未提交改动，绝不触碰主线提交历史
+    // 在隔离分支内部打包未提交改动，绝不触碰主线提交历史且遵守提交门禁
     if (!isGitClean(wtPath)) {
       runGit(wtPath, ['add', '-A'])
       runGit(wtPath, [
@@ -220,7 +252,6 @@ export function mergeIsolationToMain(opts = {}) {
         '-c',
         'user.email=coco-relay@local',
         'commit',
-        '--no-verify',
         '-m',
         `relay snapshot: ${state.title}`
       ])
