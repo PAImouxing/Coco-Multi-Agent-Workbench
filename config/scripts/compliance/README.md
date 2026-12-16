@@ -15,7 +15,7 @@ node config/scripts/compliance/coco-compliance-check.mjs --json     # 机器可�
 
 | 检查项                | 对应红线        | 判定 | 说明                                                                                    |
 | --------------------- | --------------- | ---- | --------------------------------------------------------------------------------------- |
-| `handoff.size`        | 收口纪律        | FAIL | `HANDOFF.md` ≤ 4096 B，防止热层膨胀                                                     |
+| `handoff.size`        | 收口纪律        | FAIL | `HANDOFF.md` 存在且非空（无体积上限）                                                   |
 | `version.consistency` | 发版纪律        | FAIL | `package.json` / `CHANGELOG` 顶部 / `HANDOFF` / `dist/latest.yml` 与安装包体积互相对齐  |
 | `handoff.commit`      | 收口纪律        | WARN | HANDOFF 记录的提交哈希与 HEAD 一致，防止交接卡滞后                                      |
 | `dev.profile`         | 红线 3 隔离     | FAIL | `.coco-dev-profile` 必须被 git 忽略且不被跟踪                                           |

@@ -7,7 +7,6 @@ import path from 'node:path'
 import process from 'node:process'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../..')
-const HANDOFF_MAX_BYTES = 4096
 const RELEASE_REPO = 'PAImouxing/Coco-Releases'
 
 const flags = new Set(process.argv.slice(2))
@@ -103,7 +102,8 @@ const checks = [
         return { ok: false, detail: 'HANDOFF.md 缺失' }
       }
       const size = statSync(abs('HANDOFF.md')).size
-      return { ok: size <= HANDOFF_MAX_BYTES, detail: `${size} B / 上限 ${HANDOFF_MAX_BYTES} B` }
+      // 用户明确取消 HANDOFF.md 体积上限，仅校验存在且非空并展示字节数
+      return { ok: size > 0, detail: `${size} B（无体积上限）` }
     }
   },
   {

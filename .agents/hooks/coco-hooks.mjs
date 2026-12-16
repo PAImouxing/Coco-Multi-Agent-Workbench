@@ -1,51 +1,60 @@
-import { createHash } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
-import fs from 'node:fs'
 import path from 'node:path'
+import {
+  CODEX_LEDGER_PATH,
+  appendCodexLedgerEntry,
+  extractCodexTokensUsed,
+  parseCodexMeta
+} from './codex-ledger.mjs'
+import {
+  DEFAULT_THRESHOLDS,
+  RELAY_STATE_PATH,
+  TERMINAL_PHASES,
+  buildThresholdHint,
+  buildZeroCacheHint,
+  evaluateRelayThreshold,
+  getActiveWorkDir,
+  readConversationTelemetry,
+  readRelayState,
+  writeRelayState
+} from './coco-relay.mjs'
+import {
+  COCO_DEV_LAUNCH_RE,
+  GIT_NO_VERIFY_RE,
+  OFFICIAL_ORCA_PATH_RE,
+  ORCA_PROCESS_MUTATION_RE,
+  REPO_ROOT,
+  STATE_PATH,
+  computeRepoFingerprint,
+  computeScopedFingerprint,
+  countChangedLinesForFiles,
+  extractEditedPaths,
+  isCodexDiffReviewCommand,
+  isFormattableRepoTsFile,
+  isHighRiskRepoPath,
+  isLargeChangeState,
+  isReadOnlySearchSegment,
+  isRelayAllowedHardCommand,
+  isRelayHandoffPath,
+  readState,
+  runOxfmtSingleFile,
+  splitCommandSegments,
+  writeState
+} from './coco-hooks-helpers.mjs'
+
+export {
+  computeRepoFingerprint,
+  computeScopedFingerprint,
+  countChangedLinesForFiles,
+  isHighRiskRepoPath,
+  isLargeChangeState
+}
 
 const __filename = import.meta.filename
-const __dirname = import.meta.dirname
-const REPO_ROOT = path.resolve(__dirname, '..', '..')
-const STATE_PATH = path.join(__dirname, '.state.json')
 
-const OFFICIAL_ORCA_PATH_RE =
-  /(?:[\\/]programs[\\/]orca(?:[\\/]|["'\s]|$)|%appdata%[\\/]orca(?:[\\/]|["'\s]|$)|[\\/]appdata[\\/]roaming[\\/]orca(?:[\\/]|["'\s]|$))/i
-const ORCA_PROCESS_MUTATION_RE =
-  /^\s*(?:stop-process|taskkill|kill|start-process)\b[^\r\n]*(?:\s|["'])orca(?:\.exe)?(?:\s|["']|$)/i
-const GIT_NO_VERIFY_RE = /^\s*git\b[^\r\n]*\s["']?--no-verify["']?(?:\s|$)/i
-const COCO_DEV_LAUNCH_RE =
-  /^\s*(?:&\s*)?["']?(?:[^"'\s]*[\\/])?(?:electron(?:\.exe)?|coco\.exe)["']?\b[^\r\n]*(?:--dev|out[\\/]main)/i
-
-function splitCommandSegments(cmd) {
-  return cmd
-    .split(/(?:;|&&|\|\||\r?\n)+/)
-    .map((segment) => segment.trim())
-    .filter(Boolean)
-}
-
-function isReadOnlySearchSegment(segment) {
-  return /^\s*(?:rg|git\s+(?:grep|diff|log|status|show)|select-string|findstr|write-output|echo)\b/i.test(
-    segment
-  )
-}
-
-function extractEditedPaths(toolName, args) {
-  if (!args || typeof args !== 'object') {
-    return []
-  }
-  if (toolName === 'edit_file' || toolName === 'write_file') {
-    return typeof args.Path === 'string' && args.Path.trim() ? [args.Path.trim()] : []
-  }
-  if (toolName === 'mcp_agy-dart_fast_apply_edits' && Array.isArray(args.edits)) {
-    const cwd = typeof args.cwd === 'string' && args.cwd.trim() ? args.cwd.trim() : REPO_ROOT
-    return args.edits
-      .map((entry) => (typeof entry?.path === 'string' ? path.resolve(cwd, entry.path) : ''))
-      .filter(Boolean)
-  }
-  return []
-}
-
-export function evaluatePreToolUse(payload) {
+export function evaluatePreToolUse(payload, opts = {}) {
+  const repoRoot = opts.repoRoot ?? REPO_ROOT
+  const relayStatePath = opts.relayStatePath ?? RELAY_STATE_PATH
+  const getTelemetry = opts.getTelemetry ?? ((id) => readConversationTelemetry(id))
   const toolCall = payload?.toolCall ?? {}
   const name = String(toolCall.name ?? '')
   const args = toolCall.args ?? {}
@@ -82,93 +91,84 @@ export function evaluatePreToolUse(payload) {
         }
       }
     }
-    return { decision: 'allow' }
-  }
-
-  for (const targetPath of extractEditedPaths(name, args)) {
-    if (OFFICIAL_ORCA_PATH_RE.test(targetPath)) {
-      return {
-        decision: 'deny',
-        reason: `Coco 红线拦截：禁止修改正式版 Orca 路径 (${targetPath})。`
+  } else {
+    for (const targetPath of extractEditedPaths(name, args)) {
+      if (OFFICIAL_ORCA_PATH_RE.test(targetPath)) {
+        return {
+          decision: 'deny',
+          reason: `Coco 红线拦截：禁止修改正式版 Orca 路径 (${targetPath})。`
+        }
       }
     }
   }
+
+  // 250k 硬止损真拦截（全窗口默认启用，与自动接力解耦）：达硬上限后仅放行写交接/方案与收口/交接命令
+  const convId = String(payload?.conversationId || 'default')
+  const relayState = readRelayState(relayStatePath, repoRoot)
+  if (
+    name === 'run_command' &&
+    relayState.enabled &&
+    isCodexDiffReviewCommand(String(args.CommandLine ?? '')) &&
+    relayState.codexReview.roundsUsed >= relayState.codexReview.maxRounds
+  ) {
+    return {
+      decision: 'deny',
+      reason: `Coco 防无限返工硬拦截：本任务 Codex 审查已达上限（${relayState.codexReview.roundsUsed}/${relayState.codexReview.maxRounds} 轮），严禁继续自动返稿，请直接将残余分歧交用户拍板。`
+    }
+  }
+  if (convId !== 'default' && relayState.lastConversationId !== convId) {
+    const telemetry = getTelemetry(convId)
+    if (
+      telemetry &&
+      evaluateRelayThreshold(telemetry.contextTokens, relayState.thresholds) === 'hard'
+    ) {
+      const k = Math.round(telemetry.contextTokens / 1000)
+      const nextStepHint = relayState.enabled
+        ? '请立刻将剩余待办写入方案/交接文档并运行 `node .agents/hooks/coco-relay.mjs handoff` 开启下一棒。'
+        : '请立刻更新 HANDOFF.md 收口并提示换新窗口继续。'
+      if (name === 'run_command') {
+        const cmd = String(args.CommandLine ?? '')
+        if (!isRelayAllowedHardCommand(cmd)) {
+          return {
+            decision: 'deny',
+            reason: `Coco 250k 硬止损拦截（当前约 ${k}k）：禁止继续执行常规命令。${nextStepHint}`
+          }
+        }
+      } else if (
+        name === 'edit_file' ||
+        name === 'write_file' ||
+        name === 'mcp_agy-dart_fast_apply_edits'
+      ) {
+        const paths = extractEditedPaths(name, args)
+        const allAllowed =
+          paths.length > 0 && paths.every((p) => isRelayHandoffPath(p, relayState, repoRoot))
+        if (!allAllowed) {
+          return {
+            decision: 'deny',
+            reason: `Coco 250k 硬止损拦截（当前约 ${k}k）：禁止继续修改业务文件。${nextStepHint}`
+          }
+        }
+      } else if (name === 'read_file') {
+        const target = typeof args.Path === 'string' ? args.Path : ''
+        if (!isRelayHandoffPath(target, relayState, repoRoot)) {
+          return {
+            decision: 'deny',
+            reason: `Coco 250k 硬止损拦截（当前约 ${k}k）：禁止继续读取新源码文件。${nextStepHint}`
+          }
+        }
+      } else if (
+        name === 'mcp_agy-dart_fast_batch_search' ||
+        name === 'mcp_agy-dart_fast_read_slices'
+      ) {
+        return {
+          decision: 'deny',
+          reason: `Coco 250k 硬止损拦截（当前约 ${k}k）：禁止继续批量搜索或切片读源码。${nextStepHint}`
+        }
+      }
+    }
+  }
+
   return { decision: 'allow' }
-}
-
-function readState(statePath = STATE_PATH) {
-  try {
-    if (fs.existsSync(statePath)) {
-      const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8'))
-      if (parsed && typeof parsed === 'object') {
-        return parsed
-      }
-    }
-  } catch {
-    // Ignore corrupted transient state and start clean.
-  }
-  return { conversations: {} }
-}
-
-function writeState(state, statePath = STATE_PATH) {
-  try {
-    fs.writeFileSync(statePath, JSON.stringify(state, null, 2), 'utf8')
-  } catch {
-    // Fail open on transient FS errors.
-  }
-}
-
-export function computeRepoFingerprint(repoRoot = REPO_ROOT) {
-  try {
-    const status = execFileSync('git', ['status', '--porcelain=v1'], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      timeout: 2000
-    })
-    const diff = execFileSync('git', ['diff', 'HEAD'], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      maxBuffer: 16 * 1024 * 1024,
-      timeout: 2500
-    })
-    return createHash('sha256').update(`${status}\n---\n${diff}`).digest('hex').slice(0, 16)
-  } catch {
-    return null
-  }
-}
-
-function isFormattableRepoTsFile(filePath, repoRoot = REPO_ROOT) {
-  if (!/\.(?:ts|tsx)$/i.test(filePath)) {
-    return false
-  }
-  const abs = path.resolve(repoRoot, filePath)
-  const rel = path.relative(repoRoot, abs)
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
-    return false
-  }
-  if (/^(?:node_modules|dist|out|\.git|\.agents)[\\/]/i.test(rel)) {
-    return false
-  }
-  return fs.existsSync(abs)
-}
-
-function runOxfmtSingleFile(absPath, repoRoot = REPO_ROOT) {
-  const oxfmtBin = path.join(repoRoot, 'node_modules', 'oxfmt', 'bin', 'oxfmt')
-  if (!fs.existsSync(oxfmtBin)) {
-    return false
-  }
-  try {
-    // 直接通过 Node 进程调用 oxfmt 入口，严格关闭 shell 防止 Windows 路径元字符注入
-    execFileSync(process.execPath, [oxfmtBin, absPath], {
-      cwd: repoRoot,
-      stdio: 'ignore',
-      timeout: 10_000,
-      shell: false
-    })
-    return true
-  } catch {
-    return false
-  }
 }
 
 export function handlePostToolUse(payload, opts = {}) {
@@ -177,8 +177,14 @@ export function handlePostToolUse(payload, opts = {}) {
   }
   const repoRoot = opts.repoRoot ?? REPO_ROOT
   const statePath = opts.statePath ?? STATE_PATH
-  const getFingerprint = opts.getFingerprint ?? (() => computeRepoFingerprint(repoRoot))
-  const formatFile = opts.formatFile ?? ((abs) => runOxfmtSingleFile(abs, repoRoot))
+  const relayStatePath = opts.relayStatePath ?? RELAY_STATE_PATH
+  const ledgerPath = opts.ledgerPath ?? CODEX_LEDGER_PATH
+  const relayState = readRelayState(relayStatePath, repoRoot)
+  const activeWorkDir = getActiveWorkDir(relayState, repoRoot)
+  const effectiveGetFingerprint =
+    opts.getFingerprint ?? ((files) => computeScopedFingerprint(files, activeWorkDir))
+  const formatFile = opts.formatFile ?? ((abs) => runOxfmtSingleFile(abs, activeWorkDir))
+  const getTelemetry = opts.getTelemetry ?? ((id) => readConversationTelemetry(id))
 
   const convId = String(payload?.conversationId || 'default')
   const toolCall = payload?.toolCall ?? {}
@@ -188,8 +194,14 @@ export function handlePostToolUse(payload, opts = {}) {
   const state = readState(statePath)
   const conv = state.conversations[convId] ?? {
     dirtyCode: false,
+    editedSrcFiles: [],
+    highRiskTouched: false,
+    lastBasicCheckFp: null,
     lastCheckCocoFp: null,
     lastCodexReviewFp: null
+  }
+  if (!Array.isArray(conv.editedSrcFiles)) {
+    conv.editedSrcFiles = []
   }
 
   if (name === 'edit_file' || name === 'write_file' || name === 'mcp_agy-dart_fast_apply_edits') {
@@ -197,36 +209,66 @@ export function handlePostToolUse(payload, opts = {}) {
     let touchedCode = false
     for (const p of paths) {
       const abs = path.resolve(repoRoot, p)
-      const rel = path.relative(repoRoot, abs)
-      if (rel && !rel.startsWith('..') && /^src[\\/]/i.test(rel)) {
-        touchedCode = true
+      let rel = path.relative(activeWorkDir, abs)
+      if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+        rel = path.relative(repoRoot, abs)
       }
-      if (isFormattableRepoTsFile(abs, repoRoot)) {
+      const normalizedRel = rel ? rel.replace(/\\/g, '/') : ''
+      const inSrc = Boolean(rel && !rel.startsWith('..') && /^src\//i.test(normalizedRel))
+      const highRiskRoot = Boolean(
+        rel &&
+        !rel.startsWith('..') &&
+        /^(?:electron-builder\.config\.cjs|package\.json)$/i.test(normalizedRel)
+      )
+      if (inSrc || highRiskRoot) {
+        touchedCode = true
+        if (!conv.editedSrcFiles.includes(normalizedRel)) {
+          conv.editedSrcFiles.push(normalizedRel)
+        }
+        if (isHighRiskRepoPath(normalizedRel)) {
+          conv.highRiskTouched = true
+        }
+      }
+      if (isFormattableRepoTsFile(abs, activeWorkDir) || isFormattableRepoTsFile(abs, repoRoot)) {
         formatFile(abs)
       }
     }
     if (touchedCode) {
       conv.dirtyCode = true
+      conv.lastBasicCheckFp = null
       conv.lastCheckCocoFp = null
       conv.lastCodexReviewFp = null
       state.conversations[convId] = conv
       writeState(state, statePath)
     }
-    return {}
-  }
-
-  if (name === 'run_command') {
+  } else if (name === 'run_command') {
     const cmd = String(args.CommandLine ?? '')
     const isCheckCoco = /\bcheck:coco\b|coco-silent-gate\.mjs\s+--full/i.test(cmd)
-    const isCodexReview =
-      /\bcodex\s+exec\b(?=[^\r\n]*--ephemeral)(?![^\r\n]*(?:--help|--version|\s-h(?:\s|$)|\s-V(?:\s|$)))/i.test(
-        cmd
-      ) &&
-      /(?:\breview\b|审阅|审一下|评审|审\s*diff)/i.test(cmd) &&
-      /(?:git\s+diff|\bdiff\b)/i.test(cmd)
-    if (isCheckCoco || isCodexReview) {
-      const fp = getFingerprint()
+    const isBasicCheck =
+      isCheckCoco ||
+      /\bgate:coco\b|\bvitest\b|\bpnpm\s+(?:run\s+)?test\b|\bnode\s+--test\b/i.test(cmd)
+    const isCodexExec =
+      /\bcodex\s+exec\b/i.test(cmd) && !/(?:--help|--version|\s-h(?:\s|$)|\s-V(?:\s|$))/i.test(cmd)
+    if (isCodexExec) {
+      const meta = parseCodexMeta(cmd)
+      const tokensUsed = extractCodexTokensUsed(payload)
+      appendCodexLedgerEntry(
+        {
+          conversationId: convId,
+          ...meta,
+          ok: !payload?.error,
+          tokensUsed: Number.isFinite(tokensUsed) ? tokensUsed : null
+        },
+        ledgerPath
+      )
+    }
+    const isCodexReview = isCodexDiffReviewCommand(cmd)
+    if (isBasicCheck || isCheckCoco || isCodexReview) {
+      const fp = effectiveGetFingerprint(conv.editedSrcFiles)
       if (fp) {
+        if (isBasicCheck) {
+          conv.lastBasicCheckFp = fp
+        }
         if (isCheckCoco) {
           conv.lastCheckCocoFp = fp
         }
@@ -235,6 +277,43 @@ export function handlePostToolUse(payload, opts = {}) {
         }
         state.conversations[convId] = conv
         writeState(state, statePath)
+      }
+    }
+  }
+
+  // 全窗口默认上下文监测（170k 软预警 / 200k 软兜底 / 250k 硬上限）+ 大窗零缓存失效预警
+  if (convId !== 'default' && relayState.lastConversationId !== convId) {
+    const telemetry = getTelemetry(convId)
+    if (telemetry) {
+      const messages = []
+      const level = evaluateRelayThreshold(telemetry.contextTokens, relayState.thresholds)
+      if (level !== 'ok') {
+        const prevLevel = relayState.notifiedLevels?.[convId] ?? null
+        const shouldNotify = level === 'hard' || prevLevel !== level
+        if (shouldNotify) {
+          relayState.notifiedLevels = { ...relayState.notifiedLevels, [convId]: level }
+          writeRelayState(relayState, relayStatePath)
+          const hint = buildThresholdHint(level, telemetry.contextTokens, relayState)
+          if (hint) {
+            messages.push(hint)
+          }
+        }
+      }
+      // 大窗口突然发生零缓存全价重算预警（>=100k 上下文、缓存读取为 0、非缓存输入 >=80k）
+      const isZeroCacheShock =
+        telemetry.contextTokens >= 100_000 &&
+        Number(telemetry.cacheReadTokens ?? 0) === 0 &&
+        Number(telemetry.inputTokens ?? 0) >= 80_000
+      if (isZeroCacheShock) {
+        const stepKey = `${convId}:${telemetry.stepIndex ?? telemetry.inputTokens}`
+        if (relayState.lastZeroCacheNotifiedKey !== stepKey) {
+          relayState.lastZeroCacheNotifiedKey = stepKey
+          writeRelayState(relayState, relayStatePath)
+          messages.push(buildZeroCacheHint(telemetry))
+        }
+      }
+      if (messages.length > 0) {
+        return { systemMessage: messages.join('\n') }
       }
     }
   }
@@ -250,34 +329,122 @@ export function evaluateStop(payload, opts = {}) {
   }
   const repoRoot = opts.repoRoot ?? REPO_ROOT
   const statePath = opts.statePath ?? STATE_PATH
-  const getFingerprint = opts.getFingerprint ?? (() => computeRepoFingerprint(repoRoot))
+  const relayStatePath = opts.relayStatePath ?? RELAY_STATE_PATH
+  const relayStateForScope = readRelayState(relayStatePath, repoRoot)
+  const activeWorkDir = getActiveWorkDir(relayStateForScope, repoRoot)
+  const getFingerprint =
+    opts.getFingerprint ?? ((files) => computeScopedFingerprint(files, activeWorkDir))
+  const getChangedLines =
+    opts.getChangedLines ?? ((files) => countChangedLinesForFiles(files, activeWorkDir))
+  const getTelemetry = opts.getTelemetry ?? ((id) => readConversationTelemetry(id))
   const convId = String(payload?.conversationId || 'default')
   const state = readState(statePath)
   const conv = state.conversations[convId]
-  if (!conv || !conv.dirtyCode) {
-    return {}
-  }
+  if (conv && conv.dirtyCode) {
+    const currentFp = getFingerprint(conv.editedSrcFiles)
+    const changedLines = getChangedLines(conv.editedSrcFiles)
+    const largeChange = isLargeChangeState(conv, changedLines)
+    const missing = []
+    if (largeChange) {
+      if (!currentFp || conv.lastCheckCocoFp !== currentFp) {
+        missing.push('全量门禁 `corepack pnpm check:coco`')
+      }
+      if (!currentFp || conv.lastCodexReviewFp !== currentFp) {
+        missing.push('Codex (`gpt-6.3-astra`/`medium`) 审阅 `git diff`')
+      }
+    } else if (
+      !currentFp ||
+      (conv.lastBasicCheckFp !== currentFp && conv.lastCheckCocoFp !== currentFp)
+    ) {
+      missing.push('基础检查（`gate:coco` / 对应单测 / `check:coco`）')
+    }
 
-  const currentFp = getFingerprint()
-  const missing = []
-  if (!currentFp || conv.lastCheckCocoFp !== currentFp) {
-    missing.push('全量门禁 `corepack pnpm check:coco`')
-  }
-  if (!currentFp || conv.lastCodexReviewFp !== currentFp) {
-    missing.push('Codex (`gpt-6.3-astra`/`low`) 审阅 `git diff`')
-  }
+    if (missing.length > 0) {
+      return {
+        decision: 'continue',
+        reason: `Coco 收口门禁拦截（${largeChange ? '大改' : '小改'}）：本轮修改了源码，当前最新变更指纹尚未完成 ${missing.join(' 与 ')}。请补齐后再收口。`
+      }
+    }
 
-  if (missing.length === 0) {
     conv.dirtyCode = false
+    conv.editedSrcFiles = []
+    conv.highRiskTouched = false
     state.conversations[convId] = conv
     writeState(state, statePath)
-    return {}
   }
 
-  return {
-    decision: 'continue',
-    reason: `Coco 收口门禁拦截：本轮修改了源码，当前最新变更指纹尚未完成 ${missing.join(' 与 ')}。请补齐后再收口。`
+  // 门禁已通过：若处于自动接力模式且未完工，禁止提前停下来等用户打字回复
+  const relayState = readRelayState(relayStatePath, repoRoot)
+  if (relayState.enabled && convId !== 'default' && relayState.lastConversationId !== convId) {
+    const telemetry = getTelemetry(convId)
+    const contextTokens = telemetry?.contextTokens ?? null
+    const level =
+      contextTokens !== null ? evaluateRelayThreshold(contextTokens, relayState.thresholds) : 'ok'
+
+    if (level !== 'ok' && !relayState.stopRemindedConversations?.[convId]) {
+      relayState.stopRemindedConversations = {
+        ...relayState.stopRemindedConversations,
+        [convId]: true
+      }
+      writeRelayState(relayState, relayStatePath)
+      const k = Math.round(contextTokens / 1000)
+      return {
+        decision: 'continue',
+        reason: `Coco 自动接力提醒：当前上下文约 ${k}k，若方案仍有剩余待办，请确认已将后续事项写入 ${relayState.planPath} 与 ${relayState.handoffPath}，并运行 \`node .agents/hooks/coco-relay.mjs handoff\` 自动开启下一棒新窗口后再停止；若方案已全部做完，请运行 \`node .agents/hooks/coco-relay.mjs stop\`。`
+      }
+    }
+
+    const hasManagedWorkflow =
+      (Array.isArray(relayState.stages) && relayState.stages.length > 0) ||
+      ['final_gate', 'codex_review', 'ready_to_merge'].includes(relayState.phase)
+    if (hasManagedWorkflow && !TERMINAL_PHASES.has(relayState.phase) && level === 'ok') {
+      const pushCount = Number(relayState.stopPushesByConversation?.[convId] ?? 0)
+      if (pushCount < 3) {
+        relayState.stopPushesByConversation = {
+          ...relayState.stopPushesByConversation,
+          [convId]: pushCount + 1
+        }
+        writeRelayState(relayState, relayStatePath)
+        const stageHandoffLimit =
+          relayState.thresholds?.stageHandoff ?? DEFAULT_THRESHOLDS.stageHandoff
+        if (Number.isFinite(contextTokens) && contextTokens >= stageHandoffLimit) {
+          const k = Math.round(contextTokens / 1000)
+          return {
+            decision: 'continue',
+            reason: `Coco 自动连跑拦截：任务尚未完工（当前 phase=${relayState.phase}），且上下文已达 ${k}k（超过 ${Math.round(stageHandoffLimit / 1000)}k 阶段交界线）。禁止停下来等用户打字，请立刻将最新进度写入 ${relayState.handoffPath} 并运行 \`node .agents/hooks/coco-relay.mjs handoff\` 自动开下一棒新窗继续干！`
+          }
+        }
+        if (relayState.phase === 'implementing') {
+          const cur =
+            relayState.stages.find((s) => s.status === 'in_progress') ??
+            relayState.stages.find((s) => s.status === 'pending')
+          return {
+            decision: 'continue',
+            reason: `Coco 自动连跑拦截：仍有未完成阶段${cur ? `（当前：${cur.id} ${cur.title}）` : ''}，禁止提前停下来等用户打字回复！请继续完成当前阶段并跑对应单测后执行 \`node .agents/hooks/coco-relay.mjs stage-done\` 无缝推进。`
+          }
+        }
+        if (relayState.phase === 'final_gate') {
+          return {
+            decision: 'continue',
+            reason: `Coco 自动连跑拦截：全部开发阶段已验完，尚未过全量门禁，禁止停等用户回复！请跑全量门禁与实拍后执行 \`node .agents/hooks/coco-relay.mjs gate-pass\` 进入 Codex 终审。`
+          }
+        }
+        if (relayState.phase === 'codex_review') {
+          return {
+            decision: 'continue',
+            reason: `Coco 自动连跑拦截：尚未完成 Codex 终审放行（已用 ${relayState.codexReview.roundsUsed}/${relayState.codexReview.maxRounds} 轮，无阻塞 bug 即放行），禁止停等用户回复！请完成审查后执行 \`node .agents/hooks/coco-relay.mjs record-review --verdict <pass|block>\`。`
+          }
+        }
+        if (relayState.phase === 'ready_to_merge') {
+          return {
+            decision: 'continue',
+            reason: `Coco 自动连跑拦截：终审已放行，尚未合回主线！请立刻执行 \`node .agents/hooks/coco-relay.mjs merge\` 零冲突自动合回主线后再向用户提交最终汇报。`
+          }
+        }
+      }
+    }
   }
+  return {}
 }
 
 async function main() {

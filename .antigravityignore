@@ -1,0 +1,35 @@
+# Antigravity 检索与索引忽略名单（减少无关大文件与构建产物占用上下文）
+node_modules/
+dist/
+out/
+build/
+coverage/
+.coco-dev-profile/
+.git/
+
+# 历史归档与一次性导出数据（仅按需定向读取，不参与默认全仓检索）
+.project-memory/archive/
+*.jsonl
+*.csv
+*.log
+
+# 二进制与大体积媒体/安装包
+*.exe
+*.msi
+*.zip
+*.7z
+*.asar
+*.node
+*.dll
+*.pdb
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.mp4
+*.mov
+*.ico
+*.woff
+*.woff2
+*.ttf

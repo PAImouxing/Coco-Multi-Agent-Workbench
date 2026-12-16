@@ -132,6 +132,8 @@ playwright-report/
 /.claude/skills/
 /.agents/skills/
 /.agents/hooks/.state.json
+/.agents/hooks/.relay-state.json
+/.agents/hooks/.codex-ledger.jsonl
 /skills-lock.json
 
 # Generated Clawpatch state includes machine-local paths and review records.
