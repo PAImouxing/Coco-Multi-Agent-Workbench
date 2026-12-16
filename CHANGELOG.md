@@ -2,15 +2,19 @@
 
 所有 Windows 安装包与更新清单（`latest.yml`）托管在 [PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
-## Unreleased
+## v1.2.28 (2026-12-16)
 
 ### Added
 
+- **首次启动自动检测本机 AI 代理与按需侧栏**：干净 Windows 首次启动居中弹出「检测本机 AI 代理」引导弹窗，自动扫描内置 44 个代理，区分扫描中/失败重试/真 0 CLI（一键引导至 API 令牌）状态，支持禁用项解禁恢复与完整键盘焦点环；侧栏按需展示已启用代理并支持悬浮移除与老配置平滑迁移。
+- **双页签「+ 添加代理」与自定义 API 令牌主页直连对话**：原位升级为「本机代理库 + API 令牌 / 中转站」双页签，支持 OpenAI 兼容 / Anthropic / Google 三协议与 `/v1/models` 动态检测、主进程 Windows DPAPI 加密共用存储、零项目主页流式推理与正文输出（支持随时停止落盘），并内置直连 IP 锁定、代理隧道纵深校验与路径级会话指纹防跨服务泄密。
+- **后台空闲预热与发消息提速**：新增 ACP / Codex 结构化连接与进程池空闲预热、前端渲染防抖优化，显著降低首次与连续发送消息延迟。
 - **Gemini 官方 CLI 原生对话**：将内置 Gemini 代理升级为官方 `@google/gemini-cli`（`gemini`），主页直接提供统一的聊天画布与输入框，并附带适配干净 Windows 的一键安装登录命令（缺 Node.js 时自动通过 `winget` 安装 LTS 并刷新 `PATH`，随后安装 CLI 并拉起浏览器 Google OAuth 登录），保留内置网页端作为备选入口。
 - **Orca 原生底栏额度条与设置弹窗**：左下角状态条改为复用 Orca 原生 `ProviderDetailsMenu`（带图标、48px 迷你进度条与点击展开的分模型池详情浮层）；设置入口改为弹出 Orca 原生设置窗，按实用原则隐藏 7 项非核心面板，保留 Coco 专属客户端代理与关于更新，并移除 Orca GitHub Star 穿帮项。
 
 ### Changed
 
+- **全局零黑框、会话级模型强锁与纯中文动态思考深度**：统一消除 Windows 子进程/探测弹窗黑框；`agentSession.modelCatalog` 对齐 `worktree` 契约与精准 `relist`，发送路径按会话锁定所选模型，输入框动态展示纯中文思考深度并保留 Fast 快捷图标。
 - **BotMark 动效升级 60 FPS**：将 `BotPace` 三档节拍从 `6 / 12 / 24 FPS` 统一提升至 `60 FPS`，活跃帧调度由 `setTimeout` 改为 `requestAnimationFrame` 对齐屏幕刷新率（长休眠期仍使用 `setTimeout` 省电唤醒）。
 - **侧栏常驻动态 Bot 与图标选择器去重**：左侧群成员与头像选择器默认开启 `staysBot` 常驻动态显示；AI 图标选择器收敛为 19 个无重复、全部支持动态动画的 Bot 图标，移除静态贴图与重复别名。
 - **干净 Windows 首次体验加固**：无登录额度时底栏明确显示「未检测到额度（登录 CLI 后显示）」；旧版本缓存在 `activeAgentId: 'gemini-web'` 时自动迁移至 `'gemini'`；未添加项目文件夹时 Gemini 引导页保留网页端兜底入口。
