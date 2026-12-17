@@ -8,6 +8,7 @@ import type {
   MinimaxCredentialsApi,
   ZcodePlanCredentialsApi
 } from './api/agent-accounts/agent-account-api'
+import type { GeminiDesktopApi } from './api/agent-accounts/gemini-desktop-bridge'
 import type { HooksApi } from './api/agent-hooks/agent-hook-api'
 import type { SkillsApi } from './api/skills/agent-skill-api'
 import type { AgentAwakeApi, AgentStatusApi } from './api/agent-status/agent-status-api'
@@ -140,6 +141,7 @@ export type PreloadApi = {
   claudeAccounts: ClaudeAccountsApi
   /** Absent from the web client, whose host's own window moves the host's terminals. */
   antigravityAccounts?: AntigravityAccountsApi
+  geminiDesktop?: GeminiDesktopApi
   cli: CliApi
   orcaUninstall: OrcaUninstallApi
   codexConfigSync: CodexConfigSyncApi

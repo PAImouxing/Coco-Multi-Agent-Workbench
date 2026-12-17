@@ -1,8 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { sortNativeChatSessionOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-snapshot'
 import {
@@ -26,6 +25,8 @@ import { sayNativeChatSessionOptionTranslated as say } from './native-chat-sessi
 import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-request'
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
+import { AntigravityOrchestratorSettingsModal } from './AntigravityOrchestratorSettingsModal'
+import type { AntigravityOrchestratorSettings } from '../../../../../../../shared/agent-accounts/antigravity/antigravity-orchestrator-settings'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
@@ -34,6 +35,12 @@ import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agen
 import { NativeChatHarnessSwitcherPopover } from './NativeChatHarnessSwitcherPopover'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { useNativeChatViewGuard } from '../../../pane/ownership/native-chat-view-memory'
+import {
+  NO_PENDING_PICKS,
+  pillAccessibleName,
+  withPendingValue,
+  type PendingPick
+} from './native-chat-session-option-picker-helpers'
 
 export type NativeChatSessionOptionPickersProps = {
   surface: SessionOptionsSurface | null
@@ -46,46 +53,6 @@ export type NativeChatSessionOptionPickersProps = {
   harnessSwitch?: NativeChatHarnessSwitchControl | null
   /** Fixtures only: open the popover on initial mount. */
   defaultOpen?: boolean
-}
-
-/** A descriptor write in flight; its value shows until it settles. */
-type PendingPick = { id: string; value?: SessionOptionValue }
-const NO_PENDING_PICKS: ReadonlyMap<string, PendingPick> = new Map()
-
-// Show pending picks in place while open; refusal restores the host snapshot.
-function withPendingValue(
-  descriptor: SessionOptionDescriptor,
-  pending: PendingPick | null
-): SessionOptionDescriptor {
-  if (pending?.id !== descriptor.id) {
-    return descriptor
-  }
-  const { kind } = descriptor
-  if (kind.type === 'select' && typeof pending.value === 'string') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
-  }
-  if (kind.type === 'boolean' && typeof pending.value === 'boolean') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
-  }
-  return descriptor
-}
-
-// Keep visible value text inside the accessible name for voice control (WCAG 2.5.3).
-function pillAccessibleName(title: string, value: string, t: Translate = translate): string {
-  return value === title
-    ? title
-    : t('components.native-chat.composer.pillAccessibleName', '{{value0}} {{value1}}', {
-        value0: title,
-        value1: value
-      })
 }
 
 function SessionOptionPopover(props: {
@@ -115,6 +82,13 @@ function SessionOptionPopover(props: {
     )
   // Why here: this unmounts with the pill, so a picker that went away comes back closed.
   const [open, setOpen] = useState(Boolean(props.defaultOpen))
+  const [orchestratorSettingsOpen, setOrchestratorSettingsOpen] = useState(false)
+  const [orchestratorSettings, setOrchestratorSettings] =
+    useState<AntigravityOrchestratorSettings | null>(null)
+  const openOrchestratorSettings = (): void => {
+    setOpen(false)
+    setOrchestratorSettingsOpen(true)
+  }
   const [seenRequest, setSeenRequest] = useState<NativeChatOptionPickerRequest | null>(null)
   // The option a slash command asked for, focused in place of the search by that opening only.
   const [requestedOptionId, setRequestedOptionId] = useState<string | null>(null)
@@ -218,144 +192,155 @@ function SessionOptionPopover(props: {
   }
 
   return (
-    <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
-      <NativeChatSessionOptionPickerTrigger
-        agentIcon={shownAgent}
-        agentLabel={shownAgentLabel}
-        modelLabel={modelLabel}
-        optionsLabel={optionsLabel}
-        tooltipLabel={baseTooltipLabel}
-        pendingSwitchHint={pendingSwitchHint}
-        accessibleName={
-          optionsLabel && !pendingSwitch
-            ? `${modelName}, ${pillAccessibleName(optionsTitle, optionsLabel, t)}`
-            : modelName
-        }
-        disabled={!canOpen}
-        disabledReason={harnessSwitch ? null : (modelReason ?? optionsReason)}
-        dispatched={
-          !pendingSwitch &&
-          (sessionOptionDispatchUnconfirmed(model) ||
-            options.some(sessionOptionDispatchUnconfirmed))
-        }
-        triggerRef={focusReturn.triggerRef}
-        // Why: a popover trigger opens on Enter and Space only; a menu also takes ArrowDown.
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowDown' && canOpen) {
-            event.preventDefault()
-            setOpen(true)
+    <>
+      <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
+        <NativeChatSessionOptionPickerTrigger
+          agentIcon={shownAgent}
+          agentLabel={shownAgentLabel}
+          modelLabel={modelLabel}
+          optionsLabel={optionsLabel}
+          tooltipLabel={baseTooltipLabel}
+          pendingSwitchHint={pendingSwitchHint}
+          accessibleName={
+            optionsLabel && !pendingSwitch
+              ? `${modelName}, ${pillAccessibleName(optionsTitle, optionsLabel, t)}`
+              : modelName
           }
-        }}
-      />
-      <PopoverContent
-        // Why end: the pill's label changes under an open picker; only its right edge stays put.
-        align="end"
-        side="top"
-        collisionPadding={8}
-        className={
-          harnessSwitch
-            ? 'flex w-[min(26rem,var(--radix-popover-content-available-width))] max-w-(--radix-popover-content-available-width) flex-col'
-            : 'flex w-96 max-w-(--radix-popover-content-available-width) flex-col'
-        }
-        onOpenAutoFocus={(event) => {
-          const content = event.currentTarget
-          const optionId = requestedOptionId
-          setRequestedOptionId(null)
-          if (!(content instanceof HTMLElement)) {
-            return
+          disabled={!canOpen}
+          disabledReason={harnessSwitch ? null : (modelReason ?? optionsReason)}
+          dispatched={
+            !pendingSwitch &&
+            (sessionOptionDispatchUnconfirmed(model) ||
+              options.some(sessionOptionDispatchUnconfirmed))
           }
-          if (optionId) {
-            const row = content.querySelector(`[data-option-id="${CSS.escape(optionId)}"]`)
-            const control =
-              row?.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)') ??
-              row?.querySelector<HTMLElement>('button:not(:disabled)')
-            if (control) {
+          triggerRef={focusReturn.triggerRef}
+          // Why: a popover trigger opens on Enter and Space only; a menu also takes ArrowDown.
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' && canOpen) {
               event.preventDefault()
-              control.focus()
+              setOpen(true)
+            }
+          }}
+        />
+        <PopoverContent
+          // Why end: the pill's label changes under an open picker; only its right edge stays put.
+          align="end"
+          side="top"
+          collisionPadding={8}
+          className={
+            harnessSwitch
+              ? 'flex w-[min(26rem,var(--radix-popover-content-available-width))] max-w-(--radix-popover-content-available-width) flex-col'
+              : 'flex w-96 max-w-(--radix-popover-content-available-width) flex-col'
+          }
+          onOpenAutoFocus={(event) => {
+            const content = event.currentTarget
+            const optionId = requestedOptionId
+            setRequestedOptionId(null)
+            if (!(content instanceof HTMLElement)) {
               return
             }
-          }
-          if (harnessSwitch) {
-            const search = content.querySelector<HTMLElement>('[cmdk-input]')
-            if (search) {
-              event.preventDefault()
-              search.focus({ preventScroll: true })
+            if (optionId) {
+              const row = content.querySelector(`[data-option-id="${CSS.escape(optionId)}"]`)
+              const control =
+                row?.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)') ??
+                row?.querySelector<HTMLElement>('button:not(:disabled)')
+              if (control) {
+                event.preventDefault()
+                control.focus()
+                return
+              }
             }
-          }
-        }}
-        onInteractOutside={focusReturn.onInteractOutside}
-        onCloseAutoFocus={focusReturn.onCloseAutoFocus}
-        // Close through a level tooltip’s first Escape; let Radix handle search Escape after IME.
-        // Escape from a portaled child (the speed list) closes only that child.
-        onKeyDown={(event) => {
-          if (
-            event.key === 'Escape' &&
-            !(event.target instanceof HTMLInputElement) &&
-            event.target instanceof Node &&
-            event.currentTarget.contains(event.target)
-          ) {
-            setOpen(false)
-          }
-        }}
-      >
-        {harnessSwitch ? (
-          open ? (
-            <NativeChatHarnessSwitcherPopover
-              harnessSwitch={harnessSwitch}
-              model={model}
-              modelReason={modelReason}
-              options={options}
-              pendingIds={pendingIds}
-              cliUpdate={props.cliUpdate}
-              onSetOption={set}
-              onAction={act}
-              onClose={() => setOpen(false)}
-              onNotePick={focusReturn.notePick}
-            />
-          ) : null
-        ) : (
-          <>
-            {model.kind.type === 'select' && !model.action ? (
-              <NativeChatModelCombobox
-                choices={model.kind.choices}
-                currentValue={model.fallbackModel ?? model.kind.currentValue}
-                readOnly={!model.settable}
-                readOnlyReason={modelReason}
-                busy={pendingIds.has(model.id)}
-                onSelect={(value) => set(model, value)}
+            if (harnessSwitch) {
+              const search = content.querySelector<HTMLElement>('[cmdk-input]')
+              if (search) {
+                event.preventDefault()
+                search.focus({ preventScroll: true })
+              }
+            }
+          }}
+          onInteractOutside={focusReturn.onInteractOutside}
+          onCloseAutoFocus={focusReturn.onCloseAutoFocus}
+          // Close through a level tooltip’s first Escape; let Radix handle search Escape after IME.
+          // Escape from a portaled child (the speed list) closes only that child.
+          onKeyDown={(event) => {
+            if (
+              event.key === 'Escape' &&
+              !(event.target instanceof HTMLInputElement) &&
+              event.target instanceof Node &&
+              event.currentTarget.contains(event.target)
+            ) {
+              setOpen(false)
+            }
+          }}
+        >
+          {harnessSwitch ? (
+            open ? (
+              <NativeChatHarnessSwitcherPopover
+                harnessSwitch={harnessSwitch}
+                model={model}
+                modelReason={modelReason}
+                options={options}
+                pendingIds={pendingIds}
                 cliUpdate={props.cliUpdate}
+                onSetOption={set}
+                onAction={act}
+                onClose={() => setOpen(false)}
+                onNotePick={focusReturn.notePick}
+                onOpenOrchestratorSettings={openOrchestratorSettings}
+                orchestratorSettings={orchestratorSettings}
               />
-            ) : (
-              <NativeChatSessionOptionWriteGroup
-                busy={pendingIds.has(model.id)}
-                className="flex flex-col p-1"
-              >
-                {modelReason && !model.settable ? (
-                  <div className="px-2 py-1 text-xs text-muted-foreground">{modelReason}</div>
-                ) : null}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  disabled={!model.settable}
-                  className="w-full justify-start"
-                  onClick={() => act(model)}
+            ) : null
+          ) : (
+            <>
+              {model.kind.type === 'select' && !model.action ? (
+                <NativeChatModelCombobox
+                  choices={model.kind.choices}
+                  currentValue={model.fallbackModel ?? model.kind.currentValue}
+                  readOnly={!model.settable}
+                  readOnlyReason={modelReason}
+                  busy={pendingIds.has(model.id)}
+                  onSelect={(value) => set(model, value)}
+                  cliUpdate={props.cliUpdate}
+                  onOpenOrchestratorSettings={openOrchestratorSettings}
+                  orchestratorSettings={orchestratorSettings}
+                />
+              ) : (
+                <NativeChatSessionOptionWriteGroup
+                  busy={pendingIds.has(model.id)}
+                  className="flex flex-col p-1"
                 >
-                  {nativeChatSessionOptionActionLabel(model, say)}
-                </Button>
-              </NativeChatSessionOptionWriteGroup>
-            )}
-            <NativeChatSessionOptionRows
-              options={options}
-              shownReason={model.settable ? null : modelReason}
-              pendingIds={pendingIds}
-              onSet={set}
-              onAction={act}
-            />
-          </>
-        )}
-      </PopoverContent>
-    </Popover>
+                  {modelReason && !model.settable ? (
+                    <div className="px-2 py-1 text-xs text-muted-foreground">{modelReason}</div>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    disabled={!model.settable}
+                    className="w-full justify-start"
+                    onClick={() => act(model)}
+                  >
+                    {nativeChatSessionOptionActionLabel(model, say)}
+                  </Button>
+                </NativeChatSessionOptionWriteGroup>
+              )}
+              <NativeChatSessionOptionRows
+                options={options}
+                shownReason={model.settable ? null : modelReason}
+                pendingIds={pendingIds}
+                onSet={set}
+                onAction={act}
+              />
+            </>
+          )}
+        </PopoverContent>
+      </Popover>
+      <AntigravityOrchestratorSettingsModal
+        open={orchestratorSettingsOpen}
+        onClose={() => setOrchestratorSettingsOpen(false)}
+        onSaved={(saved) => setOrchestratorSettings(saved)}
+      />
+    </>
   )
 }
 

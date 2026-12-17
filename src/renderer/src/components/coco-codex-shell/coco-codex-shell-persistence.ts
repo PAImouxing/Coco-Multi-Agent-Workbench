@@ -14,6 +14,10 @@ import {
   pruneOrphanVaultMessages,
   sanitizePersistedSessions
 } from './coco-vault-session-actions'
+import {
+  normalizeCocoGeminiChannel,
+  sanitizeGeminiDesktopBridgeConsent
+} from './coco-gemini-channels'
 
 const STORAGE_KEY = 'coco-codex-shell-v2'
 
@@ -152,7 +156,9 @@ export function persistShellSnapshot(state: CocoCodexShellState): void {
     fastModeByAgent: state.fastModeByAgent,
     thinkingLevel: state.thinkingLevel,
     permissionMode: state.permissionMode,
-    crossReviewGuardMode: state.crossReviewGuardMode
+    crossReviewGuardMode: state.crossReviewGuardMode,
+    geminiChannel: state.geminiChannel,
+    geminiDesktopBridgeConsent: state.geminiDesktopBridgeConsent
   })
 }
 
@@ -224,6 +230,10 @@ export function resolveInitialShellSliceFromPersisted(persisted: Partial<Persist
     persisted.crossReviewGuardMode === 'smart-guard'
       ? persisted.crossReviewGuardMode
       : 'smart-guard'
+  const geminiChannel = normalizeCocoGeminiChannel(persisted.geminiChannel)
+  const geminiDesktopBridgeConsent = sanitizeGeminiDesktopBridgeConsent(
+    persisted.geminiDesktopBridgeConsent
+  )
   const customAgents = sanitizePersistedCustomAgents(persisted.customAgents)
   const addedApiTokenIds = sanitizeAddedApiTokenIds(persisted.addedApiTokenIds)
   const onboardingSlice = resolveOnboardingMigrationSlice({
@@ -255,6 +265,8 @@ export function resolveInitialShellSliceFromPersisted(persisted: Partial<Persist
     thinkingLevel,
     permissionMode,
     crossReviewGuardMode,
+    geminiChannel,
+    geminiDesktopBridgeConsent,
     messagesBySession
   }
 }

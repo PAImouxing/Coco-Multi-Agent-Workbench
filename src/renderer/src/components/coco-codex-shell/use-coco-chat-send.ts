@@ -27,6 +27,7 @@ import {
   validateSelectedModelForSend
 } from './coco-send-model-guard'
 import { findStructuredTabById } from './CocoEmbeddedNativeChat'
+import { checkGeminiPreSendGuard, triggerCrossReviewBaseline } from './use-coco-composer-gemini'
 
 export {
   resolveEffectiveSessionModelId,
@@ -74,7 +75,13 @@ export function useCocoChatSend(
     if (!clean || currentAgent.kind === 'web') {
       return
     }
-    const isApiDirect = dispatchMode === 'api-direct'
+    const geminiGuard = checkGeminiPreSendGuard({ agentId: currentAgent.id, sessionId })
+    if (geminiGuard.blocked) {
+      return
+    }
+    const { geminiApiToken, isGeminiApi } = geminiGuard
+    const effectiveDispatchMode = isGeminiApi ? 'api-direct' : dispatchMode
+    const isApiDirect = effectiveDispatchMode === 'api-direct'
     if (isApiDirect && isApiSessionStreaming(sessionId)) {
       toast.info('当前回复正在生成中，请先停止或等待完成')
       return
@@ -146,37 +153,45 @@ export function useCocoChatSend(
       })
     }
     const apiTokenId = isApiDirect
-      ? (currentAgent.apiTokenId ?? parseApiTokenIdFromAgentId(currentAgent.id))
+      ? (geminiApiToken?.id ??
+        currentAgent.apiTokenId ??
+        parseApiTokenIdFromAgentId(currentAgent.id))
       : null
-    const apiToken = apiTokenId
-      ? (useCocoApiTokensStore.getState().tokens.find((item) => item.id === apiTokenId) ?? null)
+    const apiToken = isApiDirect
+      ? (geminiApiToken ??
+        (apiTokenId
+          ? (useCocoApiTokensStore.getState().tokens.find((item) => item.id === apiTokenId) ?? null)
+          : null))
       : null
-    const cachedCatalog = currentTuiAgent
-      ? getCachedAgentModelCatalog(currentTuiAgent, worktreeId)
-      : undefined
-    const catalogLoading = currentTuiAgent
-      ? isAgentModelCatalogLoading(currentTuiAgent, worktreeId)
-      : false
-    const cachedUnavailable = currentTuiAgent
-      ? (getCachedAgentModelUnavailable(currentTuiAgent, worktreeId) ??
-        cachedCatalog?.unavailable ??
-        null)
-      : null
+    const cachedCatalog =
+      !isApiDirect && currentTuiAgent
+        ? getCachedAgentModelCatalog(currentTuiAgent, worktreeId)
+        : undefined
+    const catalogLoading =
+      !isApiDirect && currentTuiAgent
+        ? isAgentModelCatalogLoading(currentTuiAgent, worktreeId)
+        : false
+    const cachedUnavailable =
+      !isApiDirect && currentTuiAgent
+        ? (getCachedAgentModelUnavailable(currentTuiAgent, worktreeId) ??
+          cachedCatalog?.unavailable ??
+          null)
+        : null
     const modelCheck = validateSelectedModelForSend({
       agentName: currentAgent.name,
-      dispatchMode,
+      dispatchMode: effectiveDispatchMode,
       selectedModelId: lockedModelId,
       catalog: cachedCatalog,
       catalogLoading,
       catalogUnavailable: cachedUnavailable,
-      liveOptionSnapshot: latestBridge.current?.optionSnapshot,
+      liveOptionSnapshot: isApiDirect ? undefined : latestBridge.current?.optionSnapshot,
       apiToken,
       sessionEndpointFingerprint: activeSessionSnapshot?.apiEndpointFingerprint,
       sessionHasHistory: Boolean(
         activeSessionSnapshot &&
         (shellSnapshot.messagesBySession[activeSessionSnapshot.id]?.length ?? 0) > 0
       ),
-      hasActiveBridge: Boolean(embeddedBridge && sessionId)
+      hasActiveBridge: Boolean(!isApiDirect && embeddedBridge && sessionId)
     })
     if (!modelCheck.ok) {
       toast.error(modelCheck.reason)
@@ -268,31 +283,16 @@ export function useCocoChatSend(
         accepted = true
       }
       // 仅开启跨模型复核护栏（smart-guard / auto-repair）且非纯文本 API 直连时在后台异步采集 Git 基线
-      if (
-        !isApiDirect &&
-        guardMode !== 'manual' &&
-        targetSessionId &&
-        props.workDir &&
-        window.api.pipelines?.beginReviewTurn
-      ) {
-        const capturedSessionId = targetSessionId
-        void window.api.pipelines
-          .beginReviewTurn(props.workDir)
-          .then((resolvedBaseline) => {
-            if (!resolvedBaseline || sendSeqRef.current !== seq) {
-              return
-            }
-            const store = useCocoCodexShellStore.getState()
-            const app = useAppStore.getState()
-            if (
-              store.activeSessionId === capturedSessionId &&
-              store.activeAgentId === currentAgent.id &&
-              app.activeWorktreeId === worktreeId
-            ) {
-              onUserMessageSent(capturedSessionId, resolvedBaseline, fullPrompt)
-            }
-          })
-          .catch(() => {})
+      if (!isApiDirect && guardMode !== 'manual' && targetSessionId) {
+        triggerCrossReviewBaseline({
+          workDir: props.workDir,
+          capturedSessionId: targetSessionId,
+          agentId: currentAgent.id,
+          worktreeId,
+          fullPrompt,
+          isCurrentSeq: () => sendSeqRef.current === seq,
+          onUserMessageSent
+        })
       }
     }
     try {

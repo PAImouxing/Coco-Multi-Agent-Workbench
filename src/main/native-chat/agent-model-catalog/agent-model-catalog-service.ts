@@ -1,9 +1,19 @@
 import { onAgentsRefreshedOnHost } from '../../preflight/agents-refreshed-on-host'
 import { onManagedRuntimeReleasesChanged } from '../../node-runtime/managed-runtime-installation'
 import { onLiveAccount } from './agent-model-catalog-running-account'
+import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { readAccountList } from './agent-model-catalog-account-list'
+import { agentModelCatalogResultFromEntry } from './agent-model-catalog-entry'
+import {
+  agentModelCatalogFingerprint,
+  agentModelCatalogFingerprintForRecord
+} from './agent-model-catalog-fingerprint'
+import {
+  agentModelCatalogReadRecords,
+  agentModelCatalogScopedRecord
+} from './agent-model-catalog-read-scope'
 import { captureAgentModelCatalogRead } from './agent-model-catalog-operation'
 import { createAgentModelCatalogLookup } from './agent-model-catalog-lookup'
 import { createAgentModelCatalogRefreshes } from './agent-model-catalog-refresh'
@@ -136,6 +146,76 @@ export function createAgentModelCatalogService(
           : params
       flush(answerParams)
       const result = snapshot(answerParams)
+      if (
+        !waits &&
+        !params.savedOnly &&
+        !params.verifiedOnly &&
+        !params.legacy &&
+        result.origin === 'unknown' &&
+        !lifetime.signal.aborted &&
+        params.records !== null &&
+        params.operation?.current() !== false &&
+        !independentAgentModelCatalog(params.agent) &&
+        !deps.listsInChatFolder?.has(params.agent) &&
+        deps.store.hasEntryForAgent(params.agent) &&
+        agentModelCatalogReadRecords(deps, answerParams) !== null
+      ) {
+        const retirement = deps.store.retirementRevision(params.agent)
+        const record = agentModelCatalogScopedRecord(deps, answerParams)
+        let accountFingerprint: string | null = null
+        if (record) {
+          if (record.provider === params.agent && deps.drivesRecord(record)) {
+            accountFingerprint = agentModelCatalogFingerprintForRecord(record)
+          }
+        } else {
+          const accountHome = await deps.resolveAccountHome(params.agent).catch(() => null)
+          if (accountHome) {
+            // Account-level catalogs key only by agent + accountHome + local host, never workspacePath.
+            accountFingerprint = agentModelCatalogFingerprint({
+              agent: params.agent,
+              accountHome,
+              wslDistro: null
+            })
+          }
+        }
+        if (
+          accountFingerprint &&
+          !lifetime.signal.aborted &&
+          params.operation?.current() !== false &&
+          deps.store.retirementRevision(params.agent) === retirement
+        ) {
+          const unavailable = deps.store.failure(accountFingerprint)?.unavailable
+          if (unavailable) {
+            const refreshing =
+              deps.store.probeDue(accountFingerprint) || deps.store.isListing(accountFingerprint)
+            if (refreshing) {
+              void lookup.request(params, captureRead(params))
+            }
+            return {
+              origin: 'unknown',
+              unavailable,
+              ...(refreshing ? { listingInProgress: true as const } : {})
+            }
+          }
+          const cached = deps.store.trustedCachedObservation(accountFingerprint)
+          if (cached) {
+            const refreshing =
+              deps.store.probeDue(accountFingerprint) || deps.store.isListing(accountFingerprint)
+            if (refreshing) {
+              void lookup.request(params, captureRead(params))
+            }
+            return {
+              ...agentModelCatalogResultFromEntry(
+                cached,
+                false,
+                deps.listingNamesConfiguredModel?.has(params.agent) === true,
+                true
+              ),
+              ...(refreshing ? { listingInProgress: true as const } : {})
+            }
+          }
+        }
+      }
       const answer = lifetime.signal.aborted
         ? result
         : readAccountList(

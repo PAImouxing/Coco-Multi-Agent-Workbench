@@ -1,12 +1,21 @@
-import { join, resolve } from 'node:path'
-import {
-  openLocalRegularFile,
-  readLocalFileBounded
-} from '../filesystem/local-file-io/local-regular-file-read'
+import { resolve } from 'node:path'
 import { StructuredAgentArgumentsError } from '../native-chat/agent-launch/structured-agent-arguments-error'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
+import {
+  ANTIGRAVITY_SETTINGS_MAX_BYTES,
+  antigravityCliSettingsPath,
+  isPlainJsonObject,
+  readAntigravityOrchestratorSettings,
+  readBoundedAntigravitySettingsFile,
+  updateAntigravityOrchestratorSettings
+} from './antigravity-orchestrator-settings-io'
 
-export const ANTIGRAVITY_SETTINGS_MAX_BYTES = 1024 * 1024
+export {
+  ANTIGRAVITY_SETTINGS_MAX_BYTES,
+  antigravityCliSettingsPath,
+  readAntigravityOrchestratorSettings,
+  updateAntigravityOrchestratorSettings
+}
 
 const ALLOWED_VALUE_FLAGS = new Map<string, { option: string; expandHome?: true }>([
   ['add-dir', { option: '--add-dir', expandHome: true }],
@@ -39,29 +48,10 @@ function expandHomePath(
   return value
 }
 
-async function readBoundedFile(filePath: string): Promise<string | null> {
-  const opened = await openLocalRegularFile(filePath).catch(() => null)
-  if (!opened) {
-    return null
-  }
-  try {
-    const { handle, stats } = opened
-    if (stats.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
-      return null
-    }
-    const buffer = await readLocalFileBounded(handle, ANTIGRAVITY_SETTINGS_MAX_BYTES, stats.size)
-    return buffer.toString('utf8')
-  } catch {
-    return null
-  } finally {
-    await opened.handle.close().catch(() => undefined)
-  }
-}
-
 export async function readAntigravityCliSettings(
   homePath: string
 ): Promise<AntigravityCliUserSettings | null> {
-  const text = await readBoundedFile(join(homePath, '.gemini', 'antigravity-cli', 'settings.json'))
+  const text = await readBoundedAntigravitySettingsFile(antigravityCliSettingsPath(homePath))
   if (text === null) {
     return null
   }
@@ -71,7 +61,7 @@ export async function readAntigravityCliSettings(
   } catch {
     return null
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+  if (!isPlainJsonObject(parsed)) {
     return null
   }
   const raw = 'toolPermission' in parsed ? parsed.toolPermission : undefined

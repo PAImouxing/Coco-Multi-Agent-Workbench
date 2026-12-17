@@ -200,6 +200,24 @@ export function projectAgentModelCatalogSnapshot(
   bound: AgentModelCatalogBinding,
   resolving: boolean
 ): AgentSessionModelCatalogResult {
+  const unavailable = deps.store.failure(bound.fingerprint)?.unavailable
+  const listingInProgress =
+    !params.savedOnly &&
+    !params.verifiedOnly &&
+    (deps.store.isListing(bound.fingerprint) ||
+      (resolving && bound.projecting !== undefined) ||
+      (resolving &&
+        (deps.store.probeDue(bound.fingerprint) ||
+          // The picked model's menu is listed by the refresh this read just asked for.
+          deps.store.efforts.due(bound.fingerprint, params.selectedModel))))
+  // Never serve stale cached models as available when the account is signed out.
+  if (unavailable?.reason === 'notSignedIn') {
+    return {
+      origin: 'unknown',
+      unavailable,
+      ...(listingInProgress ? { listingInProgress: true as const } : {})
+    }
+  }
   const listed = deps.store.observation(bound.fingerprint)
   const independent = independentAgentModelCatalog(params.agent)
   if (
@@ -237,19 +255,8 @@ export function projectAgentModelCatalogSnapshot(
       bound.exact)
       ? { modelsDifferByWorkspace: true as const }
       : {}),
-    ...(!params.savedOnly &&
-    !params.verifiedOnly &&
-    (deps.store.isListing(bound.fingerprint) ||
-      (resolving && bound.projecting !== undefined) ||
-      (resolving &&
-        (deps.store.probeDue(bound.fingerprint) ||
-          // The picked model's menu is listed by the refresh this read just asked for.
-          deps.store.efforts.due(bound.fingerprint, params.selectedModel))))
-      ? { listingInProgress: true as const }
-      : {}),
-    ...(deps.store.failure(bound.fingerprint)?.unavailable
-      ? { unavailable: deps.store.failure(bound.fingerprint)?.unavailable }
-      : {})
+    ...(listingInProgress ? { listingInProgress: true as const } : {}),
+    ...(unavailable ? { unavailable } : {})
   }
 }
 

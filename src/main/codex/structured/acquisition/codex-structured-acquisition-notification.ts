@@ -8,6 +8,10 @@ import {
   codexThreadIsActive,
   readCodexThreadId
 } from '../../app-server/codex-structured-thread-facts'
+import {
+  recordCodexFirstFramePublished,
+  recordCodexFirstTextDelta
+} from '../../diagnostics/codex-timing-diagnostics'
 
 /** Stamp provider receipt before pre-publication buffering or retry. */
 export function codexAcquisitionNotificationHandler(input: {
@@ -42,17 +46,29 @@ export function codexAcquisitionNotificationHandler(input: {
         input.acquisition.appliedSettings.observe(settings)
       }
     }
+    const isFirstTextDelta =
+      method === 'item/agentMessage/delta' || method === 'item/plan/delta'
+        ? recordCodexFirstTextDelta({
+            sessionId: input.sessionId,
+            deltaMethod: method
+          })
+        : false
     input.deliver(
       input.acquisition,
       input.sessionId,
-      () =>
-        input.notificationRetries.handle(
+      () => {
+        const result = input.notificationRetries.handle(
           input.sessionId,
           method,
           params,
           observedAt,
           dispatchSequenceAtReceipt
-        ),
+        )
+        if (isFirstTextDelta) {
+          recordCodexFirstFramePublished({ sessionId: input.sessionId })
+        }
+        return result
+      },
       Buffer.byteLength(JSON.stringify(params ?? null), 'utf8')
     )
   }

@@ -21,16 +21,12 @@ import {
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
-import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
 import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
 import { codexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import {
-  restoredCodexSessionOptions,
-  reportedCodexSessionOptions
-} from '../catalog/codex-structured-session-options'
+import { restoredCodexSessionOptions } from '../catalog/codex-structured-session-options'
 import { CodexSkillReport } from '../catalog/codex-structured-skill-report'
 import { codexMessageInputOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { codexAcquireCatalogAccess } from '../catalog/codex-structured-acquire-catalog'
@@ -50,6 +46,7 @@ import {
   type CodexStructuredSessionAdapterDeps
 } from './codex-structured-session-state'
 import type { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
+import { finalizeCodexOpenResult } from './codex-structured-session-open-result'
 
 type CodexOpenContext = {
   input: StructuredAgentSessionAcquireInput
@@ -93,10 +90,13 @@ export async function openCodexStructuredSession(
     assertCodexConnectionOpen(connection, sessionId)
   }
   current()
+  const openStartedAt = Date.now()
+  const initStartedAt = Date.now()
   await waitForPromiseWithSignal(
     initializeCodexAppServerConnection(connection, null),
     openInput.signal
   )
+  const initializeMs = Math.max(0, Date.now() - initStartedAt)
   current()
   // A read-only thread opens only with every MCP server its config has turned off.
   const mcpOff = launch.readOnly
@@ -107,10 +107,7 @@ export async function openCodexStructuredSession(
     withCodexSkillRootsThreadConfig(
       connection,
       mcpOff ? { ...launch, threadConfig: { ...launch.threadConfig, ...mcpOff } } : launch,
-      {
-        sessionId,
-        ...(deps.logger ? { logger: deps.logger } : {})
-      }
+      { sessionId, ...(deps.logger ? { logger: deps.logger } : {}) }
     ),
     openInput.signal
   )
@@ -119,6 +116,7 @@ export async function openCodexStructuredSession(
     ...launch.commandEnv,
     ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
   }
+  const threadOpenStartedAt = Date.now()
   const opened = await waitForPromiseWithSignal(
     openCodexThread(
       connection,
@@ -129,6 +127,7 @@ export async function openCodexStructuredSession(
     ),
     openInput.signal
   )
+  const threadOpenMs = Math.max(0, Date.now() - threadOpenStartedAt)
   current()
   start.setPrimaryThreadId(opened.threadId)
   attempt.window.appliedSettings.observe(opened)
@@ -294,16 +293,17 @@ export async function openCodexStructuredSession(
     ...(deps.logger ? { logger: deps.logger } : {})
   })
   session.skillReport.refresh()
-  return {
-    link: codexProviderHandleLink({
-      threadId: opened.threadId,
-      ...(opened.supersededThreadId
-        ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
-        : { resumed: launch.resumeThreadId !== null }),
-      fence: input.fence,
-      linkId: deps.mintLinkId?.(),
-      observedAt: deps.now?.() ?? Date.now()
-    }),
-    reportedOptions: reportedCodexSessionOptions(session)
-  }
+  return finalizeCodexOpenResult({
+    sessionId,
+    connection,
+    session,
+    opened,
+    resumeThreadId: launch.resumeThreadId,
+    fence: input.fence,
+    deps,
+    initializeMs,
+    threadOpenMs,
+    openStartedAt,
+    keptRunning
+  })
 }

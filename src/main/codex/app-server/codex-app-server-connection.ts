@@ -6,9 +6,7 @@ import type { ProviderProcessLaunch } from '../../provider-process/provider-proc
 import { buildCodexAppServerExitError } from './codex-app-server-exit-error'
 import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import { afterProviderOutputDrains } from '../../provider-process/provider-exit-output-drain'
-import { CodexAppServerTimeoutError } from './codex-app-server-session'
 import { createCodexAppServerRecordDispatcher } from './codex-app-server-record-dispatch'
-import { withProviderRequestTimeout } from '../../provider-process/provider-request-timeout'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import {
   attachCodexRecordReader,
@@ -28,6 +26,14 @@ import {
   openRelayedCodexAppServer,
   type CodexAppServerRelayAs
 } from './codex-app-server-relay'
+import {
+  finalizeCodexConnectionLaunch,
+  recordCodexStandbyHit,
+  resolveCodexPreRequestOutcome,
+  safeWriteCodexLine,
+  sendCodexPendingRequest,
+  type CodexConnectionTimingSlot
+} from './codex-app-server-connection-timing'
 
 // Structured chat needs a persistent transport for approvals and streamed turns.
 export type CodexAppServerLaunch = ProviderProcessLaunch
@@ -44,6 +50,7 @@ async function connectCodexAppServerWithAdopt(
   relayAs?: CodexAppServerRelayAs,
   standbyOptions?: CodexStandbyTakeOptions
 ): Promise<StandbyCodexAppServerConnection> {
+  const connectStartedAt = Date.now()
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let requestFloor = Number.POSITIVE_INFINITY
   const relayed = relayAs
@@ -52,6 +59,11 @@ async function connectCodexAppServerWithAdopt(
   if (!relayed && !initialize && spawnImpl === spawnProcess) {
     const taken = await tryTakeStandbyCodexConnection(launch, handlers, standbyOptions)
     if (taken) {
+      recordCodexStandbyHit({
+        sessionId: relayAs?.chatKey,
+        connectDurationMs: taken.connection.connectDurationMs,
+        connectStartedAt
+      })
       return taken
     }
   }
@@ -169,65 +181,41 @@ async function connectCodexAppServerWithAdopt(
     params?: Record<string, unknown>,
     options: { timeoutMs?: number | null; onReply?: (result?: unknown) => void } = {}
   ): Promise<unknown> {
-    if (closing) {
-      return Promise.reject(new Error(`codex app-server connection is closed (${method})`))
-    }
-    if (terminalError) {
-      return Promise.reject(terminalError)
-    }
-    if (managed.rootVerdict === 'exited') {
-      return Promise.reject(buildExitError())
-    }
-    if (keptInitialize !== null && method === 'initialize') {
-      return Promise.resolve(keptInitialize)
-    }
-    if (preInitialized && method === 'initialize') {
-      return Promise.resolve({})
+    const immediate = resolveCodexPreRequestOutcome({
+      method,
+      closing,
+      terminalError,
+      exited: managed.rootVerdict === 'exited',
+      keptInitialize,
+      preInitialized,
+      buildExitError
+    })
+    if (immediate) {
+      return immediate
     }
     const id = nextRequestId++
     const timeoutMs =
       options.timeoutMs === undefined ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS : options.timeoutMs
-    return new Promise<unknown>((resolve, reject) => {
-      // Null requests are bounded by their caller; timed requests belong to this call.
-      const timer =
-        timeoutMs === null
-          ? undefined
-          : setTimeout(() => {
-              dispatcher.timeOutPending(id)
-              reject(
-                withProviderRequestTimeout(
-                  new CodexAppServerTimeoutError(
-                    `codex app-server ${method} exceeded ${timeoutMs}ms`
-                  ),
-                  { method, timeoutMs }
-                )
-              )
-            }, timeoutMs)
-      dispatcher.addPending(id, { method, resolve, reject, timer, onReply: options.onReply })
-      try {
-        sendLine(params === undefined ? { method, id } : { method, id, params })
-      } catch (error) {
-        dispatcher.deletePending(id)
-        clearTimeout(timer)
-        reject(error instanceof Error ? error : new Error(String(error)))
-      }
+    return sendCodexPendingRequest({
+      id,
+      method,
+      reqParams: params,
+      timeoutMs,
+      onReply: options.onReply,
+      addPending: dispatcher.addPending,
+      timeOutPending: dispatcher.timeOutPending,
+      deletePending: dispatcher.deletePending,
+      sendLine
     })
   }
 
   function writeResponse(payload: Record<string, unknown>): void {
-    if (
-      managed.rootVerdict === 'exited' ||
-      terminalError ||
-      child.stdin.destroyed ||
-      !child.stdin.writable
-    ) {
-      return
-    }
-    try {
-      sendLine(payload)
-    } catch {
-      // The turn that asked is already gone with the child.
-    }
+    safeWriteCodexLine({
+      exited: managed.rootVerdict === 'exited',
+      terminalError,
+      stdin: child.stdin,
+      payload
+    })
   }
 
   function close(): Promise<boolean> {
@@ -254,6 +242,7 @@ async function connectCodexAppServerWithAdopt(
       })
   }
 
+  let connectionTiming: CodexConnectionTimingSlot = {}
   const connection = buildCodexConnectionObject({
     managed,
     isClosed: () => closing || managed.rootVerdict === 'exited' || terminalError !== null,
@@ -263,7 +252,8 @@ async function connectCodexAppServerWithAdopt(
     pauseReading: recordReader.pause,
     resumeReading: recordReader.resume,
     close,
-    relayed
+    relayed,
+    getTiming: () => connectionTiming
   })
 
   preInitialized = await finishCodexConnectionStartup({
@@ -274,15 +264,21 @@ async function connectCodexAppServerWithAdopt(
     close,
     buildExitError
   })
-  const adoptHandlers = async (nextHandlers: CodexAppServerConnectionHandlers) => {
-    if (connection.closed || child.pid === undefined) {
-      throw new Error('standby codex app-server connection is no longer alive')
+  return finalizeCodexConnectionLaunch({
+    relayed: Boolean(relayed),
+    reattached,
+    initialize,
+    connectStartedAt,
+    sessionId: relayAs?.chatKey,
+    setTiming: (next) => {
+      connectionTiming = next
+    },
+    connection,
+    getPid: () => child.pid,
+    setHandlers: (next) => {
+      activeHandlers = next
     }
-    activeHandlers = nextHandlers
-    await nextHandlers.onSpawned?.(child.pid)
-    return connection
-  }
-  return { connection, adoptHandlers }
+  })
 }
 
 export const openStandbyCodexAppServerConnection = (
@@ -296,33 +292,33 @@ export const spawnCodexAppServerConnection = async (
   handlers: CodexAppServerConnectionHandlers = {},
   spawnImpl: ProviderProcessSpawner = spawnProcess,
   standbyOptions?: CodexStandbyTakeOptions
-): Promise<CodexAppServerConnection> =>
-  (
-    await connectCodexAppServerWithAdopt(
-      launch,
-      handlers,
-      spawnImpl,
-      false,
-      undefined,
-      standbyOptions
-    )
-  ).connection
+): Promise<CodexAppServerConnection> => {
+  const res = await connectCodexAppServerWithAdopt(
+    launch,
+    handlers,
+    spawnImpl,
+    false,
+    undefined,
+    standbyOptions
+  )
+  return res.connection
+}
 
 export function spawnRelayedCodexAppServerConnection(
   relayAs: CodexAppServerRelayAs,
   standbyOptions?: CodexStandbyTakeOptions
 ): typeof spawnCodexAppServerConnection {
-  return async (launch, handlers = {}) =>
-    (
-      await connectCodexAppServerWithAdopt(
-        launch,
-        handlers,
-        spawnProcess,
-        false,
-        relayAs,
-        standbyOptions
-      )
-    ).connection
+  return async (launch, handlers = {}) => {
+    const res = await connectCodexAppServerWithAdopt(
+      launch,
+      handlers,
+      spawnProcess,
+      false,
+      relayAs,
+      standbyOptions
+    )
+    return res.connection
+  }
 }
 
 export const openCodexAppServerConnection = async (

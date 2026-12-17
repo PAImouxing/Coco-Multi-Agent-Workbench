@@ -7,7 +7,7 @@ const BUNDLED_ASSETS = import.meta.glob<string>('./assets/*.png', {
 })
 
 const GEMINI_STAR_SVG_URL = `data:image/svg+xml;utf8,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#1a73e8" d="M12 1.5c.9 5.4 5.1 9.6 10.5 10.5-5.4.9-9.6 5.1-10.5 10.5-.9-5.4-5.1-9.6-10.5-10.5 5.4-.9 9.6-5.1 10.5-10.5z"/></svg>'
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="g" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#4285f4"/><stop offset="55%" stop-color="#5b7bf5"/><stop offset="100%" stop-color="#9b72cb"/></linearGradient></defs><path fill="url(#g)" d="M12 1C13.3 7.2 16.8 10.7 23 12c-6.2 1.3-9.7 4.8-11 11-1.3-6.2-4.8-9.7-11-11 6.2-1.3 9.7-4.8 11-11z"/></svg>'
 )}`
 
 const COCO_EXTRA_URLS: Readonly<Record<string, string | undefined>> = {

@@ -8,8 +8,7 @@ import {
   type PoolGroupLabelIndex
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
-import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
+import { CocoAgentIconById } from '@/components/coco-codex-shell/CocoAgentIcons'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
@@ -72,6 +71,11 @@ export function formatResetCreditExpiry(
       })
 }
 
+const PROVIDER_TO_COCO_AGENT_ID: Readonly<Record<string, string>> = {
+  codex: 'openai',
+  'opencode-go': 'opencode'
+}
+
 export function ProviderIcon({
   provider,
   size = 13
@@ -79,34 +83,8 @@ export function ProviderIcon({
   provider: string
   size?: number
 }): React.JSX.Element {
-  if (provider === 'codex') {
-    return <OpenAIIcon size={size} />
-  }
-  if (provider === 'opencode-go') {
-    return <OpenCodeGoIcon size={size} />
-  }
-  if (provider === 'kimi') {
-    return <AgentIcon agent="kimi" size={size} />
-  }
-  if (provider === 'antigravity') {
-    return <AgentIcon agent="antigravity" size={size} />
-  }
-  if (provider === 'minimax') {
-    return <MiniMaxIcon size={size} />
-  }
-  if (provider === 'grok') {
-    return <AgentIcon agent="grok" size={size} />
-  }
-  if (provider === 'zcode') {
-    return <AgentIcon agent="zcode" size={size} />
-  }
-  if (provider === 'muse') {
-    return <AgentIcon agent="muse" size={size} />
-  }
-  if (provider === 'cursor') {
-    return <AgentIcon agent="cursor" size={size} />
-  }
-  return <ClaudeIcon size={size} />
+  const agentId = PROVIDER_TO_COCO_AGENT_ID[provider] ?? (provider || 'claude')
+  return <CocoAgentIconById agentId={agentId} size={size} botState="idle" />
 }
 
 function ErrorMessage({

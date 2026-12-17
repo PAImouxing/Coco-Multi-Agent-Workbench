@@ -16,6 +16,7 @@ import {
 import { loadInitialShellSlice } from './coco-codex-shell-persistence'
 import { createCocoShellAgentActions } from './coco-codex-shell-agent-actions'
 import { createCocoShellSessionActions } from './coco-codex-shell-session-actions'
+import { resolveGeminiRecordMessageMeta } from './coco-gemini-channels'
 
 export * from './coco-codex-shell-types'
 export * from './coco-agent-catalog'
@@ -179,34 +180,47 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     if (!agent || agent.kind === 'web') {
       return null
     }
+    const isEffectiveApi =
+      agent.kind === 'api' || (agent.id === 'gemini' && state.geminiChannel === 'api')
     if (
       session &&
       (session.agentId !== agent.id ||
-        (agent.kind !== 'api' && session.worktreeId !== context?.worktreeId))
+        (!isEffectiveApi && session.worktreeId !== context?.worktreeId))
     ) {
       session = null
     }
-    const currentApiFingerprint =
-      agent.kind === 'api'
-        ? (() => {
-            const tokenId = agent.apiTokenId ?? parseApiTokenIdFromAgentId(agent.id)
-            const matched = tokenId
-              ? useCocoApiTokensStore.getState().tokens.find((item) => item.id === tokenId)
-              : null
-            return matched ? buildTokenEndpointFingerprint(matched) : undefined
-          })()
-        : undefined
     const existingHistoryCount = session ? (state.messagesBySession[session.id]?.length ?? 0) : 0
-    if (agent.kind === 'api' && session) {
-      // 已有历史消息但缺少接口指纹或指纹不匹配的旧会话禁止自动认领或继续写入
-      if (
-        (existingHistoryCount > 0 && !session.apiEndpointFingerprint) ||
+    const allTokens = useCocoApiTokensStore.getState().tokens
+    const geminiPolicy = resolveGeminiRecordMessageMeta({
+      agentId: agent.id,
+      geminiChannel: state.geminiChannel,
+      activeSession: session,
+      existingHistoryCount,
+      apiTokens: allTokens
+    })
+    if (geminiPolicy.blocked) {
+      return null
+    }
+    const currentApiFingerprint = isEffectiveApi
+      ? (() => {
+          const matched = geminiPolicy.isGeminiApi
+            ? geminiPolicy.geminiApiToken
+            : (() => {
+                const tokenId = agent.apiTokenId ?? parseApiTokenIdFromAgentId(agent.id)
+                return tokenId ? (allTokens.find((item) => item.id === tokenId) ?? null) : null
+              })()
+          return matched ? buildTokenEndpointFingerprint(matched) : undefined
+        })()
+      : undefined
+    if (
+      isEffectiveApi &&
+      session &&
+      ((existingHistoryCount > 0 && !session.apiEndpointFingerprint) ||
         (session.apiEndpointFingerprint &&
           currentApiFingerprint &&
-          session.apiEndpointFingerprint !== currentApiFingerprint)
-      ) {
-        return null
-      }
+          session.apiEndpointFingerprint !== currentApiFingerprint))
+    ) {
+      return null
     }
     const model =
       session?.modelId ||
@@ -224,7 +238,7 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     const sessionId = session.id
     const now = Date.now()
     const apiFingerprint =
-      agent.kind === 'api' && !session.apiEndpointFingerprint && existingHistoryCount === 0
+      isEffectiveApi && !session.apiEndpointFingerprint && existingHistoryCount === 0
         ? currentApiFingerprint
         : undefined
     const userMsg: CocoChatMessage = {
@@ -241,7 +255,14 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
           ? {
               ...i,
               updatedAt: now,
-              ...(apiFingerprint ? { apiEndpointFingerprint: apiFingerprint } : {})
+              ...(apiFingerprint ? { apiEndpointFingerprint: apiFingerprint } : {}),
+              ...(geminiPolicy.geminiChannel && !i.geminiChannel
+                ? { geminiChannel: geminiPolicy.geminiChannel }
+                : {}),
+              ...(geminiPolicy.geminiAccountRef &&
+              (!i.geminiAccountRef || existingHistoryCount === 0)
+                ? { geminiAccountRef: geminiPolicy.geminiAccountRef }
+                : {})
             }
           : i
       ),

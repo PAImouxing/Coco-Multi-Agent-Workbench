@@ -5,16 +5,15 @@ import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-reso
 import { pathEnvRelativeTo } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { acpLaunchSpecFor } from '../../../acp/launch/acp-launch-registry'
 import { openStandbyCodexAppServerConnection } from '../../../codex/app-server/codex-app-server-connection'
-import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
-import { codexStructuredLaunchArgs } from '../../../codex/structured/launch/codex-structured-launch-args'
-import { codexOrcaHooksOffArgs } from '../../../codex/structured/launch/codex-structured-orca-hooks-off'
+import {
+  buildCodexAppServerArgs,
+  buildCodexBaseLaunchEnv,
+  buildCodexInheritedEnvToDelete,
+  resolveCodexHomePath
+} from '../../../codex/structured/launch/codex-structured-launch-spec'
 import { resolveStructuredAgentCommandAsync } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
 import type { AgentModelCatalogService } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
-import {
-  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
-  NATIVE_CHAT_SCRATCH_DIR_ENV
-} from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
   buildStandbyLaunchKey,
   sharedStandbyPrewarmPool
@@ -98,25 +97,20 @@ async function prewarmCodexStandby(
     accountHome && 'path' in accountHome && typeof accountHome.path === 'string'
       ? accountHome.path
       : ''
-  const codexHomePath = accountHomePath || environment.CODEX_HOME || getSystemCodexHomePath()
-  const userArgs = codexStructuredLaunchArgs(structuredAgentConfiguredArgs('codex', settings))
-  const args = [
-    ...resolved.prefixArgs,
-    ...codexOrcaHooksOffArgs(codexHomePath),
-    ...userArgs,
-    'app-server'
-  ]
-  const rawEnv: Record<string, string> = {
-    ...environment,
-    ...(accountHomePath ? { CODEX_HOME: accountHomePath } : {})
-  }
+  const codexHomePath = resolveCodexHomePath(accountHomePath, environment)
+  const { args } = buildCodexAppServerArgs({
+    prefixArgs: resolved.prefixArgs,
+    codexHome: codexHomePath,
+    rawLaunchArgs: structuredAgentConfiguredArgs('codex', settings)
+  })
+  const rawEnv = buildCodexBaseLaunchEnv({ environment, accountHomePath })
   const paired = await withCliRuntimeOnPathAsync(resolved.command, rawEnv, {
     platform: process.platform
   })
-  const sealed = sealSharedToolProcessChild(paired, [
-    NATIVE_CHAT_SCRATCH_DIR_ENV,
-    LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
-  ])
+  const sealed = sealSharedToolProcessChild(
+    paired,
+    buildCodexInheritedEnvToDelete({ hasVisuals: false })
+  )
   const launch = {
     command: resolved.command,
     args,

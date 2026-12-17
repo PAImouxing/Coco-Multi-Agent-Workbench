@@ -18,7 +18,9 @@ import type {
   CrossModelReviewTargetMode
 } from '../../../../shared/pipelines/cross-model-review-types'
 import type { PipelineModelOption } from '../../../../shared/pipelines/pipeline-types'
-import type { CocoAgentEntry } from './coco-codex-shell-store'
+import { useCocoCodexShellStore, type CocoAgentEntry } from './coco-codex-shell-store'
+import { useCocoApiTokensStore } from './coco-api-tokens-client'
+import { buildCocoSessionScopedDraftKey } from './coco-gemini-channels'
 
 export type CocoReviewChipSummary = {
   label: string
@@ -121,6 +123,66 @@ export function dispatchAutoReviewFollowUp(params: {
   }
   if (guardMode !== 'manual' && urgentCount > 0) {
     toast.warning('有待处理的评审建议，可在评审中追加至草稿')
+  }
+}
+
+export function resolveReviewScopeKey(
+  worktreeId: string | undefined,
+  sessionId: string,
+  agentId: string
+): string {
+  const store = useCocoCodexShellStore.getState()
+  const session = store.recentSessions.find((item) => item.id === sessionId) ?? null
+  return buildCocoSessionScopedDraftKey({
+    worktreeId,
+    sessionId,
+    agentId,
+    geminiChannel: store.geminiChannel,
+    activeSession: session,
+    messageCount: session ? (store.messagesBySession[session.id]?.length ?? 0) : 0,
+    apiTokens: useCocoApiTokensStore.getState().tokens
+  })
+}
+
+export function useCocoReviewScopeKey(
+  worktreeId: string | undefined,
+  sessionKey: string,
+  authorAgentId: string
+): string {
+  const geminiChannel = useCocoCodexShellStore((s) => s.geminiChannel)
+  const activeSession = useCocoCodexShellStore(
+    (s) => s.recentSessions.find((item) => item.id === sessionKey) ?? null
+  )
+  const msgCount = useCocoCodexShellStore((s) =>
+    activeSession ? (s.messagesBySession[activeSession.id]?.length ?? 0) : 0
+  )
+  const apiTokens = useCocoApiTokensStore((s) => s.tokens)
+  return buildCocoSessionScopedDraftKey({
+    worktreeId,
+    sessionId: sessionKey,
+    agentId: authorAgentId,
+    geminiChannel,
+    activeSession,
+    messageCount: msgCount,
+    apiTokens
+  })
+}
+
+export function buildReviewSubmittedEvidence(reviewId: string, sessionKey: string) {
+  return {
+    id: `repair-submitted:${reviewId}`,
+    kind: 'repair' as const,
+    title: '修补请求已提交',
+    detail: '未收到执行结果，原问题仍保留',
+    refId: `F-${reviewId.slice(0, 8)}`,
+    summaryLines: [
+      `仅收到请求回执 · 关联 R-${reviewId.slice(0, 8)}`,
+      '尚无变更或检查结果。',
+      '自动修补额度  1 / 1'
+    ],
+    repairState: 'submitted' as const,
+    relatedReviewId: `review:${reviewId}`,
+    sourceSessionId: sessionKey
   }
 }
 

@@ -21,6 +21,10 @@ export type CodexAppServerConnection = {
   /** The launcher's watcher process, when the launch reported one. */
   readonly watcherPid?: number
   readonly closed: boolean
+  /** Connection establishment route recorded for timing diagnostics. */
+  readonly launchPath?: CodexConnectionPath
+  /** Elapsed milliseconds spent establishing or adopting this connection. */
+  readonly connectDurationMs?: number
   request: (
     method: string,
     params?: Record<string, unknown>,
@@ -76,6 +80,7 @@ export type CodexAppServerConnection = {
   }
 }
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
+import type { CodexConnectionPath } from '../diagnostics/codex-timing-diagnostics'
 
 export type CodexThreadSpawnSource = { parentThreadId: string; label: string | null } | null
 export type CodexThreadSpawnSources = {

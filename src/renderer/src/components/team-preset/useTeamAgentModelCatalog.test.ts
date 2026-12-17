@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { createElement } from 'react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ModelCatalogParams } from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
+import { CocoComposerModelMenu } from '@/components/coco-codex-shell/CocoOrchestratorModelRow'
 
 const callStructuredAgentSessionMock = vi.fn()
 
@@ -14,8 +16,29 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
   callStructuredAgentSession: (...args: unknown[]) => callStructuredAgentSessionMock(...args)
 }))
 
+const agyLoginListeners = new Set<() => void>()
+let mockAgyLoginSnapshot:
+  | { kind: 'unknown' }
+  | { kind: 'known'; state: { revision: number; login: string } } = {
+  kind: 'unknown'
+}
+
+vi.mock('@/runtime/provider-accounts/sign-in/agy-login-revision-store', () => ({
+  agyLoginRevisions: {
+    read: () => mockAgyLoginSnapshot,
+    observe: () => () => {},
+    subscribe: (listener: () => void) => {
+      agyLoginListeners.add(listener)
+      return () => {
+        agyLoginListeners.delete(listener)
+      }
+    }
+  }
+}))
+
 import {
   getCachedAgentModelUnavailable,
+  invalidateAgentModelCatalogForAgent,
   isUnsupportedRelistError,
   resetAgentModelCatalogCacheForTests,
   useTeamAgentModelCatalog
@@ -25,6 +48,9 @@ describe('useTeamAgentModelCatalog contract & discovery invariants', () => {
   afterEach(() => {
     resetAgentModelCatalogCacheForTests()
     callStructuredAgentSessionMock.mockReset()
+    agyLoginListeners.clear()
+    mockAgyLoginSnapshot = { kind: 'unknown' }
+    Reflect.deleteProperty(window, 'api')
   })
 
   it('sends strict ModelCatalogParams with `worktree` (never `cwd`) and discovers live models', async () => {
@@ -332,5 +358,242 @@ describe('useTeamAgentModelCatalog contract & discovery invariants', () => {
     })
     expect(result.current.loadingAgents.has('codex')).toBe(false)
     expect(result.current.discoveredByAgent.codex).toEqual([{ id: 'fresh-model', label: 'Fresh' }])
+  })
+
+  it('P1-3：Antigravity 先发非等待快读秒出持久化缓存，同时后台 waitForListing 静默刷新覆盖', async () => {
+    let resolveWait!: (val: AgentSessionModelCatalogResult) => void
+    callStructuredAgentSessionMock.mockImplementation(
+      (_target: unknown, _method: string, params: Record<string, unknown>) => {
+        ModelCatalogParams.parse(params)
+        if (!params.waitForListing && !params.savedOnly) {
+          return Promise.resolve<AgentSessionModelCatalogResult>({
+            origin: 'probe',
+            fetchedAt: Date.now() - 5000,
+            models: [{ id: 'gemini-4-neon', label: 'Gemini 4 Neon', isDefault: true, efforts: [] }]
+          })
+        }
+        return new Promise<AgentSessionModelCatalogResult>((resolve) => {
+          resolveWait = resolve
+        })
+      }
+    )
+
+    const { result } = renderHook(() => useTeamAgentModelCatalog(['antigravity'], true, 'wt-agy'))
+
+    // 慢探测尚未结束时，快路径已秒出持久化缓存模型
+    await waitFor(() => {
+      expect(result.current.discoveredByAgent.antigravity).toEqual([
+        { id: 'gemini-4-neon', label: 'Gemini 4 Neon' }
+      ])
+    })
+    expect(callStructuredAgentSessionMock).toHaveBeenCalledWith(
+      { kind: 'local' },
+      'agentSession.modelCatalog',
+      { agent: 'antigravity', worktree: 'wt-agy' }
+    )
+    expect(callStructuredAgentSessionMock).toHaveBeenCalledWith(
+      { kind: 'local' },
+      'agentSession.modelCatalog',
+      { agent: 'antigravity', worktree: 'wt-agy', waitForListing: true }
+    )
+
+    // 后台刷新完成后静默覆盖为最新列表
+    await act(async () => {
+      resolveWait({
+        origin: 'probe',
+        fetchedAt: Date.now(),
+        models: [
+          { id: 'gemini-4-neon', label: 'Gemini 4 Neon', isDefault: true, efforts: [] },
+          { id: 'Orchestrator (Neon)', label: 'Orchestrator (Neon)', isDefault: false, efforts: [] }
+        ]
+      })
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(result.current.discoveredByAgent.antigravity).toHaveLength(2)
+    })
+  })
+
+  it('P1-4：Antigravity 换账号失效旧缓存并丢弃迟到响应；鉴权失败清空旧模型且菜单阻断旧选项', async () => {
+    let selectedElsewhereCb: ((change: unknown) => void) | null = null
+    Object.assign(window, {
+      api: {
+        antigravityAccounts: {
+          onSelectedElsewhere: (cb: (change: unknown) => void) => {
+            selectedElsewhereCb = cb
+            return () => {
+              selectedElsewhereCb = null
+            }
+          }
+        }
+      }
+    })
+
+    let accountStage: 'A' | 'B' | 'signed-out' = 'A'
+    let resolveSlowAccountA: ((val: AgentSessionModelCatalogResult) => void) | null = null
+    callStructuredAgentSessionMock.mockImplementation(
+      (_target: unknown, _method: string, params: Record<string, unknown>) => {
+        ModelCatalogParams.parse(params)
+        if (!params.waitForListing) {
+          return Promise.resolve<AgentSessionModelCatalogResult>({ origin: 'unknown' })
+        }
+        if (accountStage === 'A') {
+          return Promise.resolve<AgentSessionModelCatalogResult>({
+            origin: 'probe',
+            fetchedAt: Date.now(),
+            models: [{ id: 'model-from-A', label: 'Model A', isDefault: true, efforts: [] }]
+          })
+        }
+        if (accountStage === 'B') {
+          return Promise.resolve<AgentSessionModelCatalogResult>({
+            origin: 'probe',
+            fetchedAt: Date.now(),
+            models: [{ id: 'model-from-B', label: 'Model B', isDefault: true, efforts: [] }]
+          })
+        }
+        return Promise.resolve<AgentSessionModelCatalogResult>({
+          origin: 'unknown',
+          unavailable: { reason: 'notSignedIn' }
+        })
+      }
+    )
+
+    const { result } = renderHook(() =>
+      useTeamAgentModelCatalog(['antigravity'], true, 'wt-agy-sw')
+    )
+    await waitFor(() => {
+      expect(result.current.discoveredByAgent.antigravity).toEqual([
+        { id: 'model-from-A', label: 'Model A' }
+      ])
+    })
+
+    // 模拟一次在途旧请求在切换账号前启动，切到账号 B 后迟到返回，绝不可覆盖 B
+    callStructuredAgentSessionMock.mockImplementationOnce(
+      () =>
+        new Promise<AgentSessionModelCatalogResult>((resolve) => {
+          resolveSlowAccountA = resolve
+        })
+    )
+    const staleRefresh = result.current.refreshAgents(['antigravity'])
+    accountStage = 'B'
+    await act(async () => {
+      selectedElsewhereCb?.({ accountId: 'acct-B' })
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(result.current.discoveredByAgent.antigravity).toEqual([
+        { id: 'model-from-B', label: 'Model B' }
+      ])
+    })
+    await act(async () => {
+      resolveSlowAccountA?.({
+        origin: 'probe',
+        fetchedAt: Date.now(),
+        models: [{ id: 'stale-A', label: 'Stale A', isDefault: true, efforts: [] }]
+      })
+      await staleRefresh
+    })
+    expect(result.current.discoveredByAgent.antigravity).toEqual([
+      { id: 'model-from-B', label: 'Model B' }
+    ])
+
+    // 鉴权失败（notSignedIn）时必须立即清空旧模型而非保留 B
+    accountStage = 'signed-out'
+    await act(async () => {
+      await result.current.refreshAgents(['antigravity'])
+    })
+    expect(result.current.unavailableByAgent.antigravity).toEqual({ reason: 'notSignedIn' })
+    expect(result.current.discoveredByAgent.antigravity).toBeUndefined()
+    expect(result.current.catalogByAgent.antigravity).toBeUndefined()
+
+    // 登录修订变化也会触发失效并重拉
+    invalidateAgentModelCatalogForAgent('antigravity')
+    mockAgyLoginSnapshot = { kind: 'known', state: { revision: 1, login: 's1:1' } }
+    act(() => {
+      for (const listener of agyLoginListeners) {
+        listener()
+      }
+    })
+
+    // 菜单组件在 catalogUnavailable 存在时，即使传入旧模型数组也不渲染为可选
+    render(
+      createElement(CocoComposerModelMenu, {
+        menuRef: { current: null },
+        style: {},
+        currentAgent: {
+          id: 'antigravity',
+          name: 'Antigravity',
+          kind: 'cli',
+          iconKind: 'antigravity',
+          badgeText: 'CLI',
+          commandOrUrl: 'agy',
+          description: '',
+          builtIn: true,
+          defaultModel: '__cli_default__'
+        },
+        currentModelId: 'model-from-B',
+        modelOptions: [{ id: 'model-from-B', label: 'Model B' }],
+        loadingModels: false,
+        isStructuredAgent: true,
+        catalogUnavailable: { reason: 'notSignedIn' },
+        onSelectModel: vi.fn(),
+        onClose: vi.fn()
+      })
+    )
+    expect(screen.queryByText('Model B')).toBeNull()
+    expect(screen.getByText(/登录|鉴权|未登录|不可用/)).toBeTruthy()
+  })
+
+  it('ignores a late same-generation fast-path cache read after live refresh settles as notSignedIn', async () => {
+    let resolveFastRead: ((val: AgentSessionModelCatalogResult) => void) | null = null
+    let resolveLiveRefresh: ((val: AgentSessionModelCatalogResult) => void) | null = null
+    callStructuredAgentSessionMock.mockImplementation(
+      (_target: unknown, _method: string, params: Record<string, unknown>) => {
+        ModelCatalogParams.parse(params)
+        return new Promise<AgentSessionModelCatalogResult>((resolve) => {
+          if (params.waitForListing) {
+            resolveLiveRefresh = resolve
+          } else {
+            resolveFastRead = resolve
+          }
+        })
+      }
+    )
+
+    const { result } = renderHook(() =>
+      useTeamAgentModelCatalog(['antigravity'], true, 'wt-agy-same-gen-race')
+    )
+    await waitFor(() => {
+      expect(resolveFastRead).not.toBeNull()
+      expect(resolveLiveRefresh).not.toBeNull()
+    })
+
+    // 后台刷新先返回 notSignedIn，清掉缓存并写入 unavailable
+    await act(async () => {
+      resolveLiveRefresh?.({ origin: 'unknown', unavailable: { reason: 'notSignedIn' } })
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(result.current.unavailableByAgent.antigravity).toEqual({ reason: 'notSignedIn' })
+    })
+    expect(result.current.discoveredByAgent.antigravity).toBeUndefined()
+
+    // 同代次缓存快读因乱序晚到，绝不可删掉 unavailable 或写回旧模型
+    await act(async () => {
+      resolveFastRead?.({
+        origin: 'probe',
+        fetchedAt: Date.now() - 60_000,
+        models: [
+          { id: 'stale-fast-model', label: 'Stale Fast Model', isDefault: true, efforts: [] }
+        ]
+      })
+      await Promise.resolve()
+    })
+    expect(result.current.unavailableByAgent.antigravity).toEqual({ reason: 'notSignedIn' })
+    expect(getCachedAgentModelUnavailable('antigravity', 'wt-agy-same-gen-race')).toEqual({
+      reason: 'notSignedIn'
+    })
+    expect(result.current.discoveredByAgent.antigravity).toBeUndefined()
+    expect(result.current.catalogByAgent.antigravity).toBeUndefined()
   })
 })

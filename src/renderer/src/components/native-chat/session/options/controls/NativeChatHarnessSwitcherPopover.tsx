@@ -28,6 +28,7 @@ import type {
 import { nativeChatSessionOptionActionLabel } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
+import type { AntigravityOrchestratorSettings } from '../../../../../../../shared/agent-accounts/antigravity/antigravity-orchestrator-settings'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../../../shared/agent-session/agent-session-wire'
@@ -50,6 +51,8 @@ type NativeChatHarnessSwitcherPopoverProps = {
   onAction: (descriptor: SessionOptionDescriptor) => void
   onClose: () => void
   onNotePick: () => void
+  onOpenOrchestratorSettings?: () => void
+  orchestratorSettings?: AntigravityOrchestratorSettings | null
 }
 
 function OtherAgentSetupPane({
@@ -153,7 +156,9 @@ function HarnessSwitcherBody({
   onSetOption,
   onAction,
   onClose,
-  onNotePick
+  onNotePick,
+  onOpenOrchestratorSettings,
+  orchestratorSettings
 }: NativeChatHarnessSwitcherPopoverProps & {
   entries: AgentPickerEntry[]
   paneAgent: TuiAgent | null
@@ -231,6 +236,8 @@ function HarnessSwitcherBody({
               busy={pendingIds.has(model.id) || harnessSwitch.switching}
               onSelect={(value) => onSetOption(model, value)}
               cliUpdate={cliUpdate}
+              onOpenOrchestratorSettings={onOpenOrchestratorSettings}
+              orchestratorSettings={orchestratorSettings}
               placeholder={t('agentPicker.searchAgentModels', 'Search {{agent}} models…', {
                 agent: activeAgentLabel
               })}
@@ -383,26 +390,22 @@ function ObservedHarnessSwitcherPopover(
 export function NativeChatHarnessSwitcherPopover(
   props: NativeChatHarnessSwitcherPopoverProps
 ): React.JSX.Element {
-  const selectedTuiAgent = isTuiAgent(props.harnessSwitch.selectedAgent)
-    ? props.harnessSwitch.selectedAgent
-    : null
+  const { selectedAgent, entries } = props.harnessSwitch
+  const selectedTuiAgent = isTuiAgent(selectedAgent) ? selectedAgent : null
   const [paneAgent, setPaneAgent] = useState<TuiAgent | null>(selectedTuiAgent)
   const [seenSelected, setSeenSelected] = useState(selectedTuiAgent)
   if (selectedTuiAgent !== seenSelected) {
     setSeenSelected(selectedTuiAgent)
     setPaneAgent(selectedTuiAgent)
   }
-  if (props.harnessSwitch.entries) {
-    return (
-      <HarnessSwitcherBody
-        {...props}
-        entries={props.harnessSwitch.entries}
-        paneAgent={paneAgent}
-        onSelectPane={setPaneAgent}
-      />
-    )
-  }
-  return (
+  return entries ? (
+    <HarnessSwitcherBody
+      {...props}
+      entries={entries}
+      paneAgent={paneAgent}
+      onSelectPane={setPaneAgent}
+    />
+  ) : (
     <ObservedHarnessSwitcherPopover {...props} paneAgent={paneAgent} onSelectPane={setPaneAgent} />
   )
 }

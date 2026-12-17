@@ -1,16 +1,13 @@
-import React, { useEffect } from 'react'
-import { Check, Folder, FolderPlus, RefreshCw, Zap } from 'lucide-react'
+import type React from 'react'
+import { useEffect } from 'react'
+import { Check, Folder, FolderPlus, Zap } from 'lucide-react'
 import type { AgentSessionUnavailable } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import { CocoQuotaPopoverContent, type CocoQuotaPopoverTab } from './CocoQuotaPopoverContent'
-import { formatEmptyModelCatalogNote } from './coco-send-model-guard'
 import type { CocoAgentQuotaSnapshot } from './coco-codex-quota-helper'
 import type { CocoContextDiagnosticsModel } from './use-coco-context-diagnostics'
-import {
-  DEFAULT_MODEL_SENTINEL,
-  type CocoAgentEntry,
-  type CocoThinkingLevel
-} from './coco-codex-shell-store'
+import { CocoComposerModelMenu } from './CocoOrchestratorModelRow'
+import type { CocoAgentEntry, CocoThinkingLevel } from './coco-codex-shell-store'
 
 export type ComposerDropdownKind =
   | 'agent'
@@ -31,6 +28,12 @@ export function useComposerMenuDismiss(
       return
     }
     const onDown = (event: MouseEvent): void => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[data-coco-orch-submenu="true"]')
+      ) {
+        return
+      }
       if (
         menuRef.current &&
         event.target instanceof Node &&
@@ -73,9 +76,11 @@ export function CocoComposerMenus(props: {
   currentModelId: string
   modelOptions: readonly ComposerModelOption[]
   loadingModels: boolean
+  isApiMode?: boolean
   isStructuredAgent?: boolean
   catalogUnavailable?: AgentSessionUnavailable | null
   onRefreshModels?: () => void
+  onOpenOrchestratorSettings?: () => void
   effortOptions: readonly ComposerEffortOption[]
   effectiveEffort: CocoThinkingLevel | null
   effortSettable?: boolean
@@ -112,9 +117,11 @@ export function CocoComposerMenus(props: {
     currentModelId,
     modelOptions,
     loadingModels,
+    isApiMode,
     isStructuredAgent = true,
     catalogUnavailable = null,
     onRefreshModels,
+    onOpenOrchestratorSettings,
     effortOptions,
     effectiveEffort,
     effortSettable = true,
@@ -215,73 +222,22 @@ export function CocoComposerMenus(props: {
   }
 
   if (openMenu === 'model') {
-    const isApiAgent = currentAgent.kind === 'api'
-    const canRefreshCatalog = (isStructuredAgent || isApiAgent) && Boolean(onRefreshModels)
     return (
-      <div ref={menuRef} className="coco-v2-popover" style={popoverStyle(236)} role="menu">
-        <div
-          className={
-            canRefreshCatalog
-              ? 'coco-v2-popover-title coco-v2-popover-title-row'
-              : 'coco-v2-popover-title'
-          }
-        >
-          <span>
-            {currentAgent.name} 模型{loadingModels ? '（检测中…）' : ''}
-          </span>
-          {canRefreshCatalog && onRefreshModels ? (
-            <button
-              type="button"
-              className="coco-v2-popover-action-btn"
-              title={isApiAgent ? '重新从 API 端点拉取模型列表' : '重新检测本机可用模型'}
-              aria-label="刷新模型目录"
-              disabled={loadingModels}
-              onClick={onRefreshModels}
-            >
-              <RefreshCw size={11} className={loadingModels ? 'coco-v2-spin' : undefined} />
-            </button>
-          ) : null}
-        </div>
-        {!isApiAgent ? (
-          <button
-            type="button"
-            className="coco-v2-popover-btn"
-            onClick={() => {
-              void onSelectModel(currentAgent.id, DEFAULT_MODEL_SENTINEL)
-              onClose()
-            }}
-          >
-            <span>跟随 CLI 默认</span>
-            {currentModelId === DEFAULT_MODEL_SENTINEL ? <Check size={14} /> : null}
-          </button>
-        ) : null}
-        {!isApiAgent && modelOptions.length > 0 ? (
-          <div className="coco-v2-popover-divider" />
-        ) : null}
-        {modelOptions.length > 0 ? (
-          <div className="coco-v2-popover-scroll">
-            {modelOptions.map((model) => (
-              <button
-                key={model.id}
-                type="button"
-                className="coco-v2-popover-btn"
-                onClick={() => {
-                  void onSelectModel(currentAgent.id, model.id)
-                  onClose()
-                }}
-              >
-                <span className="coco-v2-item-title">{model.label}</span>
-                {model.id === currentModelId ? <Check size={14} /> : null}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {!loadingModels && modelOptions.length === 0 ? (
-          <div className="coco-v2-popover-note">
-            {formatEmptyModelCatalogNote(isStructuredAgent, catalogUnavailable, isApiAgent)}
-          </div>
-        ) : null}
-      </div>
+      <CocoComposerModelMenu
+        menuRef={menuRef}
+        style={popoverStyle(236)}
+        currentAgent={currentAgent}
+        currentModelId={currentModelId}
+        modelOptions={modelOptions}
+        loadingModels={loadingModels}
+        isApiMode={isApiMode}
+        isStructuredAgent={isStructuredAgent}
+        catalogUnavailable={catalogUnavailable}
+        onRefreshModels={onRefreshModels}
+        onOpenOrchestratorSettings={onOpenOrchestratorSettings}
+        onSelectModel={onSelectModel}
+        onClose={onClose}
+      />
     )
   }
 

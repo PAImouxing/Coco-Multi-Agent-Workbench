@@ -1,6 +1,6 @@
 import React from 'react'
 import { BotMark } from './agent-bot-mark/BotMark'
-import { agentArtwork } from './agent-bot-mark/agent-artwork'
+import { agentArtwork, agentArtworkKey } from './agent-bot-mark/agent-artwork'
 import type { MarkState } from './agent-bot-mark/bots/clawd'
 import { COCO_AGENT_ICON_URLS } from './coco-agent-icon-assets'
 import {
@@ -11,6 +11,18 @@ import {
 import { useCocoCodexShellStore, type CocoAgentEntry } from './coco-codex-shell-store'
 
 export type CocoAgentBotState = MarkState
+
+export const AGENT_ICON_OPTICAL_SCALE: Readonly<Record<string, number>> = {
+  gemini: 1.16,
+  antigravity: 1.04,
+  openai: 1,
+  claude: 0.96
+}
+
+export function getAgentIconOpticalScale(iconKey: string): number {
+  const normalized = agentArtworkKey(iconKey)
+  return AGENT_ICON_OPTICAL_SCALE[normalized] ?? 1
+}
 
 export function CocoAgentIconById(props: {
   agentId: string
@@ -27,7 +39,7 @@ export function CocoAgentIconById(props: {
     badgeText,
     size,
     botState = 'idle',
-    staysBot = false,
+    staysBot = true,
     animated = true
   } = props
   const customAgent = useCocoCodexShellStore((s) =>
@@ -40,14 +52,21 @@ export function CocoAgentIconById(props: {
     : resolveAgentIconKeyByText(agentId, resolvedName)
   const lower = resolvedKey.toLowerCase()
   const dim = size ?? 15
-  const boxStyle = size ? { width: size, height: size } : undefined
 
   const artwork = agentArtwork(lower, true)
+  const opticalScale = getAgentIconOpticalScale(artwork ? artwork.key : lower)
+  const iconStyle: React.CSSProperties & { '--coco-icon-optical-scale': string } = {
+    ...(size ? { width: size, height: size } : {}),
+    '--coco-icon-optical-scale': String(opticalScale)
+  }
+
   if (artwork) {
     return (
       <span
         className="coco-v2-agent-icon coco-v2-agent-icon-botmark"
-        style={boxStyle}
+        data-agent={lower}
+        data-bot-state={botState}
+        style={iconStyle}
         aria-hidden="true"
       >
         <BotMark
@@ -66,7 +85,13 @@ export function CocoAgentIconById(props: {
   if (faviconUrl) {
     const isMono = MONO_AGENT_ICON_KEYS.has(lower)
     return (
-      <span className="coco-v2-agent-icon" style={boxStyle} aria-hidden="true">
+      <span
+        className="coco-v2-agent-icon"
+        data-agent={lower}
+        data-bot-state={botState}
+        style={iconStyle}
+        aria-hidden="true"
+      >
         <img
           src={faviconUrl}
           alt=""

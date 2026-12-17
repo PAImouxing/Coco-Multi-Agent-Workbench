@@ -4,6 +4,7 @@ import { BotActor } from './agent-bot-mark/bots/bot-actor'
 import { BotPace } from './agent-bot-mark/bots/bot-pace'
 import { botSpecs } from './agent-bot-mark/bots/bot-spec'
 import { botPhaseState } from './agent-bot-mark/bots/bot-state'
+import { AGENT_ICON_OPTICAL_SCALE, getAgentIconOpticalScale } from './CocoAgentIcons'
 import { COCO_AI_AVATAR_CATALOG } from './CocoBotAvatar'
 import {
   MONO_AGENT_ICON_KEYS,
@@ -158,5 +159,25 @@ describe('BotPace 60 FPS 节拍', () => {
     for (const key of keys) {
       expect(specs[key], `missing animated bot spec for ${key}`).toBeDefined()
     }
+  })
+
+  it('botSpecs(true).gemini 具备合法的原生动态 BotSpec 定义', () => {
+    const geminiSpec = botSpecs(true).gemini
+    expect(geminiSpec).toBeDefined()
+    expect(geminiSpec.shape).toEqual({ kind: 'outline', keep: 1, smooth: 6 })
+    expect(geminiSpec.radius).toBe(0.38)
+    expect(geminiSpec.spin).toBe(5)
+    expect(geminiSpec.face).toEqual([0, 0])
+    expect(geminiSpec.eye).toEqual({ height: 0.56, width: 0.24, round: 1, spread: 0.3 })
+    expect(geminiSpec.eyeColor).toBe('#ffffff')
+  })
+
+  it('getAgentIconOpticalScale 按可见像素面积返回光学校准缩放比例', () => {
+    expect(AGENT_ICON_OPTICAL_SCALE.gemini).toBeGreaterThan(1.1)
+    expect(getAgentIconOpticalScale('gemini')).toBeGreaterThan(1.1)
+    expect(getAgentIconOpticalScale('antigravity')).toBeGreaterThan(1)
+    expect(getAgentIconOpticalScale('openai')).toBe(1)
+    expect(getAgentIconOpticalScale('claude')).toBeLessThan(1)
+    expect(getAgentIconOpticalScale('unknown-agent-xyz')).toBe(1)
   })
 })

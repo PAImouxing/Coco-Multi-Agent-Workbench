@@ -13,6 +13,12 @@ import {
   applyOpenVaultSession,
   filterVaultSessionsById
 } from './coco-vault-session-actions'
+import {
+  findActiveGeminiApiToken,
+  normalizeCocoGeminiChannel,
+  sanitizeGeminiDesktopBridgeConsent
+} from './coco-gemini-channels'
+import { useCocoApiTokensStore } from './coco-api-tokens-client'
 
 type ShellSetState = StoreApi<CocoCodexShellState>['setState']
 type ShellGetState = StoreApi<CocoCodexShellState>['getState']
@@ -34,6 +40,8 @@ type CocoShellSessionActionKeys =
   | 'bindSessionPtyTab'
   | 'bindSessionApiFingerprint'
   | 'markSessionPtyStarted'
+  | 'setGeminiChannel'
+  | 'setGeminiDesktopBridgeConsent'
 
 const persist = (fn: () => void, get: ShellGetState): void => {
   fn()
@@ -58,11 +66,24 @@ export function createCocoShellSessionActions(
       const agentId = state.activeAgentId
       const inheritedModel =
         input?.modelId?.trim() || state.selectedModelByAgent[agentId] || DEFAULT_MODEL_SENTINEL
+      const geminiAccountRef =
+        agentId === 'gemini'
+          ? state.geminiChannel === 'api'
+            ? (() => {
+                const tok = findActiveGeminiApiToken(useCocoApiTokensStore.getState().tokens)
+                return tok ? `api:${tok.id}` : undefined
+              })()
+            : state.geminiChannel === 'cli'
+              ? 'cli:local'
+              : 'desktop-bridge:local'
+          : undefined
       const session: CocoRecentSession = {
         id: `session-${Date.now()}-${++nextSessionSeq}`,
         title: input?.title?.trim() || '新对话',
         agentId,
         modelId: inheritedModel,
+        ...(agentId === 'gemini' ? { geminiChannel: state.geminiChannel } : {}),
+        ...(geminiAccountRef ? { geminiAccountRef } : {}),
         worktreeId: input?.worktreeId,
         branch: input?.branch,
         updatedAt: Date.now()
@@ -203,6 +224,31 @@ export function createCocoShellSessionActions(
           set((s) => ({
             recentSessions: patchRecentSession(s.recentSessions, sessionId, { ptyStarted: true })
           })),
+        get
+      ),
+    setGeminiChannel: (channel) =>
+      persist(
+        () =>
+          set((s) => {
+            const nextChannel = normalizeCocoGeminiChannel(channel)
+            const activeSession = s.recentSessions.find((item) => item.id === s.activeSessionId)
+            // Why: Gemini channels (CLI / API / desktop-bridge) keep strictly isolated sessions; switching opens a fresh session instead of mixing transcripts.
+            const shouldResetSession = Boolean(
+              s.activeSessionId &&
+              (s.geminiChannel !== nextChannel ||
+                (activeSession?.agentId === 'gemini' &&
+                  activeSession.geminiChannel !== nextChannel))
+            )
+            return {
+              geminiChannel: nextChannel,
+              ...(shouldResetSession ? { activeSessionId: null, activeDrawer: null } : {})
+            }
+          }),
+        get
+      ),
+    setGeminiDesktopBridgeConsent: (consent) =>
+      persist(
+        () => set({ geminiDesktopBridgeConsent: sanitizeGeminiDesktopBridgeConsent(consent) }),
         get
       )
   }

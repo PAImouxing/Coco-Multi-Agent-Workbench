@@ -21,6 +21,10 @@ import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-ser
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { codexRunningOrOpeningTurn, codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
+import {
+  markCodexTurnDispatched,
+  recordCodexTurnAck
+} from '../../diagnostics/codex-timing-diagnostics'
 
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
 export async function startCodexTurn(
@@ -236,6 +240,12 @@ export async function dispatchCodexTurn(
   const onReply = (): void => {
     answeredAt = session.dispatchEchoes.tick()
   }
+  const dispatchedAt = Date.now()
+  markCodexTurnDispatched({
+    sessionId: input.sessionId,
+    via: 'start',
+    dispatchedAt
+  })
   try {
     answer = await startCodexTurn(session, { ...input, timeoutMs, onReply })
   } catch (error) {
@@ -281,5 +291,10 @@ export async function dispatchCodexTurn(
       answeredAt ?? session.dispatchEchoes.tick()
     )
   }
+  recordCodexTurnAck({
+    sessionId: input.sessionId,
+    via: answer.via === 'steer' ? 'steer' : 'start',
+    dispatchMs: Math.max(0, Date.now() - dispatchedAt)
+  })
   return { state: 'admitted', ranOptions: { ...session.appliedTurnOptions } }
 }

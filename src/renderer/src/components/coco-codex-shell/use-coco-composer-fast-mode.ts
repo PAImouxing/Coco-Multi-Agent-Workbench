@@ -10,7 +10,7 @@ import {
   type CocoRecentSession,
   type CocoThinkingLevel
 } from './coco-codex-shell-store'
-import { useCocoApiTokensStore } from './coco-api-tokens-client'
+import { useCocoEffectiveModelAgent } from './use-coco-composer-gemini'
 import {
   formatCocoComposerModelLabel,
   refreshCustomApiTokenModels,
@@ -34,9 +34,11 @@ import {
   resolveEffectiveSessionModelId
 } from './coco-send-model-guard'
 import {
-  syncEmbeddedFastModeOption,
-  syncEmbeddedModelOption,
-  syncEmbeddedThinkingOption
+  applySelectedModelToStore,
+  runApiTokenModelRefresh,
+  runComposerFastModeToggle,
+  runComposerThinkingSelection,
+  syncEmbeddedModelOption
 } from './coco-composer-option-sync'
 import type { ComposerDropdownKind } from './CocoComposerMenus'
 
@@ -57,13 +59,21 @@ export function useCocoComposerModelOptions(params: {
   const fastModeByAgent = useCocoCodexShellStore((s) => s.fastModeByAgent)
   const thinkingLevel = useCocoCodexShellStore((s) => s.thinkingLevel)
   const permissionMode = useCocoCodexShellStore((s) => s.permissionMode)
-  const apiTokens = useCocoApiTokensStore((s) => s.tokens)
   const [refreshingApiModels, setRefreshingApiModels] = useState(false)
-  const isApiAgent = currentAgent.kind === 'api'
+  const { apiTokens, isGeminiApiChannel, effectiveAgentForModel } = useCocoEffectiveModelAgent(
+    currentAgent,
+    activeSession
+  )
+  const isApiAgent = effectiveAgentForModel.kind === 'api'
 
-  const currentTuiAgent = useMemo(() => resolveTuiAgentForCocoEntry(currentAgent), [currentAgent])
+  const currentTuiAgent = useMemo(
+    () => (isGeminiApiChannel ? null : resolveTuiAgentForCocoEntry(currentAgent)),
+    [currentAgent, isGeminiApiChannel]
+  )
   const isStructuredAgent =
-    resolveCocoPromptDispatchMode(currentAgent) === 'structured-chat' && Boolean(currentTuiAgent)
+    !isGeminiApiChannel &&
+    resolveCocoPromptDispatchMode(currentAgent) === 'structured-chat' &&
+    Boolean(currentTuiAgent)
   const catalogIds = useMemo(
     () => (isStructuredAgent && currentTuiAgent ? [currentTuiAgent] : []),
     [currentTuiAgent, isStructuredAgent]
@@ -118,19 +128,28 @@ export function useCocoComposerModelOptions(params: {
     liveOptionSnapshot: liveSnapshot
   })
   const apiModelState = useMemo(
-    () => (isApiAgent ? resolveApiAgentModelState(currentAgent, apiTokens, rawModelId) : null),
-    [isApiAgent, currentAgent, apiTokens, rawModelId]
+    () =>
+      isApiAgent ? resolveApiAgentModelState(effectiveAgentForModel, apiTokens, rawModelId) : null,
+    [isApiAgent, effectiveAgentForModel, apiTokens, rawModelId]
   )
   const apiToken = apiModelState?.apiToken ?? null
   const discoveredModels = useMemo(
     () =>
       apiModelState
         ? apiModelState.models
-        : mergeDiscoveredModelOptions(
-            currentTuiAgent ? (modelCatalog.discoveredByAgent[currentTuiAgent] ?? []) : [],
-            liveSnapshot
-          ),
-    [apiModelState, currentTuiAgent, liveSnapshot, modelCatalog.discoveredByAgent]
+        : catalogUnavailable
+          ? []
+          : mergeDiscoveredModelOptions(
+              currentTuiAgent ? (modelCatalog.discoveredByAgent[currentTuiAgent] ?? []) : [],
+              liveSnapshot
+            ),
+    [
+      apiModelState,
+      catalogUnavailable,
+      currentTuiAgent,
+      liveSnapshot,
+      modelCatalog.discoveredByAgent
+    ]
   )
   const currentModelId = apiModelState ? apiModelState.currentModelId : rawModelId
   const defaultModelId = apiModelState
@@ -171,22 +190,19 @@ export function useCocoComposerModelOptions(params: {
     (readLiveFastModeActive(composerCapabilities, liveSnapshot, currentModelId) ??
       fastModeByAgent[currentAgent.id] === true)
   const currentModelLabel = formatCocoComposerModelLabel({
-    agentKind: currentAgent.kind,
+    agentKind: effectiveAgentForModel.kind,
     currentModelId,
     discoveredModels
   })
 
   const refreshModels = useCallback((): void => {
     if (isApiAgent) {
-      if (!apiToken || refreshingApiModels) {
-        return
-      }
-      if (!apiToken.enabled) {
-        toast.info('该 API 令牌已禁用，请先在设置中启用后再刷新模型目录')
-        return
-      }
-      setRefreshingApiModels(true)
-      void refreshCustomApiTokenModels(apiToken).finally(() => setRefreshingApiModels(false))
+      runApiTokenModelRefresh({
+        apiToken,
+        refreshing: refreshingApiModels,
+        setRefreshing: setRefreshingApiModels,
+        refresh: () => (apiToken ? refreshCustomApiTokenModels(apiToken) : Promise.resolve())
+      })
       return
     }
     if (!currentTuiAgent || !isStructuredAgent) {
@@ -227,60 +243,40 @@ export function useCocoComposerModelOptions(params: {
     if (modelTargetSeqRef.current.get(targetKey) !== seq) {
       return
     }
-    const latestState = useCocoCodexShellStore.getState()
-    const isLatestPick =
-      modelSelectSeqRef.current === seq && isStillCurrentContext(agentId, targetSessionId)
-    if (targetSessionId) {
-      latestState.setSessionModel(targetSessionId, modelId, { syncAgentDefault: isLatestPick })
-    } else if (isLatestPick) {
-      latestState.setAgentModel(agentId, modelId)
-    }
+    applySelectedModelToStore({
+      agentId,
+      modelId,
+      targetSessionId,
+      isLatestPick:
+        modelSelectSeqRef.current === seq && isStillCurrentContext(agentId, targetSessionId)
+    })
   }
 
   const handleSelectThinking = async (level: CocoThinkingLevel): Promise<void> => {
     const seq = ++thinkingSeqRef.current
     const [capturedAgentId, capturedSessionId] = [currentAgent.id, activeSession?.id ?? null]
-    if (
-      embeddedBridge &&
-      composerCapabilities.supportsEffort &&
-      !(await syncEmbeddedThinkingOption({
-        embeddedBridge,
-        capabilities: composerCapabilities,
-        effortDisabledReason,
-        level
-      }))
-    ) {
-      return
-    }
-    if (
-      thinkingSeqRef.current === seq &&
-      isStillCurrentContext(capturedAgentId, capturedSessionId)
-    ) {
-      useCocoCodexShellStore.getState().setThinkingLevel(level)
-    }
+    await runComposerThinkingSelection({
+      embeddedBridge,
+      capabilities: composerCapabilities,
+      effortDisabledReason,
+      level,
+      isStillCurrent: () =>
+        thinkingSeqRef.current === seq && isStillCurrentContext(capturedAgentId, capturedSessionId)
+    })
   }
 
   const handleToggleFastMode = async (): Promise<void> => {
-    if (!composerCapabilities.fastMode.supported) {
-      return
-    }
     const seq = ++fastModeSeqRef.current
     const [agentId, sessionId] = [currentAgent.id, activeSession?.id ?? null]
-    const next = !fastModeEnabled
-    if (
-      embeddedBridge &&
-      !(await syncEmbeddedFastModeOption({
-        embeddedBridge,
-        capabilities: composerCapabilities,
-        fastModeDisabledReason,
-        next
-      }))
-    ) {
-      return
-    }
-    if (fastModeSeqRef.current === seq && isStillCurrentContext(agentId, sessionId)) {
-      useCocoCodexShellStore.getState().setAgentFastMode(agentId, next)
-    }
+    await runComposerFastModeToggle({
+      embeddedBridge,
+      capabilities: composerCapabilities,
+      fastModeDisabledReason,
+      agentId,
+      next: !fastModeEnabled,
+      isStillCurrent: () =>
+        fastModeSeqRef.current === seq && isStillCurrentContext(agentId, sessionId)
+    })
   }
 
   return {

@@ -9,7 +9,13 @@ import type {
   CrossModelReviewGuardMode,
   CrossModelReviewRecord
 } from '../../../../shared/pipelines/cross-model-review-types'
-import { dispatchAutoReviewFollowUp, useReviewElapsedSeconds } from './coco-cross-review-helpers'
+import {
+  buildReviewSubmittedEvidence,
+  dispatchAutoReviewFollowUp,
+  resolveReviewScopeKey,
+  useCocoReviewScopeKey,
+  useReviewElapsedSeconds
+} from './coco-cross-review-helpers'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
 import { recordSessionTaskEvidence } from './coco-task-center-context'
 export function useCocoReviewSession(
@@ -26,7 +32,7 @@ export function useCocoReviewSession(
 ) {
   const { sessionKey, workDir, authorAgentId, embeddedBridge } = params
   const guardMode = useCocoCodexShellStore((s) => s.crossReviewGuardMode)
-  const scope = JSON.stringify([params.worktreeId, sessionKey, authorAgentId])
+  const scope = useCocoReviewScopeKey(params.worktreeId, sessionKey, authorAgentId)
   const currentScope = useRef(scope)
   const turn = useRef<{
     key: string
@@ -66,6 +72,23 @@ export function useCocoReviewSession(
 
   const [preparing, setPreparing] = useState(false)
   const [repairReply, setRepairReply] = useState(false)
+  const recordEvidence = useCallback(
+    (
+      session: { title?: string; branch?: string } | undefined,
+      evidence: Parameters<typeof recordSessionTaskEvidence>[0]['evidence'],
+      captureWorkspaceStamp?: boolean
+    ) =>
+      recordSessionTaskEvidence({
+        worktreeId: params.worktreeId,
+        workDir,
+        sessionKey,
+        sessionTitle: session?.title,
+        branch: session?.branch,
+        ...(captureWorkspaceStamp !== undefined ? { captureWorkspaceStamp } : {}),
+        evidence
+      }),
+    [params.worktreeId, workDir, sessionKey]
+  )
   const resetTurnState = useCallback(() => {
     setActiveRecord(null)
     setTargetPayload(null)
@@ -171,37 +194,16 @@ export function useCocoReviewSession(
         onAutoRepairTriggered: (reviewId) => {
           setAutoRepairTriggeredId(reviewId)
           lastAutoRepairReviewIdRef.current = reviewId
-          recordSessionTaskEvidence({
-            worktreeId: id,
-            workDir,
-            sessionKey,
-            sessionTitle: session.title,
-            branch: session.branch,
-            evidence: {
-              id: `repair-submitted:${reviewId}`,
-              kind: 'repair',
-              title: '修补请求已提交',
-              detail: '未收到执行结果，原问题仍保留',
-              refId: `F-${reviewId.slice(0, 8)}`,
-              summaryLines: [
-                `仅收到请求回执 · 关联 R-${reviewId.slice(0, 8)}`,
-                '尚无变更或检查结果。',
-                '自动修补额度  1 / 1'
-              ],
-              repairState: 'submitted',
-              relatedReviewId: `review:${reviewId}`,
-              sourceSessionId: sessionKey
-            }
-          })
+          recordEvidence(session, buildReviewSubmittedEvidence(reviewId, sessionKey))
         },
         isCurrent: () => isHere() && turn.current === origin
       })
     })
-  }, [sessionKey, isHere, workDir, authorAgentId, params.worktreeId])
+  }, [sessionKey, isHere, workDir, authorAgentId, params.worktreeId, recordEvidence])
 
   const handleUserTurnSent = useCallback(
     (id: string, baselineId: string, prompt: string) => {
-      const key = JSON.stringify([params.worktreeId, id, authorAgentId])
+      const key = resolveReviewScopeKey(params.worktreeId, id, authorAgentId)
       const existing = turn.current
       // 后台异步回填 beginReviewTurn 基线时仅就地更新 baselineId，不覆盖已到达的回复或取消复核
       if (
@@ -236,23 +238,16 @@ export function useCocoReviewSession(
         const linkedReviewId =
           lastAutoRepairReviewIdRef.current ?? activeRecordRef.current?.reviewId ?? undefined
         lastAutoRepairReviewIdRef.current = null
-        recordSessionTaskEvidence({
-          worktreeId: params.worktreeId,
-          workDir,
-          sessionKey,
-          sessionTitle: repairSession?.title,
-          branch: repairSession?.branch,
-          evidence: {
-            id: `repair-applied:${payload.messageId || Date.now()}`,
-            kind: 'repair',
-            title: '已收到修补结果',
-            detail: `${authorAgentId} · 已返回修补执行结果`,
-            refId: `F-${(payload.messageId || sessionKey).slice(0, 8)}`,
-            summaryLines: ['已收到执行回执。', '执行结果与验证记录分开保存，仍需核对检查。'],
-            repairState: 'applied',
-            relatedReviewId: linkedReviewId ? `review:${linkedReviewId}` : undefined,
-            sourceSessionId: sessionKey
-          }
+        recordEvidence(repairSession, {
+          id: `repair-applied:${payload.messageId || Date.now()}`,
+          kind: 'repair',
+          title: '已收到修补结果',
+          detail: `${authorAgentId} · 已返回修补执行结果`,
+          refId: `F-${(payload.messageId || sessionKey).slice(0, 8)}`,
+          summaryLines: ['已收到执行回执。', '执行结果与验证记录分开保存，仍需核对检查。'],
+          repairState: 'applied',
+          relatedReviewId: linkedReviewId ? `review:${linkedReviewId}` : undefined,
+          sourceSessionId: sessionKey
         })
         return
       }
@@ -265,14 +260,9 @@ export function useCocoReviewSession(
         .getState()
         .recentSessions.find((row) => row.id === sessionKey)
       const snippet = payload.assistantMarkdown.replace(/\s+/g, ' ').trim().slice(0, 80)
-      recordSessionTaskEvidence({
-        worktreeId: params.worktreeId,
-        workDir,
-        sessionKey,
-        sessionTitle: chatSession?.title,
-        branch: chatSession?.branch,
-        captureWorkspaceStamp: false,
-        evidence: {
+      recordEvidence(
+        chatSession,
+        {
           id: `chat:${payload.messageId || Date.now()}`,
           kind: 'chat',
           title: '主模型已回复',
@@ -280,11 +270,12 @@ export function useCocoReviewSession(
           refId: `S-${sessionKey.slice(0, 6)} / M-${(payload.messageId || 'turn').slice(0, 6)}`,
           summaryLines: [snippet ? `摘要  ${snippet}` : '仅记录当前项目的单聊只读引用。'],
           sourceSessionId: sessionKey
-        }
-      })
+        },
+        false
+      )
       return origin
     },
-    [isHere, scope, params.worktreeId, workDir, sessionKey, authorAgentId]
+    [isHere, scope, recordEvidence, sessionKey, authorAgentId]
   )
 
   return {

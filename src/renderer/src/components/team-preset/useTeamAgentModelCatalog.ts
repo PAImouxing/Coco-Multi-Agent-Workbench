@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { AgentSessionUnavailable } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { TeamAgentModelChoice } from '../../../../shared/orchestration/team-group-model-options'
+import { agyLoginRevisions } from '@/runtime/provider-accounts/sign-in/agy-login-revision-store'
 import {
   cachedMetadataByKey,
   catalogCacheKey,
   fetchAgentDiscoveredCatalog,
   fetchSavedAgentModelCatalog,
   getAgentModelCatalogSnapshot,
+  invalidateAgentModelCatalogForAgent,
   liveVerifiedKeys,
   savedCheckedKeys,
   subscribeAgentModelCatalog,
@@ -17,6 +19,7 @@ import {
 export {
   getCachedAgentModelCatalog,
   getCachedAgentModelUnavailable,
+  invalidateAgentModelCatalogForAgent,
   isAgentModelCatalogLoading,
   isUnsupportedRelistError,
   resetAgentModelCatalogCacheForTests,
@@ -141,6 +144,46 @@ export function useTeamAgentModelCatalog(
     )
     for (const agentId of toFetch) {
       void fetchAgentDiscoveredCatalog(agentId, cleanScope)
+    }
+  }, [cleanScope, enabled, uniqueAgents])
+
+  useEffect(() => {
+    if (!uniqueAgents.includes('antigravity')) {
+      return
+    }
+    const localOwner = { kind: 'local' } as const
+    const handleAccountChange = (): void => {
+      invalidateAgentModelCatalogForAgent('antigravity')
+      if (enabled) {
+        void fetchAgentDiscoveredCatalog('antigravity', cleanScope)
+      }
+    }
+    const unsubSelectedElsewhere =
+      typeof window !== 'undefined'
+        ? window.api?.antigravityAccounts?.onSelectedElsewhere?.(() => {
+            handleAccountChange()
+          })
+        : undefined
+    const initialLogin = agyLoginRevisions.read(localOwner)
+    let lastKnownLogin: string | null =
+      initialLogin.kind === 'known' ? initialLogin.state.login : null
+    const releaseLoginObserve = agyLoginRevisions.observe(localOwner)
+    const unsubLoginStore = agyLoginRevisions.subscribe(() => {
+      const next = agyLoginRevisions.read(localOwner)
+      if (next.kind !== 'known') {
+        return
+      }
+      if (lastKnownLogin !== null && next.state.login !== lastKnownLogin) {
+        lastKnownLogin = next.state.login
+        handleAccountChange()
+        return
+      }
+      lastKnownLogin = next.state.login
+    })
+    return () => {
+      unsubSelectedElsewhere?.()
+      unsubLoginStore()
+      releaseLoginObserve()
     }
   }, [cleanScope, enabled, uniqueAgents])
 

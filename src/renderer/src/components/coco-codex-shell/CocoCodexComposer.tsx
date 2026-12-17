@@ -1,6 +1,6 @@
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useCocoChatSend } from './use-coco-chat-send'
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import type React from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Plus, ShieldCheck, Zap } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -34,6 +34,13 @@ import {
   handleSlashMenuKeyDown,
   useInstalledSlashSkills
 } from './CocoSlashSkillMenu'
+import { AntigravityOrchestratorSettingsModal } from '@/components/native-chat/session/options/controls/AntigravityOrchestratorSettingsModal'
+import {
+  useCocoComposerAllWorktrees,
+  useCocoComposerGeminiState,
+  useCocoPendingDraftSync
+} from './use-coco-composer-gemini'
+import { CocoGeminiChannelSwitcher, CocoGeminiSlowAndErrorBar } from './CocoGeminiChannelControls'
 
 type DropdownKind = ComposerDropdownKind
 
@@ -44,6 +51,8 @@ export function CocoCodexComposer(props: {
   worktreeId?: string
   embeddedBridge?: NativeChatEmbeddedBridge | null
   isApiStreaming?: boolean
+  geminiErrorText?: string | null
+  onOpenGeminiDesktopRiskModal?: () => void
   onStopApiStream?: () => void
   onOpenTerminal: () => void
   onOpenDiff: () => void
@@ -58,11 +67,9 @@ export function CocoCodexComposer(props: {
 }): React.JSX.Element {
   const { currentAgent, worktreeId, embeddedBridge = null } = props
   const { onOpenTerminal, onOpenDiff, onOpenPreview } = props
-  const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
+  const [orchestratorSettingsOpen, setOrchestratorSettingsOpen] = useState(false)
 
-  const repos = useAppStore((s) => s.repos)
-  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const setActiveWorktree = useAppStore((s) => s.setActiveWorktree)
   const openModal = useAppStore((s) => s.openModal)
   const rateLimits = useAppStore((s) => s.rateLimits)
@@ -74,7 +81,15 @@ export function CocoCodexComposer(props: {
     () => recentSessions.find((item) => item.id === sessionId) ?? null,
     [recentSessions, sessionId]
   )
-  const draftKey = JSON.stringify([worktreeId, sessionId, activeAgentId])
+  const gemini = useCocoComposerGeminiState({
+    currentAgent,
+    activeSession,
+    worktreeId,
+    sessionId,
+    embeddedBridge,
+    geminiErrorText: props.geminiErrorText
+  })
+  const { draftKey } = gemini
   const { draft, setDraft, attachedFiles, addAttachedFile, removeAttachedFile } =
     useSessionDraft(draftKey)
   const [openMenu, setOpenMenu] = useState<DropdownKind>(null)
@@ -86,15 +101,7 @@ export function CocoCodexComposer(props: {
   const menuRef = useRef<HTMLDivElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
-  const pending = useCocoCodexShellStore((s) => s.pendingComposerDraft)
-  React.useEffect(() => {
-    const store = useCocoCodexShellStore.getState()
-    if (!pending || pending.key !== draftKey || store.pendingComposerDraft !== pending) {
-      return
-    }
-    store.consumePendingComposerDraft(pending.id)
-    setDraft(draft ? `${draft}\n\n${pending.text}` : pending.text)
-  }, [draft, draftKey, pending, setDraft])
+  useCocoPendingDraftSync(draftKey, draft, setDraft)
   const matchedSlashSkills = useMemo(
     () => filterSlashSkills(installedSkills, draft, slashDismissed),
     [installedSkills, draft, slashDismissed]
@@ -132,17 +139,7 @@ export function CocoCodexComposer(props: {
     embeddedBridge
   })
 
-  const allWorktrees = useMemo(
-    () =>
-      repos.flatMap((repo) =>
-        (worktreesByRepo[repo.id] ?? []).map((wt) => ({
-          id: wt.id,
-          displayName: wt.displayName || repo.displayName,
-          branch: wt.branch || 'main'
-        }))
-      ),
-    [repos, worktreesByRepo]
-  )
+  const allWorktrees = useCocoComposerAllWorktrees()
 
   const quotaSnapshot = useMemo(
     () => resolveCocoAgentQuota(currentAgent, rateLimits),
@@ -200,7 +197,7 @@ export function CocoCodexComposer(props: {
   }
 
   const handleSend = useCocoChatSend(props, currentAgent, draftKey)
-  const isApiAgent = currentAgent.kind === 'api'
+  const { isApiAgent } = gemini
   if (currentAgent.kind === 'web') {
     return (
       <div className="coco-v2-msg-actions">
@@ -215,6 +212,17 @@ export function CocoCodexComposer(props: {
   return (
     <div className="coco-v2-composer-dock">
       <div className="coco-v2-composer-wrap">
+        {gemini.isGeminiAgent ? (
+          <CocoGeminiSlowAndErrorBar
+            channel={gemini.geminiChannel}
+            isWorking={gemini.geminiChannel === 'cli' && Boolean(embeddedBridge?.isWorking)}
+            errorText={gemini.geminiCliErrorText}
+            hasGeminiApiToken={Boolean(gemini.activeGeminiApiToken)}
+            onSwitchToApi={gemini.handleSwitchGeminiToApi}
+            onSwitchToAntigravity={gemini.handleSwitchGeminiToAntigravity}
+            onOpenDesktopRiskModal={() => props.onOpenGeminiDesktopRiskModal?.()}
+          />
+        ) : null}
         <div className="coco-v2-composer-card">
           {!isApiAgent ? (
             <CocoComposerAttachments attachedFiles={attachedFiles} onRemove={removeAttachedFile} />
@@ -293,6 +301,14 @@ export function CocoCodexComposer(props: {
 
           <div className="coco-v2-composer-footer">
             <div className="coco-v2-composer-left">
+              {gemini.isGeminiAgent ? (
+                <CocoGeminiChannelSwitcher
+                  channel={gemini.geminiChannel}
+                  consentAccepted={gemini.geminiDesktopBridgeConsent.accepted}
+                  onSelectChannel={gemini.setGeminiChannel}
+                  onRequestDesktopRiskModal={() => props.onOpenGeminiDesktopRiskModal?.()}
+                />
+              ) : null}
               {!isApiAgent ? (
                 <>
                   <button
@@ -361,9 +377,13 @@ export function CocoCodexComposer(props: {
         currentModelId={currentModelId}
         modelOptions={discoveredModels}
         loadingModels={loadingModels}
+        isApiMode={isApiAgent}
         isStructuredAgent={isStructuredAgent}
         catalogUnavailable={catalogUnavailable}
         onRefreshModels={refreshModels}
+        onOpenOrchestratorSettings={
+          currentAgent.id === 'antigravity' ? () => setOrchestratorSettingsOpen(true) : undefined
+        }
         effortOptions={supportedEffortOptions}
         effectiveEffort={effectiveEffort}
         effortSettable={effortSettable}
@@ -389,6 +409,10 @@ export function CocoCodexComposer(props: {
         refreshingQuota={refreshingQuota}
         onRefreshQuota={() => void refreshQuota()}
         onOpenAgentSettings={openAgentSettings}
+      />
+      <AntigravityOrchestratorSettingsModal
+        open={orchestratorSettingsOpen}
+        onClose={() => setOrchestratorSettingsOpen(false)}
       />
     </div>
   )

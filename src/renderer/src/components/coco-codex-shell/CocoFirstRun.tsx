@@ -55,11 +55,15 @@ export function useFirstRun(agent: CocoAgentEntry | null, project: boolean) {
 export function CocoFirstRun({
   agent,
   setup,
-  onWeb
+  onWeb,
+  onSwitchGeminiApi,
+  onOpenGeminiDesktopRisk
 }: {
   agent: CocoAgentEntry
   setup: NonNullable<ReturnType<typeof useFirstRun>>
   onWeb: () => void
+  onSwitchGeminiApi?: () => void
+  onOpenGeminiDesktopRisk?: () => void
 }) {
   const { step, check, checking, failed } = setup
   const title = [
@@ -116,6 +120,16 @@ export function CocoFirstRun({
         ) : step === 2 && agent.id === 'gemini' ? (
           <button type="button" className="coco-v2-pill-btn" onClick={onWeb}>
             先用 Gemini 网页端
+          </button>
+        ) : null}
+        {agent.id === 'gemini' && onSwitchGeminiApi ? (
+          <button type="button" className="coco-v2-pill-btn" onClick={onSwitchGeminiApi}>
+            改用官方 API 直连
+          </button>
+        ) : null}
+        {agent.id === 'gemini' && onOpenGeminiDesktopRisk ? (
+          <button type="button" className="coco-v2-pill-btn" onClick={onOpenGeminiDesktopRisk}>
+            桌面端桥接（实验）
           </button>
         ) : null}
       </div>

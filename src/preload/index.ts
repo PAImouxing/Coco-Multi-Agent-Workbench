@@ -42,6 +42,7 @@ import { keybindingsApi } from './api/preferences/keybindings-bridge'
 import { codexAccountsApi } from './api/agent-accounts/codex-accounts-bridge'
 import { claudeAccountsApi } from './api/agent-accounts/claude-accounts-bridge'
 import { antigravityAccountsApi } from './api/agent-accounts/antigravity-accounts-bridge'
+import { geminiDesktopApi } from './api/agent-accounts/gemini-desktop-bridge'
 import { cliApi } from './api/cli-install/cli-bridge'
 import { orcaUninstallApi } from './api/orca-uninstall/orca-uninstall-bridge'
 import { codexConfigSyncApi } from './api/agent-accounts/codex-config-sync-bridge'
@@ -160,6 +161,7 @@ const api = {
   codexAccounts: codexAccountsApi,
   claudeAccounts: claudeAccountsApi,
   antigravityAccounts: antigravityAccountsApi,
+  geminiDesktop: geminiDesktopApi,
   cli: cliApi,
   orcaUninstall: orcaUninstallApi,
   codexConfigSync: codexConfigSyncApi,

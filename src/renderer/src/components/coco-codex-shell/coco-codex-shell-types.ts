@@ -8,6 +8,7 @@ import type { BotPipelineDefinition } from '../../../../shared/pipelines/pipelin
 import type { CrossModelReviewGuardMode } from '../../../../shared/pipelines/cross-model-review-types'
 import type { CocoSettingsTabId } from './coco-settings-helper'
 import type { CocoThinkingLevel } from './coco-thinking-effort'
+import type { CocoGeminiChannel, CocoGeminiDesktopBridgeConsent } from './coco-gemini-channels'
 export * from './coco-thinking-effort'
 export { BUILTIN_COCO_AGENTS, DEFAULT_MODEL_SENTINEL } from './coco-agent-catalog'
 
@@ -73,6 +74,10 @@ export type CocoRecentSession = {
   modelId?: string
   /** 绑定首次发送时的 `${provider}|${origin}` 指纹，防止令牌换服务后旧历史跨主机发送。 */
   apiEndpointFingerprint?: string
+  /** Gemini 原生会话归属通道（三通道严格隔离，缺省老记录保持只读）。 */
+  geminiChannel?: CocoGeminiChannel
+  /** Gemini 会话关联通道账号/令牌引用（如 api:<tokenId> 或 cli:local）。 */
+  geminiAccountRef?: string
   worktreeId?: string
   branch?: string
   nativeTabId?: string
@@ -108,6 +113,8 @@ export type PersistedShellState = {
   thinkingLevel: CocoThinkingLevel
   permissionMode: CocoPermissionMode
   crossReviewGuardMode?: CrossModelReviewGuardMode
+  geminiChannel?: CocoGeminiChannel
+  geminiDesktopBridgeConsent?: CocoGeminiDesktopBridgeConsent
 }
 
 export const COCO_TEAM_COMMANDER_FALLBACK_ID = '__commander__'
@@ -143,6 +150,8 @@ export type CocoCodexShellState = {
   thinkingLevel: CocoThinkingLevel
   permissionMode: CocoPermissionMode
   crossReviewGuardMode: CrossModelReviewGuardMode
+  geminiChannel: CocoGeminiChannel
+  geminiDesktopBridgeConsent: CocoGeminiDesktopBridgeConsent
   pendingComposerDraft: { id: number; text: string; key: string } | null
   messagesBySession: Record<string, CocoChatMessage[]>
   vaultSessions: AiVaultSession[]
@@ -173,6 +182,8 @@ export type CocoCodexShellState = {
   setThinkingLevel: (level: CocoThinkingLevel) => void
   togglePermissionMode: () => void
   setCrossReviewGuardMode: (mode: CrossModelReviewGuardMode) => void
+  setGeminiChannel: (channel: CocoGeminiChannel) => void
+  setGeminiDesktopBridgeConsent: (consent: CocoGeminiDesktopBridgeConsent) => void
   setPendingComposerDraft: (text: string, key: string) => void
   consumePendingComposerDraft: (id: number) => void
   recordUserMessage: (

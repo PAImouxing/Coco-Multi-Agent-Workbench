@@ -9,7 +9,7 @@ import {
   SquarePen
 } from 'lucide-react'
 
-const COCO_LOGO_PATH =
+export const COCO_LOGO_PATH =
   'M 48 69 C 56 54 60 36 51 31 C 40 25 22 44 17 68 C 12 91 25 103 42 92 C 56 83 68 64 75 51 C 80 42 74 34 67 39 C 60 44 63 54 73 59 C 82 63 86 73 96 71 C 106 69 114 54 119 41'
 
 export function CocoWindowTitlebar(props: {

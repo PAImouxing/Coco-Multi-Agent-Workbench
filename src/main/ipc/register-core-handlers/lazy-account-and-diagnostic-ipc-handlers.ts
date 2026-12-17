@@ -47,6 +47,13 @@ const GROK_ACCOUNT_CHANNELS = ['grokAccounts:getStatus'] as const
 
 const CURSOR_ACCOUNT_CHANNELS = ['cursorAccounts:getStatus'] as const
 
+const ANTIGRAVITY_ORCHESTRATOR_SETTINGS_CHANNELS = [
+  'antigravityOrchestratorSettings:read',
+  'antigravityOrchestratorSettings:update'
+] as const
+
+const GEMINI_DESKTOP_DETECT_CHANNELS = ['geminiDesktop:detectInstalled'] as const
+
 export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimitService): void {
   registerLazyIpcHandleGroup(DIAGNOSTICS_CHANNELS, async (ipc) => {
     const { registerDiagnosticsHandlers } = await import('../diagnostics')
@@ -94,5 +101,17 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
   registerLazyIpcHandleGroup(CURSOR_ACCOUNT_CHANNELS, async (ipc) => {
     const { registerCursorAccountHandlers } = await import('../accounts/cursor-accounts')
     registerCursorAccountHandlers(ipc)
+  })
+
+  registerLazyIpcHandleGroup(ANTIGRAVITY_ORCHESTRATOR_SETTINGS_CHANNELS, async (ipc) => {
+    const { registerAntigravityOrchestratorSettingsHandlers } =
+      await import('../accounts/antigravity-orchestrator-settings')
+    registerAntigravityOrchestratorSettingsHandlers(ipc)
+  })
+
+  registerLazyIpcHandleGroup(GEMINI_DESKTOP_DETECT_CHANNELS, async (ipc) => {
+    const { registerGeminiDesktopDetectHandlers } =
+      await import('../accounts/gemini-desktop-detect')
+    registerGeminiDesktopDetectHandlers(ipc)
   })
 }

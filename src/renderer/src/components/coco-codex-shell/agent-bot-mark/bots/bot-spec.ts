@@ -136,6 +136,14 @@ export function botSpecs(light: boolean): Record<string, BotSpec> {
       face: [0, -0.2],
       settle: 0.093
     }),
+    gemini: spec({
+      radius: 0.38,
+      shape: { kind: 'outline', keep: 1.0, smooth: 6 },
+      spin: 5,
+      face: [0, 0],
+      eye: { height: 0.56, width: 0.24, round: 1, spread: 0.3 },
+      eyeColor: '#ffffff'
+    }),
     deepseek: spec({
       face: [0, -0.14],
       crossesEyes: true,

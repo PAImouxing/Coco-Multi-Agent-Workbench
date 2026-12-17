@@ -11,17 +11,20 @@ import {
 } from './coco-codex-shell-store'
 import { dispatchApiDirectSessionPrompt } from './coco-api-direct-dispatch'
 import {
-  buildGeminiCliSetupCommand,
   normalizeValidHttpUrl,
   buildStructuredLaunchOptions,
   launchStructuredChatForCoco,
   resolveTuiAgentForCocoEntry
 } from './coco-native-chat-launcher'
-import { dispatchActiveSessionPtyInput, dispatchRawPtyCommandWhenReady } from './coco-pty-dispatch'
+import { dispatchActiveSessionPtyInput } from './coco-pty-dispatch'
 import { resolveCocoPromptDispatchMode } from './coco-agent-capability-routing'
 import { getCachedAgentModelCatalog } from '@/components/team-preset/useTeamAgentModelCatalog'
 import { resolveCocoComposerCapabilities } from './coco-composer-capabilities'
 import { resolveEffectiveSessionModelId } from './coco-send-model-guard'
+import {
+  setupGeminiCliInWorktree,
+  tryDispatchGeminiChannelPrompt
+} from './use-coco-composer-gemini'
 
 export { resolveCocoPromptDispatchMode }
 
@@ -173,6 +176,16 @@ export function useCocoShellExecution(params: {
 
   const handleExecuteAgentPrompt = useCallback(
     (agent: CocoAgentEntry, prompt: string, session: CocoRecentSession | null): void => {
+      if (
+        tryDispatchGeminiChannelPrompt({
+          agent,
+          prompt,
+          session,
+          onClearDrawer: () => setActiveDrawer(null)
+        })
+      ) {
+        return
+      }
       const dispatchMode = resolveCocoPromptDispatchMode(agent)
       if (dispatchMode === 'web') {
         handleOpenPreview(agent.commandOrUrl || 'https://gemini.google.com', true)
@@ -205,17 +218,16 @@ export function useCocoShellExecution(params: {
           activeSession: session,
           selectedModelByAgent: shellState.selectedModelByAgent
         })
-        const capabilities = resolveCocoComposerCapabilities({
-          tuiAgent,
-          selectedModelId,
-          catalog: getCachedAgentModelCatalog(tuiAgent, wtId)
-        })
         const launchOptions = buildStructuredLaunchOptions({
           modelId: selectedModelId,
           thinkingLevel: shellState.thinkingLevel,
           permissionMode: shellState.permissionMode,
           fastMode: shellState.fastModeByAgent[agent.id] === true,
-          capabilities
+          capabilities: resolveCocoComposerCapabilities({
+            tuiAgent,
+            selectedModelId,
+            catalog: getCachedAgentModelCatalog(tuiAgent, wtId)
+          })
         })
         launchStructuredChatForCoco({
           tuiAgent,
@@ -224,9 +236,7 @@ export function useCocoShellExecution(params: {
           launchOptions,
           callbacks: {
             onBindNativeTab: (tabId) => {
-              if (session) {
-                useCocoCodexShellStore.getState().bindSessionNativeTab(session.id, tabId)
-              }
+              useCocoCodexShellStore.getState().bindSessionNativeTab(session.id, tabId)
             },
             onOpenNativeSurface: () => setActiveDrawer(null),
             onFallbackTerminal: (reason) => {
@@ -276,15 +286,7 @@ export function useCocoShellExecution(params: {
       promptAddRepo('一键安装并登录 Gemini CLI')
       return
     }
-    setActiveView('terminal')
-    const tab = createTab(wtId)
-    useAppStore.getState().setActiveTab(tab.id)
-    dispatchRawPtyCommandWhenReady({
-      worktreeId: wtId,
-      tabId: tab.id,
-      command: buildGeminiCliSetupCommand()
-    })
-    setActiveDrawer('terminal')
+    setupGeminiCliInWorktree({ worktreeId: wtId, setActiveView, createTab, setActiveDrawer })
   }, [createTab, promptAddRepo, resolveEffectiveWorktreeId, setActiveDrawer, setActiveView])
 
   const { resumingVault, handleResumeVaultChat } = useCocoVaultResume(

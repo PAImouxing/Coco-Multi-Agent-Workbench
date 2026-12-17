@@ -9,6 +9,36 @@ import { stillSignImage } from './bot-signs'
 
 export const clock = () => performance.now() / 1000
 
+type FrameCallback = () => void
+const pendingRafCallbacks = new Set<FrameCallback>()
+let sharedRafId: number | undefined
+
+const scheduleSharedRaf = (cb: FrameCallback) => {
+  pendingRafCallbacks.add(cb)
+  if (sharedRafId === undefined && typeof requestAnimationFrame === 'function') {
+    sharedRafId = requestAnimationFrame(() => {
+      sharedRafId = undefined
+      const batch = Array.from(pendingRafCallbacks)
+      pendingRafCallbacks.clear()
+      for (const fn of batch) {
+        fn()
+      }
+    })
+  }
+}
+
+const cancelSharedRaf = (cb: FrameCallback) => {
+  pendingRafCallbacks.delete(cb)
+  if (
+    pendingRafCallbacks.size === 0 &&
+    sharedRafId !== undefined &&
+    typeof cancelAnimationFrame === 'function'
+  ) {
+    cancelAnimationFrame(sharedRafId)
+    sharedRafId = undefined
+  }
+}
+
 /** The mark's latest props, read on every frame. */
 export interface MarkInput {
   size: number
@@ -48,7 +78,8 @@ export function paintMark(
 ) {
   let disposed = false,
     timer: ReturnType<typeof setTimeout> | undefined,
-    rafId: number | undefined
+    rafPending = false,
+    inViewport = true
   const media = matchMedia('(prefers-reduced-motion: reduce)')
   let imageKey = '',
     image: HTMLCanvasElement | null = null
@@ -59,13 +90,18 @@ export function paintMark(
     announced = false,
     scheduledDue = Infinity
   const logos = new Map<string, HTMLCanvasElement>()
+  const onSharedRaf = () => {
+    rafPending = false
+    scheduledDue = Infinity
+    step()
+  }
   const cancelTimer = () => {
     clearTimeout(timer)
     timer = undefined
-    if (rafId !== undefined && typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(rafId)
+    if (rafPending) {
+      cancelSharedRaf(onSharedRaf)
+      rafPending = false
     }
-    rafId = undefined
     scheduledDue = Infinity
   }
   const arm = (due: number) => {
@@ -73,17 +109,14 @@ export function paintMark(
       cancelTimer()
       return
     }
-    if ((timer !== undefined || rafId !== undefined) && due === scheduledDue) return
+    if ((timer !== undefined || rafPending) && due === scheduledDue) return
     cancelTimer()
     scheduledDue = due
     const delayMs = (due - clock()) * 1000
-    // Align active frames to vsync via rAF; use setTimeout only for long idle naps to avoid spinning.
+    // Align active frames to vsync via shared rAF; use setTimeout only for long idle naps to avoid spinning.
     if (delayMs <= 50 && typeof requestAnimationFrame === 'function') {
-      rafId = requestAnimationFrame(() => {
-        rafId = undefined
-        scheduledDue = Infinity
-        step()
-      })
+      rafPending = true
+      scheduleSharedRaf(onSharedRaf)
       return
     }
     const sleepMs = typeof requestAnimationFrame === 'function' ? delayMs - 16 : delayMs
@@ -98,7 +131,7 @@ export function paintMark(
   }
   const step = () => {
     if (disposed) return
-    if (document.hidden) {
+    if (document.hidden || !inViewport) {
       cancelTimer()
       return
     }
@@ -229,6 +262,20 @@ export function paintMark(
       return
     step()
   }
+  let observer: IntersectionObserver | undefined
+  if (typeof IntersectionObserver === 'function') {
+    observer = new IntersectionObserver((entries) => {
+      const visible = entries.some((entry) => entry.isIntersecting || entry.intersectionRatio > 0)
+      if (visible === inViewport) return
+      inViewport = visible
+      if (!inViewport) {
+        cancelTimer()
+      } else if (!disposed) {
+        step()
+      }
+    })
+    observer.observe(canvas)
+  }
   media.addEventListener('change', resourceChanged)
   window.addEventListener('resize', resume)
   document.addEventListener('visibilitychange', resume)
@@ -238,6 +285,7 @@ export function paintMark(
     dispose() {
       disposed = true
       cancelTimer()
+      observer?.disconnect()
       media.removeEventListener('change', resourceChanged)
       window.removeEventListener('resize', resume)
       document.removeEventListener('visibilitychange', resume)

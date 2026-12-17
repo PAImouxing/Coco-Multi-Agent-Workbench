@@ -107,9 +107,7 @@ export class AgentModelCatalogStore {
     }
   }
 
-  flushPersistence(): Promise<void> {
-    return this.persistence?.flush() ?? Promise.resolve()
-  }
+  flushPersistence = (): Promise<void> => this.persistence?.flush() ?? Promise.resolve()
 
   get(fingerprint: string): AgentModelCatalogEntry | null {
     const entry = this.entries.get(fingerprint)
@@ -126,10 +124,18 @@ export class AgentModelCatalogStore {
     return this.retiredObservations.has(fingerprint) ? null : this.get(fingerprint)
   }
 
-  /** Whether any account's catalog of `agent` is saved here. */
-  hasEntryForAgent(agent: string): boolean {
-    return [...this.entries.values()].some((entry) => entry.agent === agent)
+  /** Returns a non-empty cached entry only when no unavailability verdict invalidates it. */
+  trustedCachedObservation(fingerprint: string): AgentModelCatalogEntry | null {
+    if (this.failure(fingerprint)?.unavailable) {
+      return null
+    }
+    const entry = this.observation(fingerprint)
+    return entry && entry.models.length > 0 ? entry : null
   }
+
+  /** Whether any account's catalog of `agent` is saved here. */
+  hasEntryForAgent = (agent: string): boolean =>
+    [...this.entries.values()].some((entry) => entry.agent === agent)
 
   /** Live saves must not delay account-level discovery. */
   isStale(entry: AgentModelCatalogEntry): boolean {
@@ -142,8 +148,13 @@ export class AgentModelCatalogStore {
 
   failure = (fingerprint: string): AgentModelCatalogFailure | null => this.failures.get(fingerprint)
 
-  probeFailed: AgentModelCatalogFailures['probeFailed'] = (...failure) =>
-    this.failures.probeFailed(...failure)
+  probeFailed: AgentModelCatalogFailures['probeFailed'] = (fingerprint, agent, error) => {
+    this.failures.probeFailed(fingerprint, agent, error)
+    // Mark signed-out scopes due so re-authentication triggers an immediate refresh.
+    if (this.failures.get(fingerprint)?.unavailable?.reason === 'notSignedIn') {
+      this.dueEntries.add(fingerprint)
+    }
+  }
 
   retirementRevision(agent: string): number {
     const revision = this.retirementRevisions.get(agent) ?? 0
@@ -295,9 +306,7 @@ export class AgentModelCatalogStore {
     return this.refreshes.has(fingerprint)
   }
 
-  clearPartialAttempts(): void {
-    this.partialAttempts.clear()
-  }
+  clearPartialAttempts = (): void => this.partialAttempts.clear()
 
   verified(entry: AgentModelCatalogEntry): boolean {
     return (
@@ -325,9 +334,7 @@ export class AgentModelCatalogStore {
   }
 
   /** Only probes can refresh expired unavailability, even beside a fresh live catalog. */
-  heldReasonDue(fingerprint: string): boolean {
-    return this.failures.unavailableDue(fingerprint)
-  }
+  heldReasonDue = (fingerprint: string): boolean => this.failures.unavailableDue(fingerprint)
 
   probeDue(fingerprint: string): boolean {
     return (

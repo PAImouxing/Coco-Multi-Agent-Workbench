@@ -1,5 +1,4 @@
 import React from 'react'
-import { Radar } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   API_ENDPOINT_FINGERPRINT_PREFIX,
@@ -22,6 +21,7 @@ import {
   type CocoAgentEntry,
   type CocoRecentSession
 } from './coco-codex-shell-store'
+import { COCO_LOGO_PATH } from './CocoWindowTitlebar'
 
 /** 统一添加并解除禁用真源：若目标代理在 disabledTuiAgents 中先持久化启用，确保真实可见后才返回成功。 */
 export async function restoreBuiltinAgentsToSidebar(
@@ -76,8 +76,16 @@ export function CocoNoAgentWelcome(props: {
 }): React.JSX.Element {
   return (
     <section className="coco-v2-welcome" aria-label="未添加代理引导">
-      <div className="coco-v2-welcome-mark">
-        <Radar size={24} strokeWidth={1.7} />
+      <div className="coco-v2-empty-logo" aria-hidden="true">
+        <svg viewBox="0 0 128 128" width={56} height={56} fill="none">
+          <path
+            d={COCO_LOGO_PATH}
+            stroke="currentColor"
+            strokeWidth={10}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
       </div>
       <h1 className="coco-v2-welcome-heading">尚未添加任何代理</h1>
       <p className="coco-v2-welcome-hint">
@@ -87,7 +95,11 @@ export function CocoNoAgentWelcome(props: {
         <button type="button" className="coco-v2-btn-primary" onClick={props.onOpenDetectModal}>
           检测本机代理
         </button>
-        <button type="button" className="coco-v2-pill-btn" onClick={props.onOpenApiTokenSettings}>
+        <button
+          type="button"
+          className="coco-v2-btn-secondary"
+          onClick={props.onOpenApiTokenSettings}
+        >
           配置 API 令牌
         </button>
       </div>

@@ -34,15 +34,15 @@ import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
-import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-structured-launch-args'
+import { codexArgsMcpServerNames } from './codex-structured-launch-args'
 import { codexReadOnlyThreadConfig } from '../prompts/codex-structured-read-only'
-import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
-import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
-  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
-  NATIVE_CHAT_SCRATCH_DIR_ENV,
-  withNativeChatVisualsEnv
-} from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+  buildCodexAppServerArgs,
+  buildCodexBaseLaunchEnv,
+  buildCodexInheritedEnvToDelete,
+  resolveCodexHomePath
+} from './codex-structured-launch-spec'
+import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-roots'
 import {
   nothingExchangedOn,
@@ -180,7 +180,6 @@ export function codexStructuredLaunchPart(
           )
         : Promise.resolve(false)
     ])
-    const args = codexStructuredLaunchArgs(rawLaunchArgs)
     // Read environment after command resolution so a missing-program refresh is reflected.
     const [environment, selectedHome, developerInstructions, offered] = await Promise.all([
       basis.environment(),
@@ -205,7 +204,12 @@ export function codexStructuredLaunchPart(
         toHome: accountHome.path
       })
     }
-    const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
+    const codexHome = resolveCodexHomePath(accountHome.path, environment)
+    const { userArgs, args: appServerArgs } = buildCodexAppServerArgs({
+      prefixArgs,
+      codexHome,
+      rawLaunchArgs
+    })
     const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => {
       const [inheritedToolNames, ownToolNames] = await Promise.all([
         import('../../../bots/bot-tools-codex').then((mod) =>
@@ -213,7 +217,7 @@ export function codexStructuredLaunchPart(
         ),
         agentOwnMcpServerNames('codex', environment, launchDirectory)
       ])
-      return [...inheritedToolNames, ...ownToolNames, ...codexArgsMcpServerNames(args)]
+      return [...inheritedToolNames, ...ownToolNames, ...codexArgsMcpServerNames(userArgs)]
     })
     // A front only the skipped host servers needed isn't this launch's: it may share a server.
     if (offered.front !== null && !tools.usesRelay) {
@@ -236,7 +240,7 @@ export function codexStructuredLaunchPart(
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         // Before the user's args: a later -c table replaces this one, so their hooks.state wins.
-        args: [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args, 'app-server'],
+        args: appServerArgs,
         codexHome: accountHome.path,
         resumeThreadId,
         ...(supersedeIfUnsaved ? { supersedeIfUnsaved } : {}),
@@ -262,17 +266,17 @@ export function codexStructuredLaunchPart(
       },
       env: withNativeChatVisualsEnv(
         withSessionMcpToolsEnv(
-          { ...environment, ...(accountHome.path ? { CODEX_HOME: accountHome.path } : {}) },
+          buildCodexBaseLaunchEnv({ environment, accountHomePath: accountHome.path }),
           tools
         ),
         visuals
       ),
       commandEnv: tools.commandEnv,
-      // Clear inherited scratch paths that may belong to another chat.
-      inheritedEnvToDelete: [
-        ...(visuals ? [] : [NATIVE_CHAT_SCRATCH_DIR_ENV]),
-        LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
-      ],
+      // Clear inherited scratch paths and caller tokens that may belong to another chat.
+      inheritedEnvToDelete: buildCodexInheritedEnvToDelete({
+        hasVisuals: Boolean(visuals),
+        keepKeys: Object.keys(tools.env)
+      }),
       cliRuntimeCommand: command
     }
   }

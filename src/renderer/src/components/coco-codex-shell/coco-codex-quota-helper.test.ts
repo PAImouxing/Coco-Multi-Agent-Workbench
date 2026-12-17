@@ -58,6 +58,15 @@ const CLAUDE_AGENT: CocoAgentEntry = {
   defaultModel: '__cli_default__'
 }
 
+const GEMINI_AGENT: CocoAgentEntry = {
+  id: 'gemini',
+  name: 'Gemini',
+  kind: 'cli',
+  iconKind: 'gemini',
+  builtIn: true,
+  defaultModel: '__cli_default__'
+}
+
 describe('coco-codex-quota-helper', () => {
   it('formats unified 5h/weekly shortBarText for Antigravity without pool jargon and keeps all buckets', () => {
     const state = emptyRateLimits()
@@ -232,6 +241,15 @@ describe('coco-codex-quota-helper', () => {
     expect(snap.shortBarText).toBe('5h 剩 87.5% · 周 剩 75%')
     expect(snap.primaryResetText).toBe('3h 后')
     expect(snap.secondaryResetText).toBe('周一')
+  })
+
+  it('uses dedicated Gemini quota metadata instead of fallback custom CLI copy', () => {
+    const snap = resolveCocoAgentQuota(GEMINI_AGENT, emptyRateLimits(), NOW)
+    expect(snap.shortBarText).toBe('官方命令行 / API')
+    expect(snap.shortBarText).not.toContain('自定义 CLI')
+    expect(snap.sourceLabel).toContain('Gemini')
+    expect(snap.sourceLabel).not.toContain('自定义 CLI')
+    expect(snap.canRefresh).toBe(false)
   })
 
   it('builds context chip cleanly across active usage, agy-dart savings, and clean empty state', () => {

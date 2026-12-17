@@ -9,6 +9,7 @@ import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from './codex-app-server-connection-types'
+import type { CodexConnectionPath } from '../diagnostics/codex-timing-diagnostics'
 import { createCodexRecordReader } from './codex-agent-message-delta-merging'
 import type { createCodexAppServerRecordDispatcher } from './codex-app-server-record-dispatch'
 import { initializeCodexAppServerConnection } from './codex-app-server-handshake'
@@ -22,7 +23,8 @@ import {
 export type StandbyCodexAppServerConnection = {
   readonly connection: CodexAppServerConnection
   adoptHandlers: (
-    nextHandlers: CodexAppServerConnectionHandlers
+    nextHandlers: CodexAppServerConnectionHandlers,
+    timing?: { launchPath: CodexConnectionPath; connectDurationMs: number }
   ) => Promise<CodexAppServerConnection>
 }
 
@@ -88,6 +90,7 @@ export function buildCodexConnectionObject(input: {
   resumeReading: () => void
   close: () => Promise<boolean>
   relayed: OpenedCodexRelay | null
+  getTiming?: () => { launchPath?: CodexConnectionPath; connectDurationMs?: number }
 }): CodexAppServerConnection {
   const { managed } = input
   const connection: CodexAppServerConnection = {
@@ -99,6 +102,12 @@ export function buildCodexConnectionObject(input: {
     },
     get closed() {
       return input.isClosed()
+    },
+    get launchPath() {
+      return input.getTiming?.().launchPath
+    },
+    get connectDurationMs() {
+      return input.getTiming?.().connectDurationMs
     },
     get processTreeUnproven() {
       const result = connection.closeResult
@@ -215,7 +224,11 @@ export async function takeStandbyCodexConnection(
     return null
   }
   try {
-    const adopted = await standby.value.adoptHandlers(handlers)
+    const adoptStartedAt = Date.now()
+    const adopted = await standby.value.adoptHandlers(handlers, {
+      launchPath: 'standby_hit',
+      connectDurationMs: Math.max(0, Date.now() - adoptStartedAt)
+    })
     if (signal?.aborted) {
       await standby.dispose().catch(() => undefined)
       return null

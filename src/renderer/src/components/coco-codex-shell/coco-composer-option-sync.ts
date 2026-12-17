@@ -90,3 +90,87 @@ export async function syncEmbeddedFastModeOption(input: {
   }
   return true
 }
+
+export function runApiTokenModelRefresh(params: {
+  apiToken: { enabled: boolean } | null
+  refreshing: boolean
+  setRefreshing: (next: boolean) => void
+  refresh: () => Promise<unknown>
+}): void {
+  if (!params.apiToken || params.refreshing) {
+    return
+  }
+  if (!params.apiToken.enabled) {
+    toast.info('该 API 令牌已禁用，请先在设置中启用后再刷新模型目录')
+    return
+  }
+  params.setRefreshing(true)
+  void params.refresh().finally(() => params.setRefreshing(false))
+}
+
+export function applySelectedModelToStore(params: {
+  agentId: string
+  modelId: string
+  targetSessionId: string | null
+  isLatestPick: boolean
+}): void {
+  const latestState = useCocoCodexShellStore.getState()
+  if (params.targetSessionId) {
+    latestState.setSessionModel(params.targetSessionId, params.modelId, {
+      syncAgentDefault: params.isLatestPick
+    })
+  } else if (params.isLatestPick) {
+    latestState.setAgentModel(params.agentId, params.modelId)
+  }
+}
+
+export async function runComposerThinkingSelection(params: {
+  embeddedBridge: NativeChatEmbeddedBridge | null
+  capabilities: CocoAgentComposerCapabilities
+  effortDisabledReason?: string
+  level: CocoThinkingLevel
+  isStillCurrent: () => boolean
+}): Promise<void> {
+  if (
+    params.embeddedBridge &&
+    params.capabilities.supportsEffort &&
+    !(await syncEmbeddedThinkingOption({
+      embeddedBridge: params.embeddedBridge,
+      capabilities: params.capabilities,
+      effortDisabledReason: params.effortDisabledReason,
+      level: params.level
+    }))
+  ) {
+    return
+  }
+  if (params.isStillCurrent()) {
+    useCocoCodexShellStore.getState().setThinkingLevel(params.level)
+  }
+}
+
+export async function runComposerFastModeToggle(params: {
+  embeddedBridge: NativeChatEmbeddedBridge | null
+  capabilities: CocoAgentComposerCapabilities
+  fastModeDisabledReason?: string
+  agentId: string
+  next: boolean
+  isStillCurrent: () => boolean
+}): Promise<void> {
+  if (!params.capabilities.fastMode.supported) {
+    return
+  }
+  if (
+    params.embeddedBridge &&
+    !(await syncEmbeddedFastModeOption({
+      embeddedBridge: params.embeddedBridge,
+      capabilities: params.capabilities,
+      fastModeDisabledReason: params.fastModeDisabledReason,
+      next: params.next
+    }))
+  ) {
+    return
+  }
+  if (params.isStillCurrent()) {
+    useCocoCodexShellStore.getState().setAgentFastMode(params.agentId, params.next)
+  }
+}

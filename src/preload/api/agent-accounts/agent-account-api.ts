@@ -6,6 +6,10 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { ClaudeHostSelectionChange } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { AntigravityAccountSelectionChange } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type {
+  AntigravityOrchestratorSettingsPatch,
+  AntigravityOrchestratorSettingsSnapshot
+} from '../../../shared/agent-accounts/antigravity/antigravity-orchestrator-settings'
 import type { CodexConfigSyncStatus } from '../../../shared/agent-accounts/codex/codex-config-sync-types'
 import type {
   CursorAccountStatus,
@@ -88,6 +92,12 @@ export type ClaudeAccountsApi = {
 export type AntigravityAccountsApi = {
   /** A CLI or another client switched agy's login on this desktop's host. */
   onSelectedElsewhere: (callback: (change: AntigravityAccountSelectionChange) => void) => () => void
+  /** Reads `orchestrator.*` from the host's `~/.gemini/antigravity-cli/settings.json`. */
+  readOrchestratorSettings?: () => Promise<AntigravityOrchestratorSettingsSnapshot>
+  /** Sparsely updates `orchestrator.*` in `~/.gemini/antigravity-cli/settings.json`. */
+  updateOrchestratorSettings?: (
+    patch: AntigravityOrchestratorSettingsPatch
+  ) => Promise<AntigravityOrchestratorSettingsSnapshot>
 }
 
 export type GrokAccountsApi = {

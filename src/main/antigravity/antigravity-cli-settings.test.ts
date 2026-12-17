@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -17,9 +17,12 @@ import {
 } from './antigravity-agy-orca-home'
 import {
   ANTIGRAVITY_SETTINGS_MAX_BYTES,
+  antigravityCliSettingsPath,
   antigravityOwnPermissionGrantsFullAccess,
   readAntigravityCliSettings,
-  resolveAntigravityUserLaunchArgs
+  readAntigravityOrchestratorSettings,
+  resolveAntigravityUserLaunchArgs,
+  updateAntigravityOrchestratorSettings
 } from './antigravity-cli-settings'
 import { antigravityHostAccountHome } from './antigravity-host-acp'
 
@@ -263,5 +266,164 @@ describe('Antigravity CLI settings and ACP user launch args', () => {
       expect(res.fullAccess).toBe(false)
       expect(res.args).toEqual(['acp'])
     }
+  })
+})
+
+describe('Antigravity orchestrator sparse settings read/write', () => {
+  it('handles clean Windows home without settings.json and creates file on first write', async () => {
+    const home = tempDir('agy-orch-clean-')
+    const initial = await readAntigravityOrchestratorSettings(home)
+    expect(initial).toEqual({
+      settingsPath: antigravityCliSettingsPath(home),
+      exists: false,
+      orchestrator: {}
+    })
+
+    const saved = await updateAntigravityOrchestratorSettings(home, {
+      enabled: true,
+      plannerModel: 'Gemini 4 Neon',
+      plannerEffort: 'medium',
+      executorModel: 'Gemini 4 Hydrogen',
+      executorEffort: 'low'
+    })
+    expect(saved.exists).toBe(true)
+    expect(saved.orchestrator).toEqual({
+      enabled: true,
+      plannerModel: 'Gemini 4 Neon',
+      plannerEffort: 'medium',
+      executorModel: 'Gemini 4 Hydrogen',
+      executorEffort: 'low'
+    })
+
+    const persisted = JSON.parse(readFileSync(antigravityCliSettingsPath(home), 'utf8'))
+    expect(persisted).toEqual({
+      orchestrator: {
+        enabled: true,
+        plannerModel: 'Gemini 4 Neon',
+        plannerEffort: 'medium',
+        executorModel: 'Gemini 4 Hydrogen',
+        executorEffort: 'low'
+      }
+    })
+  })
+
+  it('sparsely merges orchestrator keys while preserving unrelated keys, BOM, and unknown orchestrator fields', async () => {
+    const home = tempDir('agy-orch-sparse-')
+    writeSettings(
+      home,
+      `\uFEFF${JSON.stringify(
+        {
+          toolPermission: 'always-proceed',
+          theme: 'light',
+          mcpServers: { local: { command: 'node' } },
+          orchestrator: {
+            enabled: false,
+            plannerModel: 'Gemini 4 Carbon',
+            customFlag: 'keep-me'
+          }
+        },
+        null,
+        2
+      )}`
+    )
+
+    const updated = await updateAntigravityOrchestratorSettings(home, {
+      enabled: true,
+      executorModel: 'Claude Sonnet 5.5',
+      executorEffort: 'medium'
+    })
+    expect(updated.orchestrator).toEqual({
+      enabled: true,
+      plannerModel: 'Gemini 4 Carbon',
+      executorModel: 'Claude Sonnet 5.5',
+      executorEffort: 'medium'
+    })
+
+    const onDisk = JSON.parse(readFileSync(antigravityCliSettingsPath(home), 'utf8'))
+    expect(onDisk).toEqual({
+      toolPermission: 'always-proceed',
+      theme: 'light',
+      mcpServers: { local: { command: 'node' } },
+      orchestrator: {
+        enabled: true,
+        plannerModel: 'Gemini 4 Carbon',
+        executorModel: 'Claude Sonnet 5.5',
+        executorEffort: 'medium',
+        customFlag: 'keep-me'
+      }
+    })
+  })
+
+  it('refuses to overwrite malformed or non-object settings.json and leaves original content untouched', async () => {
+    const home = tempDir('agy-orch-bad-')
+    for (const raw of ['{broken-json', '["not-an-object"]']) {
+      const file = writeSettings(home, raw)
+      const snapshot = await readAntigravityOrchestratorSettings(home)
+      expect(snapshot.exists).toBe(true)
+      expect(snapshot.malformed).toBe(true)
+      expect(snapshot.orchestrator).toEqual({})
+
+      await expect(
+        updateAntigravityOrchestratorSettings(home, {
+          enabled: true,
+          plannerModel: 'Gemini 4 Neon'
+        })
+      ).rejects.toThrow()
+      expect(readFileSync(file, 'utf8')).toBe(raw)
+    }
+  })
+
+  it('refuses to overwrite non-plain-object orchestrator nodes and reports malformed', async () => {
+    const home = tempDir('agy-orch-bad-node-')
+    for (const raw of [
+      '{"theme":"light","orchestrator":["unexpected-array"]}',
+      '{"theme":"light","orchestrator":"unexpected-string"}',
+      '{"theme":"light","orchestrator":null}'
+    ]) {
+      const file = writeSettings(home, raw)
+      const snapshot = await readAntigravityOrchestratorSettings(home)
+      expect(snapshot.exists).toBe(true)
+      expect(snapshot.malformed).toBe(true)
+      expect(snapshot.orchestrator).toEqual({})
+
+      await expect(
+        updateAntigravityOrchestratorSettings(home, {
+          executorEffort: 'high'
+        })
+      ).rejects.toThrow(/orchestrator/)
+      expect(readFileSync(file, 'utf8')).toBe(raw)
+    }
+  })
+
+  it('serializes concurrent sparse updates to the same settings.json without dropping fields', async () => {
+    const home = tempDir('agy-orch-concurrent-')
+    writeSettings(
+      home,
+      JSON.stringify({
+        toolPermission: 'always-proceed',
+        orchestrator: {
+          customKeep: true
+        }
+      })
+    )
+
+    await Promise.all([
+      updateAntigravityOrchestratorSettings(home, { plannerModel: 'Gemini 4 Carbon' }),
+      updateAntigravityOrchestratorSettings(home, { executorEffort: 'high' }),
+      updateAntigravityOrchestratorSettings(home, { enabled: true }),
+      updateAntigravityOrchestratorSettings(home, { executorModel: 'Claude Sonnet 5.5' })
+    ])
+
+    const onDisk = JSON.parse(readFileSync(antigravityCliSettingsPath(home), 'utf8'))
+    expect(onDisk).toEqual({
+      toolPermission: 'always-proceed',
+      orchestrator: {
+        customKeep: true,
+        plannerModel: 'Gemini 4 Carbon',
+        executorEffort: 'high',
+        enabled: true,
+        executorModel: 'Claude Sonnet 5.5'
+      }
+    })
   })
 })

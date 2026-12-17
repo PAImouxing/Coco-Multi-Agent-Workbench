@@ -7,10 +7,17 @@ import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import {
+  applyGeminiCliProxyEnvironment,
+  formatGeminiCliPromptErrorDetail,
+  isGeminiCliAuthError
+} from './gemini-cli-proxy-and-diagnostics'
 
 const GEMINI_ACP_DIALECT: AcpDialect = {
   // Why: /clear, /reset, /new would empty the CLI session underneath the structured chat transcript.
-  withheldCommands: ['compress', 'clear', 'reset', 'new']
+  withheldCommands: ['compress', 'clear', 'reset', 'new'],
+  promptErrorDetail: formatGeminiCliPromptErrorDetail,
+  authenticationRequired: isGeminiCliAuthError
 }
 
 const GEMINI_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -29,6 +36,10 @@ export const GEMINI_LAUNCH_SPEC: AcpLaunchSpec = {
   // Why: `@google/gemini-cli` natively serves Agent Client Protocol over stdio via `--acp`.
   args: () => ['--acp'],
   env: {},
+  scrubEnvironment: (env, inherited) => {
+    applyGeminiCliProxyEnvironment(env, inherited)
+    return []
+  },
   dialect: GEMINI_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('gemini')?.loginCommand ?? ['gemini'],
   account: directoryAccountBinding('GEMINI_CLI_HOME', (homePath) => join(homePath, '.gemini')),
