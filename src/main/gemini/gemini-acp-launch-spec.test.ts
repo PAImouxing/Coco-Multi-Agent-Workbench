@@ -78,9 +78,9 @@ describe('GEMINI_LAUNCH_SPEC', () => {
     expect(formatGeminiCliPromptErrorDetail(unknownErr)).toBe('unexpected upstream payload')
   })
 
-  it('performs read-only Windows Gemini desktop installation probe safely on clean machines', () => {
+  it('performs read-only Windows Gemini desktop installation probe safely on clean machines', async () => {
     expect(
-      detectWindowsGeminiDesktopInstalled({
+      await detectWindowsGeminiDesktopInstalled({
         platform: 'darwin',
         env: {},
         pathExists: () => true
@@ -88,14 +88,14 @@ describe('GEMINI_LAUNCH_SPEC', () => {
     ).toEqual({ installed: false, platform: 'darwin' })
 
     expect(
-      detectWindowsGeminiDesktopInstalled({
+      await detectWindowsGeminiDesktopInstalled({
         platform: 'win32',
         env: {},
         pathExists: () => false
       })
     ).toEqual({ installed: false, platform: 'win32' })
 
-    const found = detectWindowsGeminiDesktopInstalled({
+    const found = await detectWindowsGeminiDesktopInstalled({
       platform: 'win32',
       env: { LOCALAPPDATA: 'C:\\Users\\Alice\\AppData\\Local' },
       pathExists: (candidate) => candidate.includes('Programs') && candidate.endsWith('Gemini.exe')
@@ -104,7 +104,7 @@ describe('GEMINI_LAUNCH_SPEC', () => {
     expect(found.detectedPath).toContain('Gemini.exe')
 
     expect(
-      detectWindowsGeminiDesktopInstalled({
+      await detectWindowsGeminiDesktopInstalled({
         platform: 'win32',
         env: { LOCALAPPDATA: 'C:\\Users\\Locked\\AppData\\Local' },
         pathExists: () => {

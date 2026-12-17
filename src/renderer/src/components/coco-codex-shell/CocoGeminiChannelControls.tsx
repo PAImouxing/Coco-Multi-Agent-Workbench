@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
   AlertTriangle,
   Check,
@@ -199,13 +200,14 @@ export function CocoGeminiSlowAndErrorBar(
     const thresholdTimer = window.setTimeout(() => {
       setElapsedMs(Date.now() - startedAt)
     }, thresholdMs)
-    const tickInterval = window.setInterval(() => {
-      setElapsedMs(Date.now() - startedAt)
-    }, 1000)
+    const stopTick = installWindowVisibilityInterval({
+      run: () => setElapsedMs(Date.now() - startedAt),
+      intervalMs: 1000
+    })
 
     return () => {
       window.clearTimeout(thresholdTimer)
-      window.clearInterval(tickInterval)
+      stopTick()
       setElapsedMs(0)
     }
   }, [channel, isWorking, thresholdMs])

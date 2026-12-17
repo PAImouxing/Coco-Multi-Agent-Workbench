@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { acpErrorDataWords, type AcpAgentError } from '../acp/transport/acp-errors'
 
@@ -104,21 +104,30 @@ export function isGeminiCliAuthError(error: AcpAgentError): boolean {
   return AUTH_MISSING_OR_INVALID_RE.test(raw)
 }
 
+async function defaultPathExists(candidatePath: string): Promise<boolean> {
+  try {
+    await access(candidatePath)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * Read-only local installation probe for official Windows Gemini desktop app.
  * Never launches processes, never reads cookies/tokens, and never throws on clean Windows.
  */
-export function detectWindowsGeminiDesktopInstalled(options?: {
+export async function detectWindowsGeminiDesktopInstalled(options?: {
   platform?: NodeJS.Platform
   env?: Readonly<Record<string, string | undefined>>
-  pathExists?: (candidatePath: string) => boolean
-}): GeminiDesktopInstallProbe {
+  pathExists?: (candidatePath: string) => boolean | Promise<boolean>
+}): Promise<GeminiDesktopInstallProbe> {
   const platform = options?.platform ?? process.platform
   if (platform !== 'win32') {
     return { installed: false, platform }
   }
   const env = options?.env ?? process.env
-  const pathExists = options?.pathExists ?? existsSync
+  const pathExists = options?.pathExists ?? defaultPathExists
   const localAppData = env.LOCALAPPDATA?.trim()
   const programFiles = env.ProgramFiles?.trim() || env.PROGRAMFILES?.trim()
 
@@ -132,7 +141,7 @@ export function detectWindowsGeminiDesktopInstalled(options?: {
 
   for (const candidate of candidates) {
     try {
-      if (pathExists(candidate)) {
+      if (await pathExists(candidate)) {
         return { installed: true, detectedPath: candidate, platform }
       }
     } catch {
