@@ -24,10 +24,21 @@ export type AgentModelCatalogServiceDeps = AgentModelCatalogWorkspaceDeps & {
   probes?: Readonly<Partial<Record<string, AgentModelCatalogProbe>>>
   /** Agents whose listing never runs in warm-up. */
   listsOnDemand?: ReadonlySet<string>
+  /** Agents whose model discovery requires spawning an agent session (must never run as lightweight prewarm). */
+  sessionProbes?: ReadonlySet<string>
   listingNamesConfiguredModel?: ReadonlySet<string>
   /** False means project configuration cannot override the account default. */
   agentReadsProjectModelConfig?: (agent: string) => boolean
   hasChatRecords?: (agent: string) => boolean
+  /** Override host platform in tests; defaults to `process.platform`. */
+  platform?: NodeJS.Platform
+  /** Known locally installed CLI agents on this host; avoids speculative probes on clean Windows. */
+  listInstalledAgents?: () => readonly string[]
+  /** Read-only local credential guard for session-based probes so prewarm never opens interactive login prompts. */
+  hasLocalPrewarmCredential?: (
+    agent: string,
+    accountHome: AgentSessionAccountHome
+  ) => Promise<boolean>
 }
 
 export type AgentModelCatalogSource = (() => boolean) & {
@@ -53,10 +64,10 @@ export type AgentModelCatalogService = {
     listing: AgentModelCatalogLiveListing,
     source?: () => boolean
   ) => void
-  /** Lists, in the background, every agent the user has used here (a saved catalog or a chat)
-   *  whose catalog for the account a new chat would pin is missing or old, so a picker never meets
-   *  a cold catalog. Resolves once those listings settle. */
-  prewarm: () => Promise<void>
+  /** Lists, in the background, eligible installed/used agents so a picker never meets a cold catalog. */
+  prewarm: (agents?: readonly string[]) => Promise<void>
+  /** Immediately yields active/queued background prewarm so user chat launches never contend for slots. */
+  yieldPrewarm: (agent?: string) => void
   stop: () => void | Promise<void>
   /** A chat under this record's account proved its start: a held reason is re-checked sooner. */
   providerStarted: (record: AgentSessionRecord, source?: () => boolean) => void
@@ -88,4 +99,6 @@ export type AgentModelCatalogReadParams = {
   legacy?: boolean
   /** Old options readers need account-default presentation, never launch or admission proof. */
   legacyOptionsDisplay?: true
+  /** Low-priority background prewarm that yields immediately when interactive reads or chat starts arrive. */
+  backgroundPrewarm?: boolean
 }

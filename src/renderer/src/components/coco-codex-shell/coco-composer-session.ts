@@ -1,11 +1,89 @@
 import { create } from 'zustand'
 import type { CocoAttachedFile, CocoRecentSession } from './coco-codex-shell-types'
-type Draft = { text: string; files: CocoAttachedFile[]; pending?: boolean }
-const empty: Draft = { text: '', files: [] }
-export const useSessionDrafts = create<Record<string, Draft>>(() => ({}))
+
+export type CocoSessionDraftEntry = { text: string; files: CocoAttachedFile[]; pending?: boolean }
+const empty: CocoSessionDraftEntry = { text: '', files: [] }
+const SESSION_DRAFTS_STORAGE_KEY = 'coco-composer-drafts-v1'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function sanitizeAttachedFile(raw: unknown): CocoAttachedFile | null {
+  if (!isRecord(raw) || typeof raw.path !== 'string' || typeof raw.name !== 'string') {
+    return null
+  }
+  return { name: raw.name, path: raw.path, hasAbsolutePath: raw.hasAbsolutePath === true }
+}
+
+function loadPersistedSessionDrafts(): Record<string, CocoSessionDraftEntry> {
+  if (typeof localStorage === 'undefined') {
+    return {}
+  }
+  try {
+    const raw = localStorage.getItem(SESSION_DRAFTS_STORAGE_KEY)
+    if (!raw) {
+      return {}
+    }
+    const parsed: unknown = JSON.parse(raw)
+    if (!isRecord(parsed)) {
+      return {}
+    }
+    const result: Record<string, CocoSessionDraftEntry> = {}
+    for (const [key, value] of Object.entries(parsed)) {
+      if (!isRecord(value)) {
+        continue
+      }
+      const text = typeof value.text === 'string' ? value.text : ''
+      const files = Array.isArray(value.files)
+        ? value.files
+            .map(sanitizeAttachedFile)
+            .filter((file): file is CocoAttachedFile => file !== null)
+        : []
+      // Why: preserve exact raw text (including leading/trailing whitespace) and attachment list across restarts.
+      if (text.length > 0 || files.length > 0) {
+        result[key] = { text, files }
+      }
+    }
+    return result
+  } catch {
+    return {}
+  }
+}
+
+function persistSessionDrafts(state: Record<string, CocoSessionDraftEntry>): void {
+  if (typeof localStorage === 'undefined') {
+    return
+  }
+  try {
+    const serialized: Record<string, { text: string; files: CocoAttachedFile[] }> = {}
+    for (const [key, entry] of Object.entries(state)) {
+      if (!entry || (entry.text.length === 0 && entry.files.length === 0)) {
+        continue
+      }
+      serialized[key] = { text: entry.text, files: entry.files }
+    }
+    localStorage.setItem(SESSION_DRAFTS_STORAGE_KEY, JSON.stringify(serialized))
+  } catch {
+    // Ignore storage quota or restricted-context failures so typing is never blocked.
+  }
+}
+
+export const useSessionDrafts = create<Record<string, CocoSessionDraftEntry>>(() =>
+  loadPersistedSessionDrafts()
+)
+
+useSessionDrafts.subscribe((state) => {
+  persistSessionDrafts(state)
+})
+
+export function rehydrateSessionDraftsFromStorage(): void {
+  useSessionDrafts.setState(loadPersistedSessionDrafts(), true)
+}
+
 export function useSessionDraft(key: string) {
   const value = useSessionDrafts((state) => state[key] ?? empty)
-  const update = (change: Partial<Draft>) =>
+  const update = (change: Partial<CocoSessionDraftEntry>) =>
     useSessionDrafts.setState((state) => ({ [key]: { ...empty, ...state[key], ...change } }))
   return {
     draft: value.text,

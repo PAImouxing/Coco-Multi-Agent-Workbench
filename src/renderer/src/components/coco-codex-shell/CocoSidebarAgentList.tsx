@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useRef } from 'react'
 import { Plus, X } from 'lucide-react'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
+import { prewarmVisibleAgentCatalogs } from '@/components/team-preset/team-agent-model-catalog-store'
+import { isStructuredChatCapableAgent } from './coco-agent-capability-routing'
+import { prewarmCustomApiTokenModels } from './coco-api-direct-dispatch'
+import { useCocoApiTokensStore } from './coco-api-tokens-client'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import type { CocoAgentEntry } from './coco-codex-shell-store'
 import { resolveTuiAgentForCocoEntry } from './coco-native-chat-launcher'
@@ -22,11 +26,37 @@ export function CocoSidebarAgentList(props: {
     onRemoveAgent
   } = props
   const { detectedIds } = useDetectedAgents({ kind: 'local' })
+  const apiTokens = useCocoApiTokensStore((s) => s.tokens)
   const listRef = useRef<HTMLDivElement | null>(null)
   const installedSet = useMemo(
     () => (detectedIds ? new Set<string>(detectedIds) : null),
     [detectedIds]
   )
+
+  useEffect(() => {
+    if (!installedSet) {
+      return
+    }
+    const readyStructured: string[] = []
+    for (const agent of allAgents) {
+      if (agent.kind !== 'cli') {
+        continue
+      }
+      const tuiId = resolveTuiAgentForCocoEntry(agent)
+      if (tuiId && installedSet.has(tuiId) && isStructuredChatCapableAgent(tuiId)) {
+        readyStructured.push(tuiId)
+      }
+    }
+    if (readyStructured.length > 0) {
+      void prewarmVisibleAgentCatalogs(readyStructured)
+    }
+  }, [allAgents, installedSet])
+
+  useEffect(() => {
+    if (apiTokens.length > 0) {
+      void prewarmCustomApiTokenModels(apiTokens)
+    }
+  }, [apiTokens])
 
   useEffect(() => {
     const activeRow = listRef.current?.querySelector<HTMLElement>('[data-active="true"]')

@@ -33,6 +33,11 @@ import {
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import {
+  recordStructuredAgentConnectDone,
+  recordStructuredAgentFirstTextDelta,
+  recordStructuredAgentPrepareDone
+} from '../../runtime/agent-session/diagnostics/structured-agent-timing-diagnostics'
 
 export async function acquireAcpStructuredSession(input: {
   acquire: StructuredAgentSessionAcquireInput
@@ -74,10 +79,18 @@ export async function acquireAcpStructuredSession(input: {
     }
   }
   closedBeforeSpawn()
+  const prepareStartedAt = now()
   const prepared = await prepareAcpStructuredLaunch(deps, input.acquire, closedBeforeSpawn)
   const { launch, acquire: run } = acpToolFreeRun(prepared, input.acquire)
   // The chat's account home pins its backend.
   const { spec } = launch
+  const prepareDoneAt = now()
+  recordStructuredAgentPrepareDone({
+    agent: launch.spec.agent,
+    sessionId,
+    prepareMs: prepareDoneAt - prepareStartedAt,
+    now: prepareDoneAt
+  })
   let session: childState.AcpStructuredChild | null = null
   // Use a slot so closure writes do not conflict with control-flow narrowing.
   const slot = new AcpSessionLaneSlot()
@@ -87,25 +100,32 @@ export async function acquireAcpStructuredSession(input: {
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
   )
   const whenLane = (deliver: () => void): void => slot.whenReady(deliver)
-  const { connection, relayed, sharedTools, launchPermission, releaseSpawnWindow } =
-    await spawnAcpStructuredConnection({
-      deps,
-      acquire,
-      run,
-      launch,
-      sessionId,
-      now,
-      abandoned: input.abandoned,
-      closedBeforeSpawn,
-      slot,
-      whenLane,
-      options,
-      prompts,
-      getSession: () => session,
-      onConnectionLost: input.onConnectionLost,
-      onExit: input.onExit,
-      track: input.track
-    })
+  const {
+    connection,
+    relayed,
+    sharedTools,
+    launchPermission,
+    releaseSpawnWindow,
+    connectStartedAt,
+    connectionPath
+  } = await spawnAcpStructuredConnection({
+    deps,
+    acquire,
+    run,
+    launch,
+    sessionId,
+    now,
+    abandoned: input.abandoned,
+    closedBeforeSpawn,
+    slot,
+    whenLane,
+    options,
+    prompts,
+    getSession: () => session,
+    onConnectionLost: input.onConnectionLost,
+    onExit: input.onExit,
+    track: input.track
+  })
   stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
   connection.subscribe((event: AcpSessionEvent) =>
     whenLane(() => {
@@ -121,6 +141,20 @@ export async function acquireAcpStructuredSession(input: {
             acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
             true
           slot.observeChildUpdate(event.notification.update, isReplay)
+          const sessionUpdate = event.notification.update
+          if (
+            !slot.reattaching &&
+            !isReplay &&
+            sessionUpdate.sessionUpdate === 'agent_message_chunk' &&
+            sessionUpdate.content.type === 'text' &&
+            sessionUpdate.content.text.trim().length > 0
+          ) {
+            recordStructuredAgentFirstTextDelta({
+              agent: spec.agent,
+              sessionId,
+              now: now()
+            })
+          }
         }
         if (
           event.kind === 'known' &&
@@ -187,6 +221,15 @@ export async function acquireAcpStructuredSession(input: {
       new Error(connection.stderrTail() || `${launch.command} could not be started`)
     )
   }
+  // Why: measure connect_done only after the child process has genuinely spawned with a valid PID.
+  const connectDoneAt = now()
+  recordStructuredAgentConnectDone({
+    agent: spec.agent,
+    sessionId,
+    path: connectionPath,
+    connectMs: connectDoneAt - connectStartedAt,
+    now: connectDoneAt
+  })
   await identity.onSpawned(pid)
   const process = await identity.read(pid)
   const child: childState.AcpStructuredChild = {

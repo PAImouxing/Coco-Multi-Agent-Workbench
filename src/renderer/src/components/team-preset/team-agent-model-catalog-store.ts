@@ -290,3 +290,26 @@ export async function fetchAgentDiscoveredCatalog(
   notifyCatalogChange()
   return task
 }
+
+const PREWARM_CONCURRENCY = 2
+
+/** Hydrates renderer model caches from trusted main-process persisted catalogs only (never bypasses main-process prewarm credential guards). */
+export async function prewarmVisibleAgentCatalogs(
+  agentIds: readonly string[],
+  scopeKey = ''
+): Promise<void> {
+  const queue = Array.from(new Set(agentIds.map((id) => id.trim()).filter(Boolean))).filter(
+    (id) => !liveVerifiedKeys.has(catalogCacheKey(id, scopeKey))
+  )
+  if (queue.length === 0) {
+    return
+  }
+  const worker = async (): Promise<void> => {
+    for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+      await fetchSavedAgentModelCatalog(id, scopeKey).catch(() => {})
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(PREWARM_CONCURRENCY, queue.length) }, () => worker())
+  )
+}

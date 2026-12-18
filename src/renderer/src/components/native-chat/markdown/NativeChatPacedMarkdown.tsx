@@ -12,6 +12,7 @@ export function NativeChatPacedMarkdown({
   content,
   streaming,
   savedRevision,
+  reportFirstPaint = false,
   ...props
 }: Omit<
   ComponentProps<typeof NativeChatMarkdown>,
@@ -21,9 +22,18 @@ export function NativeChatPacedMarkdown({
   streaming: boolean
   /** The row's saved journal revision, where it has one. */
   savedRevision?: number
+  /** Only live assistant prose rows should claim the turn's first_paint timing sample. */
+  reportFirstPaint?: boolean
 }): React.JSX.Element {
   const root = useRef<HTMLDivElement | null>(null)
-  const paced = useNativeChatPacedText(rowKey, content, streaming, root, savedRevision)
+  const paced = useNativeChatPacedText(
+    rowKey,
+    content,
+    streaming,
+    root,
+    savedRevision,
+    reportFirstPaint
+  )
   useKeptMathSelection(root, streaming || paced.revealing)
   return (
     <PacedMarkdownBody

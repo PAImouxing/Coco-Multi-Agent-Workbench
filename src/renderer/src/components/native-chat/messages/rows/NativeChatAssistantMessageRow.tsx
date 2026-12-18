@@ -116,6 +116,7 @@ export function NativeChatAssistantMessageRow({
           linkifyFilePaths
           {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}
           visualMessageId={message.role === 'assistant' ? message.id : undefined}
+          reportFirstPaint={message.role === 'assistant' && !inSheet}
           // Only the live turn’s prose frontier can be mid-sentence; structured rows have no per-row streaming flag.
           streaming={streaming}
         />

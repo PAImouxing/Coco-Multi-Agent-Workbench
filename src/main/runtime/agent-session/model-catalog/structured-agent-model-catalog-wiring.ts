@@ -1,3 +1,9 @@
+import { hasLocalPrewarmCredential } from './structured-agent-prewarm-credentials'
+export { hasLocalPrewarmCredential }
+import {
+  getLastDetectedLocalAgents,
+  onLocalAgentsDetected
+} from '../../../preflight/agents-refreshed-on-host'
 import type { AgentModelCatalogRunningAccountDeps } from '../../../native-chat/agent-model-catalog/agent-model-catalog-running-account'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-record-launch-directory'
@@ -49,11 +55,13 @@ export function registeredModelCatalogDiscovery(
   listingNamesConfiguredModel: Set<string>
   listsInChatFolder: Set<string>
   listsOnDemand: Set<string>
+  sessionProbes: Set<string>
 } {
   const probes: Record<string, AgentModelCatalogProbe> = {}
   const listingNamesConfiguredModel = new Set<string>()
   const listsInChatFolder = new Set<string>()
   const listsOnDemand = new Set<string>()
+  const sessionProbes = new Set<string>()
   for (const registration of registrations) {
     const { agent } = registration.definition
     const discovery = registration.modelCatalog(context)
@@ -68,9 +76,12 @@ export function registeredModelCatalogDiscovery(
       if (discovery.listsOnDemand) {
         listsOnDemand.add(agent)
       }
+      if (discovery.requiresSessionProbe) {
+        sessionProbes.add(agent)
+      }
     }
   }
-  return { probes, listingNamesConfiguredModel, listsInChatFolder, listsOnDemand }
+  return { probes, listingNamesConfiguredModel, listsInChatFolder, listsOnDemand, sessionProbes }
 }
 
 /** Build the existing catalog from late-bound session access; no journal is needed for discovery. */
@@ -102,6 +113,8 @@ export async function modelCatalogHostDeps(input: {
       workspaceMayOverrideDefaultModel,
       hasChatRecords: (agent) =>
         input.store.listConversations().some((record) => record.provider === agent),
+      listInstalledAgents: getLastDetectedLocalAgents,
+      hasLocalPrewarmCredential,
       ...registeredModelCatalogDiscovery(input.registrations, {
         deps,
         environment: input.environment
@@ -175,6 +188,11 @@ async function constructCatalogOwner(
         listConversations: () => access?.store.listConversations() ?? []
       }
     })
+    const unbindDetected = onLocalAgentsDetected((detected) => {
+      if (!stopped && detected.length > 0) {
+        void modelCatalog?.prewarm(detected)
+      }
+    })
     return {
       environment,
       modelCatalog,
@@ -192,6 +210,7 @@ async function constructCatalogOwner(
       async stop() {
         stopped = true
         access = null
+        unbindDetected()
         unbind()
         await modelCatalog?.stop()
       }
@@ -222,9 +241,9 @@ export function structuredAgentModelCatalogAccountReads(
   }
 }
 
-/** Relevant settings warm an existing owner; they never construct one or expand the used-agent policy. */
-export function prewarmStructuredAgentModelCatalogs(): void {
-  void ownerSlot?.pending.then((owner) => owner.modelCatalog?.prewarm()).catch(() => {})
+/** Relevant settings or host detection warm an existing owner without expanding probes to uninstalled CLIs. */
+export function prewarmStructuredAgentModelCatalogs(agents?: readonly string[]): void {
+  void ownerSlot?.pending.then((owner) => owner.modelCatalog?.prewarm(agents)).catch(() => {})
 }
 
 // Re-exported so the runtime deps type can reference the resolver shape without

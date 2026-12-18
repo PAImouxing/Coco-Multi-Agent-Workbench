@@ -1,6 +1,7 @@
 import {
   BOT_TOOLS_TOKEN_ENV,
-  MCP_TOKEN_ENV
+  MCP_TOKEN_ENV,
+  ORCA_AGENT_SESSION_TOOL_TOKEN_ENV
 } from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -70,7 +71,8 @@ export function buildCodexInheritedEnvToDelete(options?: {
     ...(options?.hasVisuals ? [] : [NATIVE_CHAT_SCRATCH_DIR_ENV]),
     LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
     BOT_TOOLS_TOKEN_ENV,
-    MCP_TOKEN_ENV
+    MCP_TOKEN_ENV,
+    ORCA_AGENT_SESSION_TOOL_TOKEN_ENV
   ]
   return keep ? keys.filter((key) => !keep.has(key)) : keys
 }

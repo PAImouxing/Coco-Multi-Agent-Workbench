@@ -157,3 +157,32 @@ describe('a reply redrawn whole each step', () => {
     expect(receiveNativeChatText(remembered, text(1100), false, true, 0).drawsWhole).toBe(true)
   })
 })
+
+describe('first visible chunk paints immediately while subsequent chunks stay paced', () => {
+  it('shows the first non-whitespace chunk immediately on mount and on first arrival, then paces later chunks', () => {
+    const startedWithText = startNativeChatTextReveal('Hello', true, undefined, true, 0)
+    expect(startedWithText.shown).toBe(5)
+    expect(startedWithText.arrivals).toEqual([])
+
+    // Blank or leading whitespace chunks must never block the first visible text from painting at once.
+    const startedBlank = startNativeChatTextReveal('', true, undefined, true, 0)
+    expect(startedBlank.shown).toBe(0)
+    const afterSpace = receiveNativeChatText(startedBlank, ' ', true, false, 10)
+    expect(afterSpace.source).toBe(' ')
+    expect(afterSpace.shown).toBe(0)
+    const afterSpaceVisible = receiveNativeChatText(afterSpace, ' A', true, false, 15)
+    expect(afterSpaceVisible.shown).toBe(2)
+    expect(afterSpaceVisible.arrivals).toEqual([])
+
+    const startedNewline = startNativeChatTextReveal('\n', true, undefined, true, 0)
+    expect(startedNewline.shown).toBe(0)
+    const firstVisible = receiveNativeChatText(startedNewline, '\n你好', true, false, 20)
+    expect(firstVisible.shown).toBe(3)
+    expect(firstVisible.arrivals).toEqual([])
+
+    // Subsequent chunks continue using arrivals pacing rather than bypassing frame batching.
+    const secondChunk = receiveNativeChatText(firstVisible, '\n你好，世界', true, false, 30)
+    expect(secondChunk.source).toBe('\n你好，世界')
+    expect(secondChunk.arrivals.length).toBeGreaterThan(0)
+  })
+})

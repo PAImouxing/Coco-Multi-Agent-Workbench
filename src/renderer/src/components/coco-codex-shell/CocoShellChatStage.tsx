@@ -20,8 +20,10 @@ import {
   buildCocoComposerDraftKey,
   resolveGeminiComposerAccountRef,
   resolveGeminiSessionApiToken,
-  resolveGeminiSessionIsolation
+  resolveGeminiSessionIsolation,
+  resolveLegacyGeminiDraft
 } from './coco-gemini-channels'
+import { useSessionDrafts } from './coco-composer-session'
 import {
   CocoGeminiChannelReadonlyBar,
   CocoGeminiDesktopRiskModal
@@ -88,6 +90,8 @@ export function CocoShellChatStage(props: {
     (s) => s.setGeminiDesktopBridgeConsent
   )
   const createSession = useCocoCodexShellStore((s) => s.createSession)
+  const addBuiltinAgents = useCocoCodexShellStore((s) => s.addBuiltinAgents)
+  const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const [geminiRiskModalOpen, setGeminiRiskModalOpen] = useState(false)
 
   const apiReadonlyState = resolveApiSessionReadonlyReason({
@@ -143,11 +147,42 @@ export function CocoShellChatStage(props: {
     }
     return null
   }, [currentAgent?.id, currentMessages])
+  const allSessionDrafts = useSessionDrafts()
+  const legacyGeminiDraft = useMemo(
+    () =>
+      resolveLegacyGeminiDraft({
+        isolation: geminiIsolation,
+        activeSession,
+        worktreeId: activeWorktreeId ?? undefined,
+        sessionId: activeSessionId,
+        drafts: allSessionDrafts
+      }),
+    [activeSession, activeSessionId, activeWorktreeId, allSessionDrafts, geminiIsolation]
+  )
+  const handleSwitchGeminiToAntigravity = (): void => {
+    addBuiltinAgents(['antigravity'], { activateFirst: true })
+    setActiveAgentId('antigravity')
+  }
+  const handleCopyLegacyDraft = (): void => {
+    if (!legacyGeminiDraft || legacyGeminiDraft.text.length === 0) {
+      return
+    }
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard
+        .writeText(legacyGeminiDraft.text)
+        .then(() => {
+          toast.success('已复制未发草稿')
+        })
+        .catch(() => {
+          toast.info('复制失败，请手动选中上方只读草稿复制')
+        })
+    }
+  }
   const shouldShowFirstRun = Boolean(
     currentAgent &&
+    currentAgent.id !== 'gemini' &&
     setup &&
     isWelcomeEmpty &&
-    !(currentAgent.id === 'gemini' && geminiChannel !== 'cli') &&
     (!activeSession || activeSession.agentId === activeAgentId)
   )
 
@@ -163,12 +198,6 @@ export function CocoShellChatStage(props: {
           setup={setup}
           agent={currentAgent}
           onWeb={() => execution.handleOpenPreview(undefined, true)}
-          onSwitchGeminiApi={
-            currentAgent.id === 'gemini' ? () => setGeminiChannel('api') : undefined
-          }
-          onOpenGeminiDesktopRisk={
-            currentAgent.id === 'gemini' ? () => setGeminiRiskModalOpen(true) : undefined
-          }
         />
       ) : (
         <>
@@ -190,7 +219,6 @@ export function CocoShellChatStage(props: {
               canResumeVaultChat={Boolean(matchedRawVault && currentAgent)}
               resumingVault={execution.resumingVault}
               onResumeVaultChat={execution.handleResumeVaultChat}
-              onSetupGeminiCli={execution.handleSetupGeminiCli}
               onOpenGeminiWeb={execution.handleOpenGeminiWeb}
             />
           )}
@@ -204,16 +232,18 @@ export function CocoShellChatStage(props: {
           ) : currentAgent && geminiIsolation ? (
             <CocoGeminiChannelReadonlyBar
               isolation={geminiIsolation}
+              legacyDraft={legacyGeminiDraft}
               onCreateNewSession={() => {
                 createSession({
                   worktreeId: activeWorktreeId ?? undefined,
                   branch: activeContext.branchName || undefined
                 })
               }}
-              onSwitchToCli={() => setGeminiChannel('cli')}
               onSwitchToApi={() => setGeminiChannel('api')}
+              onSwitchToAntigravity={handleSwitchGeminiToAntigravity}
               onOpenRiskModal={() => setGeminiRiskModalOpen(true)}
               onOpenApiTokenSettings={onOpenApiTokenSettings}
+              onCopyLegacyDraft={handleCopyLegacyDraft}
             />
           ) : currentAgent ? (
             <CocoCodexComposer

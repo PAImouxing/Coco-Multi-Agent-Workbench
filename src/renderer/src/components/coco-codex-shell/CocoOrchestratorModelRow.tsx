@@ -198,6 +198,8 @@ export function CocoComposerModelMenu(props: {
     }
   }, [catalogUnavailable, currentAgent.id, modelOptions])
   const hasVisibleModels = !catalogUnavailable && modelOptions.length > 0
+  // Why: keep trusted cached models immediately selectable during background refresh without reverting to "检测中…".
+  const showDetectingLabel = loadingModels && !hasVisibleModels
 
   const isApiAgent = isApiMode ?? currentAgent.kind === 'api'
   const canRefreshCatalog = (isStructuredAgent || isApiAgent) && Boolean(onRefreshModels)
@@ -212,7 +214,7 @@ export function CocoComposerModelMenu(props: {
         }
       >
         <span>
-          {currentAgent.name} 模型{loadingModels ? '（检测中…）' : ''}
+          {currentAgent.name} 模型{showDetectingLabel ? '（检测中…）' : ''}
         </span>
         {canRefreshCatalog && onRefreshModels ? (
           <button

@@ -20,7 +20,7 @@ import { resolveEffectiveSessionModelId } from './coco-send-model-guard'
 import { sendApiDirectPrompt } from './use-coco-api-direct-chat'
 
 export function buildApiDirectChatHistory(
-  historyMessages: readonly CocoChatMessage[],
+  historyMessages: readonly Pick<CocoChatMessage, 'role' | 'content'>[],
   currentPrompt: string
 ): ApiDirectChatMessage[] {
   const out: ApiDirectChatMessage[] = []
@@ -203,6 +203,54 @@ export function resolveApiAgentModelState(
     currentModelId,
     defaultModelId
   }
+}
+
+const prewarmedApiTokenIds = new Set<string>()
+
+/** Silently fetches models once per session for enabled API tokens that do not have cached models yet. */
+export async function prewarmCustomApiTokenModels(
+  tokens: readonly CustomApiTokenSummary[]
+): Promise<void> {
+  const api = typeof window !== 'undefined' ? window.api?.customApiTokens : undefined
+  if (!api?.probeModels || !api?.syncModels) {
+    return
+  }
+  const { probeModels, syncModels } = api
+  const pending = tokens.filter(
+    (token) => token.enabled && token.models.length === 0 && !prewarmedApiTokenIds.has(token.id)
+  )
+  if (pending.length === 0) {
+    return
+  }
+  for (const token of pending) {
+    prewarmedApiTokenIds.add(token.id)
+  }
+  const queue = [...pending]
+  const worker = async (): Promise<void> => {
+    for (let token = queue.shift(); token !== undefined; token = queue.shift()) {
+      try {
+        const res = await probeModels({
+          tokenId: token.id,
+          provider: token.provider,
+          baseUrl: token.baseUrl
+        })
+        if (!res.ok || res.models.length === 0) {
+          continue
+        }
+        const synced = await syncModels({
+          id: token.id,
+          expectedProvider: token.provider,
+          expectedBaseUrl: token.baseUrl,
+          expectedUpdatedAt: token.updatedAt,
+          discoveredModels: res.models
+        })
+        useCocoApiTokensStore.getState().setTokens(synced.summaries)
+      } catch {
+        // Silent background prewarm must never disrupt UI with error toasts.
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(2, queue.length) }, () => worker()))
 }
 
 export async function refreshCustomApiTokenModels(apiToken: CustomApiTokenSummary): Promise<void> {

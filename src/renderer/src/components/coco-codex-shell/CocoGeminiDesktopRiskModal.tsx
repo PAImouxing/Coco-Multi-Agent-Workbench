@@ -67,8 +67,8 @@ const DESKTOP_BRIDGE_RISK_ITEMS: readonly { title: string; desc: string }[] = [
     desc: '干净 Windows 默认不包含官方桌面端；启用前需自行完成官方安装与登录，桥接对话时需保持客户端窗口处于可见未最小化状态。'
   },
   {
-    title: '4. 会话严格隔离，第一波仅开放风险确认与只读检测',
-    desc: '桌面端桥接历史与 Gemini CLI、官方 API 彻底隔离，绝不跨通道混发；当前第一波版本仅开放界面展示、风险确认持久化与只读安装检测，发送功能将于第二波验证后解锁。'
+    title: '4. 会话严格隔离，Wave 2B 独立专题验证后解锁',
+    desc: '桌面端桥接历史与官方 API 及历史只读归档彻底隔离，绝不跨通道混发；当前仅开放界面展示、风险确认持久化与只读安装检测，零 Python 依赖的原生无障碍低频人工桥接将于 Wave 2B 独立专题验证后解锁。'
   }
 ] as const
 
@@ -133,7 +133,8 @@ function CocoGeminiDesktopRiskModalContent(
               <span>Gemini 桌面端桥接（实验性）风险说明</span>
             </h2>
             <p className="coco-v2-modal-desc">
-              第一波仅开放界面、风险确认持久化与本机只读安装检测，不会向官方桌面端发送任何消息。
+              Wave 2B 独立专题规划中：零 Python 依赖的原生 Windows
+              无障碍低频人工桥接（严禁定时/并发），当前仅开放风险确认与本机只读安装检测。
             </p>
           </div>
           <button

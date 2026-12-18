@@ -1,6 +1,9 @@
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from './agent-model-catalog-listing-waiters'
 
+export const AGENT_MODEL_CATALOG_INTERACTIVE_PRIORITY = 0
+export const AGENT_MODEL_CATALOG_PREWARM_PRIORITY = 10
+
 type AccountAdmission = { slots: PrioritySemaphore; references: number }
 export type AgentModelCatalogListingAdmission = Pick<PrioritySemaphore, 'acquire'>
 
@@ -8,11 +11,22 @@ export class AgentModelCatalogAdmission {
   private readonly startup = new PrioritySemaphore(2)
   private readonly accounts = new Map<string, AccountAdmission>()
 
-  forAccount(key: string): AgentModelCatalogListingAdmission {
-    return { acquire: (_priority, signal) => this.acquire(key, signal) }
+  forAccount(
+    key: string,
+    defaultPriority: number | 'prewarm' = AGENT_MODEL_CATALOG_INTERACTIVE_PRIORITY
+  ): AgentModelCatalogListingAdmission {
+    const fallbackPriority =
+      defaultPriority === 'prewarm' ? AGENT_MODEL_CATALOG_PREWARM_PRIORITY : defaultPriority
+    return {
+      acquire: (priority, signal) => {
+        const resolved =
+          typeof priority === 'number' && priority !== 0 ? priority : fallbackPriority
+        return this.acquire(key, resolved, signal)
+      }
+    }
   }
 
-  private async acquire(key: string, signal?: AbortSignal): Promise<() => void> {
+  private async acquire(key: string, priority: number, signal?: AbortSignal): Promise<() => void> {
     const account = this.accounts.get(key) ?? { slots: new PrioritySemaphore(2), references: 0 }
     this.accounts.set(key, account)
     account.references++
@@ -25,8 +39,8 @@ export class AgentModelCatalogAdmission {
     }
     try {
       // A stalled account must never hold startup capacity while waiting for its own children.
-      releaseAccount = await account.slots.acquire(0, signal)
-      const releaseStartup = await this.startup.acquire(0, signal)
+      releaseAccount = await account.slots.acquire(priority, signal)
+      const releaseStartup = await this.startup.acquire(priority, signal)
       let timer: ReturnType<typeof setTimeout> | undefined
       const yieldStartup = () => {
         clearTimeout(timer)

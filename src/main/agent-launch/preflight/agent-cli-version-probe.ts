@@ -9,6 +9,11 @@ import {
 } from '../../../shared/app-lifecycle/identity/app-version'
 import { runProcess } from '@orca/process-host'
 import { agentCliMinimumVersion } from './agent-cli-minimum-version'
+import {
+  getCachedAgentCliVersion,
+  setCachedAgentCliVersion,
+  type CliBinaryFingerprint
+} from './agent-cli-version-cache'
 import { isPermissionError } from '../../filesystem/permission-errors'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 
@@ -66,12 +71,41 @@ async function cwdDenied(cwd: string | undefined, spawnError: unknown): Promise<
   return access(cwd, constants.X_OK).then(() => false, isPermissionError)
 }
 
+/** Non-Windows spawns need execute/search permission on cwd; skip cache if cwd cannot be entered. */
+async function isCwdSearchable(cwd: string | undefined): Promise<boolean> {
+  if (!cwd || process.platform === 'win32') {
+    return true
+  }
+  return access(cwd, constants.X_OK).then(
+    () => true,
+    () => false
+  )
+}
+
 export async function readAgentCliVersion(
   input: AgentCliVersionInput,
   parseVersion: typeof parseCliVersion = parseCliVersion
 ): Promise<{ version: string | null; started?: false; cwdAccessDenied?: true }> {
   const { prefixArgs = [], operation, timeoutMs = 5_000, ...launch } = input
   assertStructuredAgentResolutionCurrent(operation)
+  const parseKey = parseVersion.name || 'default'
+  const canUseCache = await isCwdSearchable(launch.cwd)
+  assertStructuredAgentResolutionCurrent(operation)
+  let fingerprint: CliBinaryFingerprint | null = null
+  if (canUseCache) {
+    const cached = await getCachedAgentCliVersion({
+      program: launch.program,
+      prefixArgs,
+      cwd: launch.cwd,
+      env: launch.env,
+      parseKey
+    })
+    assertStructuredAgentResolutionCurrent(operation)
+    if (cached.version !== null) {
+      return { version: cached.version }
+    }
+    fingerprint = cached.fingerprint
+  }
   let result
   try {
     result = await runProcess({
@@ -117,6 +151,9 @@ export async function readAgentCliVersion(
   if (version === null) {
     warnRefused(input.program, 'printed no version', output)
     return { version: null }
+  }
+  if (fingerprint !== null && version.trim().length > 0) {
+    setCachedAgentCliVersion(fingerprint, parseKey, version)
   }
   return { version }
 }

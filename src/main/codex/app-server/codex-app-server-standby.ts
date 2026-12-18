@@ -1,8 +1,14 @@
 import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
+import { resolveCliBinaryFingerprint } from '../../agent-launch/preflight/agent-cli-version-cache'
 import {
   buildStandbyLaunchKey,
   sharedStandbyPrewarmPool
 } from '../../provider-process/standby-prewarm'
+import {
+  BOT_TOOLS_TOKEN_ENV,
+  MCP_TOKEN_ENV,
+  ORCA_AGENT_SESSION_TOOL_TOKEN_ENV
+} from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import type {
@@ -199,8 +205,20 @@ export async function takeStandbyCodexConnection(
     signal?.aborted ||
     typeof launch.cwd !== 'string' ||
     launch.cwd.length === 0 ||
-    launch.env?.ORCA_TERMINAL_HANDLE
+    launch.env?.ORCA_TERMINAL_HANDLE ||
+    launch.env?.[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV] ||
+    launch.env?.[BOT_TOOLS_TOKEN_ENV] ||
+    launch.env?.[MCP_TOKEN_ENV]
   ) {
+    return null
+  }
+  const binaryFingerprint = await resolveCliBinaryFingerprint({
+    program: launch.command,
+    prefixArgs: launch.args,
+    cwd: launch.cwd,
+    env: launch.env
+  })
+  if (!binaryFingerprint || signal?.aborted) {
     return null
   }
   const key = buildStandbyLaunchKey({
@@ -209,7 +227,8 @@ export async function takeStandbyCodexConnection(
     args: launch.args,
     cwd: launch.cwd,
     env: launch.env,
-    envToDelete: launch.envToDelete
+    envToDelete: launch.envToDelete,
+    binaryFingerprint: binaryFingerprint.fingerprint
   })
   const standby = await sharedStandbyPrewarmPool.take<StandbyCodexAppServerConnection>(
     key,

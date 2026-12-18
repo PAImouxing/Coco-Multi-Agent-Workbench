@@ -22,6 +22,7 @@ export {
   invalidateAgentModelCatalogForAgent,
   isAgentModelCatalogLoading,
   isUnsupportedRelistError,
+  prewarmVisibleAgentCatalogs,
   resetAgentModelCatalogCacheForTests,
   seedAgentModelCatalogForTests,
   type AgentDiscoveredCatalogEntry

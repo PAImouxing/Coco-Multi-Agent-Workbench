@@ -1,5 +1,5 @@
 import type { CustomApiTokenSummary } from '../../../../shared/api-tokens/custom-api-tokens'
-import type { CocoRecentSession } from './coco-codex-shell-types'
+import type { CocoAttachedFile, CocoRecentSession } from './coco-codex-shell-types'
 import {
   findActiveGeminiApiToken,
   isOfficialGoogleGeminiToken,
@@ -99,6 +99,90 @@ export function buildCocoSessionScopedDraftKey(params: {
   })
 }
 
+export function buildLegacyGeminiCliDraftKey(params: {
+  worktreeId?: string
+  sessionId: string | null
+}): string {
+  return buildCocoComposerDraftKey({
+    worktreeId: params.worktreeId,
+    sessionId: params.sessionId,
+    agentId: 'gemini',
+    geminiChannel: 'cli',
+    geminiAccountRef: 'cli:local'
+  })
+}
+
+export type LegacyGeminiDraftSnapshot = {
+  text: string
+  files: CocoAttachedFile[]
+  channel: CocoGeminiChannel
+  accountRef: string
+}
+
+/** Resolves an isolated Gemini session's preserved draft by original channel, account, project, and session without trimming raw text. */
+export function resolveLegacyGeminiDraft(params: {
+  isolation: GeminiSessionIsolationState
+  activeSession: Pick<
+    CocoRecentSession,
+    'id' | 'agentId' | 'worktreeId' | 'geminiChannel' | 'geminiAccountRef'
+  > | null
+  worktreeId?: string
+  sessionId: string | null
+  drafts: Readonly<Record<string, { text: string; files: CocoAttachedFile[] } | undefined>>
+}): LegacyGeminiDraftSnapshot | null {
+  const { isolation, activeSession, worktreeId, sessionId, drafts } = params
+  if (!isolation) {
+    return null
+  }
+  const targetChannel: CocoGeminiChannel =
+    activeSession?.geminiChannel ?? isolation.sessionChannel ?? isolation.activeChannel
+  const defaultAccountRef =
+    targetChannel === 'desktop-bridge'
+      ? 'desktop-bridge:local'
+      : targetChannel === 'cli'
+        ? 'cli:local'
+        : 'api:none'
+  const targetAccountRef = activeSession?.geminiAccountRef?.trim() || defaultAccountRef
+  const effectiveWorktreeId = activeSession ? activeSession.worktreeId : worktreeId
+  const candidateKeys: string[] = []
+  const pushKey = (wt: string | undefined, sid: string | null): void => {
+    const key = buildCocoComposerDraftKey({
+      worktreeId: wt,
+      sessionId: sid,
+      agentId: 'gemini',
+      geminiChannel: targetChannel,
+      geminiAccountRef: targetAccountRef
+    })
+    if (!candidateKeys.includes(key)) {
+      candidateKeys.push(key)
+    }
+  }
+
+  pushKey(effectiveWorktreeId, sessionId)
+  if (worktreeId !== effectiveWorktreeId) {
+    pushKey(worktreeId, sessionId)
+  }
+  if (sessionId === null || isolation.activeChannel === targetChannel) {
+    pushKey(effectiveWorktreeId, null)
+    if (worktreeId !== effectiveWorktreeId) {
+      pushKey(worktreeId, null)
+    }
+  }
+
+  for (const key of candidateKeys) {
+    const draft = drafts[key]
+    if (draft && (draft.text.length > 0 || draft.files.length > 0)) {
+      return {
+        text: draft.text,
+        files: draft.files,
+        channel: targetChannel,
+        accountRef: targetAccountRef
+      }
+    }
+  }
+  return null
+}
+
 export type CocoGeminiDesktopBridgeConsent = {
   accepted: boolean
   acceptedAt?: number
@@ -106,8 +190,6 @@ export type CocoGeminiDesktopBridgeConsent = {
 }
 
 export const GEMINI_DESKTOP_RISK_CONSENT_VERSION = 'v1.2.29-wave1'
-
-export const GEMINI_CLI_SLOW_RESPONSE_MS = 3000
 
 export type CocoGeminiChannelMeta = {
   id: CocoGeminiChannel
@@ -118,30 +200,31 @@ export type CocoGeminiChannelMeta = {
   desc: string
 }
 
+export const LEGACY_GEMINI_CLI_META: CocoGeminiChannelMeta = {
+  id: 'cli',
+  label: 'Gemini CLI（已下线）',
+  shortLabel: '命令行（已下线）',
+  badge: '已下线',
+  badgeTone: 'exp',
+  desc: '旧版命令行通道已于 v1.2.30 下线，原历史记录与草稿完整只读保留。'
+}
+
 export const COCO_GEMINI_CHANNELS: readonly CocoGeminiChannelMeta[] = [
-  {
-    id: 'cli',
-    label: 'Gemini CLI（官方命令行）',
-    shortLabel: '官方命令行',
-    badge: '默认',
-    badgeTone: 'ok',
-    desc: '官方本地命令行协议，支持读写项目文件；自带 3 秒慢响应提示与真实报错直显。'
-  },
   {
     id: 'api',
     label: 'Google Gemini 官方 API',
     shortLabel: '官方 API 直连',
-    badge: '极速',
+    badge: '默认 · 极速',
     badgeTone: 'ok',
-    desc: '零安装、原生流式直连官方接口；适合在干净 Windows 下直接填密钥开聊。'
+    desc: '零安装、原生流式直连官方接口；干净 Windows 填密钥即聊，绝不默认锁死输入框。'
   },
   {
     id: 'desktop-bridge',
     label: 'Gemini 桌面端桥接',
-    shortLabel: '桌面端桥接（实验性）',
-    badge: '实验 · 第二波解锁',
+    shortLabel: '桌面端桥接（规划中）',
+    badge: '第二波专题规划中',
     badgeTone: 'exp',
-    desc: '不偷登录态、不改官方文件，通过原生无障碍后台对接本机官方桌面端（仅限低频人工聊方案）。'
+    desc: 'Wave 2B 独立专题：零 Python 依赖的原生 Windows 无障碍低频人工桥接（严禁定时/并发）。'
   }
 ] as const
 
@@ -174,62 +257,8 @@ export function sanitizeGeminiDesktopBridgeConsent(raw: unknown): CocoGeminiDesk
 }
 
 export function getGeminiChannelMeta(channel: CocoGeminiChannel): CocoGeminiChannelMeta {
+  if (channel === 'cli') {
+    return LEGACY_GEMINI_CLI_META
+  }
   return COCO_GEMINI_CHANNELS.find((item) => item.id === channel) ?? COCO_GEMINI_CHANNELS[0]
-}
-
-export type GeminiCliErrorDiagnosis = {
-  summary: string
-  suggestApiSwitch: boolean
-  suggestAntigravitySwitch: boolean
-}
-
-const REGION_OR_ACCOUNT_ERROR_RE =
-  /code\s*assist|permission_denied|\b403\b|region|unsupported|not\s+available\s+in\s+your|个人号|地区|受限/i
-
-const AUTH_OR_KEY_ERROR_RE =
-  /api\s*key|unauthenticated|unauthorized|\b401\b|not\s+signed\s+in|auth(?:entication)?|credential|login|鉴权|密钥|未登录/i
-
-const NETWORK_OR_PROXY_ERROR_RE =
-  /proxy|econnrefused|etimedout|enotfound|econnreset|fetch\s+failed|network|socket|timeout|代理|网络/i
-
-export function diagnoseGeminiCliErrorText(
-  rawError: string | null | undefined
-): GeminiCliErrorDiagnosis | null {
-  if (typeof rawError !== 'string') {
-    return null
-  }
-  const cleaned = rawError.trim().replace(/\s+/g, ' ')
-  if (cleaned.length === 0) {
-    return null
-  }
-
-  if (REGION_OR_ACCOUNT_ERROR_RE.test(cleaned)) {
-    return {
-      summary: `检测到 Gemini CLI 账号或地区受限，原始报错：${cleaned}`,
-      suggestApiSwitch: true,
-      suggestAntigravitySwitch: true
-    }
-  }
-
-  if (AUTH_OR_KEY_ERROR_RE.test(cleaned)) {
-    return {
-      summary: `Gemini CLI 鉴权失败或缺少密钥，原始报错：${cleaned}`,
-      suggestApiSwitch: true,
-      suggestAntigravitySwitch: true
-    }
-  }
-
-  if (NETWORK_OR_PROXY_ERROR_RE.test(cleaned)) {
-    return {
-      summary: `Gemini CLI 网络或代理连接失败，原始报错：${cleaned}`,
-      suggestApiSwitch: true,
-      suggestAntigravitySwitch: true
-    }
-  }
-
-  return {
-    summary: `Gemini CLI 执行报错（可切到官方 API 或 Antigravity）：${cleaned}`,
-    suggestApiSwitch: true,
-    suggestAntigravitySwitch: true
-  }
 }

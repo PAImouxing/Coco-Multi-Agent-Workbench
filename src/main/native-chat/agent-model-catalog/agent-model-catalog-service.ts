@@ -18,7 +18,7 @@ import { captureAgentModelCatalogRead } from './agent-model-catalog-operation'
 import { createAgentModelCatalogLookup } from './agent-model-catalog-lookup'
 import { createAgentModelCatalogRefreshes } from './agent-model-catalog-refresh'
 import { createAgentModelCatalogLiveListings } from './agent-model-catalog-live-listings'
-import { prewarmAgentModelCatalog } from './agent-model-catalog-prewarm'
+import { createAgentModelCatalogPrewarmController } from './agent-model-catalog-prewarm'
 import { agentModelCatalogSessionPeek } from './agent-model-catalog-session-peek'
 
 import type {
@@ -101,6 +101,117 @@ export function createAgentModelCatalogService(
       deps.store.flushProgress(bound.fingerprint)
     }
   }
+  const read = async (params: AgentModelCatalogReadParams) => {
+    const waits = !params.savedOnly && params.waitForListing
+    const deadline = params.deadline ?? Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
+    if (waits) {
+      const operation = params.operation ?? captureRead({ ...params, deadline })
+      await waitForAgentModelCatalogRead({
+        params,
+        reader: { deadline, signal: operation.signal },
+        store: deps.store,
+        refresh: () => lookup.request(params, operation),
+        binding: () => bindings.get(requestKey(params))
+      })
+    }
+    const expired = waits && Date.now() >= deadline
+    // Expiry ends the wait, but a still-current scope can describe the listing left behind.
+    const answerParams =
+      expired && params.operation?.current({ ignoreDeadline: true })
+        ? { ...params, operation: undefined }
+        : params
+    flush(answerParams)
+    const result = snapshot(answerParams)
+    if (
+      !waits &&
+      !params.savedOnly &&
+      !params.verifiedOnly &&
+      !params.legacy &&
+      result.origin === 'unknown' &&
+      !lifetime.signal.aborted &&
+      params.records !== null &&
+      params.operation?.current() !== false &&
+      (!independentAgentModelCatalog(params.agent) || params.workspacePath === undefined) &&
+      !deps.listsInChatFolder?.has(params.agent) &&
+      deps.store.hasEntryForAgent(params.agent) &&
+      agentModelCatalogReadRecords(deps, answerParams) !== null
+    ) {
+      const retirement = deps.store.retirementRevision(params.agent)
+      const record = agentModelCatalogScopedRecord(deps, answerParams)
+      let accountFingerprint: string | null = null
+      if (record) {
+        if (record.provider === params.agent && deps.drivesRecord(record)) {
+          accountFingerprint = agentModelCatalogFingerprintForRecord(record)
+        }
+      } else {
+        const accountHome = await deps.resolveAccountHome(params.agent).catch(() => null)
+        if (accountHome) {
+          // Account-level catalogs key only by agent + accountHome + local host, never workspacePath.
+          accountFingerprint = agentModelCatalogFingerprint({
+            agent: params.agent,
+            accountHome,
+            wslDistro: null
+          })
+        }
+      }
+      if (
+        accountFingerprint &&
+        !lifetime.signal.aborted &&
+        params.operation?.current() !== false &&
+        deps.store.retirementRevision(params.agent) === retirement
+      ) {
+        const unavailable = deps.store.failure(accountFingerprint)?.unavailable
+        if (unavailable) {
+          const refreshing =
+            deps.store.probeDue(accountFingerprint) || deps.store.isListing(accountFingerprint)
+          if (refreshing) {
+            void lookup.request(params, captureRead(params))
+          }
+          return {
+            origin: 'unknown' as const,
+            unavailable,
+            ...(refreshing ? { listingInProgress: true as const } : {})
+          }
+        }
+        const cached = deps.store.trustedCachedObservation(accountFingerprint)
+        if (cached) {
+          const refreshing =
+            deps.store.probeDue(accountFingerprint) || deps.store.isListing(accountFingerprint)
+          if (refreshing) {
+            void lookup.request(params, captureRead(params))
+          }
+          return {
+            ...agentModelCatalogResultFromEntry(
+              cached,
+              false,
+              deps.listingNamesConfiguredModel?.has(params.agent) === true,
+              true
+            ),
+            ...(refreshing ? { listingInProgress: true as const } : {})
+          }
+        }
+      }
+    }
+    const answer = lifetime.signal.aborted
+      ? result
+      : readAccountList(
+          deps,
+          answerParams,
+          result,
+          () => memoryBinding({ agent: params.agent })?.base
+        )
+    if (!expired || !answer.listingInProgress) {
+      return answer
+    }
+    // Expiring a reader cannot settle the listing, including for clients predating waitExpired.
+    return { ...answer, waitExpired: true as const }
+  }
+  const prewarmController = createAgentModelCatalogPrewarmController(
+    deps,
+    lifetime.signal,
+    captureRead,
+    read
+  )
   return {
     captureRead,
     snapshot: (params) => {
@@ -118,123 +229,23 @@ export function createAgentModelCatalogService(
       }
       return snapshot({ ...params, savedOnly: true })
     },
-    captureSource: live.captureSource,
+    captureSource(record) {
+      prewarmController.yieldPrewarm(record.provider)
+      return live.captureSource(record)
+    },
     retireContext,
     peek: agentModelCatalogSessionPeek(deps, memoryBinding),
     providerStarted(record, source) {
+      prewarmController.yieldPrewarm(record.provider)
       expireAgentModelCatalogBoundFailure(deps, bindings, record, source)
       live.providerStarted(record, source)
     },
-    async read(params) {
-      const waits = !params.savedOnly && params.waitForListing
-      const deadline = params.deadline ?? Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
-      if (waits) {
-        const operation = params.operation ?? captureRead({ ...params, deadline })
-        await waitForAgentModelCatalogRead({
-          params,
-          reader: { deadline, signal: operation.signal },
-          store: deps.store,
-          refresh: () => lookup.request(params, operation),
-          binding: () => bindings.get(requestKey(params))
-        })
-      }
-      const expired = waits && Date.now() >= deadline
-      // Expiry ends the wait, but a still-current scope can describe the listing left behind.
-      const answerParams =
-        expired && params.operation?.current({ ignoreDeadline: true })
-          ? { ...params, operation: undefined }
-          : params
-      flush(answerParams)
-      const result = snapshot(answerParams)
-      if (
-        !waits &&
-        !params.savedOnly &&
-        !params.verifiedOnly &&
-        !params.legacy &&
-        result.origin === 'unknown' &&
-        !lifetime.signal.aborted &&
-        params.records !== null &&
-        params.operation?.current() !== false &&
-        !independentAgentModelCatalog(params.agent) &&
-        !deps.listsInChatFolder?.has(params.agent) &&
-        deps.store.hasEntryForAgent(params.agent) &&
-        agentModelCatalogReadRecords(deps, answerParams) !== null
-      ) {
-        const retirement = deps.store.retirementRevision(params.agent)
-        const record = agentModelCatalogScopedRecord(deps, answerParams)
-        let accountFingerprint: string | null = null
-        if (record) {
-          if (record.provider === params.agent && deps.drivesRecord(record)) {
-            accountFingerprint = agentModelCatalogFingerprintForRecord(record)
-          }
-        } else {
-          const accountHome = await deps.resolveAccountHome(params.agent).catch(() => null)
-          if (accountHome) {
-            // Account-level catalogs key only by agent + accountHome + local host, never workspacePath.
-            accountFingerprint = agentModelCatalogFingerprint({
-              agent: params.agent,
-              accountHome,
-              wslDistro: null
-            })
-          }
-        }
-        if (
-          accountFingerprint &&
-          !lifetime.signal.aborted &&
-          params.operation?.current() !== false &&
-          deps.store.retirementRevision(params.agent) === retirement
-        ) {
-          const unavailable = deps.store.failure(accountFingerprint)?.unavailable
-          if (unavailable) {
-            const refreshing =
-              deps.store.probeDue(accountFingerprint) || deps.store.isListing(accountFingerprint)
-            if (refreshing) {
-              void lookup.request(params, captureRead(params))
-            }
-            return {
-              origin: 'unknown',
-              unavailable,
-              ...(refreshing ? { listingInProgress: true as const } : {})
-            }
-          }
-          const cached = deps.store.trustedCachedObservation(accountFingerprint)
-          if (cached) {
-            const refreshing =
-              deps.store.probeDue(accountFingerprint) || deps.store.isListing(accountFingerprint)
-            if (refreshing) {
-              void lookup.request(params, captureRead(params))
-            }
-            return {
-              ...agentModelCatalogResultFromEntry(
-                cached,
-                false,
-                deps.listingNamesConfiguredModel?.has(params.agent) === true,
-                true
-              ),
-              ...(refreshing ? { listingInProgress: true as const } : {})
-            }
-          }
-        }
-      }
-      const answer = lifetime.signal.aborted
-        ? result
-        : readAccountList(
-            deps,
-            answerParams,
-            result,
-            () => memoryBinding({ agent: params.agent })?.base
-          )
-      if (!expired || !answer.listingInProgress) {
-        return answer
-      }
-      // Expiring a reader cannot settle the listing, including for clients predating waitExpired.
-      return { ...answer, waitExpired: true }
-    },
+    read,
     recordLiveListing: live.recordLiveListing,
-    async prewarm() {
-      await prewarmAgentModelCatalog(deps, lifetime.signal, (params) => this.read(params))
-    },
+    yieldPrewarm: prewarmController.yieldPrewarm,
+    prewarm: prewarmController.prewarm,
     async stop() {
+      prewarmController.yieldPrewarm()
       lifetime.abort()
       unbindRetirement()
       unbindRefresh()

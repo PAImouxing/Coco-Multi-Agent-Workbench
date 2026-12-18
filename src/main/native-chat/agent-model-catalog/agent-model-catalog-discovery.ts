@@ -63,5 +63,7 @@ export type AgentModelCatalogDiscovery =
       listsInChatFolder?: true
       /** Too heavy to start speculatively; lists only when asked. */
       listsOnDemand?: true
+      /** True when discovery launches an interactive/ACP session rather than a lightweight CLI query. */
+      requiresSessionProbe?: true
     }
   | { kind: 'unavailable'; reason: string }

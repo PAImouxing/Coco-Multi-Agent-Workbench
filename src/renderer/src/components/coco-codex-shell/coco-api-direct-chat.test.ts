@@ -777,4 +777,76 @@ describe('Coco API 直连流式对话与生命周期保护', () => {
       '地址字段类型损坏'
     )
   })
+
+  it('首段有效文本立即同步上屏，后续同帧高频 delta 经 requestAnimationFrame 合批刷新且结束零丢字', async () => {
+    const agentId = buildApiAgentId(TOKEN_OPENAI.id)
+    const sessionId = 'sess-raf-batch-1'
+    seedApiSession(sessionId, agentId)
+
+    const queuedFrames: FrameRequestCallback[] = []
+    const rafSpy = vi
+      .spyOn(globalThis, 'requestAnimationFrame')
+      .mockImplementation((cb: FrameRequestCallback) => {
+        queuedFrames.push(cb)
+        return queuedFrames.length
+      })
+    const cafSpy = vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => {})
+
+    try {
+      const started = await sendApiDirectPrompt({
+        sessionId,
+        agentId,
+        tokenId: TOKEN_OPENAI.id,
+        modelId: 'gpt-4.1-mini',
+        expectedEndpointFingerprint: TOKEN_OPENAI_FP,
+        prompt: '测试首字直出与合批',
+        historyMessages: []
+      })
+      expect(started).toBe(true)
+      const requestId: string = mockStartChatStream.mock.calls[0][0].requestId
+
+      // 首段纯空白不触发首字标记；首段有效非空白文本必须立刻同步进入 renderedStreamsBySession，无需等待 rAF
+      streamListener?.({ requestId, type: 'delta', text: '   ' })
+      expect(useCocoApiDirectChatStore.getState().renderedStreamsBySession[sessionId]?.text).toBe(
+        ''
+      )
+      streamListener?.({ requestId, type: 'delta', text: '首段直出' })
+      const afterFirst = useCocoApiDirectChatStore.getState().renderedStreamsBySession[sessionId]
+      expect(afterFirst?.text).toBe('   首段直出')
+      expect(afterFirst?.firstTextAt).toBeTypeOf('number')
+
+      // 后续同帧连发 3 个 delta：权威态立即累计，但渲染快照只排期 1 次 rAF 合并提交
+      const callsBeforeBatch = rafSpy.mock.calls.length
+      streamListener?.({ requestId, type: 'delta', text: '-A' })
+      streamListener?.({ requestId, type: 'delta', text: '-B' })
+      streamListener?.({ requestId, type: 'delta', text: '-C' })
+      expect(useCocoApiDirectChatStore.getState().streamsBySession[sessionId]?.text).toBe(
+        '   首段直出-A-B-C'
+      )
+      expect(useCocoApiDirectChatStore.getState().renderedStreamsBySession[sessionId]?.text).toBe(
+        '   首段直出'
+      )
+      expect(rafSpy.mock.calls.length).toBe(callsBeforeBatch + 1)
+
+      // 触发该帧回调：一次性合并上屏
+      const cb = queuedFrames.pop()
+      cb?.(16)
+      expect(useCocoApiDirectChatStore.getState().renderedStreamsBySession[sessionId]?.text).toBe(
+        '   首段直出-A-B-C'
+      )
+
+      // 帧未触发前直接收到 done：权威缓冲区全部文本完整落盘，绝不丢尾包
+      streamListener?.({ requestId, type: 'delta', text: '-尾包' })
+      streamListener?.({ requestId, type: 'done' })
+      expect(
+        useCocoApiDirectChatStore.getState().renderedStreamsBySession[sessionId]
+      ).toBeUndefined()
+      const saved = useCocoCodexShellStore.getState().messagesBySession[sessionId] ?? []
+      expect(saved).toHaveLength(1)
+      expect(saved[0]?.content).toBe('   首段直出-A-B-C-尾包')
+    } finally {
+      rafSpy.mockRestore()
+      cafSpy.mockRestore()
+    }
+  })
 })

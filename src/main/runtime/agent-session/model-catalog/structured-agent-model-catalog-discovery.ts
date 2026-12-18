@@ -91,6 +91,9 @@ export function acpModelCatalogDiscovery(
     kind: 'probe',
     listingNamesConfiguredModel: listings.some((listing) => listing.listingNamesConfiguredModel),
     ...(listings.some(acpListingNeedsChatFolder) ? { listsInChatFolder: true as const } : {}),
+    ...(listings.some((listing) => listing.kind === 'session')
+      ? { requiresSessionProbe: true as const }
+      : {}),
     ...(listings.some((listing) => listing.kind === 'session' && listing.listsOnDemand)
       ? { listsOnDemand: true as const }
       : {}),

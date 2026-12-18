@@ -1,20 +1,9 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
-import {
-  AlertTriangle,
-  Check,
-  ChevronDown,
-  Clock,
-  Lock,
-  Monitor,
-  Terminal,
-  Zap
-} from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, Lock, Monitor, Zap } from 'lucide-react'
+import type { CocoAttachedFile } from './coco-codex-shell-types'
 import {
   COCO_GEMINI_CHANNELS,
-  GEMINI_CLI_SLOW_RESPONSE_MS,
-  diagnoseGeminiCliErrorText,
   getGeminiChannelMeta,
   type CocoGeminiChannel,
   type GeminiSessionIsolationState
@@ -33,7 +22,7 @@ function renderChannelIcon(channel: CocoGeminiChannel): React.JSX.Element {
   if (channel === 'desktop-bridge') {
     return <Monitor size={13} aria-hidden="true" />
   }
-  return <Terminal size={13} aria-hidden="true" />
+  return <Lock size={13} aria-hidden="true" />
 }
 
 export type CocoGeminiChannelSwitcherProps = {
@@ -111,7 +100,7 @@ export function CocoGeminiChannelSwitcher(
           aria-label="选择 Gemini 对话通道"
         >
           <div className="coco-gemini-channel-popover-head">
-            选择 Gemini 对话通道（切换将新建独立会话，不混用历史记录）
+            选择 Gemini 通道（已移除命令行通道 · 各通道会话严格隔离）
           </div>
           <div className="coco-gemini-channel-options">
             {COCO_GEMINI_CHANNELS.map((item) => {
@@ -161,10 +150,8 @@ export function CocoGeminiChannelSwitcher(
 
 export type CocoGeminiSlowAndErrorBarProps = {
   channel: CocoGeminiChannel
-  isWorking: boolean
   errorText?: string | null
   hasGeminiApiToken: boolean
-  slowThresholdMs?: number
   onSwitchToApi: () => void
   onSwitchToAntigravity: () => void
   onOpenDesktopRiskModal: () => void
@@ -175,78 +162,23 @@ export function CocoGeminiSlowAndErrorBar(
 ): React.JSX.Element | null {
   const {
     channel,
-    isWorking,
     errorText,
     hasGeminiApiToken,
-    slowThresholdMs = GEMINI_CLI_SLOW_RESPONSE_MS,
     onSwitchToApi,
     onSwitchToAntigravity,
     onOpenDesktopRiskModal
   } = props
 
-  const thresholdMs =
-    typeof slowThresholdMs === 'number' && Number.isFinite(slowThresholdMs) && slowThresholdMs > 0
-      ? slowThresholdMs
-      : GEMINI_CLI_SLOW_RESPONSE_MS
-
-  const [elapsedMs, setElapsedMs] = useState(0)
-
-  useEffect(() => {
-    if (channel !== 'cli' || !isWorking) {
-      return
-    }
-    const startedAt = Date.now()
-    // 兼顾阈值毫秒级精准触发与后续每秒递增读数，且绝不自动中断正在执行的请求
-    const thresholdTimer = window.setTimeout(() => {
-      setElapsedMs(Date.now() - startedAt)
-    }, thresholdMs)
-    const stopTick = installWindowVisibilityInterval({
-      run: () => setElapsedMs(Date.now() - startedAt),
-      intervalMs: 1000
-    })
-
-    return () => {
-      window.clearTimeout(thresholdTimer)
-      stopTick()
-      setElapsedMs(0)
-    }
-  }, [channel, isWorking, thresholdMs])
-
-  const showSlowNotice = channel === 'cli' && isWorking && elapsedMs >= thresholdMs
-  const waitedSeconds = Math.max(1, Math.floor(elapsedMs / 1000))
-  const errorDiagnosis = diagnoseGeminiCliErrorText(errorText)
+  const cleanedError = typeof errorText === 'string' ? errorText.trim().replace(/\s+/g, ' ') : ''
   const showMissingApiTokenNotice = channel === 'api' && !hasGeminiApiToken
 
-  if (!showSlowNotice && !errorDiagnosis && !showMissingApiTokenNotice) {
+  if (!cleanedError && !showMissingApiTokenNotice) {
     return null
   }
 
   return (
     <div className="coco-gemini-status-stack">
-      {showSlowNotice ? (
-        <div
-          className="coco-gemini-notice-bar coco-gemini-slow-bar"
-          data-testid="gemini-slow-notice"
-          role="status"
-        >
-          <span className="coco-gemini-notice-text">
-            <Clock size={14} aria-hidden="true" />
-            <span>
-              Gemini CLI 响应较慢（已等待 {waitedSeconds} 秒），当前仍在继续等待且不会自动中断。
-            </span>
-          </span>
-          <div className="coco-gemini-notice-actions">
-            <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToApi}>
-              切到官方 API
-            </button>
-            <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToAntigravity}>
-              切到 Antigravity
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {errorDiagnosis ? (
+      {cleanedError ? (
         <div
           className="coco-gemini-notice-bar coco-gemini-error-bar"
           data-testid="gemini-error-notice"
@@ -254,19 +186,15 @@ export function CocoGeminiSlowAndErrorBar(
         >
           <span className="coco-gemini-notice-text">
             <AlertTriangle size={14} aria-hidden="true" />
-            <span>{errorDiagnosis.summary}</span>
+            <span>Gemini 官方接口报错：{cleanedError}</span>
           </span>
           <div className="coco-gemini-notice-actions">
-            {errorDiagnosis.suggestApiSwitch ? (
-              <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToApi}>
-                切到官方 API
-              </button>
-            ) : null}
-            {errorDiagnosis.suggestAntigravitySwitch ? (
-              <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToAntigravity}>
-                切到 Antigravity
-              </button>
-            ) : null}
+            <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToApi}>
+              {hasGeminiApiToken ? '检查 API 配置' : '配置 API 令牌'}
+            </button>
+            <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToAntigravity}>
+              切到 Antigravity
+            </button>
             <button type="button" className="coco-v2-pill-btn" onClick={onOpenDesktopRiskModal}>
               了解桌面端桥接
             </button>
@@ -282,11 +210,20 @@ export function CocoGeminiSlowAndErrorBar(
         >
           <span className="coco-gemini-notice-text">
             <Zap size={14} aria-hidden="true" />
-            <span>尚未配置 Google Gemini API 令牌，配置后即可零安装直连</span>
+            <span>
+              官方 API 直连已就绪：配置 Google Gemini API 令牌即可零安装流式开聊；个人号也可改用
+              Antigravity
+            </span>
           </span>
           <div className="coco-gemini-notice-actions">
             <button type="button" className="coco-v2-btn-primary" onClick={onSwitchToApi}>
               配置 API 令牌
+            </button>
+            <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToAntigravity}>
+              改用 Antigravity
+            </button>
+            <button type="button" className="coco-v2-pill-btn" onClick={onOpenDesktopRiskModal}>
+              桌面端桥接（第二波）
             </button>
           </div>
         </div>
@@ -297,11 +234,14 @@ export function CocoGeminiSlowAndErrorBar(
 
 export type CocoGeminiChannelReadonlyBarProps = {
   isolation: NonNullable<GeminiSessionIsolationState>
+  legacyDraftText?: string | null
+  legacyDraft?: { text: string; files: CocoAttachedFile[] } | null
   onCreateNewSession: () => void
-  onSwitchToCli: () => void
   onSwitchToApi: () => void
+  onSwitchToAntigravity?: () => void
   onOpenRiskModal: () => void
   onOpenApiTokenSettings?: () => void
+  onCopyLegacyDraft?: () => void
 }
 
 export function CocoGeminiChannelReadonlyBar(
@@ -309,26 +249,93 @@ export function CocoGeminiChannelReadonlyBar(
 ): React.JSX.Element {
   const {
     isolation,
+    legacyDraftText,
+    legacyDraft,
     onCreateNewSession,
-    onSwitchToCli,
     onSwitchToApi,
+    onSwitchToAntigravity,
     onOpenRiskModal,
-    onOpenApiTokenSettings
+    onOpenApiTokenSettings,
+    onCopyLegacyDraft
   } = props
 
-  const wrap = (message: string, actions: React.JSX.Element): React.JSX.Element => (
+  const rawDraftText = legacyDraft ? legacyDraft.text : (legacyDraftText ?? '')
+  const draftFiles = legacyDraft?.files ?? []
+  const hasDraft = rawDraftText.length > 0 || draftFiles.length > 0
+  const handleCopyDraft = (): void => {
+    if (onCopyLegacyDraft) {
+      onCopyLegacyDraft()
+      return
+    }
+    if (
+      rawDraftText.length > 0 &&
+      typeof navigator !== 'undefined' &&
+      navigator.clipboard?.writeText
+    ) {
+      void navigator.clipboard.writeText(rawDraftText).catch(() => undefined)
+    }
+  }
+  const legacyDraftBody = hasDraft ? (
+    <div className="coco-gemini-legacy-draft" data-testid="gemini-legacy-draft">
+      <span className="coco-gemini-legacy-draft-label">已保留的未发草稿（只读）：</span>
+      {rawDraftText.length > 0 ? (
+        <span style={{ whiteSpace: 'pre-wrap' }} data-testid="gemini-legacy-draft-text">
+          {rawDraftText}
+        </span>
+      ) : null}
+      {draftFiles.length > 0 ? (
+        <span data-testid="gemini-legacy-draft-files">
+          {rawDraftText.length > 0 ? ' · ' : ''}附件：{draftFiles.map((f) => f.name).join('、')}
+        </span>
+      ) : null}
+    </div>
+  ) : undefined
+  const copyDraftButton =
+    rawDraftText.length > 0 ? (
+      <button type="button" className="coco-v2-pill-btn" onClick={handleCopyDraft}>
+        复制未发草稿
+      </button>
+    ) : null
+
+  const wrap = (
+    message: string,
+    actions: React.JSX.Element,
+    extraBody: React.JSX.Element | undefined = legacyDraftBody
+  ): React.JSX.Element => (
     <div
       className="coco-v2-removed-agent-bar coco-gemini-readonly-bar"
       data-testid="gemini-readonly-bar"
       role="status"
     >
-      <span className="coco-gemini-readonly-text">
-        <Lock size={14} aria-hidden="true" />
-        <span>{message}</span>
-      </span>
-      <div className="coco-v2-removed-agent-actions">{actions}</div>
+      <div className="coco-gemini-readonly-body">
+        <span className="coco-gemini-readonly-text">
+          <Lock size={14} aria-hidden="true" />
+          <span>{message}</span>
+        </span>
+        {extraBody}
+      </div>
+      <div className="coco-v2-removed-agent-actions">
+        {actions}
+        {copyDraftButton}
+      </div>
     </div>
   )
+
+  if (isolation.reason === 'cli-channel-removed') {
+    return wrap(
+      '此会话或配置来自已下线的 Gemini CLI 通道，历史记录与未发草稿已完整只读保留；为防误扣费绝不静默切付费 API，请确认后另开新会话。',
+      <>
+        <button type="button" className="coco-v2-btn-primary" onClick={onSwitchToApi}>
+          用官方 API 新建对话
+        </button>
+        {onSwitchToAntigravity ? (
+          <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToAntigravity}>
+            改用 Antigravity
+          </button>
+        ) : null}
+      </>
+    )
+  }
 
   if (isolation.reason === 'legacy-unknown-channel') {
     return wrap(
@@ -365,10 +372,8 @@ export function CocoGeminiChannelReadonlyBar(
     const handleReturnOriginalChannel = (): void => {
       if (isolation.sessionChannel === 'api') {
         onSwitchToApi()
-      } else if (isolation.sessionChannel === 'desktop-bridge') {
-        onOpenRiskModal()
       } else {
-        onSwitchToCli()
+        onOpenRiskModal()
       }
     }
     return wrap(
@@ -385,17 +390,19 @@ export function CocoGeminiChannelReadonlyBar(
   }
 
   return wrap(
-    '实验性桌面端桥接第一波仅开放界面、风险确认与只读检测，发送功能将于第二波 5 项兼容验证后正式解锁。',
+    'Gemini 桌面端桥接将在第二波专题（Wave 2B）解锁（零 Python 依赖原生无障碍低频人工桥接），当前暂不开放发送。',
     <>
+      <button type="button" className="coco-v2-btn-primary" onClick={onSwitchToApi}>
+        改用官方 API 直连
+      </button>
       <button type="button" className="coco-v2-pill-btn" onClick={onOpenRiskModal}>
         查看风险说明
       </button>
-      <button type="button" className="coco-v2-btn-secondary" onClick={onSwitchToCli}>
-        切回官方命令行
-      </button>
-      <button type="button" className="coco-v2-btn-primary" onClick={onSwitchToApi}>
-        切到官方 API
-      </button>
+      {onSwitchToAntigravity ? (
+        <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToAntigravity}>
+          改用 Antigravity
+        </button>
+      ) : null}
     </>
   )
 }

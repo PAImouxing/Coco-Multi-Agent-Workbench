@@ -1,7 +1,6 @@
 import React, { useEffect, useRef } from 'react'
 import { MessageSquareText } from 'lucide-react'
 import { CommentMarkdownAsync } from '@/components/comment-markdown/comment-markdown-lazy'
-import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import { resolveCocoAgentById } from './coco-agent-catalog'
 import { useCocoApiTokensStore } from './coco-api-tokens-client'
@@ -28,12 +27,8 @@ export function CocoChatMessagesList(props: {
     fallbackAgent,
     canResumeVaultChat,
     resumingVault,
-    onResumeVaultChat,
-    onSetupGeminiCli,
-    onOpenGeminiWeb
+    onResumeVaultChat
   } = props
-  const { detectedIds } = useDetectedAgents({ kind: 'local' })
-  const geminiInstalled = detectedIds?.includes('gemini') ?? false
   const apiTokens = useCocoApiTokensStore((s) => s.tokens)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const stickToBottomRef = useRef(true)
@@ -56,20 +51,6 @@ export function CocoChatMessagesList(props: {
           <CocoAgentIcon agent={fallbackAgent} size={44} staysBot botState="idle" />
         </div>
         <h1 className="coco-v2-welcome-heading">你想在 {fallbackAgent.name} 中构建什么？</h1>
-        {fallbackAgent.id === 'gemini' && !geminiInstalled ? (
-          <div className="coco-v2-welcome-actions">
-            {onSetupGeminiCli ? (
-              <button type="button" className="coco-v2-btn-primary" onClick={onSetupGeminiCli}>
-                一键安装并登录 Gemini CLI
-              </button>
-            ) : null}
-            {onOpenGeminiWeb ? (
-              <button type="button" className="coco-v2-pill-btn" onClick={onOpenGeminiWeb}>
-                打开 Gemini 网页端
-              </button>
-            ) : null}
-          </div>
-        ) : null}
       </section>
     )
   }

@@ -318,11 +318,11 @@ export class AgentModelCatalogStore {
   }
 
   pendingListing(
-    ...wait: Parameters<AgentModelCatalogListingWaiters['wait']>
+    ...args: [...Parameters<AgentModelCatalogListingWaiters['wait']>, boolean?]
   ): ReturnType<AgentModelCatalogListingWaiters['wait']> {
-    // Waiting on a queued listing keeps it queued.
-    this.refreshes.get(wait[0])?.hold(wait[3])
-    return this.listingWaiters.wait(...wait)
+    const [fingerprint, waitForChange, terminal, signal, baseline, cancellableWhileAdmitted] = args
+    this.refreshes.get(fingerprint)?.hold(signal, cancellableWhileAdmitted)
+    return this.listingWaiters.wait(fingerprint, waitForChange, terminal, signal, baseline)
   }
 
   shouldRefresh(fingerprint: string): boolean {

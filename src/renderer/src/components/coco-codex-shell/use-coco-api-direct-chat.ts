@@ -2,69 +2,53 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { CustomApiChatStreamEvent } from '../../../../shared/api-tokens/custom-api-tokens'
 import { buildApiDirectChatHistory } from './coco-api-direct-dispatch'
-import { useCocoCodexShellStore, type CocoChatMessage } from './coco-codex-shell-store'
+import {
+  createApiStreamRenderBatcher,
+  createSettledRequestRing,
+  mergeFlushedRenderedStreams,
+  removeStreamFromMaps,
+  type CocoActiveApiStream,
+  type SendApiDirectPromptInput
+} from './coco-api-stream-batcher'
+import { useCocoCodexShellStore } from './coco-codex-shell-store'
 
-export { buildApiDirectChatHistory }
-
-export type CocoActiveApiStream = {
-  requestId: string
-  sessionId: string
-  agentId: string
-  tokenId: string
-  modelId: string
-  text: string
-  reasoning: string
-  startedAt: number
-}
-
-export type SendApiDirectPromptInput = {
-  sessionId: string
-  agentId: string
-  tokenId: string
-  modelId: string
-  expectedEndpointFingerprint: string
-  prompt: string
-  historyMessages: readonly CocoChatMessage[]
-}
+export { buildApiDirectChatHistory, type CocoActiveApiStream, type SendApiDirectPromptInput }
 
 type ApiDirectChatState = {
   streamsBySession: Record<string, CocoActiveApiStream>
+  /** Render-facing snapshot: first non-empty chunk paints synchronously; subsequent chunks batch per animation frame. */
+  renderedStreamsBySession: Record<string, CocoActiveApiStream>
   requestToSession: Record<string, string>
   resetForTests: () => void
 }
 
-const MAX_SETTLED_IDS = 64
 let requestSeq = 0
 let listenerRefCount = 0
 let unsubscribeStreamListener: (() => void) | null = null
-const settledRequestIds: string[] = []
-const settledRequestSet = new Set<string>()
-
-function markRequestSettled(requestId: string): void {
-  if (settledRequestSet.has(requestId)) {
-    return
-  }
-  settledRequestSet.add(requestId)
-  settledRequestIds.push(requestId)
-  while (settledRequestIds.length > MAX_SETTLED_IDS) {
-    const oldest = settledRequestIds.shift()
-    if (oldest) {
-      settledRequestSet.delete(oldest)
-    }
-  }
-}
+const settledRequests = createSettledRequestRing(64)
+const renderBatcher = createApiStreamRenderBatcher((sessionIds) => {
+  useCocoApiDirectChatStore.setState((s) => {
+    const nextRendered = mergeFlushedRenderedStreams(
+      s.streamsBySession,
+      s.renderedStreamsBySession,
+      sessionIds
+    )
+    return nextRendered ? { renderedStreamsBySession: nextRendered } : s
+  })
+})
 
 export const useCocoApiDirectChatStore = create<ApiDirectChatState>((set) => ({
   streamsBySession: {},
+  renderedStreamsBySession: {},
   requestToSession: {},
   resetForTests: () => {
     requestSeq = 0
-    settledRequestIds.length = 0
-    settledRequestSet.clear()
+    settledRequests.clear()
+    renderBatcher.cancel()
     unsubscribeStreamListener?.()
     unsubscribeStreamListener = null
     listenerRefCount = 0
-    set({ streamsBySession: {}, requestToSession: {} })
+    set({ streamsBySession: {}, renderedStreamsBySession: {}, requestToSession: {} })
   }
 }))
 
@@ -78,14 +62,8 @@ function detachActiveStream(requestId: string): CocoActiveApiStream | null {
   if (!stream || stream.requestId !== requestId) {
     return null
   }
-  const nextBySession = { ...state.streamsBySession }
-  delete nextBySession[sessionId]
-  const nextReqMap = { ...state.requestToSession }
-  delete nextReqMap[requestId]
-  useCocoApiDirectChatStore.setState({
-    streamsBySession: nextBySession,
-    requestToSession: nextReqMap
-  })
+  renderBatcher.clearSession(sessionId)
+  useCocoApiDirectChatStore.setState(removeStreamFromMaps(state, sessionId, requestId))
   return stream
 }
 
@@ -98,18 +76,42 @@ function appendStreamChunk(
   if (!chunk) {
     return
   }
+  let shouldScheduleBatch = false
   useCocoApiDirectChatStore.setState((s) => {
     const cur = s.streamsBySession[sessionId]
     if (!cur || cur.requestId !== requestId) {
       return s
     }
-    return {
-      streamsBySession: {
-        ...s.streamsBySession,
-        [sessionId]: { ...cur, [field]: cur[field] + chunk }
+    const nextValue = cur[field] + chunk
+    const isFirstVisibleForField = cur[field].trim().length === 0 && nextValue.trim().length > 0
+    const nextStream: CocoActiveApiStream = {
+      ...cur,
+      [field]: nextValue,
+      ...(field === 'text' && cur.firstTextAt === undefined && isFirstVisibleForField
+        ? { firstTextAt: Date.now() }
+        : {})
+    }
+    const nextStreamsBySession = {
+      ...s.streamsBySession,
+      [sessionId]: nextStream
+    }
+    // Paint the first non-whitespace text or reasoning chunk immediately; batch subsequent chunks per rAF.
+    if (isFirstVisibleForField) {
+      renderBatcher.clearSession(sessionId)
+      return {
+        streamsBySession: nextStreamsBySession,
+        renderedStreamsBySession: {
+          ...s.renderedStreamsBySession,
+          [sessionId]: nextStream
+        }
       }
     }
+    shouldScheduleBatch = true
+    return { streamsBySession: nextStreamsBySession }
   })
+  if (shouldScheduleBatch) {
+    renderBatcher.schedule(sessionId)
+  }
 }
 
 function persistSettledStream(settled: CocoActiveApiStream, error?: string): void {
@@ -127,7 +129,7 @@ function persistSettledStream(settled: CocoActiveApiStream, error?: string): voi
 
 export function handleCustomApiChatStreamEvent(event: CustomApiChatStreamEvent): void {
   const { requestId } = event
-  if (!requestId || settledRequestSet.has(requestId)) {
+  if (!requestId || settledRequests.has(requestId)) {
     return
   }
   const state = useCocoApiDirectChatStore.getState()
@@ -144,7 +146,7 @@ export function handleCustomApiChatStreamEvent(event: CustomApiChatStreamEvent):
     appendStreamChunk(sessionId, requestId, 'reasoning', event.text)
     return
   }
-  markRequestSettled(requestId)
+  settledRequests.mark(requestId)
   const settled = detachActiveStream(requestId)
   if (!settled) {
     return
@@ -232,12 +234,13 @@ export async function sendApiDirectPrompt(input: SendApiDirectPromptInput): Prom
   }
   useCocoApiDirectChatStore.setState((s) => ({
     streamsBySession: { ...s.streamsBySession, [sessionId]: nextStream },
+    renderedStreamsBySession: { ...s.renderedStreamsBySession, [sessionId]: nextStream },
     requestToSession: { ...s.requestToSession, [requestId]: sessionId }
   }))
 
   const failSend = (error: string): false => {
-    if (!settledRequestSet.has(requestId)) {
-      markRequestSettled(requestId)
+    if (!settledRequests.has(requestId)) {
+      settledRequests.mark(requestId)
       detachActiveStream(requestId)
       useCocoCodexShellStore.getState().appendAssistantMessage(sessionId, {
         content: '',
@@ -275,7 +278,7 @@ function terminateActiveStream(
   if (!targetStream) {
     return false
   }
-  markRequestSettled(targetStream.requestId)
+  settledRequests.mark(targetStream.requestId)
   const detached = detachActiveStream(targetStream.requestId)
   if (persistPartial && detached) {
     persistSettledStream(detached)
@@ -292,7 +295,7 @@ export const discardApiDirectChat = (sessionId: string): boolean =>
   terminateActiveStream(sessionId, false)
 
 export function useCocoApiDirectChat(activeSessionId: string | null) {
-  const streamsBySession = useCocoApiDirectChatStore((s) => s.streamsBySession)
+  const renderedStreamsBySession = useCocoApiDirectChatStore((s) => s.renderedStreamsBySession)
 
   useEffect(() => {
     listenerRefCount += 1
@@ -306,8 +309,10 @@ export function useCocoApiDirectChat(activeSessionId: string | null) {
     }
   }, [])
 
-  const activeApiStream = activeSessionId ? (streamsBySession[activeSessionId] ?? null) : null
-  const isAnyApiStreaming = Object.keys(streamsBySession).length > 0
+  const activeApiStream = activeSessionId
+    ? (renderedStreamsBySession[activeSessionId] ?? null)
+    : null
+  const isAnyApiStreaming = Object.keys(renderedStreamsBySession).length > 0
 
   return {
     activeApiStream,

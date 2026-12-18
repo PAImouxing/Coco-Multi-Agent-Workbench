@@ -9,6 +9,20 @@ import {
   type StandbyHandle
 } from './standby-prewarm'
 import {
+  hasCallerSessionCredentials,
+  hasEffectiveStandbyCredentials,
+  isPlatformIsolatedAcpStandbyAgent,
+  resolveIsolatedAcpStandbyEnv,
+  serializeStandbyAccountHomeKey,
+  STANDBY_FORBIDDEN_CREDENTIAL_ENV_KEYS
+} from './standby-launch-key'
+import { resolveProviderChildEnv } from './provider-process-launch'
+import {
+  sealSharedToolProcessChild,
+  sealStructuredSessionChildAsync,
+  STRUCTURED_CHILD_ENV_TO_DELETE
+} from '../runtime/agent-session/environment/structured-session-child-env'
+import {
   openCancellableStandbyHandle,
   prewarmStructuredAgentStandby
 } from '../runtime/agent-session/prewarm/structured-agent-standby-prewarm'
@@ -490,5 +504,283 @@ describe('SingleSlotStandbyPool & buildStandbyLaunchKey', () => {
     } finally {
       await rm(dataDirectory, { recursive: true, force: true })
     }
+  })
+
+  it('enforces P0 session isolation boundaries for platform-isolated ACP standby claims and atomic account/permission keys', async () => {
+    expect(isPlatformIsolatedAcpStandbyAgent('antigravity')).toBe(true)
+    expect(isPlatformIsolatedAcpStandbyAgent('opencode')).toBe(true)
+    expect(isPlatformIsolatedAcpStandbyAgent('gemini')).toBe(false)
+    expect(isPlatformIsolatedAcpStandbyAgent('unknown-custom-agent')).toBe(false)
+
+    // Prewarm seal must guarantee zero caller session credentials.
+    const prewarmed = sealSharedToolProcessChild(
+      {
+        PATH: 'C:\\bin',
+        ORCA_AGENT_SESSION_ID: 'leaked-session',
+        ORCA_TERMINAL_HANDLE: 'leaked-worker',
+        ORCA_BOT_TOOLS_TOKEN: 'leaked-bot',
+        ORCA_MCP_TOKEN: 'leaked-mcp'
+      },
+      ['ORCA_CHAT_SCRATCH_DIR', 'ORCA_VISUALS_DIR']
+    )
+    expect(hasCallerSessionCredentials(prewarmed.env)).toBe(false)
+
+    // Simulated live launch sealed for a normal non-worker Antigravity chat on Windows.
+    const liveSealed = await sealStructuredSessionChildAsync({
+      sessionId: 'chat-session-1',
+      spawnToken: 'spawn-token-abc',
+      env: { PATH: 'C:\\bin' },
+      inheritedEnvToDelete: [
+        ...STRUCTURED_CHILD_ENV_TO_DELETE,
+        'ORCA_CHAT_SCRATCH_DIR',
+        'ORCA_VISUALS_DIR'
+      ]
+    })
+
+    // 1. Clean Windows non-worker Antigravity launch proves isolation and matches prewarm key atomically.
+    const isolated = resolveIsolatedAcpStandbyEnv({
+      agent: 'antigravity',
+      sharedToolProcess: false,
+      platform: 'win32',
+      env: liveSealed.env,
+      envToDelete: liveSealed.envToDelete
+    })
+    expect(isolated).not.toBeNull()
+    expect(hasCallerSessionCredentials(isolated!.env)).toBe(false)
+
+    const accountA = serializeStandbyAccountHomeKey({ kind: 'host', path: 'C:\\Users\\a\\.gemini' })
+    const accountB = serializeStandbyAccountHomeKey({ kind: 'host', path: 'C:\\Users\\b\\.gemini' })
+    const prewarmKey = buildStandbyLaunchKey(
+      {
+        kind: 'acp',
+        command: 'agy',
+        args: ['acp'],
+        cwd: join(tmpdir(), 'proj-a'),
+        env: prewarmed.env,
+        envToDelete: prewarmed.envToDelete,
+        accountHomeKey: accountA,
+        permissionMode: 'ask'
+      },
+      'win32'
+    )
+    const claimKeyMatch = buildStandbyLaunchKey(
+      {
+        kind: 'acp',
+        command: 'agy',
+        args: ['acp'],
+        cwd: join(tmpdir(), 'proj-a'),
+        env: isolated!.env,
+        envToDelete: isolated!.envToDelete,
+        accountHomeKey: accountA,
+        permissionMode: 'ask'
+      },
+      'win32'
+    )
+    const claimKeyDifferentAccount = buildStandbyLaunchKey(
+      {
+        kind: 'acp',
+        command: 'agy',
+        args: ['acp'],
+        cwd: join(tmpdir(), 'proj-a'),
+        env: isolated!.env,
+        envToDelete: isolated!.envToDelete,
+        accountHomeKey: accountB,
+        permissionMode: 'ask'
+      },
+      'win32'
+    )
+    const claimKeyDifferentPermission = buildStandbyLaunchKey(
+      {
+        kind: 'acp',
+        command: 'agy',
+        args: ['acp'],
+        cwd: join(tmpdir(), 'proj-a'),
+        env: isolated!.env,
+        envToDelete: isolated!.envToDelete,
+        accountHomeKey: accountA,
+        permissionMode: 'auto'
+      },
+      'win32'
+    )
+    expect(claimKeyMatch).toBe(prewarmKey)
+    expect(claimKeyDifferentAccount).not.toBe(prewarmKey)
+    expect(claimKeyDifferentPermission).not.toBe(prewarmKey)
+
+    // 2. Fail-closed lie detectors: Linux, tokens, worker handles, scratch dirs, appBoundGrants, MCP servers, or unapproved agents MUST fall back to cold spawn (null).
+    expect(
+      resolveIsolatedAcpStandbyEnv({
+        agent: 'antigravity',
+        sharedToolProcess: false,
+        platform: 'linux',
+        env: liveSealed.env,
+        envToDelete: liveSealed.envToDelete
+      })
+    ).toBeNull()
+    expect(
+      resolveIsolatedAcpStandbyEnv({
+        agent: 'antigravity',
+        sharedToolProcess: false,
+        platform: 'win32',
+        env: { ...liveSealed.env, ORCA_TERMINAL_HANDLE: 'worker-1' },
+        envToDelete: liveSealed.envToDelete
+      })
+    ).toBeNull()
+    expect(
+      resolveIsolatedAcpStandbyEnv({
+        agent: 'antigravity',
+        sharedToolProcess: false,
+        platform: 'win32',
+        env: { ...liveSealed.env, ORCA_BOT_TOOLS_TOKEN: 'bot-secret' },
+        envToDelete: liveSealed.envToDelete
+      })
+    ).toBeNull()
+    expect(
+      resolveIsolatedAcpStandbyEnv({
+        agent: 'antigravity',
+        sharedToolProcess: false,
+        platform: 'win32',
+        env: { ...liveSealed.env, ORCA_MCP_TOKEN: 'mcp-secret' },
+        envToDelete: liveSealed.envToDelete
+      })
+    ).toBeNull()
+    expect(
+      resolveIsolatedAcpStandbyEnv({
+        agent: 'antigravity',
+        sharedToolProcess: false,
+        platform: 'win32',
+        env: { ...liveSealed.env, ORCA_CHAT_SCRATCH_DIR: 'C:\\scratch\\1' },
+        envToDelete: liveSealed.envToDelete
+      })
+    ).toBeNull()
+    expect(
+      resolveIsolatedAcpStandbyEnv({
+        agent: 'antigravity',
+        sharedToolProcess: false,
+        platform: 'win32',
+        env: liveSealed.env,
+        envToDelete: liveSealed.envToDelete,
+        hasAppBoundGrants: true
+      })
+    ).toBeNull()
+    expect(
+      resolveIsolatedAcpStandbyEnv({
+        agent: 'antigravity',
+        sharedToolProcess: false,
+        platform: 'win32',
+        env: liveSealed.env,
+        envToDelete: liveSealed.envToDelete,
+        hasMcpServers: true
+      })
+    ).toBeNull()
+    expect(
+      resolveIsolatedAcpStandbyEnv({
+        agent: 'gemini',
+        sharedToolProcess: false,
+        platform: 'win32',
+        env: liveSealed.env,
+        envToDelete: liveSealed.envToDelete
+      })
+    ).toBeNull()
+
+    // 3. P0 regression: ORCA_AGENT_SESSION_TOOL_TOKEN & Windows case-insensitive inherited env cleanup.
+    expect(
+      resolveIsolatedAcpStandbyEnv({
+        agent: 'antigravity',
+        sharedToolProcess: false,
+        platform: 'win32',
+        env: { ...liveSealed.env, ORCA_AGENT_SESSION_TOOL_TOKEN: 'tool-secret' },
+        envToDelete: liveSealed.envToDelete
+      })
+    ).toBeNull()
+    expect(
+      resolveIsolatedAcpStandbyEnv({
+        agent: 'antigravity',
+        sharedToolProcess: false,
+        platform: 'win32',
+        env: { ...liveSealed.env, orca_agent_session_tool_token: 'lower-secret' },
+        envToDelete: liveSealed.envToDelete
+      })
+    ).toBeNull()
+    const inheritedCaseEnv: NodeJS.ProcessEnv = {
+      PATH: 'C:\\Windows\\System32',
+      orca_agent_session_tool_token: 'leaked-parent-token',
+      Orca_Agent_Session_Id: 'leaked-session'
+    }
+    const effectiveChild = resolveProviderChildEnv(
+      {
+        env: prewarmed.env,
+        envToDelete: [...prewarmed.envToDelete, ...STANDBY_FORBIDDEN_CREDENTIAL_ENV_KEYS]
+      },
+      inheritedCaseEnv,
+      'win32'
+    )
+    expect(effectiveChild.orca_agent_session_tool_token).toBeUndefined()
+    expect(effectiveChild.Orca_Agent_Session_Id).toBeUndefined()
+    expect(
+      hasEffectiveStandbyCredentials(
+        {
+          env: prewarmed.env,
+          envToDelete: [...prewarmed.envToDelete, ...STANDBY_FORBIDDEN_CREDENTIAL_ENV_KEYS]
+        },
+        inheritedCaseEnv,
+        'win32'
+      )
+    ).toBe(false)
+    expect(
+      hasEffectiveStandbyCredentials(
+        { env: prewarmed.env, envToDelete: [] },
+        inheritedCaseEnv,
+        'win32'
+      )
+    ).toBe(true)
+
+    // 4. P0/P1 regression: shared-home launchAccountKey & on-disk binaryFingerprint MUST isolate standby keys.
+    const agyAccountAKey = buildStandbyLaunchKey(
+      {
+        kind: 'acp',
+        command: 'agy',
+        args: ['acp'],
+        cwd: join(tmpdir(), 'proj-a'),
+        env: isolated!.env,
+        envToDelete: isolated!.envToDelete,
+        accountHomeKey: accountA,
+        launchAccountKey: 'acct-a:1',
+        permissionMode: 'ask',
+        binaryFingerprint: 'fp-v1'
+      },
+      'win32'
+    )
+    const agyAccountBKey = buildStandbyLaunchKey(
+      {
+        kind: 'acp',
+        command: 'agy',
+        args: ['acp'],
+        cwd: join(tmpdir(), 'proj-a'),
+        env: isolated!.env,
+        envToDelete: isolated!.envToDelete,
+        accountHomeKey: accountA,
+        launchAccountKey: 'acct-b:1',
+        permissionMode: 'ask',
+        binaryFingerprint: 'fp-v1'
+      },
+      'win32'
+    )
+    const agyUpgradedBinaryKey = buildStandbyLaunchKey(
+      {
+        kind: 'acp',
+        command: 'agy',
+        args: ['acp'],
+        cwd: join(tmpdir(), 'proj-a'),
+        env: isolated!.env,
+        envToDelete: isolated!.envToDelete,
+        accountHomeKey: accountA,
+        launchAccountKey: 'acct-a:1',
+        permissionMode: 'ask',
+        binaryFingerprint: 'fp-v2'
+      },
+      'win32'
+    )
+    expect(agyAccountAKey).not.toBe(agyAccountBKey)
+    expect(agyAccountAKey).not.toBe(agyUpgradedBinaryKey)
   })
 })

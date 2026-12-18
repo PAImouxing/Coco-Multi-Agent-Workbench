@@ -404,3 +404,51 @@ it("withdraws its chat's live text while a reply shows only its saves, until the
   rerender({ streaming: false })
   expect(interest.shown()).toBe(true)
 })
+
+it('does not report first_paint for reasoning or non-assistant rows before assistant prose paints', () => {
+  vi.useFakeTimers({
+    toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout']
+  })
+  const recordBreadcrumb = vi.fn()
+  const originalApi = Object.getOwnPropertyDescriptor(window, 'api')
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    writable: true,
+    value: { crashReports: { recordBreadcrumb } }
+  })
+  try {
+    const root = { current: null }
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <NativeChatHeldTextSessionContext.Provider value="chat-first-paint-guard">
+        {children}
+      </NativeChatHeldTextSessionContext.Provider>
+    )
+    // Reasoning body omits reportFirstPaint (defaults to false) and must not claim first_paint.
+    renderHook(() => useNativeChatPacedText('reasoning-row', 'Thinking...', true, root), {
+      wrapper
+    })
+    act(() => vi.advanceTimersByTime(50))
+    expect(recordBreadcrumb).not.toHaveBeenCalled()
+
+    // Assistant prose opts in and reports first_paint on the next animation frame.
+    renderHook(
+      () => useNativeChatPacedText('assistant-row', 'Hello user', true, root, undefined, true),
+      { wrapper }
+    )
+    act(() => vi.advanceTimersByTime(50))
+    expect(recordBreadcrumb).toHaveBeenCalledTimes(1)
+    expect(recordBreadcrumb).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'structured_agent_timing_first_paint',
+        data: expect.objectContaining({ sessionId: 'chat-first-paint-guard' })
+      })
+    )
+  } finally {
+    if (originalApi) {
+      Object.defineProperty(window, 'api', originalApi)
+    } else {
+      Reflect.deleteProperty(window, 'api')
+    }
+    vi.useRealTimers()
+  }
+})

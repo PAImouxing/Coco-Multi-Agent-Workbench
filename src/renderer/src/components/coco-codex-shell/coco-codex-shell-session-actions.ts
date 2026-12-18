@@ -226,13 +226,16 @@ export function createCocoShellSessionActions(
           })),
         get
       ),
-    setGeminiChannel: (channel) =>
+    setGeminiChannel: (channel) => {
+      const nextChannel = normalizeCocoGeminiChannel(channel)
+      if (nextChannel === 'cli') {
+        return
+      }
       persist(
         () =>
           set((s) => {
-            const nextChannel = normalizeCocoGeminiChannel(channel)
             const activeSession = s.recentSessions.find((item) => item.id === s.activeSessionId)
-            // Why: Gemini channels (CLI / API / desktop-bridge) keep strictly isolated sessions; switching opens a fresh session instead of mixing transcripts.
+            // Why: Gemini channels (legacy CLI / API / desktop-bridge) keep strictly isolated sessions; switching opens a fresh session instead of mixing transcripts.
             const shouldResetSession = Boolean(
               s.activeSessionId &&
               (s.geminiChannel !== nextChannel ||
@@ -245,7 +248,8 @@ export function createCocoShellSessionActions(
             }
           }),
         get
-      ),
+      )
+    },
     setGeminiDesktopBridgeConsent: (consent) =>
       persist(
         () => set({ geminiDesktopBridgeConsent: sanitizeGeminiDesktopBridgeConsent(consent) }),

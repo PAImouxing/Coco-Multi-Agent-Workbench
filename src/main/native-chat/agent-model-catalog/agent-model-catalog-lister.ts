@@ -1,5 +1,4 @@
 import type { StructuredAgentResolutionOperation } from '../agent-launch/structured-agent-command-resolution'
-import type { AgentModelCatalogListingAdmission } from './agent-model-catalog-admission'
 import { startSpan } from '../../observability/tracer'
 import {
   AgentModelCatalogListingStoppedError,
@@ -12,77 +11,26 @@ import type {
   AgentModelCatalogSuccess
 } from './agent-model-catalog-entry'
 import type { AgentModelCatalogProgress } from './agent-model-catalog-discovery'
-import type { AgentModelCatalogStore } from './agent-model-catalog-store'
+import {
+  demandAgentModelEfforts,
+  retireAgentModelCatalogListing,
+  type AgentModelCatalogListModels,
+  type AgentModelCatalogListingBudget,
+  type AgentModelCatalogSessionAccess,
+  type InFlightListing
+} from './agent-model-catalog-lister-types'
 
-/** Pin listings to the spawned child's account so later selections cannot receive its results. */
-export type AgentModelCatalogSessionAccess = {
-  store: AgentModelCatalogStore
-  fingerprint: string
-  accountHomePath: string
+export {
+  demandAgentModelEfforts,
+  retireAgentModelCatalogListing,
+  type AgentModelCatalogListModels,
+  type AgentModelCatalogListingBudget,
+  type AgentModelCatalogSessionAccess,
+  type InFlightListing
 }
-
-/** The owner outlives readers and fences all observations from this listing. */
-export type AgentModelCatalogListModels = (
-  selectedModels: readonly string[] | undefined,
-  owner: StructuredAgentResolutionOperation,
-  publish?: AgentModelCatalogProgress
-) => Promise<AgentModelCatalogSuccess>
 
 /** Covers the gap between one waiting read and the next, so a following reader keeps its place. */
 const AGENT_MODEL_CATALOG_RELEASE_GRACE_MS = 5_000
-
-/** Queued listings need a holder; admitted probes run until completion or retirement. */
-export type AgentModelCatalogListingBudget = {
-  /** Queue expiry withdraws unadmitted work only. */
-  deadline?: number
-  /** This caller's interest; a queued listing is withdrawn a grace after no holder is left. */
-  signal?: AbortSignal
-  /** Service shutdown retires the listing immediately, without the holder release grace. */
-  lifetime?: AbortSignal
-  admission?: AgentModelCatalogListingAdmission
-}
-
-export type InFlightListing = {
-  agent: string
-  targets: Set<string>
-  current: () => boolean
-  /** Adds a queued holder until its signal aborts; admitted probes need none. */
-  hold: (signal: AbortSignal | undefined) => void
-  flush: (model?: string) => void
-  promise: Promise<AgentModelCatalogEntry | null>
-  finish: (entry: AgentModelCatalogEntry | null) => void
-  cleanup: () => void
-}
-
-export function demandAgentModelEfforts(
-  flight: InFlightListing | undefined,
-  model: string | undefined,
-  cap: number
-): void {
-  if (model && flight && flight.targets.size < cap) {
-    const fresh = !flight.targets.has(model)
-    flight.targets.add(model)
-    if (fresh) {
-      flight.flush(model)
-    }
-  }
-}
-
-/** Only the exact owner may detach a flight and release its waiters. */
-export function retireAgentModelCatalogListing(
-  refreshes: Map<string, InFlightListing>,
-  listingWaiters: AgentModelCatalogListingWaiters,
-  fingerprint: string,
-  expected: InFlightListing
-): void {
-  if (refreshes.get(fingerprint) !== expected) {
-    return
-  }
-  refreshes.delete(fingerprint)
-  expected.cleanup()
-  expected.finish(null)
-  listingWaiters.notify(fingerprint)
-}
 
 export function refreshAgentModelCatalogListing(input: {
   fingerprint: string
@@ -108,11 +56,17 @@ export function refreshAgentModelCatalogListing(input: {
   ) => AgentModelCatalogEntry | null
 }): Promise<AgentModelCatalogEntry | null> {
   const { fingerprint, agent, listModels } = input
-  const { signal, lifetime, admission, deadline: budgetDeadline } = input.budget ?? {}
+  const {
+    signal,
+    lifetime,
+    admission,
+    deadline: budgetDeadline,
+    cancellableWhileAdmitted
+  } = input.budget ?? {}
   let deadline = budgetDeadline
   const existing = input.refreshes.get(fingerprint)
   if (existing) {
-    existing.hold(signal)
+    existing.hold(signal, cancellableWhileAdmitted)
     demandAgentModelEfforts(existing, input.selectedModel, input.maxTargets)
     return existing.promise
   }
@@ -120,10 +74,12 @@ export function refreshAgentModelCatalogListing(input: {
   const stopped = new AbortController()
   let expiry: ReturnType<typeof setTimeout> | undefined
   const holders = new Map<AbortSignal, () => void>()
-  // A listing started without a signal is held until it settles.
+  const backgroundHolders = new Map<AbortSignal, () => void>()
+  // A listing started without a signal or with an interactive reader stays held once admitted.
   let admitted = false
   const queuedAt = Date.now()
-  let held = signal === undefined
+  let hasInteractiveHolder = cancellableWhileAdmitted !== true
+  let held = signal === undefined && hasInteractiveHolder
   const setDeadline = (next: number | undefined): void => {
     deadline = next
     clearTimeout(expiry)
@@ -137,7 +93,25 @@ export function refreshAgentModelCatalogListing(input: {
     targets: new Set(input.selectedModel ? [input.selectedModel] : []),
     current: () =>
       !lifetime?.aborted && (admitted || deadline === undefined || Date.now() < deadline),
-    hold: (holder) => {
+    hold: (holder, isBackgroundOnly) => {
+      if (isBackgroundOnly !== true) {
+        hasInteractiveHolder = true
+        if (admitted) {
+          held = true
+        }
+      }
+      if (isBackgroundOnly === true && holder) {
+        if (!holder.aborted && !backgroundHolders.has(holder)) {
+          const onBgAbort = (): void => {
+            backgroundHolders.delete(holder)
+            if (!hasInteractiveHolder && backgroundHolders.size === 0) {
+              retire()
+            }
+          }
+          backgroundHolders.set(holder, onBgAbort)
+          holder.addEventListener('abort', onBgAbort, { once: true })
+        }
+      }
       if (!held && holder && !holder.aborted && !holders.has(holder)) {
         setDeadline(budgetDeadline)
         const abandon = (): void => {
@@ -164,6 +138,9 @@ export function refreshAgentModelCatalogListing(input: {
       for (const [holder, abandon] of holders) {
         holder.removeEventListener('abort', abandon)
       }
+      for (const [holder, onBgAbort] of backgroundHolders) {
+        holder.removeEventListener('abort', onBgAbort)
+      }
       stopped.abort()
     }
   }
@@ -172,7 +149,7 @@ export function refreshAgentModelCatalogListing(input: {
   const current = (): boolean => input.refreshes.get(fingerprint) === flight && flight.current()
   input.refreshes.set(fingerprint, flight)
   setDeadline(budgetDeadline)
-  flight.hold(signal)
+  flight.hold(signal, cancellableWhileAdmitted)
   lifetime?.addEventListener('abort', retire, { once: true })
   if (signal?.aborted || !flight.current()) {
     retire()
@@ -237,7 +214,12 @@ export function refreshAgentModelCatalogListing(input: {
       }
       admitted = true
       span.setAttribute('queuedMs', Date.now() - queuedAt)
-      held = true
+      if (!hasInteractiveHolder && backgroundHolders.size === 0) {
+        retire()
+        span.end()
+        return
+      }
+      held = hasInteractiveHolder
       setDeadline(undefined)
       const owner: StructuredAgentResolutionOperation = {
         current: () => current() && !stopped.signal.aborted,

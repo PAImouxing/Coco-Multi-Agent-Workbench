@@ -109,6 +109,10 @@ export function advanceNativeChatText(
   }
 }
 
+function hasVisibleText(text: string): boolean {
+  return text.trim().length > 0
+}
+
 /** Resume remembered reveal position on remount; begun marks replies first seen while the reader watched. */
 export function startNativeChatTextReveal(
   text: string,
@@ -129,7 +133,9 @@ export function startNativeChatTextReveal(
   if (remembered?.source === text && streaming) {
     return advanceNativeChatText(remembered, now, revealMs)
   }
-  const shown = streaming && !remembered && begun ? 0 : text.length
+  // Paint the first non-whitespace chunk immediately on screen; subsequent deltas pace on the frame clock.
+  const firstVisibleImmediate = streaming && !remembered && begun && hasVisibleText(text)
+  const shown = streaming && !remembered && begun && !firstVisibleImmediate ? 0 : text.length
   return arriveNativeChatText(
     {
       ...(remembered ? keptMode(remembered) : {}),
@@ -159,8 +165,11 @@ export function receiveNativeChatText(
   if (revealMs === Infinity && !reducedMotion && text === previous.source) {
     return previous
   }
+  // Why: leading whitespace chunks must never block the first visible text from painting immediately.
+  const firstVisibleChunk = !hasVisibleText(previous.source) && hasVisibleText(text)
   const immediate =
     reducedMotion ||
+    firstVisibleChunk ||
     (!streaming &&
       !nativeChatTextAppended(previous, text) &&
       previous.shown === previous.source.length)

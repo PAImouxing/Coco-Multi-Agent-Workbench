@@ -1,5 +1,6 @@
 import { botSpecs, type BotSpec, type Point } from './bot-spec'
 import { colorField } from './bot-field'
+import { measureRadialOpticalFit } from './optical-metrics'
 /** BotForm.swift: 360 radial samples and original 60px paint-field spread. */
 function rounded(points: Point[], radius: number): Path2D {
   const path = new Path2D(),
@@ -136,6 +137,9 @@ export interface BotForm {
   logo: number[]
   body: number[]
   light: boolean
+  opticalScale: number
+  opticalOffsetX: number
+  opticalOffsetY: number
 }
 const cache = new WeakMap<HTMLCanvasElement, Map<string, BotForm | null>>()
 const specAliases: Readonly<Record<string, string>> = {
@@ -167,6 +171,7 @@ export function makeForm(key: string, artwork: HTMLCanvasElement, light: boolean
     for (const [x0, y0, x1, y1] of s.ownEyes)
       c.clearRect(x0 * 256 - 3, y0 * 256 - 3, (x1 - x0) * 256 + 6, (y1 - y0) * 256 + 6)
   }
+  const opticalFit = measureRadialOpticalFit(s.ownEyes ? logo : body, s.center)
   const form: BotForm = {
     key,
     spec: s,
@@ -178,7 +183,10 @@ export function makeForm(key: string, artwork: HTMLCanvasElement, light: boolean
     ink: light ? '#1d1d1f' : '#ffffff',
     logo,
     body,
-    light
+    light,
+    opticalScale: opticalFit.scale,
+    opticalOffsetX: opticalFit.offsetX,
+    opticalOffsetY: opticalFit.offsetY
   }
   forms.set(cacheKey, form)
   return form

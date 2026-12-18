@@ -4,7 +4,14 @@ import { BotActor } from './agent-bot-mark/bots/bot-actor'
 import { BotPace } from './agent-bot-mark/bots/bot-pace'
 import { botSpecs } from './agent-bot-mark/bots/bot-spec'
 import { botPhaseState } from './agent-bot-mark/bots/bot-state'
-import { AGENT_ICON_OPTICAL_SCALE, getAgentIconOpticalScale } from './CocoAgentIcons'
+import {
+  OPTICAL_SCALE_MAX,
+  OPTICAL_SCALE_MIN,
+  OPTICAL_TARGET_RATIO,
+  measureAlphaOpticalMetrics,
+  measureRadialOpticalFit,
+  normalizeStaticIconUrl
+} from './agent-bot-mark/bots/optical-metrics'
 import { COCO_AI_AVATAR_CATALOG } from './CocoBotAvatar'
 import {
   MONO_AGENT_ICON_KEYS,
@@ -172,12 +179,89 @@ describe('BotPace 60 FPS 节拍', () => {
     expect(geminiSpec.eyeColor).toBe('#ffffff')
   })
 
-  it('getAgentIconOpticalScale 按可见像素面积返回光学校准缩放比例', () => {
-    expect(AGENT_ICON_OPTICAL_SCALE.gemini).toBeGreaterThan(1.1)
-    expect(getAgentIconOpticalScale('gemini')).toBeGreaterThan(1.1)
-    expect(getAgentIconOpticalScale('antigravity')).toBeGreaterThan(1)
-    expect(getAgentIconOpticalScale('openai')).toBe(1)
-    expect(getAgentIconOpticalScale('claude')).toBeLessThan(1)
-    expect(getAgentIconOpticalScale('unknown-agent-xyz')).toBe(1)
+  it('measureRadialOpticalFit 按真实轮廓自动缩放、钳位与居中对齐', () => {
+    const fullCircle = Array<number>(360).fill(0.48)
+    const fullFit = measureRadialOpticalFit(fullCircle, [0.5, 0.5])
+    expect(fullFit.maxSpan).toBeCloseTo(0.96, 2)
+    expect(fullFit.scale).toBeLessThan(1)
+    expect(fullFit.scale).toBeGreaterThanOrEqual(OPTICAL_SCALE_MIN)
+    expect(fullFit.offsetX).toBeCloseTo(0, 4)
+    expect(fullFit.offsetY).toBeCloseTo(0, 4)
+
+    const tinyCircle = Array<number>(360).fill(0.22)
+    const tinyFit = measureRadialOpticalFit(tinyCircle, [0.5, 0.5])
+    expect(tinyFit.scale).toBe(OPTICAL_SCALE_MAX)
+    expect(tinyFit.scale).toBeLessThanOrEqual(1.12)
+
+    const starLike = Array.from({ length: 360 }, (_, deg) => {
+      const wave = Math.abs(Math.cos((deg * 2 * Math.PI) / 180))
+      return 0.2 + 0.18 * wave
+    })
+    const starFit = measureRadialOpticalFit(starLike, [0.5, 0.5])
+    expect(starFit.scale).toBeGreaterThanOrEqual(OPTICAL_SCALE_MIN)
+    expect(starFit.scale).toBeLessThanOrEqual(OPTICAL_SCALE_MAX)
+
+    const offCenter = measureRadialOpticalFit(Array<number>(360).fill(0.3), [0.56, 0.44])
+    expect(offCenter.offsetX).toBeCloseTo(-0.06, 2)
+    expect(offCenter.offsetY).toBeCloseTo(0.06, 2)
+
+    const extremeOffCenter = measureRadialOpticalFit(Array<number>(360).fill(0.25), [0.75, 0.2])
+    expect(extremeOffCenter.offsetX).toBe(-0.12)
+    expect(extremeOffCenter.offsetY).toBe(0.12)
+  })
+
+  it('measureAlphaOpticalMetrics 识别透明边并对实心方块实施光学面积补偿', async () => {
+    const size = 64
+    const emptyBuf = new Uint8ClampedArray(size * size * 4)
+    const emptyMetrics = measureAlphaOpticalMetrics(emptyBuf, size, size)
+    expect(emptyMetrics.empty).toBe(true)
+    expect(emptyMetrics.inkPixels).toBe(0)
+
+    const fillRect = (buf: Uint8ClampedArray, x0: number, y0: number, x1: number, y1: number) => {
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          buf[(y * size + x) * 4 + 3] = 255
+        }
+      }
+    }
+
+    // Small icon with wide transparent padding (16x16 centered in 64x64)
+    const paddedBuf = new Uint8ClampedArray(size * size * 4)
+    fillRect(paddedBuf, 24, 24, 39, 39)
+    const paddedMetrics = measureAlphaOpticalMetrics(paddedBuf, size, size)
+    expect(paddedMetrics.empty).toBe(false)
+    expect(paddedMetrics.minX).toBe(24)
+    expect(paddedMetrics.minY).toBe(24)
+    expect(paddedMetrics.maxX).toBe(39)
+    expect(paddedMetrics.maxY).toBe(39)
+    expect(paddedMetrics.bboxWidth).toBe(16)
+    expect(paddedMetrics.bboxHeight).toBe(16)
+    expect(paddedMetrics.maxSpanRatio).toBeCloseTo(0.25, 3)
+
+    // Full-frame solid square vs same-frame circle
+    const squareBuf = new Uint8ClampedArray(size * size * 4)
+    fillRect(squareBuf, 0, 0, size - 1, size - 1)
+    const squareMetrics = measureAlphaOpticalMetrics(squareBuf, size, size)
+
+    const circleBuf = new Uint8ClampedArray(size * size * 4)
+    const center = (size - 1) / 2
+    const radius = size / 2
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const dx = x - center
+        const dy = y - center
+        if (dx * dx + dy * dy <= radius * radius) {
+          circleBuf[(y * size + x) * 4 + 3] = 255
+        }
+      }
+    }
+    const circleMetrics = measureAlphaOpticalMetrics(circleBuf, size, size)
+
+    expect(squareMetrics.opticalScale).toBeLessThan(circleMetrics.opticalScale)
+    expect(circleMetrics.opticalScale).toBeCloseTo(OPTICAL_TARGET_RATIO, 2)
+
+    // Non-browser environment safely falls back to original URL without throwing
+    const rawUrl = 'data:image/png;base64,iVBORw0KGgo='
+    await expect(normalizeStaticIconUrl(rawUrl)).resolves.toBe(rawUrl)
   })
 })

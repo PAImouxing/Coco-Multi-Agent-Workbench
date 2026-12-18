@@ -37,6 +37,7 @@ export function createAgentModelCatalogLookup(
         workspacePath: params.workspacePath,
         inSessionWorkspace: params.inSessionWorkspace,
         legacy: params.legacy,
+        backgroundPrewarm: params.backgroundPrewarm,
         passive,
         bindingKey,
         identity
@@ -57,7 +58,7 @@ export function createAgentModelCatalogLookup(
       if (params.relist && !params.savedOnly) {
         refresh.relist()
       }
-      refresh.hold(operation)
+      refresh.hold(operation, !params.backgroundPrewarm)
       refresh.want(
         usesModelSpecificAcpEfforts(params.agent)
           ? (params.selectedModel ??

@@ -60,6 +60,13 @@ function canvasFor(side: number, outline: number, into?: HTMLCanvasElement) {
   context.imageSmoothingQuality = 'high'
   return { canvas, context }
 }
+function applyOpticalTransform(context: CanvasRenderingContext2D, form: BotForm) {
+  const { opticalScale: scale, opticalOffsetX: ox, opticalOffsetY: oy } = form
+  if (scale === 1 && ox === 0 && oy === 0) return
+  context.translate(0.5, 0.5)
+  context.scale(scale, scale)
+  context.translate(-0.5 + ox, -0.5 + oy)
+}
 /** Draws into `into` when given: a mark redraws the same canvas each frame. */
 export function renderBot(
   form: BotForm,
@@ -70,6 +77,7 @@ export function renderBot(
 ) {
   const { canvas, context } = canvasFor(side, outline, into)
   context.save()
+  applyOpticalTransform(context, form)
   bare(context, form, motion, true)
   context.restore()
   context.resetTransform()
@@ -87,7 +95,10 @@ export function renderBot(
 }
 export function renderLogo(form: BotForm, sign: BotSign | null, side: number, outline = 0) {
   const { canvas, context } = canvasFor(side, outline)
+  context.save()
+  applyOpticalTransform(context, form)
   context.drawImage(form.artwork, 0, 0, 1, 1)
+  context.restore()
   context.resetTransform()
   if (sign) paintSign(context, sign, signBox(form, side, outline), form.light)
   if (outline > 0) layHairline(context, outline, form.light)

@@ -1,7 +1,12 @@
 import React from 'react'
 import { BotMark } from './agent-bot-mark/BotMark'
-import { agentArtwork, agentArtworkKey } from './agent-bot-mark/agent-artwork'
+import { agentArtwork } from './agent-bot-mark/agent-artwork'
 import type { MarkState } from './agent-bot-mark/bots/clawd'
+import {
+  OPTICAL_TARGET_RATIO,
+  getCachedNormalizedIconUrl,
+  normalizeStaticIconUrl
+} from './agent-bot-mark/bots/optical-metrics'
 import { COCO_AGENT_ICON_URLS } from './coco-agent-icon-assets'
 import {
   MONO_AGENT_ICON_KEYS,
@@ -12,16 +17,35 @@ import { useCocoCodexShellStore, type CocoAgentEntry } from './coco-codex-shell-
 
 export type CocoAgentBotState = MarkState
 
-export const AGENT_ICON_OPTICAL_SCALE: Readonly<Record<string, number>> = {
-  gemini: 1.16,
-  antigravity: 1.04,
-  openai: 1,
-  claude: 0.96
-}
+function useNormalizedStaticIconUrl(src: string | undefined): string | undefined {
+  const cached = src ? getCachedNormalizedIconUrl(src) : undefined
+  const [resolved, setResolved] = React.useState<{ src: string; url: string } | null>(null)
 
-export function getAgentIconOpticalScale(iconKey: string): number {
-  const normalized = agentArtworkKey(iconKey)
-  return AGENT_ICON_OPTICAL_SCALE[normalized] ?? 1
+  React.useEffect(() => {
+    if (!src || cached) {
+      return
+    }
+    let cancelled = false
+    void normalizeStaticIconUrl(src).then((url) => {
+      if (!cancelled && url && url !== src) {
+        setResolved({ src, url })
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [src, cached])
+
+  if (!src) {
+    return undefined
+  }
+  if (cached) {
+    return cached
+  }
+  if (resolved && resolved.src === src) {
+    return resolved.url
+  }
+  return src
 }
 
 export function CocoAgentIconById(props: {
@@ -54,11 +78,11 @@ export function CocoAgentIconById(props: {
   const dim = size ?? 15
 
   const artwork = agentArtwork(lower, true)
-  const opticalScale = getAgentIconOpticalScale(artwork ? artwork.key : lower)
-  const iconStyle: React.CSSProperties & { '--coco-icon-optical-scale': string } = {
-    ...(size ? { width: size, height: size } : {}),
-    '--coco-icon-optical-scale': String(opticalScale)
-  }
+  const faviconUrl = artwork ? undefined : COCO_AGENT_ICON_URLS[lower]
+  const normalizedFaviconUrl = useNormalizedStaticIconUrl(faviconUrl)
+  const iconStyle: React.CSSProperties | undefined = size
+    ? { width: size, height: size }
+    : undefined
 
   if (artwork) {
     return (
@@ -81,7 +105,6 @@ export function CocoAgentIconById(props: {
     )
   }
 
-  const faviconUrl = COCO_AGENT_ICON_URLS[lower]
   if (faviconUrl) {
     const isMono = MONO_AGENT_ICON_KEYS.has(lower)
     return (
@@ -93,7 +116,7 @@ export function CocoAgentIconById(props: {
         aria-hidden="true"
       >
         <img
-          src={faviconUrl}
+          src={normalizedFaviconUrl ?? faviconUrl}
           alt=""
           className={
             isMono ? 'coco-v2-agent-icon-img coco-v2-agent-icon-mono' : 'coco-v2-agent-icon-img'
@@ -104,18 +127,19 @@ export function CocoAgentIconById(props: {
     )
   }
 
-  const badgeStyle = size
-    ? {
-        width: size,
-        height: size,
-        fontSize: Math.max(9, Math.round(size * 0.5)),
-        borderRadius: Math.max(4, Math.round(size * 0.25))
-      }
-    : undefined
+  const badgeDim = Math.max(12, Math.round(dim * OPTICAL_TARGET_RATIO))
+  const badgeStyle: React.CSSProperties = {
+    width: badgeDim,
+    height: badgeDim,
+    fontSize: Math.max(8, Math.round(badgeDim * 0.56)),
+    borderRadius: Math.max(3, Math.round(badgeDim * 0.28))
+  }
 
   return (
-    <span className="coco-v2-agent-badge" style={badgeStyle} aria-hidden="true">
-      {resolvedBadgeText || Array.from(resolvedName)[0]?.toUpperCase() || 'A'}
+    <span className="coco-v2-agent-icon" data-agent={lower} style={iconStyle} aria-hidden="true">
+      <span className="coco-v2-agent-badge" style={badgeStyle}>
+        {resolvedBadgeText || Array.from(resolvedName)[0]?.toUpperCase() || 'A'}
+      </span>
     </span>
   )
 }

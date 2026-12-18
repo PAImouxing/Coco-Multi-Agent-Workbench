@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo } from 'react'
 import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
 import { useAppStore } from '@/store/index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { useCocoApiTokensStore } from './coco-api-tokens-client'
+import { parseApiTokenIdFromAgentId, useCocoApiTokensStore } from './coco-api-tokens-client'
+import type { CustomApiTokenSummary } from '../../../../shared/api-tokens/custom-api-tokens'
 import {
   buildCocoComposerDraftKey,
   resolveGeminiComposerAccountRef,
@@ -54,6 +55,24 @@ export function useCocoEffectiveModelAgent(
     [currentAgent, geminiApiToken, isGeminiApiChannel]
   )
   return { apiTokens, isGeminiApiChannel, effectiveAgentForModel }
+}
+
+export function resolveSendApiToken(
+  isApiDirect: boolean,
+  currentAgent: CocoAgentEntry,
+  geminiApiToken: CustomApiTokenSummary | null
+): CustomApiTokenSummary | null {
+  if (!isApiDirect) {
+    return null
+  }
+  if (geminiApiToken) {
+    return geminiApiToken
+  }
+  const tokenId = currentAgent.apiTokenId ?? parseApiTokenIdFromAgentId(currentAgent.id)
+  if (!tokenId) {
+    return null
+  }
+  return useCocoApiTokensStore.getState().tokens.find((item) => item.id === tokenId) ?? null
 }
 
 export function triggerCrossReviewBaseline(params: {
@@ -132,7 +151,6 @@ export function useCocoComposerGeminiState(params: {
     activeSession = null,
     worktreeId,
     sessionId = null,
-    embeddedBridge,
     geminiErrorText
   } = params
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
@@ -178,17 +196,17 @@ export function useCocoComposerGeminiState(params: {
     geminiAccountRef
   })
   const isApiAgent = currentAgent.kind === 'api' || (isGeminiAgent && geminiChannel === 'api')
-  const geminiCliErrorText =
-    isGeminiAgent && geminiChannel === 'cli'
-      ? embeddedBridge?.sendBlockedReason || geminiErrorText || null
-      : null
+  const resolvedGeminiErrorText =
+    isGeminiAgent && geminiChannel === 'api' ? geminiErrorText || null : null
 
   const handleSwitchGeminiToApi = useCallback(() => {
-    if (geminiChannel === 'api' && !activeGeminiApiToken) {
-      openAddAgentModal('api')
+    if (geminiChannel !== 'api') {
+      setGeminiChannel('api')
       return
     }
-    setGeminiChannel('api')
+    if (!activeGeminiApiToken) {
+      openAddAgentModal('api')
+    }
   }, [activeGeminiApiToken, geminiChannel, openAddAgentModal, setGeminiChannel])
 
   const handleSwitchGeminiToAntigravity = useCallback(() => {
@@ -205,7 +223,8 @@ export function useCocoComposerGeminiState(params: {
     geminiAccountRef,
     draftKey,
     isApiAgent,
-    geminiCliErrorText,
+    geminiErrorText: resolvedGeminiErrorText,
+    geminiCliErrorText: resolvedGeminiErrorText,
     handleSwitchGeminiToApi,
     handleSwitchGeminiToAntigravity
   }

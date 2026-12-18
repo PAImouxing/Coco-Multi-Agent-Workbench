@@ -8118,6 +8118,34 @@
   gap: 10px 14px;
 }
 
+.coco-gemini-readonly-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.coco-gemini-legacy-draft {
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px dashed #d4d4d8;
+  background: #fafafa;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #3f3f46;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.coco-gemini-legacy-draft-label {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #71717a;
+}
+
 .coco-gemini-readonly-text {
   display: inline-flex;
   align-items: center;

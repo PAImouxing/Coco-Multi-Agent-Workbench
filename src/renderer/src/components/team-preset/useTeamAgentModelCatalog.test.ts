@@ -37,9 +37,11 @@ vi.mock('@/runtime/provider-accounts/sign-in/agy-login-revision-store', () => ({
 }))
 
 import {
+  getCachedAgentModelCatalog,
   getCachedAgentModelUnavailable,
   invalidateAgentModelCatalogForAgent,
   isUnsupportedRelistError,
+  prewarmVisibleAgentCatalogs,
   resetAgentModelCatalogCacheForTests,
   useTeamAgentModelCatalog
 } from './useTeamAgentModelCatalog'
@@ -595,5 +597,107 @@ describe('useTeamAgentModelCatalog contract & discovery invariants', () => {
     })
     expect(result.current.discoveredByAgent.antigravity).toBeUndefined()
     expect(result.current.catalogByAgent.antigravity).toBeUndefined()
+  })
+
+  it('keeps cached models visible without reverting to detecting text while refreshing in background', () => {
+    const baseAgent = {
+      id: 'codex',
+      name: 'Codex',
+      kind: 'cli' as const,
+      iconKind: 'codex' as const,
+      badgeText: 'CLI',
+      commandOrUrl: 'codex',
+      description: '',
+      builtIn: true,
+      defaultModel: '__cli_default__'
+    }
+
+    const { rerender } = render(
+      createElement(CocoComposerModelMenu, {
+        menuRef: { current: null },
+        style: {},
+        currentAgent: baseAgent,
+        currentModelId: 'gpt-5.4',
+        modelOptions: [{ id: 'gpt-5.4', label: 'GPT-5.4' }],
+        loadingModels: true,
+        isStructuredAgent: true,
+        catalogUnavailable: null,
+        onRefreshModels: vi.fn(),
+        onSelectModel: vi.fn(),
+        onClose: vi.fn()
+      })
+    )
+    expect(screen.queryByText(/检测中/)).toBeNull()
+    expect(screen.getByText('GPT-5.4')).toBeTruthy()
+
+    rerender(
+      createElement(CocoComposerModelMenu, {
+        menuRef: { current: null },
+        style: {},
+        currentAgent: baseAgent,
+        currentModelId: '__cli_default__',
+        modelOptions: [],
+        loadingModels: true,
+        isStructuredAgent: true,
+        catalogUnavailable: null,
+        onRefreshModels: vi.fn(),
+        onSelectModel: vi.fn(),
+        onClose: vi.fn()
+      })
+    )
+    expect(screen.getByText(/检测中/)).toBeTruthy()
+  })
+
+  it('prewarms detected agents with bounded concurrency and rejects stale responses after account invalidation', async () => {
+    let resolveSlowCodex: ((val: AgentSessionModelCatalogResult) => void) | null = null
+    const seenCalls: Record<string, unknown>[] = []
+    callStructuredAgentSessionMock.mockImplementation(
+      (_target: unknown, _method: string, params: Record<string, unknown>) => {
+        ModelCatalogParams.parse(params)
+        seenCalls.push(params)
+        if (params.agent === 'codex') {
+          return new Promise<AgentSessionModelCatalogResult>((resolve) => {
+            resolveSlowCodex = resolve
+          })
+        }
+        return Promise.resolve({
+          origin: 'probe',
+          fetchedAt: Date.now(),
+          models: [
+            {
+              id: `${String(params.agent)}-m1`,
+              label: `${String(params.agent)} M1`,
+              isDefault: true,
+              efforts: []
+            }
+          ]
+        })
+      }
+    )
+
+    const prewarmPromise = prewarmVisibleAgentCatalogs(['codex', 'claude'])
+    await waitFor(() => {
+      expect(resolveSlowCodex).not.toBeNull()
+      expect(getCachedAgentModelCatalog('claude')?.models.map((m) => m.id)).toEqual(['claude-m1'])
+    })
+
+    // P1 guard: renderer auto-prewarm must ONLY hydrate saved caches (savedOnly: true), never bypass main-process prewarm guards with waitForListing: true.
+    expect(seenCalls.length).toBeGreaterThanOrEqual(2)
+    for (const callParams of seenCalls) {
+      expect(callParams.savedOnly).toBe(true)
+      expect(callParams.waitForListing).toBeUndefined()
+    }
+
+    // Invalidate codex mid-flight (account switch); late response must not pollute cache.
+    invalidateAgentModelCatalogForAgent('codex')
+    await act(async () => {
+      resolveSlowCodex?.({
+        origin: 'probe',
+        fetchedAt: Date.now(),
+        models: [{ id: 'stale-codex-model', label: 'Stale Codex', isDefault: true, efforts: [] }]
+      })
+      await prewarmPromise
+    })
+    expect(getCachedAgentModelCatalog('codex')).toBeUndefined()
   })
 })

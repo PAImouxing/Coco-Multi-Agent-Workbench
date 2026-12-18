@@ -11,7 +11,8 @@ import {
 import {
   CALLER_IDENTITY_ENV,
   ORCA_AGENT_SESSION_ID_ENV,
-  ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
+  ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
+  ORCA_AGENT_SESSION_TOOL_TOKEN_ENV
 } from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
@@ -137,12 +138,20 @@ function applyThisAppCli(env: Record<string, string>): Record<string, string> {
  *  Orca's CLI refuses to guess a caller rather than name another chat. */
 export function withoutCallerIdentity(
   env: Readonly<Record<string, string>>,
-  envToDelete: readonly string[]
+  envToDelete: readonly string[],
+  platform: NodeJS.Platform = process.platform
 ): { env: Record<string, string>; envToDelete: string[] } {
+  const stripped = [
+    ...CALLER_IDENTITY_ENV,
+    ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
+    ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
+  ]
+  const isWin32 = platform === 'win32'
+  const strippedSet = new Set(isWin32 ? stripped.map((k) => k.toLowerCase()) : stripped)
   const kept = Object.fromEntries(
-    Object.entries(env).filter(([key]) => !CALLER_IDENTITY_ENV.includes(key))
+    Object.entries(env).filter(([key]) => !strippedSet.has(isWin32 ? key.toLowerCase() : key))
   )
-  return { env: kept, envToDelete: [...new Set([...envToDelete, ...CALLER_IDENTITY_ENV])] }
+  return { env: kept, envToDelete: [...new Set([...envToDelete, ...stripped])] }
 }
 
 /** A chat's seal with no caller, for a shared tool process that a non-chat spawn may start: it keeps

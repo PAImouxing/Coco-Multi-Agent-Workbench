@@ -8,7 +8,7 @@ export function normalizeCocoGeminiChannel(raw: unknown): CocoGeminiChannel {
   if (raw === 'cli' || raw === 'api' || raw === 'desktop-bridge') {
     return raw
   }
-  return 'cli'
+  return 'api'
 }
 
 const OFFICIAL_GEMINI_HOST = 'generativelanguage.googleapis.com'
@@ -103,6 +103,10 @@ export function resolveGeminiSessionApiToken(params: {
   const { activeSession, apiTokens, messageCount = 0 } = params
   const hasHistory = sessionHasHistory(activeSession, messageCount)
   if (activeSession && activeSession.agentId === 'gemini') {
+    // Why: sessions explicitly bound to a non-API channel (even with 0 messages) must never resolve an API token.
+    if (activeSession.geminiChannel && activeSession.geminiChannel !== 'api') {
+      return null
+    }
     const boundTokenId = parseGeminiApiAccountTokenId(activeSession.geminiAccountRef)
     if (hasHistory) {
       if (activeSession.geminiChannel !== 'api' || !boundTokenId) {
@@ -131,6 +135,7 @@ export function resolveGeminiSessionApiToken(params: {
 }
 
 export type GeminiSessionIsolationReason =
+  | 'cli-channel-removed'
   | 'legacy-unknown-channel'
   | 'channel-mismatch'
   | 'account-mismatch-or-unavailable'
@@ -156,6 +161,31 @@ export function resolveGeminiSessionIsolation(params: {
     return null
   }
 
+  if (activeChannel === 'cli') {
+    return {
+      readonly: true,
+      reason: 'cli-channel-removed',
+      activeChannel: 'cli',
+      ...(activeSession?.geminiChannel ? { sessionChannel: activeSession.geminiChannel } : {})
+    }
+  }
+
+  const hasHistory = sessionHasHistory(activeSession, messageCount)
+
+  // Why: any session explicitly bound to a legacy/removed channel stays strictly readonly regardless of message count.
+  if (
+    activeSession &&
+    activeSession.agentId === 'gemini' &&
+    activeSession.geminiChannel === 'cli'
+  ) {
+    return {
+      readonly: true,
+      reason: 'cli-channel-removed',
+      activeChannel,
+      sessionChannel: 'cli'
+    }
+  }
+
   if (activeChannel === 'desktop-bridge') {
     return {
       readonly: true,
@@ -165,7 +195,19 @@ export function resolveGeminiSessionIsolation(params: {
     }
   }
 
-  const hasHistory = sessionHasHistory(activeSession, messageCount)
+  if (
+    activeSession &&
+    activeSession.agentId === 'gemini' &&
+    activeSession.geminiChannel &&
+    activeSession.geminiChannel !== activeChannel
+  ) {
+    return {
+      readonly: true,
+      reason: 'channel-mismatch',
+      activeChannel,
+      sessionChannel: activeSession.geminiChannel
+    }
+  }
 
   if (activeSession && activeSession.agentId === 'gemini' && hasHistory) {
     if (!activeSession.geminiChannel) {
@@ -233,7 +275,7 @@ export function resolveGeminiRecordMessageMeta(params: {
   if (params.agentId !== 'gemini') {
     return { blocked: false, isGeminiApi: false, geminiApiToken: null }
   }
-  if (params.geminiChannel === 'desktop-bridge') {
+  if (params.geminiChannel === 'cli' || params.geminiChannel === 'desktop-bridge') {
     return { blocked: true }
   }
   if (
@@ -247,28 +289,19 @@ export function resolveGeminiRecordMessageMeta(params: {
   ) {
     return { blocked: true }
   }
-  const geminiApiToken =
-    params.geminiChannel === 'api'
-      ? resolveGeminiSessionApiToken({
-          activeSession: params.activeSession,
-          apiTokens: params.apiTokens,
-          messageCount: params.existingHistoryCount
-        })
-      : null
-  if (params.geminiChannel === 'api' && !geminiApiToken) {
+  const geminiApiToken = resolveGeminiSessionApiToken({
+    activeSession: params.activeSession,
+    apiTokens: params.apiTokens,
+    messageCount: params.existingHistoryCount
+  })
+  if (!geminiApiToken) {
     return { blocked: true }
   }
-  const geminiAccountRef =
-    params.geminiChannel === 'api'
-      ? geminiApiToken
-        ? `api:${geminiApiToken.id}`
-        : undefined
-      : 'cli:local'
   return {
     blocked: false,
-    isGeminiApi: params.geminiChannel === 'api',
-    geminiChannel: params.geminiChannel,
-    geminiAccountRef,
+    isGeminiApi: true,
+    geminiChannel: 'api',
+    geminiAccountRef: `api:${geminiApiToken.id}`,
     geminiApiToken
   }
 }

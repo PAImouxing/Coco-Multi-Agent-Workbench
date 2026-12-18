@@ -215,8 +215,7 @@ export function CocoCodexComposer(props: {
         {gemini.isGeminiAgent ? (
           <CocoGeminiSlowAndErrorBar
             channel={gemini.geminiChannel}
-            isWorking={gemini.geminiChannel === 'cli' && Boolean(embeddedBridge?.isWorking)}
-            errorText={gemini.geminiCliErrorText}
+            errorText={gemini.geminiErrorText}
             hasGeminiApiToken={Boolean(gemini.activeGeminiApiToken)}
             onSwitchToApi={gemini.handleSwitchGeminiToApi}
             onSwitchToAntigravity={gemini.handleSwitchGeminiToAntigravity}

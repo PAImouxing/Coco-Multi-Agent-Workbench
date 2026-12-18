@@ -55,8 +55,12 @@ export function tryDispatchGeminiChannelPrompt(params: {
   }
   const shellState = useCocoCodexShellStore.getState()
   const geminiChannel = shellState.geminiChannel
+  if (geminiChannel === 'cli') {
+    toast.info('Gemini CLI 通道已下线，请显式切换为官方 API 直连或改用 Antigravity 后新建对话')
+    return true
+  }
   if (geminiChannel === 'desktop-bridge') {
-    toast.info('实验性桌面端桥接第一波暂不开放发送')
+    toast.info('Gemini 桌面端桥接将在第二波专题（Wave 2B）解锁，当前暂不开放发送')
     return true
   }
   if (geminiChannel === 'api') {
@@ -71,9 +75,11 @@ export function tryDispatchGeminiChannelPrompt(params: {
     })
     if (isolation) {
       toast.info(
-        isolation.reason === 'account-mismatch-or-unavailable'
-          ? '该会话绑定的官方 API 令牌已失效或变化，已保持只读，请新建会话'
-          : '当前会话处于跨通道或旧记录只读隔离态，请新建独立会话后再发送'
+        isolation.reason === 'cli-channel-removed'
+          ? '此会话来自已下线的 Gemini CLI 通道，已保持只读以防误扣费，请确认后新建官方 API 对话'
+          : isolation.reason === 'account-mismatch-or-unavailable'
+            ? '该会话绑定的官方 API 令牌已失效或变化，已保持只读，请新建会话'
+            : '当前会话处于跨通道或旧记录只读隔离态，请新建独立会话后再发送'
       )
       return true
     }
@@ -109,8 +115,12 @@ export function checkGeminiPreSendGuard(params: {
     return { blocked: false, geminiApiToken: null, isGeminiApi: false }
   }
   const activeGeminiChannel = preSendShell.geminiChannel
+  if (activeGeminiChannel === 'cli') {
+    toast.info('Gemini CLI 通道已下线，请显式切换为官方 API 直连或改用 Antigravity 后新建对话')
+    return { blocked: true }
+  }
   if (activeGeminiChannel === 'desktop-bridge') {
-    toast.info('实验性桌面端桥接第一波仅开放界面、风险确认与只读检测，发送将于第二波解锁')
+    toast.info('Gemini 桌面端桥接将在第二波专题（Wave 2B）解锁，当前暂不开放发送')
     return { blocked: true }
   }
   const preSendSession =
@@ -128,21 +138,20 @@ export function checkGeminiPreSendGuard(params: {
   })
   if (isolation) {
     toast.info(
-      isolation.reason === 'account-mismatch-or-unavailable'
-        ? '该会话绑定的官方 API 令牌已失效或变化，已保持只读以防跨账号混发，请新建会话'
-        : '当前会话处于跨通道或旧记录只读隔离态，请新建独立会话后再发送'
+      isolation.reason === 'cli-channel-removed'
+        ? '此会话来自已下线的 Gemini CLI 通道，已保持只读以防误扣费，请确认后新建官方 API 对话'
+        : isolation.reason === 'account-mismatch-or-unavailable'
+          ? '该会话绑定的官方 API 令牌已失效或变化，已保持只读以防跨账号混发，请新建会话'
+          : '当前会话处于跨通道或旧记录只读隔离态，请新建独立会话后再发送'
     )
     return { blocked: true }
   }
-  const geminiApiToken =
-    activeGeminiChannel === 'api'
-      ? resolveGeminiSessionApiToken({
-          activeSession: preSendSession,
-          apiTokens,
-          messageCount
-        })
-      : null
-  if (activeGeminiChannel === 'api' && !geminiApiToken) {
+  const geminiApiToken = resolveGeminiSessionApiToken({
+    activeSession: preSendSession,
+    apiTokens,
+    messageCount
+  })
+  if (!geminiApiToken) {
     toast.info('尚未配置 Google Gemini 官方 API 令牌，请先完成配置（不会静默回退到第三方或命令行）')
     preSendShell.openAddAgentModal('api')
     return { blocked: true }
@@ -150,6 +159,6 @@ export function checkGeminiPreSendGuard(params: {
   return {
     blocked: false,
     geminiApiToken,
-    isGeminiApi: activeGeminiChannel === 'api'
+    isGeminiApi: true
   }
 }

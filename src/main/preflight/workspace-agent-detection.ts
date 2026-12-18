@@ -43,7 +43,7 @@ import {
   type InstalledAgentDetectionOptions
 } from './installed-agent-detection'
 import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
-import { notifyAgentsRefreshedOnHost } from './agents-refreshed-on-host'
+import { notifyAgentsRefreshedOnHost, recordDetectedLocalAgents } from './agents-refreshed-on-host'
 
 export type AgentDetectionHost =
   | { kind: 'local'; context?: PreflightRuntimeContext }
@@ -182,7 +182,11 @@ export async function detectAgentsOnHost(
   if (host.kind === 'ssh') {
     throw new SshHostNotServedError(host.connectionId)
   }
-  return detectInstalledAgentsWithShellPathHydration(host.context, options)
+  const detected = await detectInstalledAgentsWithShellPathHydration(host.context, options)
+  if (!getPreflightWslTarget(host.context) && !options?.onlyTuiAgent) {
+    recordDetectedLocalAgents(detected)
+  }
+  return detected
 }
 
 /** Background detection in a WSL runtime refuses a stopped distro (E9); a user act for it passes. */
@@ -209,6 +213,9 @@ export async function refreshAgentsOnHost(
         : refreshShellPathAndDetectAgents(host.context)
     const result = wsl ? await detect() : await captureHostShellEnvironment(detect)
     notifyAgentsRefreshedOnHost(userInitiated && !wsl)
+    if (!wsl && !options?.onlyTuiAgent) {
+      recordDetectedLocalAgents(result.agents)
+    }
     return result
   }
   return wsl ? refresh() : refreshAtRestCommandContext(refresh)

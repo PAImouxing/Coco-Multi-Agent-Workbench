@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { CustomApiTokenSummary } from '../../../../shared/api-tokens/custom-api-tokens'
 import {
   COCO_GEMINI_CHANNELS,
-  GEMINI_CLI_SLOW_RESPONSE_MS,
   GEMINI_DESKTOP_RISK_CONSENT_VERSION,
+  LEGACY_GEMINI_CLI_META,
   buildCocoComposerDraftKey,
-  diagnoseGeminiCliErrorText,
+  buildLegacyGeminiCliDraftKey,
   findActiveGeminiApiToken,
   getGeminiChannelMeta,
   isOfficialGoogleGeminiToken,
@@ -15,10 +15,12 @@ import {
   resolveGeminiRecordMessageMeta,
   resolveGeminiSessionApiToken,
   resolveGeminiSessionIsolation,
+  resolveLegacyGeminiDraft,
   sanitizeGeminiDesktopBridgeConsent
 } from './coco-gemini-channels'
+import { resolveInitialShellSliceFromPersisted } from './coco-codex-shell-persistence'
 import { checkGeminiPreSendGuard, tryDispatchGeminiChannelPrompt } from './use-coco-composer-gemini'
-import { useSessionDrafts } from './coco-composer-session'
+import { rehydrateSessionDraftsFromStorage, useSessionDrafts } from './coco-composer-session'
 import {
   CocoGeminiChannelReadonlyBar,
   CocoGeminiChannelSwitcher,
@@ -48,18 +50,29 @@ function buildToken(overrides: Partial<CustomApiTokenSummary> = {}): CustomApiTo
   }
 }
 
-describe('coco-gemini-channels 三通道隔离模型与诊断纯函数', () => {
-  it('规范化通道与风险同意持久化默认值符合干净 Windows 兜底', () => {
-    expect(COCO_GEMINI_CHANNELS.map((item) => item.id)).toEqual(['cli', 'api', 'desktop-bridge'])
-    expect(GEMINI_CLI_SLOW_RESPONSE_MS).toBe(3000)
+describe('coco-gemini-channels Wave 2A 通道重构、老配置只读迁移与隔离模型', () => {
+  it('干净 Windows 默认落入官方 API，可选列表彻底移除 CLI，但保留旧 cli/desktop-bridge 枚举识别', () => {
+    expect(COCO_GEMINI_CHANNELS.map((item) => item.id)).toEqual(['api', 'desktop-bridge'])
 
-    expect(normalizeCocoGeminiChannel('cli')).toBe('cli')
+    expect(normalizeCocoGeminiChannel(undefined)).toBe('api')
+    expect(normalizeCocoGeminiChannel(null)).toBe('api')
+    expect(normalizeCocoGeminiChannel('unknown')).toBe('api')
     expect(normalizeCocoGeminiChannel('api')).toBe('api')
+    // 老配置显式保留 cli 与 desktop-bridge，绝不静默改成付费 api
+    expect(normalizeCocoGeminiChannel('cli')).toBe('cli')
     expect(normalizeCocoGeminiChannel('desktop-bridge')).toBe('desktop-bridge')
-    expect(normalizeCocoGeminiChannel('unknown')).toBe('cli')
-    expect(normalizeCocoGeminiChannel(null)).toBe('cli')
 
     expect(getGeminiChannelMeta('api').shortLabel).toBe('官方 API 直连')
+    expect(getGeminiChannelMeta('cli')).toEqual(LEGACY_GEMINI_CLI_META)
+
+    // 持久化初始化：干净 Windows -> api；老配置 cli -> 保持 cli 进入只读迁移引导
+    expect(resolveInitialShellSliceFromPersisted({}).geminiChannel).toBe('api')
+    expect(resolveInitialShellSliceFromPersisted({ geminiChannel: 'cli' }).geminiChannel).toBe(
+      'cli'
+    )
+    expect(
+      resolveInitialShellSliceFromPersisted({ geminiChannel: 'desktop-bridge' }).geminiChannel
+    ).toBe('desktop-bridge')
 
     expect(sanitizeGeminiDesktopBridgeConsent(null)).toEqual({
       accepted: false,
@@ -133,22 +146,50 @@ describe('coco-gemini-channels 三通道隔离模型与诊断纯函数', () => {
     expect(
       findActiveGeminiApiToken([openaiToken, compatGemini, googleProxy, googleOfficial])?.id
     ).toBe('tok-google')
-    // 原测试误把第三方兼容接口兜底当预期；按 P0-1 需求官方通道绝不静默转发第三方
     expect(findActiveGeminiApiToken([openaiToken, compatGemini, googleProxy])).toBeNull()
   })
 
-  it('三通道会话隔离不变量：旧无来源只读、跨通道阻断、第一波桌面端始终锁定、同通道与空白新会话放行', () => {
+  it('会话隔离不变量：已下线 CLI 配置/历史只读、无来源只读、Wave 2B 桌面端锁定、官方 API 正常放行', () => {
     // 非 gemini 代理不触发隔离
     expect(
       resolveGeminiSessionIsolation({
         currentAgentId: 'codex',
-        activeChannel: 'desktop-bridge',
+        activeChannel: 'cli',
         activeSession: { id: 's-codex', agentId: 'codex' },
         messageCount: 3
       })
     ).toBeNull()
 
-    // 第一波桌面端桥接无论是否已有会话，均始终只读锁定
+    // 老配置停留在已下线 cli 通道时，即便空白会话也强制进入只读迁移引导（绝不静默切付费 API）
+    expect(
+      resolveGeminiSessionIsolation({
+        currentAgentId: 'gemini',
+        activeChannel: 'cli',
+        activeSession: null,
+        messageCount: 0
+      })
+    ).toEqual({
+      readonly: true,
+      reason: 'cli-channel-removed',
+      activeChannel: 'cli'
+    })
+
+    // 当前在 api 通道但打开旧 CLI 历史会话，强制标为 cli-channel-removed 只读保留
+    expect(
+      resolveGeminiSessionIsolation({
+        currentAgentId: 'gemini',
+        activeChannel: 'api',
+        activeSession: { id: 's-cli', agentId: 'gemini', geminiChannel: 'cli' },
+        messageCount: 2
+      })
+    ).toEqual({
+      readonly: true,
+      reason: 'cli-channel-removed',
+      activeChannel: 'api',
+      sessionChannel: 'cli'
+    })
+
+    // 桌面端桥接在 Wave 2B 前始终只读锁定
     expect(
       resolveGeminiSessionIsolation({
         currentAgentId: 'gemini',
@@ -166,29 +207,14 @@ describe('coco-gemini-channels 三通道隔离模型与诊断纯函数', () => {
     expect(
       resolveGeminiSessionIsolation({
         currentAgentId: 'gemini',
-        activeChannel: 'cli',
+        activeChannel: 'api',
         activeSession: { id: 's-legacy', agentId: 'gemini', nativeTabId: 'tab-1' },
         messageCount: 0
       })
     ).toEqual({
       readonly: true,
       reason: 'legacy-unknown-channel',
-      activeChannel: 'cli'
-    })
-
-    // 跨通道历史严格阻断
-    expect(
-      resolveGeminiSessionIsolation({
-        currentAgentId: 'gemini',
-        activeChannel: 'api',
-        activeSession: { id: 's-cli', agentId: 'gemini', geminiChannel: 'cli' },
-        messageCount: 2
-      })
-    ).toEqual({
-      readonly: true,
-      reason: 'channel-mismatch',
-      activeChannel: 'api',
-      sessionChannel: 'cli'
+      activeChannel: 'api'
     })
 
     // 同通道且绑定有效官方令牌的历史允许继续发送
@@ -207,7 +233,7 @@ describe('coco-gemini-channels 三通道隔离模型与诊断纯函数', () => {
       })
     ).toBeNull()
 
-    // 已有历史但缺少账号绑定、原令牌被删/禁用时进入只读态，禁止跨账号发送
+    // 已有历史但缺少账号绑定、原令牌被删/禁用时进入只读态
     expect(
       resolveGeminiSessionIsolation({
         currentAgentId: 'gemini',
@@ -223,11 +249,11 @@ describe('coco-gemini-channels 三通道隔离模型与诊断纯函数', () => {
       sessionChannel: 'api'
     })
 
-    // 空白新会话允许发送
+    // 官方 API 空白新会话默认开放输入框，不锁定
     expect(
       resolveGeminiSessionIsolation({
         currentAgentId: 'gemini',
-        activeChannel: 'cli',
+        activeChannel: 'api',
         activeSession: { id: 's-empty', agentId: 'gemini' },
         messageCount: 0
       })
@@ -251,7 +277,6 @@ describe('coco-gemini-channels 三通道隔离模型与诊断纯函数', () => {
     const sessionA = store.getState().recordUserMessage('first message on A')
     expect(sessionA?.geminiAccountRef).toBe('api:tok-A')
 
-    // 新增更新时间更晚的同官方地址令牌 B
     useCocoApiTokensStore.getState().setTokens([tokenA, tokenB])
     expect(
       resolveGeminiSessionApiToken({
@@ -283,7 +308,7 @@ describe('coco-gemini-channels 三通道隔离模型与诊断纯函数', () => {
       expect(guardBeforeDelete.geminiApiToken?.id).toBe('tok-A')
     }
 
-    // 禁用或删除原令牌 A（仅剩更新的令牌 B），原会话立刻变只读并全链路拒发
+    // 禁用或删除原令牌 A，原会话立刻变只读并全链路拒发
     useCocoApiTokensStore.getState().setTokens([{ ...tokenA, enabled: false }, tokenB])
     expect(
       resolveGeminiSessionApiToken({
@@ -292,20 +317,6 @@ describe('coco-gemini-channels 三通道隔离模型与诊断纯函数', () => {
         messageCount: 1
       })
     ).toBeNull()
-    expect(
-      resolveGeminiSessionIsolation({
-        currentAgentId: 'gemini',
-        activeChannel: 'api',
-        activeSession: sessionA!,
-        messageCount: 1,
-        apiTokens: [tokenB]
-      })
-    ).toEqual({
-      readonly: true,
-      reason: 'account-mismatch-or-unavailable',
-      activeChannel: 'api',
-      sessionChannel: 'api'
-    })
     expect(checkGeminiPreSendGuard({ agentId: 'gemini', sessionId: sessionA!.id })).toEqual({
       blocked: true
     })
@@ -317,7 +328,7 @@ describe('coco-gemini-channels 三通道隔离模型与诊断纯函数', () => {
           name: 'Gemini',
           kind: 'cli',
           iconKind: 'gemini',
-          badgeText: 'CLI',
+          badgeText: 'API',
           commandOrUrl: 'gemini',
           description: '',
           builtIn: true,
@@ -338,7 +349,6 @@ describe('coco-gemini-channels 三通道隔离模型与诊断纯函数', () => {
           sessionChannel: 'api'
         }}
         onCreateNewSession={vi.fn()}
-        onSwitchToCli={vi.fn()}
         onSwitchToApi={vi.fn()}
         onOpenRiskModal={vi.fn()}
         onOpenApiTokenSettings={vi.fn()}
@@ -347,19 +357,12 @@ describe('coco-gemini-channels 三通道隔离模型与诊断纯函数', () => {
     expect(screen.getByTestId('gemini-readonly-bar').textContent).toContain('跨账号')
   })
 
-  it('P1-6：Gemini 草稿存储键纳入通道与账号引用，切通道开启独立空白草稿并保留原通道草稿', () => {
-    // 非 gemini 保持原有 3 元组向后兼容
+  it('P1-6：旧 CLI 草稿键与 API 草稿键严格隔离，buildLegacyGeminiCliDraftKey 可精确读取旧草稿只读保留', () => {
     expect(
       buildCocoComposerDraftKey({ worktreeId: 'wt-1', sessionId: null, agentId: 'codex' })
     ).toBe(JSON.stringify(['wt-1', null, 'codex']))
 
-    const cliKey = buildCocoComposerDraftKey({
-      worktreeId: 'wt-1',
-      sessionId: null,
-      agentId: 'gemini',
-      geminiChannel: 'cli',
-      geminiAccountRef: 'cli:local'
-    })
+    const cliKey = buildLegacyGeminiCliDraftKey({ worktreeId: 'wt-1', sessionId: null })
     const apiKeyA = buildCocoComposerDraftKey({
       worktreeId: 'wt-1',
       sessionId: null,
@@ -379,38 +382,10 @@ describe('coco-gemini-channels 三通道隔离模型与诊断纯函数', () => {
     expect(apiKeyA).not.toBe(apiKeyB)
 
     useSessionDrafts.setState({
-      [cliKey]: { text: '准备发给本地 CLI 的敏感指令', files: [] }
+      [cliKey]: { text: '旧版 Gemini CLI 未发草稿', files: [] }
     })
-    // 切换到官方 API 空白页后，读取到的草稿必须为空，不会串出 CLI 草稿
     expect(useSessionDrafts.getState()[apiKeyA]?.text ?? '').toBe('')
-    // 切回 CLI 通道后，原草稿完整保留
-    expect(useSessionDrafts.getState()[cliKey]?.text).toBe('准备发给本地 CLI 的敏感指令')
-  })
-
-  it('diagnoseGeminiCliErrorText 分类识别并完整透传原始报错原因', () => {
-    expect(diagnoseGeminiCliErrorText('')).toBeNull()
-    expect(diagnoseGeminiCliErrorText(null)).toBeNull()
-
-    const regionErr = diagnoseGeminiCliErrorText(
-      '403 PERMISSION_DENIED: Code Assist is not available in your region'
-    )
-    expect(regionErr?.summary).toContain('账号或地区受限')
-    expect(regionErr?.summary).toContain('403 PERMISSION_DENIED')
-    expect(regionErr?.suggestApiSwitch).toBe(true)
-    expect(regionErr?.suggestAntigravitySwitch).toBe(true)
-
-    const authErr = diagnoseGeminiCliErrorText('401 Unauthorized: API key not valid')
-    expect(authErr?.summary).toContain('鉴权失败或缺少密钥')
-    expect(authErr?.summary).toContain('API key not valid')
-
-    const netErr = diagnoseGeminiCliErrorText('fetch failed: connect ECONNREFUSED 127.0.0.1:7890')
-    expect(netErr?.summary).toContain('网络或代理连接失败')
-    expect(netErr?.summary).toContain('ECONNREFUSED 127.0.0.1:7890')
-
-    const otherErr = diagnoseGeminiCliErrorText('Unexpected exit code 137')
-    expect(otherErr?.summary).toContain('Unexpected exit code 137')
-    expect(otherErr?.suggestApiSwitch).toBe(true)
-    expect(otherErr?.suggestAntigravitySwitch).toBe(true)
+    expect(useSessionDrafts.getState()[cliKey]?.text).toBe('旧版 Gemini CLI 未发草稿')
   })
 })
 
@@ -472,55 +447,18 @@ describe('CocoGeminiDesktopRiskModal 强风险确认弹窗', () => {
   })
 })
 
-describe('CocoGeminiSlowAndErrorBar 3 秒慢响应提示与真实报错直显', () => {
-  it('2999ms 不显示慢响应提示，3000ms 显示且不中断请求，并提供双切换回调', () => {
-    vi.useFakeTimers()
+describe('CocoGeminiSlowAndErrorBar 官方 API 引导与真实报错直显', () => {
+  it('直显真实报错文本且不丢失原始原因，并支持一键切 Antigravity 与了解桌面端桥接', () => {
     const onSwitchToApi = vi.fn()
     const onSwitchToAntigravity = vi.fn()
     const onOpenDesktopRiskModal = vi.fn()
+    const rawError = '403 PERMISSION_DENIED: API key not valid for requested model'
 
     render(
       <CocoGeminiSlowAndErrorBar
-        channel="cli"
-        isWorking={true}
-        errorText={null}
-        hasGeminiApiToken={false}
-        onSwitchToApi={onSwitchToApi}
-        onSwitchToAntigravity={onSwitchToAntigravity}
-        onOpenDesktopRiskModal={onOpenDesktopRiskModal}
-      />
-    )
-
-    act(() => {
-      vi.advanceTimersByTime(2999)
-    })
-    expect(screen.queryByTestId('gemini-slow-notice')).toBeNull()
-
-    act(() => {
-      vi.advanceTimersByTime(1)
-    })
-    const slowBar = screen.getByTestId('gemini-slow-notice')
-    expect(slowBar.textContent).toContain('3 秒')
-    expect(slowBar.textContent).toContain('不会自动中断')
-
-    fireEvent.click(screen.getByText('切到官方 API'))
-    fireEvent.click(screen.getByText('切到 Antigravity'))
-    expect(onSwitchToApi).toHaveBeenCalledTimes(1)
-    expect(onSwitchToAntigravity).toHaveBeenCalledTimes(1)
-  })
-
-  it('直显真实报错文本且不丢失原始原因，并支持一键切换与了解桌面端桥接', () => {
-    const onSwitchToApi = vi.fn()
-    const onSwitchToAntigravity = vi.fn()
-    const onOpenDesktopRiskModal = vi.fn()
-    const rawError = '403 PERMISSION_DENIED: region unsupported for personal account'
-
-    render(
-      <CocoGeminiSlowAndErrorBar
-        channel="cli"
-        isWorking={false}
+        channel="api"
         errorText={rawError}
-        hasGeminiApiToken={false}
+        hasGeminiApiToken={true}
         onSwitchToApi={onSwitchToApi}
         onSwitchToAntigravity={onSwitchToAntigravity}
         onOpenDesktopRiskModal={onOpenDesktopRiskModal}
@@ -530,7 +468,7 @@ describe('CocoGeminiSlowAndErrorBar 3 秒慢响应提示与真实报错直显', 
     const errorBar = screen.getByTestId('gemini-error-notice')
     expect(errorBar.textContent).toContain(rawError)
 
-    fireEvent.click(screen.getByText('切到官方 API'))
+    fireEvent.click(screen.getByText('检查 API 配置'))
     fireEvent.click(screen.getByText('切到 Antigravity'))
     fireEvent.click(screen.getByText('了解桌面端桥接'))
 
@@ -539,37 +477,42 @@ describe('CocoGeminiSlowAndErrorBar 3 秒慢响应提示与真实报错直显', 
     expect(onOpenDesktopRiskModal).toHaveBeenCalledTimes(1)
   })
 
-  it('官方 API 通道未配置令牌时展示极简配置提示', () => {
+  it('官方 API 通道未配置令牌时展示极简配置提示与 Antigravity / 桌面端规划入口（绝不锁输入框）', () => {
     const onSwitchToApi = vi.fn()
+    const onSwitchToAntigravity = vi.fn()
+    const onOpenDesktopRiskModal = vi.fn()
 
     render(
       <CocoGeminiSlowAndErrorBar
         channel="api"
-        isWorking={false}
         errorText={null}
         hasGeminiApiToken={false}
         onSwitchToApi={onSwitchToApi}
-        onSwitchToAntigravity={vi.fn()}
-        onOpenDesktopRiskModal={vi.fn()}
+        onSwitchToAntigravity={onSwitchToAntigravity}
+        onOpenDesktopRiskModal={onOpenDesktopRiskModal}
       />
     )
 
     expect(screen.getByTestId('gemini-api-missing-notice').textContent).toContain(
-      '尚未配置 Google Gemini API 令牌'
+      '官方 API 直连已就绪'
     )
     fireEvent.click(screen.getByText('配置 API 令牌'))
+    fireEvent.click(screen.getByText('改用 Antigravity'))
+    fireEvent.click(screen.getByText('桌面端桥接（第二波）'))
     expect(onSwitchToApi).toHaveBeenCalledTimes(1)
+    expect(onSwitchToAntigravity).toHaveBeenCalledTimes(1)
+    expect(onOpenDesktopRiskModal).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('CocoGeminiChannelSwitcher 与 CocoGeminiChannelReadonlyBar 交互守卫', () => {
-  it('未同意风险时点击桌面端桥接触发风险弹窗而非直接切换；同意后可选中但第一波仍由隔离守卫锁定', () => {
+  it('通道下拉仅含官方 API 与桌面端桥接两项（彻底移除 CLI），未同意风险先弹风险说明', () => {
     const onSelectChannel = vi.fn()
     const onRequestDesktopRiskModal = vi.fn()
 
     const { rerender } = render(
       <CocoGeminiChannelSwitcher
-        channel="cli"
+        channel="api"
         consentAccepted={false}
         onSelectChannel={onSelectChannel}
         onRequestDesktopRiskModal={onRequestDesktopRiskModal}
@@ -578,15 +521,16 @@ describe('CocoGeminiChannelSwitcher 与 CocoGeminiChannelReadonlyBar 交互守�
 
     fireEvent.click(screen.getByTestId('gemini-channel-trigger'))
     expect(screen.getByTestId('gemini-channel-popover')).toBeTruthy()
+    expect(screen.queryByTestId('gemini-channel-option-cli')).toBeNull()
+    expect(screen.getByTestId('gemini-channel-option-api')).toBeTruthy()
     fireEvent.click(screen.getByTestId('gemini-channel-option-desktop-bridge'))
 
     expect(onRequestDesktopRiskModal).toHaveBeenCalledTimes(1)
     expect(onSelectChannel).not.toHaveBeenCalled()
 
-    // 同意风险后可选中桌面端桥接，但隔离守卫仍锁定第一波发送
     rerender(
       <CocoGeminiChannelSwitcher
-        channel="cli"
+        channel="api"
         consentAccepted={true}
         onSelectChannel={onSelectChannel}
         onRequestDesktopRiskModal={onRequestDesktopRiskModal}
@@ -606,33 +550,73 @@ describe('CocoGeminiChannelSwitcher 与 CocoGeminiChannelReadonlyBar 交互守�
     expect(isolation?.reason).toBe('desktop-bridge-wave2-locked')
 
     const onOpenRiskModal = vi.fn()
-    const onSwitchToCli = vi.fn()
     const onSwitchToApi = vi.fn()
+    const onSwitchToAntigravity = vi.fn()
     render(
       <CocoGeminiChannelReadonlyBar
         isolation={isolation!}
         onCreateNewSession={vi.fn()}
-        onSwitchToCli={onSwitchToCli}
         onSwitchToApi={onSwitchToApi}
+        onSwitchToAntigravity={onSwitchToAntigravity}
         onOpenRiskModal={onOpenRiskModal}
       />
     )
 
-    expect(screen.getByTestId('gemini-readonly-bar').textContent).toContain('第二波')
+    expect(screen.getByTestId('gemini-readonly-bar').textContent).toContain('Wave 2B')
+    expect(screen.queryByText('切回官方命令行')).toBeNull()
     fireEvent.click(screen.getByText('查看风险说明'))
-    fireEvent.click(screen.getByText('切回官方命令行'))
-    fireEvent.click(screen.getByText('切到官方 API'))
+    fireEvent.click(screen.getByText('改用官方 API 直连'))
+    fireEvent.click(screen.getByText('改用 Antigravity'))
 
     expect(onOpenRiskModal).toHaveBeenCalledTimes(1)
-    expect(onSwitchToCli).toHaveBeenCalledTimes(1)
     expect(onSwitchToApi).toHaveBeenCalledTimes(1)
+    expect(onSwitchToAntigravity).toHaveBeenCalledTimes(1)
+  })
+
+  it('旧 CLI 会话只读条完整展示未发草稿、提供复制与新开官方 API 对话且无切回 CLI 按钮', () => {
+    const onSwitchToApi = vi.fn()
+    const onSwitchToAntigravity = vi.fn()
+    const onCopyLegacyDraft = vi.fn()
+
+    render(
+      <CocoGeminiChannelReadonlyBar
+        isolation={{
+          readonly: true,
+          reason: 'cli-channel-removed',
+          activeChannel: 'cli',
+          sessionChannel: 'cli'
+        }}
+        legacyDraftText="请帮我继续核对安装包排除项"
+        onCreateNewSession={vi.fn()}
+        onSwitchToApi={onSwitchToApi}
+        onSwitchToAntigravity={onSwitchToAntigravity}
+        onOpenRiskModal={vi.fn()}
+        onCopyLegacyDraft={onCopyLegacyDraft}
+      />
+    )
+
+    expect(screen.getByTestId('gemini-readonly-bar').textContent).toContain('绝不静默切付费 API')
+    expect(screen.getByTestId('gemini-legacy-draft').textContent).toContain(
+      '请帮我继续核对安装包排除项'
+    )
+    expect(screen.queryByText('切回官方命令行')).toBeNull()
+
+    fireEvent.click(screen.getByText('用官方 API 新建对话'))
+    fireEvent.click(screen.getByText('复制未发草稿'))
+    fireEvent.click(screen.getByText('改用 Antigravity'))
+
+    expect(onSwitchToApi).toHaveBeenCalledTimes(1)
+    expect(onCopyLegacyDraft).toHaveBeenCalledTimes(1)
+    expect(onSwitchToAntigravity).toHaveBeenCalledTimes(1)
   })
 })
 
-describe('useCocoCodexShellStore Gemini 三通道隔离接线不变量', () => {
-  it('切换通道自动清空当前会话、首条消息记录来源与账号引用、旧记录/跨通道/桌面端均拒绝写入', () => {
+describe('useCocoCodexShellStore Gemini 老配置只读迁移与防静默回退不变量', () => {
+  it('老配置 cli 与旧 CLI 历史全链路拒写、setGeminiChannel 拒绝切回 cli、显式切 api 后新开独立会话', () => {
     const store = useCocoCodexShellStore
     useCocoApiTokensStore.getState().setTokens([buildToken({ id: 'tok-gemini-1' })])
+
+    const legacyCliSessionId = 'legacy-cli-session'
     store.setState({
       activeAgentId: 'gemini',
       addedBuiltinAgentIds: ['gemini'],
@@ -641,39 +625,81 @@ describe('useCocoCodexShellStore Gemini 三通道隔离接线不变量', () => {
         accepted: false,
         version: GEMINI_DESKTOP_RISK_CONSENT_VERSION
       },
-      recentSessions: [],
-      messagesBySession: {},
-      activeSessionId: null
+      recentSessions: [
+        {
+          id: legacyCliSessionId,
+          title: '旧命令行历史',
+          agentId: 'gemini',
+          geminiChannel: 'cli',
+          geminiAccountRef: 'cli:local',
+          updatedAt: Date.now()
+        }
+      ],
+      messagesBySession: {
+        [legacyCliSessionId]: [
+          {
+            id: 'm-cli-1',
+            role: 'user',
+            content: 'old cli prompt',
+            agentId: 'gemini',
+            model: '__cli_default__',
+            createdAt: Date.now()
+          }
+        ]
+      },
+      activeSessionId: legacyCliSessionId
     })
 
-    // 1. CLI 通道发消息记录 geminiChannel='cli' 与 cli:local
-    const cliSession = store.getState().recordUserMessage('hello cli', { worktreeId: 'wt-1' })
-    expect(cliSession?.geminiChannel).toBe('cli')
-    expect(cliSession?.geminiAccountRef).toBe('cli:local')
-    expect(store.getState().activeSessionId).toBe(cliSession?.id)
+    // 1. 老配置停在 cli 时全链路拒发（即使已有官方 API 令牌也绝不静默切付费 API）
+    expect(store.getState().recordUserMessage('must not auto switch to paid api')).toBeNull()
+    expect(checkGeminiPreSendGuard({ agentId: 'gemini', sessionId: legacyCliSessionId })).toEqual({
+      blocked: true
+    })
+    expect(
+      tryDispatchGeminiChannelPrompt({
+        agent: {
+          id: 'gemini',
+          name: 'Gemini',
+          kind: 'cli',
+          iconKind: 'gemini',
+          badgeText: 'API',
+          commandOrUrl: 'gemini',
+          description: '',
+          builtIn: true,
+          defaultModel: '__cli_default__'
+        },
+        prompt: 'must not dispatch cli',
+        session: store.getState().recentSessions[0],
+        onClearDrawer: vi.fn()
+      })
+    ).toBe(true)
 
-    // 2. 切到 API 通道自动重置 activeSessionId（新开独立会话，不混用历史）
+    // 2. 用户显式确认切到官方 API，自动清空当前旧会话开启独立新会话
     store.getState().setGeminiChannel('api')
     expect(store.getState().geminiChannel).toBe('api')
     expect(store.getState().activeSessionId).toBeNull()
 
-    // 3. 重新选中旧 CLI 会话时，在 API 通道下严格拒写
-    store.setState({ activeSessionId: cliSession!.id })
-    expect(store.getState().recordUserMessage('should be blocked')).toBeNull()
+    // 3. 尝试切回已下线的 cli 通道会被忽略
+    store.getState().setGeminiChannel('cli')
+    expect(store.getState().geminiChannel).toBe('api')
 
-    // 4. 在 API 通道新开会话成功并记录 api:tok-gemini-1
+    // 4. 在 api 通道重新选中旧 CLI 会话时依然严格只读拒写
+    store.setState({ activeSessionId: legacyCliSessionId })
+    expect(store.getState().recordUserMessage('should be blocked on legacy cli')).toBeNull()
+
+    // 5. 在 API 通道新开会话成功并记录 api:tok-gemini-1
     store.setState({ activeSessionId: null })
     const apiSession = store.getState().recordUserMessage('hello api')
     expect(apiSession?.geminiChannel).toBe('api')
     expect(apiSession?.geminiAccountRef).toBe('api:tok-gemini-1')
     expect(apiSession?.apiEndpointFingerprint).toBeTruthy()
 
-    // 5. 无来源老记录保持只读拒写
-    const legacyId = 'legacy-gemini-session'
+    // 6. 无来源老记录保持只读拒写
+    const legacyUnknownId = 'legacy-gemini-session'
     store.setState((s) => ({
       recentSessions: [
         {
-          id: legacyId,
+          id: legacyUnknownId,
           title: '老记录',
           agentId: 'gemini',
           updatedAt: Date.now()
@@ -682,7 +708,7 @@ describe('useCocoCodexShellStore Gemini 三通道隔离接线不变量', () => {
       ],
       messagesBySession: {
         ...s.messagesBySession,
-        [legacyId]: [
+        [legacyUnknownId]: [
           {
             id: 'm-1',
             role: 'user',
@@ -693,11 +719,11 @@ describe('useCocoCodexShellStore Gemini 三通道隔离接线不变量', () => {
           }
         ]
       },
-      activeSessionId: legacyId
+      activeSessionId: legacyUnknownId
     }))
     expect(store.getState().recordUserMessage('should block legacy')).toBeNull()
 
-    // 6. 桌面端桥接通道在第一波始终拒绝写入
+    // 7. 桌面端桥接通道在 Wave 2B 前始终拒绝写入
     store.getState().setGeminiDesktopBridgeConsent({
       accepted: true,
       acceptedAt: Date.now(),
@@ -706,6 +732,166 @@ describe('useCocoCodexShellStore Gemini 三通道隔离接线不变量', () => {
     expect(store.getState().geminiDesktopBridgeConsent.accepted).toBe(true)
     store.getState().setGeminiChannel('desktop-bridge')
     expect(store.getState().activeSessionId).toBeNull()
-    expect(store.getState().recordUserMessage('should block wave1 bridge')).toBeNull()
+    expect(store.getState().recordUserMessage('should block wave2b bridge')).toBeNull()
+  })
+
+  it('#9 回归：旧 cli/desktop-bridge 空会话（0消息）一律只读禁写，草稿跨重启完整保留原文空白与附件', () => {
+    const store = useCocoCodexShellStore
+    const token = buildToken({ id: 'tok-gemini-empty' })
+    useCocoApiTokensStore.getState().setTokens([token])
+
+    const emptyCliSession = {
+      id: 'empty-cli-session',
+      title: '旧空 CLI 会话',
+      agentId: 'gemini',
+      worktreeId: 'wt-legacy',
+      geminiChannel: 'cli' as const,
+      geminiAccountRef: 'cli:local',
+      updatedAt: Date.now()
+    }
+    const emptyBridgeSession = {
+      id: 'empty-bridge-session',
+      title: '旧空桌面桥接会话',
+      agentId: 'gemini',
+      worktreeId: 'wt-legacy',
+      geminiChannel: 'desktop-bridge' as const,
+      geminiAccountRef: 'desktop-bridge:local',
+      updatedAt: Date.now()
+    }
+
+    // 1. 即使消息数为 0、无 nativeTabId/vaultSessionId，CLI 与 desktop-bridge 空会话在 API 通道下均严格只读且不解析 API 令牌
+    expect(
+      resolveGeminiSessionIsolation({
+        currentAgentId: 'gemini',
+        activeChannel: 'api',
+        activeSession: emptyCliSession,
+        messageCount: 0,
+        apiTokens: [token]
+      })
+    ).toEqual({
+      readonly: true,
+      reason: 'cli-channel-removed',
+      activeChannel: 'api',
+      sessionChannel: 'cli'
+    })
+    expect(
+      resolveGeminiSessionIsolation({
+        currentAgentId: 'gemini',
+        activeChannel: 'api',
+        activeSession: emptyBridgeSession,
+        messageCount: 0,
+        apiTokens: [token]
+      })
+    ).toEqual({
+      readonly: true,
+      reason: 'channel-mismatch',
+      activeChannel: 'api',
+      sessionChannel: 'desktop-bridge'
+    })
+    expect(
+      resolveGeminiSessionApiToken({
+        activeSession: emptyCliSession,
+        apiTokens: [token],
+        messageCount: 0
+      })
+    ).toBeNull()
+    expect(
+      resolveGeminiSessionApiToken({
+        activeSession: emptyBridgeSession,
+        apiTokens: [token],
+        messageCount: 0
+      })
+    ).toBeNull()
+
+    // 2. Store 写守卫同样阻止写入旧空会话，保证原 0 消息记录不被污染
+    store.setState({
+      activeAgentId: 'gemini',
+      addedBuiltinAgentIds: ['gemini'],
+      geminiChannel: 'api',
+      recentSessions: [emptyCliSession, emptyBridgeSession],
+      messagesBySession: {},
+      activeSessionId: emptyCliSession.id
+    })
+    expect(store.getState().recordUserMessage('must not pollute empty cli')).toBeNull()
+    expect(store.getState().messagesBySession[emptyCliSession.id]).toBeUndefined()
+    expect(checkGeminiPreSendGuard({ agentId: 'gemini', sessionId: emptyCliSession.id })).toEqual({
+      blocked: true
+    })
+
+    store.setState({ activeSessionId: emptyBridgeSession.id })
+    expect(store.getState().recordUserMessage('must not pollute empty bridge')).toBeNull()
+    expect(store.getState().messagesBySession[emptyBridgeSession.id]).toBeUndefined()
+    expect(
+      checkGeminiPreSendGuard({ agentId: 'gemini', sessionId: emptyBridgeSession.id })
+    ).toEqual({
+      blocked: true
+    })
+
+    // 3. 桌面桥接与 CLI 草稿含首尾空白与附件，经持久化重启恢复后完整保留，且按通道/账号/项目/会话精准命中
+    const rawBridgeText = '  \n  保留首尾缩进与换行的桌面桥接草稿  \n'
+    const bridgeAttachment = {
+      name: 'design-spec.pdf',
+      path: 'D:\\docs\\design-spec.pdf',
+      hasAbsolutePath: true
+    }
+    const bridgeDraftKey = buildCocoComposerDraftKey({
+      worktreeId: 'wt-legacy',
+      sessionId: emptyBridgeSession.id,
+      agentId: 'gemini',
+      geminiChannel: 'desktop-bridge',
+      geminiAccountRef: 'desktop-bridge:local'
+    })
+    useSessionDrafts.setState({
+      [bridgeDraftKey]: { text: rawBridgeText, files: [bridgeAttachment] }
+    })
+
+    const persistedSnapshot = localStorage.getItem('coco-composer-drafts-v1')
+    expect(persistedSnapshot).toContain('design-spec.pdf')
+
+    // 模拟跨版本重启：恢复重启前快照并仅通过 rehydrate 重新载入内存
+    useSessionDrafts.setState({}, true)
+    localStorage.setItem('coco-composer-drafts-v1', persistedSnapshot!)
+    rehydrateSessionDraftsFromStorage()
+
+    const isolation = resolveGeminiSessionIsolation({
+      currentAgentId: 'gemini',
+      activeChannel: 'api',
+      activeSession: emptyBridgeSession,
+      messageCount: 0,
+      apiTokens: [token]
+    })
+    const recovered = resolveLegacyGeminiDraft({
+      isolation,
+      activeSession: emptyBridgeSession,
+      worktreeId: 'wt-other',
+      sessionId: emptyBridgeSession.id,
+      drafts: useSessionDrafts.getState()
+    })
+    expect(recovered).toEqual({
+      text: rawBridgeText,
+      files: [bridgeAttachment],
+      channel: 'desktop-bridge',
+      accountRef: 'desktop-bridge:local'
+    })
+
+    // 渲染只读条：原文含首尾空白与附件名完整可见，复制不丢首尾空白
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true
+    })
+    render(
+      <CocoGeminiChannelReadonlyBar
+        isolation={isolation!}
+        legacyDraft={recovered}
+        onCreateNewSession={vi.fn()}
+        onSwitchToApi={vi.fn()}
+        onOpenRiskModal={vi.fn()}
+      />
+    )
+    expect(screen.getByTestId('gemini-legacy-draft-text').textContent).toBe(rawBridgeText)
+    expect(screen.getByTestId('gemini-legacy-draft-files').textContent).toContain('design-spec.pdf')
+    fireEvent.click(screen.getByText('复制未发草稿'))
+    expect(writeText).toHaveBeenCalledWith(rawBridgeText)
   })
 })

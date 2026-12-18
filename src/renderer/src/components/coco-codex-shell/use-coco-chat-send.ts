@@ -14,7 +14,6 @@ import {
   type CocoAgentEntry,
   type CocoRecentSession
 } from './coco-codex-shell-store'
-import { parseApiTokenIdFromAgentId, useCocoApiTokensStore } from './coco-api-tokens-client'
 import { isApiSessionStreaming } from './use-coco-api-direct-chat'
 import {
   formatPromptWithAttachments,
@@ -27,7 +26,12 @@ import {
   validateSelectedModelForSend
 } from './coco-send-model-guard'
 import { findStructuredTabById } from './CocoEmbeddedNativeChat'
-import { checkGeminiPreSendGuard, triggerCrossReviewBaseline } from './use-coco-composer-gemini'
+import {
+  checkGeminiPreSendGuard,
+  resolveSendApiToken,
+  triggerCrossReviewBaseline
+} from './use-coco-composer-gemini'
+import { reportStructuredAgentSendClicked } from '@/lib/agent-session/structured-agent-timing-client'
 
 export {
   resolveEffectiveSessionModelId,
@@ -152,31 +156,13 @@ export function useCocoChatSend(
         syncAgentDefault: false
       })
     }
-    const apiTokenId = isApiDirect
-      ? (geminiApiToken?.id ??
-        currentAgent.apiTokenId ??
-        parseApiTokenIdFromAgentId(currentAgent.id))
+    const apiToken = resolveSendApiToken(isApiDirect, currentAgent, geminiApiToken)
+    const tuiKey = !isApiDirect ? currentTuiAgent : null
+    const cachedCatalog = tuiKey ? getCachedAgentModelCatalog(tuiKey, worktreeId) : undefined
+    const catalogLoading = tuiKey ? isAgentModelCatalogLoading(tuiKey, worktreeId) : false
+    const cachedUnavailable = tuiKey
+      ? (getCachedAgentModelUnavailable(tuiKey, worktreeId) ?? cachedCatalog?.unavailable ?? null)
       : null
-    const apiToken = isApiDirect
-      ? (geminiApiToken ??
-        (apiTokenId
-          ? (useCocoApiTokensStore.getState().tokens.find((item) => item.id === apiTokenId) ?? null)
-          : null))
-      : null
-    const cachedCatalog =
-      !isApiDirect && currentTuiAgent
-        ? getCachedAgentModelCatalog(currentTuiAgent, worktreeId)
-        : undefined
-    const catalogLoading =
-      !isApiDirect && currentTuiAgent
-        ? isAgentModelCatalogLoading(currentTuiAgent, worktreeId)
-        : false
-    const cachedUnavailable =
-      !isApiDirect && currentTuiAgent
-        ? (getCachedAgentModelUnavailable(currentTuiAgent, worktreeId) ??
-          cachedCatalog?.unavailable ??
-          null)
-        : null
     const modelCheck = validateSelectedModelForSend({
       agentName: currentAgent.name,
       dispatchMode: effectiveDispatchMode,
@@ -204,6 +190,12 @@ export function useCocoChatSend(
     let accepted = false
     const deliver = async () => {
       const seq = ++sendSeqRef.current
+      if (!isApiDirect) {
+        reportStructuredAgentSendClicked({
+          agent: currentTuiAgent ?? currentAgent.id,
+          sessionId: activeSessionSnapshot?.nativeTabId ?? sessionId
+        })
+      }
       const fullPrompt = isApiDirect ? clean : formatPromptWithAttachments(clean, attachedFiles)
       const guardMode = useCocoCodexShellStore.getState().crossReviewGuardMode
       const initialBaseline = guardMode === 'manual' ? 'skipped' : 'pending'

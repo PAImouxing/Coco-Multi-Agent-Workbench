@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
+import { prewarmVisibleAgentCatalogs } from '@/components/team-preset/team-agent-model-catalog-store'
 import { useAppStore } from '@/store/index'
 import { isStructuredChatCapableAgent } from './coco-agent-capability-routing'
 import {
@@ -126,6 +127,13 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
       seenInstalledRef.current.add(row.id)
     }
 
+    const structuredInstalled = installedRows
+      .filter((row) => isStructuredChatCapableAgent(row.id))
+      .map((row) => row.id)
+    if (structuredInstalled.length > 0) {
+      void prewarmVisibleAgentCatalogs(structuredInstalled)
+    }
+
     setSelectedIds((prev) => {
       const kept = prev.filter((id) => selectableSet.has(id))
       const next = [...kept]
@@ -236,6 +244,13 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
     try {
       const result = await restoreBuiltinAgentsToSidebar(orderedPicked)
       if (result.ok) {
+        const visibleSet = new Set(result.visibleIds)
+        const addedStructured = orderedPicked.filter(
+          (id) => visibleSet.has(id) && isStructuredChatCapableAgent(id)
+        )
+        if (addedStructured.length > 0) {
+          void prewarmVisibleAgentCatalogs(addedStructured)
+        }
         toast.success(`已添加 ${result.visibleIds.length} 个本机代理到侧边栏`)
       }
     } finally {

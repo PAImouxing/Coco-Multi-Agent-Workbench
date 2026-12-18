@@ -29,6 +29,7 @@ import {
   createNativeChatRevealScheduler,
   documentInputPending
 } from '../../../../../shared/native-chat/transcript/row-content/native-chat-reveal-scheduler'
+import { useStructuredAgentFirstPaint } from '@/lib/agent-session/structured-agent-timing-client'
 
 const WORD_FADE_MS = 300
 /** A step that shows a long stretch at once (a slow-to-draw reply steps seconds apart) fades only
@@ -73,7 +74,9 @@ export function useNativeChatPacedText(
   /** The reply's element; only a selection of its fading words keeps them as elements. */
   root: React.RefObject<HTMLElement | null>,
   /** The row's saved journal revision: a save bumps it, live text keeps it. */
-  rowRevision?: number
+  rowRevision?: number,
+  /** Only live assistant prose rows should claim the turn's first_paint timing sample. */
+  reportFirstPaint = false
 ): NativeChatPacedText {
   // Only a row whose saves follow its growth can fall back to them.
   const savedRevision = useContext(NativeChatSaveFallbackContext) ? rowRevision : undefined
@@ -328,8 +331,11 @@ export function useNativeChatPacedText(
   // Plain after the switch, except that selected words keep their elements until deselected.
   const fading = !reducedMotion && (revealing || lingering) && (!drawsWhole || hold !== undefined)
   useEffect(() => (fading ? watchDocumentRange() : undefined), [fading])
+  const visibleText = source.slice(0, Math.min(shown, source.length))
+  const firstPaintReady = reportFirstPaint && streaming && visibleText.trim().length > 0
+  useStructuredAgentFirstPaint(heldTextSession, rowKey, firstPaintReady)
   return {
-    text: source.slice(0, Math.min(shown, source.length)),
+    text: visibleText,
     revealing,
     fading,
     fadeFrom: fading ? (drawsWhole ? shown : fadeFrom) : undefined,

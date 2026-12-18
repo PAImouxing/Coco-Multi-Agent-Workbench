@@ -118,7 +118,8 @@ export async function waitForAgentModelCatalogRead(input: {
         true,
         params.progress === false,
         left.signal,
-        baseline
+        baseline,
+        params.backgroundPrewarm === true
       )
       const projection =
         params.progress === false && store.isListing(bound.fingerprint)

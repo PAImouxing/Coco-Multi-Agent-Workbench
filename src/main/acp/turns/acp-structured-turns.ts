@@ -1,9 +1,5 @@
 import { adoptSavedAcpPromptTurn } from '../journal/acp-saved-prompt-turn'
-import type {
-  AcpSteerMode,
-  AcpStructuredTurnsDeps,
-  AcpTurnSend as Send
-} from './acp-turn-dispatch-contract'
+import type { AcpSteerMode, AcpTurnSend as Send } from './acp-turn-dispatch-contract'
 import { AcpPendingSteers } from './acp-pending-steers'
 import { AcpSteerCancel } from './acp-steer-cancel'
 import type {
@@ -20,6 +16,7 @@ import { settleAcpAgentPromptError } from './acp-agent-prompt-error'
 import { AcpTurnIdleWaiters } from './acp-turn-idle-waiters'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import type { AcpPromptOpening } from '../timeline/acp-prompt-turns'
+import { dispatchTimedAcpPrompt, type AcpStructuredTurnsTimedDeps } from './acp-turn-timing'
 
 export class AcpStructuredTurns {
   private active: Send | null = null
@@ -35,7 +32,7 @@ export class AcpStructuredTurns {
   // Counts Stops: finish() clears stopAt before a preparing steer can see it.
   private withdrawals = 0
 
-  constructor(private readonly deps: AcpStructuredTurnsDeps) {
+  constructor(private readonly deps: AcpStructuredTurnsTimedDeps) {
     const joinableTurn = () =>
       this.active && this.acceptsRequests
         ? deps.lane.promptTurnIdentity(this.active.clientMessageId)
@@ -243,11 +240,12 @@ export class AcpStructuredTurns {
 
   private run(send: Send, promptId: string, earlier?: Promise<PromptResponse>): void {
     const { lane } = this.deps
-    // Inject identity only for dialects that echo it on turn events.
-    const meta = lane.translator.injectsPromptIdentity
-      ? { promptId, requestId: promptId }
-      : undefined
-    const answered = earlier ?? this.deps.connection.prompt(send.prompt, meta)
+    const { answered, markCompleted } = dispatchTimedAcpPrompt(
+      this.deps,
+      send.prompt,
+      promptId,
+      earlier
+    )
     if (this.preparingSteers > 0) {
       this.cancelForSteer()
     } else {
@@ -260,24 +258,25 @@ export class AcpStructuredTurns {
         }
         const lost = lane.translator.failures.takeSessionLoss()
         const cancel = this.steerCancel.cause(send, !!lost || this.stopAt !== null)
-        lane.apply(
-          lane.translator.promptResult(send.clientMessageId, result, this.deps.now(), cancel)
-        )
+        const completedAt = this.deps.now()
+        markCompleted(Boolean(cancel), completedAt)
+        lane.apply(lane.translator.promptResult(send.clientMessageId, result, completedAt, cancel))
         this.accept(send.clientMessageId)
         this.finishAndRetireIfLost(send, lost)
       },
       (error: unknown) => {
         if (this.active !== send || error instanceof AcpConnectionClosedError) {
-          // Connection teardown owns unknown-send settlement.
           return
         }
+        const failedAt = this.deps.now()
+        markCompleted(this.stopAt !== null || this.steerCancel.isCancelled(send), failedAt)
         if (!(error instanceof AcpAgentError)) {
           // Unreadable replies fail the turn but allow the next send.
           lane.apply(
             lane.translator.promptFailed(
               send.clientMessageId,
               error instanceof Error ? error : new Error(String(error)),
-              this.deps.now()
+              failedAt
             )
           )
           this.accept(send.clientMessageId)

@@ -13,6 +13,13 @@ import {
   isExpectedAgentFinishDropCause
 } from '../../../shared/agent-status/contracts/agent-finish-drop-breadcrumb'
 import { TERMINAL_WEBGL_DIAGNOSTIC_BREADCRUMB } from '../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
+import {
+  recordStructuredAgentFirstPaint,
+  recordStructuredAgentSendClicked
+} from '../../runtime/agent-session/diagnostics/structured-agent-timing-diagnostics'
+
+const STRUCTURED_TIMING_SEND_CLICKED_BREADCRUMB = 'structured_agent_timing_send_clicked'
+const STRUCTURED_TIMING_FIRST_PAINT_BREADCRUMB = 'structured_agent_timing_first_paint'
 
 function sanitizeRendererBreadcrumbData(value: unknown): CrashReportBreadcrumbData | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -163,11 +170,35 @@ function arraysShallowEqual(a: unknown[] | null, b: unknown[]): boolean {
   return true
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
 export function recordRendererBreadcrumbFromRenderer(
   args?: { name?: unknown; data?: unknown },
   origin?: string
 ): void {
   if (!args || typeof args.name !== 'string') {
+    return
+  }
+  if (
+    args.name === STRUCTURED_TIMING_SEND_CLICKED_BREADCRUMB ||
+    args.name === STRUCTURED_TIMING_FIRST_PAINT_BREADCRUMB
+  ) {
+    const raw = isPlainRecord(args.data) ? args.data : null
+    const agent = typeof raw?.agent === 'string' && raw.agent.trim() ? raw.agent.trim() : undefined
+    const sessionId =
+      typeof raw?.sessionId === 'string' && raw.sessionId.trim() ? raw.sessionId.trim() : undefined
+    const correlationId =
+      typeof raw?.correlationId === 'string' && raw.correlationId.trim()
+        ? raw.correlationId.trim()
+        : undefined
+    const at = typeof raw?.at === 'number' && Number.isFinite(raw.at) ? raw.at : undefined
+    if (args.name === STRUCTURED_TIMING_SEND_CLICKED_BREADCRUMB && agent) {
+      recordStructuredAgentSendClicked({ agent, sessionId, correlationId, now: at })
+    } else if (args.name === STRUCTURED_TIMING_FIRST_PAINT_BREADCRUMB && sessionId) {
+      recordStructuredAgentFirstPaint({ agent, sessionId, correlationId, now: at })
+    }
     return
   }
   const data = sanitizeRendererBreadcrumbData(args.data)

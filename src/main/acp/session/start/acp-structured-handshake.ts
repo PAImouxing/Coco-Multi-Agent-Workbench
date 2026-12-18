@@ -8,7 +8,6 @@ import { observeAcpForkSupport } from '../../capabilities/acp-fork-support'
 // its history, nothing it sends is written except context usage, and afterwards the turns of it the
 // chat never saw are added once.
 
-import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderOpenResult } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import {
   ACP_REOPEN_FAILED,
@@ -26,14 +25,9 @@ import { acpAgentName } from '../acp-structured-agent-definitions'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
-import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
-import type { AcpStructuredOptions } from '../../options/acp-structured-options'
-import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
 import { acpSessionStartMeta } from '../../launch/acp-session-meta'
 import { withAcpSessionOpen } from '../../launch/acp-instructions'
-import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
-import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
 import { bindAcpResumeCursor, buildAcpHandshakeLink } from '../../options/acp-resume-cursor-sync'
@@ -41,30 +35,14 @@ import {
   acpDeferredPermissionHooks,
   deferAcpPermissionMode
 } from '../../options/acp-deferred-permission-mode'
-import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
-
-type AcpHandshakeInput = {
-  acquire: StructuredAgentSessionAcquireInput
-  signal: AbortSignal
-  deps: AcpStructuredSessionAdapterDeps
-  generation: string
-  launch: AcpStructuredLaunch
-  connection: AcpStructuredConnection
-  options: AcpStructuredOptions
-  prompts: AcpStructuredPrompts
-  child: AcpStructuredChild
-  abandoned: () => boolean
-  lanes: {
-    create: (providerSessionId: string, attaching?: boolean) => AcpStructuredLane
-    clear: () => void
-    /** The attach window is over: what the agent replayed in it, when it was kept. */
-    finishLoad: () => AcpLoadHistoryFrame[] | null
-  }
-  onSettled: AcpStructuredTurnsDeps['settle']
-  onSessionLost: AcpStructuredTurnsDeps['sessionLost']
-  poisoned?: { has: (id: string) => boolean; clear: (id: string) => void }
-  onCancelTimeout?: AcpStructuredTurnsDeps['onCancelTimeout']
-}
+import { assertAcpStartingSession } from '../children/acp-structured-child'
+import { recordStructuredAgentHandshakeDone } from '../../../runtime/agent-session/diagnostics/structured-agent-timing-diagnostics'
+import {
+  compareAppVersions,
+  parseCliVersion
+} from '../../../../shared/app-lifecycle/identity/app-version'
+import { agentCliMinimumVersion } from '../../../agent-launch/preflight/agent-cli-minimum-version'
+import type { AcpHandshakeInput } from './acp-structured-handshake-types'
 
 export async function initializeAcpStructuredSession(
   input: AcpHandshakeInput
@@ -77,9 +55,23 @@ export async function initializeAcpStructuredSession(
   const assertStarting = () => assertAcpStartingSession(child, input.abandoned)
   const agentName = acpAgentName(spec.agent)
   assertStarting()
+  const handshakeStartedAt = now()
   const initialized = await connection.initialize()
+  const initializeMs = now() - handshakeStartedAt
   assertStarting()
   observeAcpForkSupport(spec.agent, initialized)
+  // Enforce minimum version against the live initialized process version (guards standby & upgraded binaries).
+  if (spec.minimumVersions && spec.minimumVersions.length > 0 && initialized.agentInfo?.version) {
+    const reportedVersion = parseCliVersion(initialized.agentInfo.version)
+    if (reportedVersion) {
+      const minimum = agentCliMinimumVersion(reportedVersion, spec.minimumVersions)
+      if (minimum && compareAppVersions(reportedVersion, minimum) < 0) {
+        throw new Error(
+          `${agentName} ${reportedVersion} is older than the minimum supported version ${minimum}; please upgrade and retry`
+        )
+      }
+    }
+  }
   const sessionMetaRefused = Boolean(
     launch.sessionMeta && launch.takesSessionMeta && !launch.takesSessionMeta(initialized)
   )
@@ -126,6 +118,7 @@ export async function initializeAcpStructuredSession(
     }
     options.adoptSession(accepted.response, accepted.kind === 'new' ? 'new' : 'loaded')
   }
+  const sessionOpenStartedAt = now()
   if (resume && (resume.poisoned || input.poisoned?.has(resume.sessionId))) {
     deps.logger?.warn(ACP_REOPEN_FAILED, {
       scope: 'acp-restore-failed',
@@ -200,6 +193,7 @@ export async function initializeAcpStructuredSession(
   if (!liveLane) {
     throw new Error('ACP session did not open')
   }
+  const sessionOpenMs = now() - sessionOpenStartedAt
   // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
   child.releaseSpawnWindow?.()
   if (backend && resume?.lossKeys.some(({ reason }) => acpIsBackendReplacementReason(reason))) {
@@ -293,7 +287,8 @@ export async function initializeAcpStructuredSession(
       !child.resumed && spec.dialect.sessionLossNeedsResume?.(error) === true,
     cancelGraceMs: deps.stopGraceMs,
     onCancelTimeout: input.onCancelTimeout,
-    modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
+    modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error),
+    timing: { agent: spec.agent, sessionId }
   })
   if (deferredPermission !== undefined) {
     deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))
@@ -302,6 +297,16 @@ export async function initializeAcpStructuredSession(
     input.poisoned?.clear(resume.sessionId)
   }
   spec.onAuthObserved?.(true, launch)
+  const handshakeDoneAt = now()
+  recordStructuredAgentHandshakeDone({
+    agent: spec.agent,
+    sessionId,
+    initializeMs,
+    sessionOpenMs,
+    handshakeTotalMs: handshakeDoneAt - handshakeStartedAt,
+    resumed: started.kind !== 'new',
+    now: handshakeDoneAt
+  })
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),

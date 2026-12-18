@@ -6,7 +6,6 @@ import type {
   AgentModelCatalogReadParams,
   AgentModelCatalogServiceDeps
 } from './agent-model-catalog-service-contract'
-import type { AgentModelCatalogReadRecords } from './agent-model-catalog-running-account'
 import {
   agentModelCatalogDefaultFollowsAccount,
   agentModelCatalogListedDefault
@@ -20,35 +19,12 @@ import {
   bindAgentModelCatalogScope,
   type AgentModelCatalogBinding
 } from './agent-model-catalog-snapshot'
-import type { AgentModelCatalogReadOperation } from './agent-model-catalog-operation'
+import type {
+  AgentModelCatalogLaunch,
+  AgentModelCatalogRefresh
+} from './agent-model-catalog-refresh-types'
 
-/** What a refresh resolves, captured when it starts; no reader's session, deadline or callback. */
-export type AgentModelCatalogLaunch = {
-  agent: string
-  records: AgentModelCatalogReadRecords
-  workspacePath?: string | null
-  inSessionWorkspace?: true
-  legacy?: boolean
-  /** Resolves saved scope only and lists nothing (a saved-only read, or a deleted chat's). */
-  passive: boolean
-  bindingKey: string
-  identity: string
-}
-
-export type AgentModelCatalogRefresh = {
-  current: () => boolean
-  /** Its scope is bound and the listing it found started (or none was due), or it ended. */
-  listing: Promise<void>
-  /** The folder's default settings reached its binding, or it ended. */
-  defaults: Promise<void>
-  /** Its listing ingested and the account's list seeded, or it ended. */
-  done: Promise<void>
-  hold: (reader: AgentModelCatalogReadOperation) => void
-  /** Also lists efforts for a reader's selected model. */
-  want: (model: string | undefined) => void
-  /** Lists its catalog again once its scope is resolved (a user's Refresh). */
-  relist: () => void
-}
+export type { AgentModelCatalogLaunch, AgentModelCatalogRefresh }
 
 type Held = AgentModelCatalogRefresh & { workspaceId?: string; end: () => void }
 
@@ -88,8 +64,8 @@ export function createAgentModelCatalogRefreshes(context: {
     const listing = Promise.withResolvers<void>()
     const defaults = Promise.withResolvers<void>()
     const targets = new Set<string>()
-    const holders = new Set<AbortSignal>()
-    let register: ((holder?: AbortSignal) => void) | undefined
+    const holders = new Map<AbortSignal, boolean>()
+    let register: ((holder?: AbortSignal, interactive?: boolean) => void) | undefined
     let demand: ((model: string) => void) | undefined
     let projecting: Promise<void> | undefined
     let relisting = false
@@ -170,7 +146,8 @@ export function createAgentModelCatalogRefreshes(context: {
         probeHome
       ) {
         const accountAdmission = admission.forAccount(
-          agentModelCatalogFingerprint({ agent, accountHome: probeHome, wslDistro: null })
+          agentModelCatalogFingerprint({ agent, accountHome: probeHome, wslDistro: null }),
+          launch.backgroundPrewarm ? 'prewarm' : undefined
         )
         const lister = scopedAgentModelCatalogLister({
           legacy: launch.legacy,
@@ -180,7 +157,7 @@ export function createAgentModelCatalogRefreshes(context: {
           probeHome,
           workspacePath: cwd ?? folder
         })
-        const attach = (holder: AbortSignal) => {
+        const attach = (holder: AbortSignal, interactive: boolean) => {
           if (holder.aborted || !current()) {
             return
           }
@@ -193,27 +170,34 @@ export function createAgentModelCatalogRefreshes(context: {
               void task.finally(() => tasks.delete(task)).catch(() => {})
               return task
             },
-            { signal: holder, lifetime, admission: accountAdmission }
+            {
+              signal: holder,
+              lifetime,
+              admission: accountAdmission,
+              ...(launch.backgroundPrewarm && !interactive
+                ? { cancellableWhileAdmitted: true }
+                : {})
+            }
           )
         }
-        register = (holder) => {
+        register = (holder, interactive) => {
           if (!current()) {
             return
           }
           if (deps.store.isListing(fingerprint)) {
             if (holder) {
-              attach(holder)
+              attach(holder, interactive === true)
             } else {
-              for (const live of holders) {
-                attach(live)
+              for (const [live, liveInteractive] of holders) {
+                attach(live, liveInteractive)
               }
             }
           } else if (
             deps.store.probeDue(fingerprint) ||
             [...targets].some((model) => deps.store.efforts.due(fingerprint, model))
           ) {
-            for (const live of holders) {
-              attach(live)
+            for (const [live, liveInteractive] of holders) {
+              attach(live, liveInteractive)
             }
             for (const model of targets) {
               deps.store.efforts.demand(fingerprint, model)
@@ -245,7 +229,7 @@ export function createAgentModelCatalogRefreshes(context: {
     const end = (): void => ended.abort()
     const held: Held = {
       current: () => current() && refreshes.get(key) === held,
-      hold: (reader) => {
+      hold: (reader, interactive = !launch.backgroundPrewarm) => {
         if (reader.signal.aborted) {
           return
         }
@@ -259,9 +243,9 @@ export function createAgentModelCatalogRefreshes(context: {
           clearTimeout(timer)
           holders.delete(holder)
         }
-        holders.add(holder)
+        holders.set(holder, interactive)
         holder.addEventListener('abort', leave, { once: true })
-        register?.(holder)
+        register?.(holder, interactive)
       },
       listing: listing.promise,
       defaults: defaults.promise,
