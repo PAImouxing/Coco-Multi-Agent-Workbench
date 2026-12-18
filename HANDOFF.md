@@ -1,15 +1,15 @@
 # Coco 热交接卡（开局唯一必读）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-17` | 基线：`v1.4` | 状态：`#134-v1.2.29-released`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-17` | 基线：`v1.4` | 状态：`#136-v1.2.30-released`
 
 ## 1. 当前状态快照
 
-- **基线与发布态**：`main` 已推进至 `v1.2.29`（`08f92796f18`，已推送至 `coco` 远端），`PAImouxing/Coco-Releases` 已上线正式 `v1.2.29` Release（Latest，含 `coco-windows-setup.exe`、`coco-windows-setup.exe.blockmap`、`latest.yml`），工作区干净、自动接力关闭。
-- **本棒（#134）已完成核验**：
-  1. **补丁、提交与构建零泄漏**：合入第一波 5 阶段 + 残余 P1-4 同代次竞态保护与逆序回归单测（`0d2af49f4a2`）及发版元数据同步（`08f92796f18`）；`build:win` 构建完成并验证 `app.asar`（7,641 文件）零泄漏、`latest.yml` 与 `1.2.29` 一致。
-  2. **干净装机只读实拍验收**：清空 `%APPDATA%\coco` 静默装机并只读拼图核验首启检测、Coco 矢量空态与等高按钮、`Coco v1.2.29` 侧栏版本、左下角中文额度兜底及添加代理双页签弹窗，`0 pageErrors`、`0 consoleErrors`、零 Orca 穿帮。
-  3. **发版上线与线上验真**：已推 `coco/main` 并发布 `v1.2.29` Release，随后完成 `corepack pnpm check:coco:release` 线上验真。
-- **下一阶段入口**：`v1.2.29` 第一波全部收官，后续可直接进入下一波功能规划、缺陷排查或按新需求启动双路方案。
+- **最新正式版与工作区**：`main` 已合入并推送 `v1.2.30`（Wave 2A 主题提交 `8f88802dde2` + 发版提交 `fe136065a19`，已打并推送远端标签 `v1.2.30`），工作区干净。
+- **本棒（#136）已完成核验与发版**：
+  1. **残余两项 P1 最小闭环与全量门禁全绿**：完成 `structured-agent-prewarm-credentials.ts` 中 `gh/hosts.yml` `oauth_token` 严格非空值校验（含反例单测）与 `use-native-chat-paced-text.ts` / `NativeChatPacedMarkdown.tsx` / `NativeChatAssistantMessageRow.tsx` 的 `reportFirstPaint` 仅助手正文隔离（含反例单测），`corepack pnpm check:coco` 13/13（78 文件，`230.1s`）全部 PASS。
+  2. **构建零泄漏与干净净装实拍验真**：导 `vcvars64.bat` 执行 `build:win` 生成 `coco-windows-setup.exe`（160,367,619 B），`app.asar`（7,641 文件）0 泄漏且 `latest.yml` 版本与体积一致；清 `%APPDATA%\coco` 静默装机后以 `ORCA_BACKGROUND_LAUNCH=1` 只读实拍拼图读图验收，首启检测、主页空态、`Coco v1.2.30`、中文额度兜底与添加代理光学统一图标全部正常，`0 pageErrors`、`0 consoleErrors`、零 Orca 穿帮。
+  3. **正式发版与线上验真**：已发布 `PAImouxing/Coco-Releases` 正式 `v1.2.30` Release（`coco-windows-setup.exe` / `.blockmap` / `latest.yml`）并通过 `corepack pnpm check:coco:release` 线上验真。
+- **下一阶段入口**：按规划启动 **Wave 2B 独立专题**（干净 Windows 零 Python 依赖的原生 UIA Gemini 桌面端「低频人工聊天」后台桥接，严格遵循 `AGENTS.md` 限定条款：强风险知情确认、虚拟桌面防抢焦、剪贴板保护恢复、单飞限流、验证码/最小化/改版即时熔断，严禁接入定时任务、批处理或并发调用；走标准大改三方闭环：先双路出方案 → 原型拍板 → 自动接力分段实现）。
 
 ## 2. 本项目核心红线（详见 `AGENTS.md`）
 
@@ -30,5 +30,5 @@
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先读 D:\软件\coco\AGENTS.md 与 HANDOFF.md，首行标「已核验 HANDOFF（Coco #134-v1.2.29-released）」。遵循零附和与行业顶级 1% 客观判断，守硬红线：禁碰正式版 Orca、严禁用 Coco 向真实 AI 发对话测试、禁为凑绿灯删改测试、禁 --no-verify。v1.2.29 已完成第一波 5 阶段与 P1-4 竞态收口、干净装机只读实拍验收、推送主线并正式发布至 Coco-Releases（线上验真全绿），当前工作区干净。请按我的下一条新需求开展分析或执行。
+请先读 D:\软件\coco\AGENTS.md 与 HANDOFF.md，首行标「已核验 HANDOFF（Coco #136-v1.2.30-released）」。遵循零附和与行业顶级 1% 客观判断，守硬红线：禁碰正式版 Orca、严禁用 Coco 向真实 AI 发对话测试、禁为凑绿灯删改测试、禁 --no-verify。v1.2.30（Wave 2A）已正式发版上线并通过干净净装实拍与线上验真。现在启动 Wave 2B 独立专题（干净 Windows 零 Python 依赖的原生 UIA Gemini 桌面端「低频人工聊天」后台桥接，严守 AGENTS.md 限定条款：强风险知情确认、虚拟桌面防抢焦、剪贴板保护恢复、单飞限流、验证码/最小化/改版即时熔断，严禁定时任务/批处理/并发）。请按标准大改三方闭环先做首轮调研、波及面核查与第一人称纯净传话双路出方案，汇总后交我拍板。
 ```
