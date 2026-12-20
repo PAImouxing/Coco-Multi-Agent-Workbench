@@ -46,6 +46,7 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
   newBotTeamModalOpen: false,
   selectedTeamMemberId: null,
   ...initial,
+  discoveredBuiltinAgentIds: [],
   activeDrawer: null,
   customAgentModalOpen: false,
   customAgentModalInitialTab: 'builtin',

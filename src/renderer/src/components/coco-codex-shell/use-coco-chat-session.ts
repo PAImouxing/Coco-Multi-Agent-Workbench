@@ -1,7 +1,7 @@
-import { useRef, useEffect, useMemo } from 'react'
+import { useRef, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useCocoVisibleAgents } from './coco-agent-capability-routing'
-import { resolveCocoAgentById } from './coco-agent-catalog'
+import { GEMINI_DESKTOP_AGENT_ID, resolveCocoAgentById } from './coco-agent-catalog'
 import { parseApiTokenIdFromAgentId, useCocoApiTokensStore } from './coco-api-tokens-client'
 import { collectDetectedCocoAgents, useCocoCodexShellStore } from './coco-codex-shell-store'
 import {
@@ -21,6 +21,15 @@ export function useCocoChatSession() {
   const onboardingAgentDetectDone = useCocoCodexShellStore((s) => s.onboardingAgentDetectDone)
   const pendingLegacyDetectedSync = useCocoCodexShellStore((s) => s.pendingLegacyDetectedSync)
   const syncLegacyDetectedAgents = useCocoCodexShellStore((s) => s.syncLegacyDetectedAgents)
+  const reconcileAutoDetectedAgents = useCocoCodexShellStore((s) => s.reconcileAutoDetectedAgents)
+  const [geminiDesktopDetectState, setGeminiDesktopDetectState] = useState<
+    'pending' | 'installed' | 'not-installed'
+  >(() =>
+    typeof window !== 'undefined' &&
+    typeof window.api?.geminiDesktop?.detectInstalled === 'function'
+      ? 'pending'
+      : 'not-installed'
+  )
   const activeSessionId = useCocoCodexShellStore((s) => s.activeSessionId)
   const customAgents = useCocoCodexShellStore((s) => s.customAgents)
   const recentSessions = useCocoCodexShellStore((s) => s.recentSessions)
@@ -116,6 +125,26 @@ export function useCocoChatSession() {
     void ensureNativeDetectedAgents?.().catch(() => {
       // 首次探测失败时静默保持当前列表
     })
+    const detectGeminiDesktop =
+      typeof window !== 'undefined' ? window.api?.geminiDesktop?.detectInstalled : undefined
+    if (typeof detectGeminiDesktop === 'function') {
+      setGeminiDesktopDetectState('pending')
+      void Promise.resolve()
+        .then(() => detectGeminiDesktop())
+        .then((res) => {
+          if (!cancelled) {
+            setGeminiDesktopDetectState(res?.installed ? 'installed' : 'not-installed')
+          }
+        })
+        .catch(() => {
+          // 桌面端只读安装探测失败时落定未安装态，绝不阻塞首启自动挂入
+          if (!cancelled) {
+            setGeminiDesktopDetectState('not-installed')
+          }
+        })
+    } else {
+      setGeminiDesktopDetectState('not-installed')
+    }
     void window.api.aiVault
       .listSessions()
       .then((res) => {
@@ -133,9 +162,6 @@ export function useCocoChatSession() {
   }, [ensureNativeDetectedAgents, fetchRateLimits, setVaultSessions])
 
   useEffect(() => {
-    if (!pendingLegacyDetectedSync) {
-      return
-    }
     const appState = useAppStore.getState()
     // Why: ensureNativeDetectedAgents() probes the native host context; require native host success AND wait for any other already-started local/WSL probes to settle so Windows-first completion never drops in-flight WSL agents.
     const nativeOutcome = appState.readLocalAgentInventory?.(undefined, false, true)
@@ -145,22 +171,33 @@ export function useCocoChatSession() {
     const hasInFlightContextProbe =
       Object.values(isDetectingLocalAgentsByContext ?? {}).some(Boolean) ||
       Object.values(isRefreshingLocalAgentsByContext ?? {}).some(Boolean)
-    if (hasInFlightContextProbe) {
+    if (hasInFlightContextProbe || geminiDesktopDetectState === 'pending') {
       return
     }
     const mergedDetectedMap = collectDetectedCocoAgents(
       nativeOutcome.ids ?? detectedAgentIds,
       localDetectedAgentIdsByContext
     )
-    syncLegacyDetectedAgents(Object.keys(mergedDetectedMap), disabledTuiAgents)
+    const detectedList = Object.keys(mergedDetectedMap)
+    if (geminiDesktopDetectState === 'installed' && !mergedDetectedMap[GEMINI_DESKTOP_AGENT_ID]) {
+      detectedList.push(GEMINI_DESKTOP_AGENT_ID)
+    }
+    if (pendingLegacyDetectedSync) {
+      syncLegacyDetectedAgents(detectedList, disabledTuiAgents)
+      return
+    }
+    reconcileAutoDetectedAgents(detectedList, disabledTuiAgents)
   }, [
     pendingLegacyDetectedSync,
+    onboardingAgentDetectDone,
     detectedAgentIds,
     localDetectedAgentIdsByContext,
     isDetectingLocalAgentsByContext,
     isRefreshingLocalAgentsByContext,
     disabledTuiAgents,
-    syncLegacyDetectedAgents
+    geminiDesktopDetectState,
+    syncLegacyDetectedAgents,
+    reconcileAutoDetectedAgents
   ])
 
   useEffect(() => {

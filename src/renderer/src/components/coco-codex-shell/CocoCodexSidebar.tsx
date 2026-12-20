@@ -34,6 +34,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
   const activeSection = useCocoCodexShellStore((s) => s.activeSection)
   const activeTeamArea = useCocoCodexShellStore((s) => s.activeTeamArea)
   const activeAgentId = useCocoCodexShellStore((s) => s.activeAgentId)
+  const discoveredBuiltinAgentIds = useCocoCodexShellStore((s) => s.discoveredBuiltinAgentIds)
   const recentSessions = useCocoCodexShellStore((s) => s.recentSessions)
   const hiddenVaultKeys = useCocoCodexShellStore((s) => s.hiddenVaultKeys)
   const showExternalVaultHistory = useCocoCodexShellStore((s) => s.showExternalVaultHistory)
@@ -199,11 +200,21 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
             <CocoSidebarAgentList
               allAgents={allAgents}
               activeAgentId={activeAgentId}
+              discoveredAgentIds={discoveredBuiltinAgentIds}
               onOpenCustomAgent={() => shellActions.openAddAgentModal('builtin')}
               onOpenDetectModal={() => shellActions.setOnboardingDetectModalOpen(true)}
               onSelectAgent={(agentId) => {
                 shellActions.setActiveDrawer(null)
                 shellActions.setActiveAgentId(agentId)
+              }}
+              onAcceptDiscoveredAgents={(agentIds) => {
+                const added = shellActions.addBuiltinAgents(agentIds)
+                if (added.length > 0) {
+                  toast.success(`已加入 ${added.length} 个新发现的本机代理`)
+                }
+              }}
+              onDismissDiscoveredAgents={(agentIds) => {
+                shellActions.dismissDiscoveredBuiltinAgents(agentIds)
               }}
               onRemoveAgent={(agentId) => {
                 const target = agentMap.get(agentId)

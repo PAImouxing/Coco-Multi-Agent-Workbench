@@ -507,7 +507,49 @@ describe('Wave 2B UI 状态条、7 项体检弹窗与控件隔离', () => {
         {...handlers}
       />
     )
-    expect(screen.getByTestId('gemini-health-card')).toBeTruthy()
+    expect(screen.queryByTestId('gemini-health-card')).toBeNull()
+    expect(screen.getByTestId('gemini-bridge-bar').getAttribute('data-bar-state')).toBe(
+      'tripped_or_not_ready'
+    )
+    fireEvent.click(screen.getByTestId('gemini-bridge-open-health'))
+    expect(handlers.onOpenHealthModal).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId('gemini-bridge-bar-dismiss'))
+    expect(screen.queryByTestId('gemini-bridge-bar')).toBeNull()
+    const collapsedPill = screen.getByTestId('gemini-bridge-bar-collapsed')
+    expect(collapsedPill.getAttribute('data-bar-state')).toBe('tripped_or_not_ready')
+    fireEvent.click(collapsedPill)
+    expect(screen.getByTestId('gemini-bridge-bar').getAttribute('data-bar-state')).toBe(
+      'tripped_or_not_ready'
+    )
+    // 收起单一故障后若切换为另一单一故障（故障项 ID 变化），轻状态条应自动重新展开
+    fireEvent.click(screen.getByTestId('gemini-bridge-bar-dismiss'))
+    expect(screen.queryByTestId('gemini-bridge-bar')).toBeNull()
+    const altSingleFailReport = buildHealthReport(false)
+    altSingleFailReport.items = altSingleFailReport.items.map((item) =>
+      item.id === 'virtual_desktop'
+        ? { ...item, status: 'pass' }
+        : item.id === 'window_visible'
+          ? { ...item, status: 'fail', detail: '窗口已最小化' }
+          : item
+    )
+    rerender(
+      <CocoGeminiDesktopStatusBar
+        status={buildStatusSnapshot({
+          barState: 'tripped_or_not_ready',
+          lastHealth: altSingleFailReport
+        })}
+        consentAccepted={true}
+        checkingHealth={false}
+        isStreaming={false}
+        cooldownRemainingSec={0}
+        elapsedSec={0}
+        unknownSendResult={true}
+        {...handlers}
+      />
+    )
+    expect(screen.getByTestId('gemini-bridge-bar').getAttribute('data-bar-state')).toBe(
+      'tripped_or_not_ready'
+    )
     expect(screen.getByTestId('gemini-unknown-send-notice').textContent).toContain('严禁自动重发')
 
     rerender(
@@ -543,8 +585,13 @@ describe('Wave 2B UI 状态条、7 项体检弹窗与控件隔离', () => {
     await waitFor(() => {
       expect(screen.getByTestId('gemini-desktop-probe-status').textContent).toContain('未检测到')
     })
+    const modalBody = screen.getByTestId('gemini-risk-modal-body')
+    const modalFoot = screen.getByTestId('gemini-risk-modal-foot')
     const confirmBtn = screen.getByTestId('gemini-risk-confirm')
     const checkbox = screen.getByTestId('gemini-risk-checkbox')
+    expect(modalBody.contains(screen.getByTestId('gemini-health-card'))).toBe(true)
+    expect(modalFoot.contains(checkbox)).toBe(true)
+    expect(modalFoot.contains(confirmBtn)).toBe(true)
     expect(confirmBtn).toBeInstanceOf(HTMLButtonElement)
     expect(checkbox).toBeInstanceOf(HTMLInputElement)
     if (!(confirmBtn instanceof HTMLButtonElement) || !(checkbox instanceof HTMLInputElement)) {
@@ -742,8 +789,19 @@ describe('Wave 2B 全链路防绕过：定时任务与跨模型评审硬拦截',
     fireEvent.click(healthBtn)
     expect(onOpenHealthModal).toHaveBeenCalledTimes(1)
 
-    rerender(<CocoGeminiDesktopFixedModelBadges />)
+    rerender(<CocoGeminiDesktopFixedModelBadges detectedModel="Neon" />)
     expect(screen.queryByTestId('gemini-desktop-health-entry')).toBeNull()
+    expect(screen.getByTestId('gemini-desktop-fixed-model').textContent).toContain('桌面端 · Neon')
+
+    rerender(<CocoGeminiDesktopFixedModelBadges detectedModel="   " />)
+    expect(screen.getByTestId('gemini-desktop-fixed-model').textContent).toContain(
+      GEMINI_DESKTOP_FIXED_MODEL_LABEL
+    )
+
+    rerender(<CocoGeminiDesktopFixedModelBadges />)
+    expect(screen.getByTestId('gemini-desktop-fixed-model').textContent).toContain(
+      GEMINI_DESKTOP_FIXED_MODEL_LABEL
+    )
   })
 
   it('toPipelineCustomAgentHints 与 resolveSupportedNativeBotAgent 彻底排除 gemini-desktop，禁止混入多代理协作与流水线', () => {

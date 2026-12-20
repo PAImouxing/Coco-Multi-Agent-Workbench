@@ -187,7 +187,7 @@ function CocoGeminiDesktopRiskModalContent(
         aria-modal="true"
         aria-label={isHealthMode ? 'Gemini 桌面端桥接 7 项实时体检' : 'Gemini 桌面端桥接风险说明'}
       >
-        <div className="coco-orch-modal-head">
+        <div className="coco-orch-modal-head coco-gemini-risk-head">
           <div>
             <h2 className="coco-v2-modal-title coco-gemini-risk-title">
               <ShieldAlert size={16} aria-hidden="true" />
@@ -214,87 +214,92 @@ function CocoGeminiDesktopRiskModalContent(
           </button>
         </div>
 
-        <div
-          className="coco-gemini-probe-box"
-          data-testid="gemini-desktop-probe-status"
-          role="status"
-        >
-          {probeState.loading ? (
-            <span>正在只读检测本机官方 Gemini 桌面端安装状态...</span>
-          ) : probeState.result?.installed ? (
-            <span>
-              已检测到本机官方 Gemini 桌面端
-              {probeState.result.detectedPath ? `（${probeState.result.detectedPath}）` : ''}
-            </span>
-          ) : (
-            <span>
-              未检测到本机官方 Gemini 桌面端（当前系统：{probeState.result?.platform ?? 'unknown'}）
-            </span>
-          )}
+        <div className="coco-gemini-risk-body" data-testid="gemini-risk-modal-body">
+          <div
+            className="coco-gemini-probe-box"
+            data-testid="gemini-desktop-probe-status"
+            role="status"
+          >
+            {probeState.loading ? (
+              <span>正在只读检测本机官方 Gemini 桌面端安装状态...</span>
+            ) : probeState.result?.installed ? (
+              <span>
+                已检测到本机官方 Gemini 桌面端
+                {probeState.result.detectedPath ? `（${probeState.result.detectedPath}）` : ''}
+              </span>
+            ) : (
+              <span>
+                未检测到本机官方 Gemini 桌面端（当前系统：{probeState.result?.platform ?? 'unknown'}
+                ）
+              </span>
+            )}
+          </div>
+
+          {!isHealthMode ? (
+            <div className="coco-gemini-boundary-grid">
+              {DESKTOP_BRIDGE_BOUNDARIES.map((item) => (
+                <div key={item.title} className="coco-gemini-boundary-card">
+                  <div className="coco-gemini-boundary-title">{item.title}</div>
+                  <div className="coco-gemini-boundary-desc">{item.desc}</div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          <CocoGeminiDesktopHealthCard
+            report={effectiveReport}
+            loading={isChecking}
+            showRecheckButton={true}
+            onRecheck={() => void triggerHealthCheck(true)}
+          />
         </div>
 
-        {!isHealthMode ? (
-          <div className="coco-gemini-boundary-grid">
-            {DESKTOP_BRIDGE_BOUNDARIES.map((item) => (
-              <div key={item.title} className="coco-gemini-boundary-card">
-                <div className="coco-gemini-boundary-title">{item.title}</div>
-                <div className="coco-gemini-boundary-desc">{item.desc}</div>
-              </div>
-            ))}
-          </div>
-        ) : null}
+        <div className="coco-gemini-risk-foot" data-testid="gemini-risk-modal-foot">
+          {!isHealthMode ? (
+            <label className="coco-gemini-risk-consent">
+              <input
+                type="checkbox"
+                data-testid="gemini-risk-checkbox"
+                checked={checked}
+                onChange={(event) => setChecked(event.target.checked)}
+              />
+              <span>
+                我已完整阅读并理解上述风险、限流与使用边界，确认仅用于本机低频人工聊天，并自行承担相关条款与验证码/冷却风险。
+              </span>
+            </label>
+          ) : null}
 
-        <CocoGeminiDesktopHealthCard
-          report={effectiveReport}
-          loading={isChecking}
-          showRecheckButton={true}
-          onRecheck={() => void triggerHealthCheck(true)}
-        />
-
-        {!isHealthMode ? (
-          <label className="coco-gemini-risk-consent">
-            <input
-              type="checkbox"
-              data-testid="gemini-risk-checkbox"
-              checked={checked}
-              onChange={(event) => setChecked(event.target.checked)}
-            />
-            <span>
-              我已完整阅读并理解上述风险、限流与使用边界，确认仅用于本机低频人工聊天，并自行承担相关条款与验证码/冷却风险。
-            </span>
-          </label>
-        ) : null}
-
-        <div className="coco-gemini-risk-actions">
-          {isHealthMode && onRevokeConsent ? (
-            <button
-              type="button"
-              className="coco-v2-pill-btn coco-gemini-pill-danger"
-              data-testid="gemini-consent-revoke"
-              onClick={onRevokeConsent}
-            >
-              撤销授权并停用
-            </button>
-          ) : (
-            <span className="coco-gemini-risk-footnote">
-              官方 Gemini API 直连永久默认且不受任何影响
-            </span>
-          )}
-          <div className="coco-gemini-risk-btn-group">
-            <button type="button" className="coco-v2-btn-secondary" onClick={onClose}>
-              {isHealthMode ? '关闭' : '取消'}
-            </button>
-            {!isHealthMode ? (
+          <div className="coco-gemini-risk-actions">
+            {isHealthMode && onRevokeConsent ? (
               <button
                 type="button"
-                className="coco-v2-btn-primary"
-                data-testid="gemini-risk-confirm"
-                disabled={!checked}
-                onClick={onConfirmRisk}
+                className="coco-v2-pill-btn coco-gemini-pill-danger"
+                data-testid="gemini-consent-revoke"
+                onClick={onRevokeConsent}
               >
-                确认风险并启用桌面端桥接
+                撤销授权并停用
               </button>
-            ) : null}
+            ) : (
+              <span className="coco-gemini-risk-footnote">
+                官方 Gemini API 直连永久默认且不受任何影响
+              </span>
+            )}
+            <div className="coco-gemini-risk-btn-group">
+              <button type="button" className="coco-v2-btn-secondary" onClick={onClose}>
+                {isHealthMode ? '关闭' : '取消'}
+              </button>
+              {!isHealthMode ? (
+                <button
+                  type="button"
+                  className="coco-v2-btn-primary"
+                  data-testid="gemini-risk-confirm"
+                  disabled={!checked}
+                  onClick={onConfirmRisk}
+                >
+                  确认风险并启用桌面端桥接
+                </button>
+              ) : null}
+            </div>
           </div>
         </div>
       </div>

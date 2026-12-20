@@ -449,4 +449,52 @@ describe('NativeGeminiDesktopBridgeTransport', () => {
     await expect(pendingCall).rejects.toThrow(/disposed/i)
     expect(spawnImpl2).not.toHaveBeenCalled()
   })
+
+  it('preserves detected_model field from native bridge probe JSON frame', async () => {
+    const child = createFakeBridgeChild((_req, c) => {
+      c.emitStdoutFrame({
+        ok: true,
+        window_found: true,
+        multiple_windows: false,
+        pid: 1234,
+        process_instance_id: '1234:999',
+        executable_path:
+          'C:\\Users\\demo\\AppData\\Local\\Programs\\Gemini\\app-1.29.2\\Gemini.exe',
+        is_app_executable: true,
+        signature_valid: true,
+        signature_subject: 'CN=Google LLC',
+        signature_error: '',
+        minimized: false,
+        cloaked: 2,
+        virtual_desktop_checked: true,
+        on_current_virtual_desktop: false,
+        isolated_other_desktop: true,
+        editor_found: true,
+        editor_empty: true,
+        editor_placeholder: 'Ask Gemini',
+        chat_button_state: 'on',
+        task_button_state: 'off',
+        in_chat_mode: true,
+        busy: false,
+        send_button_ready: false,
+        has_confirm_card: false,
+        safety_state: 'ok',
+        safety_reason: '',
+        transcript_fingerprint: 'fp-neon',
+        detected_model: 'Neon',
+        gemini_memory_mb: 320,
+        process_count: 4
+      })
+    })
+
+    const transport = new NativeGeminiDesktopBridgeTransport({
+      idleTimeoutMs: 60_000,
+      spawnImpl: vi.fn(() => child.process),
+      verifyBinaryImpl: vi.fn(async () => makeReadyCheck())
+    })
+
+    const result = await transport.probe()
+    expect(result.detected_model).toBe('Neon')
+    transport.dispose()
+  })
 })

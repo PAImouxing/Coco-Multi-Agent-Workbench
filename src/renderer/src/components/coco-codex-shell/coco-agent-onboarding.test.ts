@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { GEMINI_DESKTOP_BRIDGE_CONSENT_VERSION } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import {
   GEMINI_DESKTOP_AGENT_ID,
@@ -33,6 +34,8 @@ const INITIAL_SNAPSHOT = (() => {
   return {
     activeAgentId: s.activeAgentId,
     addedBuiltinAgentIds: [...s.addedBuiltinAgentIds],
+    removedBuiltinAgentIds: [...s.removedBuiltinAgentIds],
+    discoveredBuiltinAgentIds: [...s.discoveredBuiltinAgentIds],
     onboardingAgentDetectDone: s.onboardingAgentDetectDone,
     onboardingDetectModalOpen: s.onboardingDetectModalOpen,
     pendingLegacyDetectedSync: s.pendingLegacyDetectedSync,
@@ -48,6 +51,8 @@ afterEach(() => {
   useCocoCodexShellStore.setState({
     ...INITIAL_SNAPSHOT,
     addedBuiltinAgentIds: [...INITIAL_SNAPSHOT.addedBuiltinAgentIds],
+    removedBuiltinAgentIds: [...INITIAL_SNAPSHOT.removedBuiltinAgentIds],
+    discoveredBuiltinAgentIds: [...INITIAL_SNAPSHOT.discoveredBuiltinAgentIds],
     customAgents: [...INITIAL_SNAPSHOT.customAgents],
     recentSessions: [...INITIAL_SNAPSHOT.recentSessions],
     messagesBySession: { ...INITIAL_SNAPSHOT.messagesBySession }
@@ -519,5 +524,152 @@ describe('切片 2：删除代理智能回退、禁用恢复与全端团队联�
     // 6. 历史解析安全兜底
     expect(resolveCocoAgentById('claude', new Map()).name).toBe('Claude Code')
     expect(resolveCocoAgentById('', new Map()).name).toBe('未添加代理')
+  })
+
+  it('无感自动增量发现：新装自动挂入、干净 Windows 保持空态；老用户侧栏轻提示并永久记住主动移除/暂不加入', () => {
+    // 1. 新装干净 Windows 未检测到任何工具 -> 保持引导弹窗不强塞
+    useCocoCodexShellStore.setState({
+      addedBuiltinAgentIds: [],
+      removedBuiltinAgentIds: [],
+      discoveredBuiltinAgentIds: [],
+      addedApiTokenIds: [],
+      customAgents: [],
+      activeAgentId: '',
+      onboardingAgentDetectDone: false,
+      onboardingDetectModalOpen: true,
+      pendingLegacyDetectedSync: false
+    })
+    expect(useCocoCodexShellStore.getState().reconcileAutoDetectedAgents([], [], 'win32')).toEqual(
+      []
+    )
+    expect(useCocoCodexShellStore.getState().onboardingDetectModalOpen).toBe(true)
+
+    // 2. 新装本机已装 codex + gemini-desktop（含旧 gemini 应被 Windows 目录过滤）-> 自动无感挂入并关弹窗
+    const autoAdded = useCocoCodexShellStore
+      .getState()
+      .reconcileAutoDetectedAgents(['codex', 'gemini', GEMINI_DESKTOP_AGENT_ID], [], 'win32')
+    expect(autoAdded).toEqual(['codex', GEMINI_DESKTOP_AGENT_ID])
+    expect(useCocoCodexShellStore.getState().addedBuiltinAgentIds).toEqual([
+      'codex',
+      GEMINI_DESKTOP_AGENT_ID
+    ])
+    expect(useCocoCodexShellStore.getState().activeAgentId).toBe('codex')
+    expect(useCocoCodexShellStore.getState().onboardingAgentDetectDone).toBe(true)
+    expect(useCocoCodexShellStore.getState().onboardingDetectModalOpen).toBe(false)
+
+    // 3. 老用户主动移除 gemini-desktop -> 记入 removedBuiltinAgentIds，后续自动扫描绝不弹回
+    useCocoCodexShellStore
+      .getState()
+      .removeAgent(GEMINI_DESKTOP_AGENT_ID, ['codex', GEMINI_DESKTOP_AGENT_ID])
+    expect(useCocoCodexShellStore.getState().removedBuiltinAgentIds).toContain(
+      GEMINI_DESKTOP_AGENT_ID
+    )
+    const discoveredAfterRemove = useCocoCodexShellStore
+      .getState()
+      .reconcileAutoDetectedAgents(['codex', 'claude', GEMINI_DESKTOP_AGENT_ID], [], 'win32')
+    expect(discoveredAfterRemove).toEqual(['claude'])
+    expect(useCocoCodexShellStore.getState().discoveredBuiltinAgentIds).toEqual(['claude'])
+    // 不强塞进侧栏
+    expect(useCocoCodexShellStore.getState().addedBuiltinAgentIds).toEqual(['codex'])
+
+    // 4. 点「暂不加入」后记入 removedBuiltinAgentIds 且持久化，重启后不再弹回
+    useCocoCodexShellStore.getState().dismissDiscoveredBuiltinAgents(['claude'])
+    expect(useCocoCodexShellStore.getState().discoveredBuiltinAgentIds).toEqual([])
+    expect(useCocoCodexShellStore.getState().removedBuiltinAgentIds).toEqual([
+      GEMINI_DESKTOP_AGENT_ID,
+      'claude'
+    ])
+    expect(
+      useCocoCodexShellStore
+        .getState()
+        .reconcileAutoDetectedAgents(['codex', 'claude', GEMINI_DESKTOP_AGENT_ID], [], 'win32')
+    ).toEqual([])
+
+    const persistedReload = resolveInitialShellSliceFromPersisted({
+      shellEnabled: true,
+      onboardingAgentDetectDone: true,
+      addedBuiltinAgentIds: ['codex'],
+      removedBuiltinAgentIds: [GEMINI_DESKTOP_AGENT_ID, 'claude', 'codex']
+    })
+    // removedBuiltinAgentIds 自动清洗并与 addedBuiltinAgentIds 保持互斥
+    expect(persistedReload.removedBuiltinAgentIds).toEqual([GEMINI_DESKTOP_AGENT_ID, 'claude'])
+
+    // 5. 手动加回 claude 后，自动从 removedBuiltinAgentIds 中剔除
+    useCocoCodexShellStore.getState().addBuiltinAgents(['claude'])
+    expect(useCocoCodexShellStore.getState().addedBuiltinAgentIds).toContain('claude')
+    expect(useCocoCodexShellStore.getState().removedBuiltinAgentIds).not.toContain('claude')
+  })
+
+  it('老配置保留 geminiChannel=cli 且已授权桌面端时，主动移除 gemini-desktop 经连续重启仍保持移除，且历史消息不丢、手动恢复可清标记', () => {
+    const legacyPersisted = {
+      shellEnabled: true,
+      geminiChannel: 'cli' as const,
+      geminiDesktopBridgeConsent: {
+        accepted: true,
+        acceptedAt: 1700000000000,
+        version: GEMINI_DESKTOP_BRIDGE_CONSENT_VERSION
+      },
+      addedBuiltinAgentIds: ['gemini'],
+      removedBuiltinAgentIds: [GEMINI_DESKTOP_AGENT_ID],
+      onboardingAgentDetectDone: true,
+      activeAgentId: 'gemini',
+      recentSessions: [
+        {
+          id: 'sess-legacy-desktop',
+          title: '桌面端老对话',
+          agentId: 'gemini',
+          geminiChannel: 'desktop-bridge' as const,
+          geminiAccountRef: 'desktop-bridge:local',
+          updatedAt: 1700000001000
+        }
+      ],
+      messagesBySession: {
+        'sess-legacy-desktop': [
+          {
+            id: 'm1',
+            role: 'user' as const,
+            content: '历史问题',
+            agentId: 'gemini',
+            model: 'default',
+            createdAt: 1700000001000
+          }
+        ]
+      }
+    }
+
+    // 第 1 次重启：保留历史会话迁移，但绝不把已主动移除的 gemini-desktop 塞回侧栏
+    const restart1 = resolveInitialShellSliceFromPersisted(legacyPersisted)
+    expect(restart1.addedBuiltinAgentIds).toEqual(['gemini'])
+    expect(restart1.removedBuiltinAgentIds).toEqual([GEMINI_DESKTOP_AGENT_ID])
+    expect(restart1.recentSessions[0]?.agentId).toBe(GEMINI_DESKTOP_AGENT_ID)
+    expect(restart1.messagesBySession['sess-legacy-desktop']?.[0]?.agentId).toBe(
+      GEMINI_DESKTOP_AGENT_ID
+    )
+
+    // 第 2 次连续重启（基于第 1 次持久化后的形态）：仍保持移除状态
+    const restart2 = resolveInitialShellSliceFromPersisted({
+      ...legacyPersisted,
+      addedBuiltinAgentIds: restart1.addedBuiltinAgentIds,
+      removedBuiltinAgentIds: restart1.removedBuiltinAgentIds,
+      recentSessions: restart1.recentSessions,
+      messagesBySession: restart1.messagesBySession,
+      activeAgentId: restart1.activeAgentId
+    })
+    expect(restart2.addedBuiltinAgentIds).toEqual(['gemini'])
+    expect(restart2.removedBuiltinAgentIds).toEqual([GEMINI_DESKTOP_AGENT_ID])
+
+    // 用户显式手动加回 gemini-desktop 后，清除移除标记且重启不再被挡回
+    useCocoCodexShellStore.setState({
+      addedBuiltinAgentIds: restart2.addedBuiltinAgentIds,
+      removedBuiltinAgentIds: restart2.removedBuiltinAgentIds,
+      onboardingAgentDetectDone: true
+    })
+    useCocoCodexShellStore.getState().addBuiltinAgents([GEMINI_DESKTOP_AGENT_ID])
+    expect(useCocoCodexShellStore.getState().addedBuiltinAgentIds).toContain(
+      GEMINI_DESKTOP_AGENT_ID
+    )
+    expect(useCocoCodexShellStore.getState().removedBuiltinAgentIds).not.toContain(
+      GEMINI_DESKTOP_AGENT_ID
+    )
   })
 })

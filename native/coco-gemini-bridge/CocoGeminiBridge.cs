@@ -33,6 +33,17 @@ internal static class CocoGeminiBridge
     private const int MaxPromptChars = 8000;
 
     private const int DWMWA_CLOAKED = 14;
+    private const int GWL_STYLE = -16;
+    private const int GWL_EXSTYLE = -20;
+    private const uint GW_OWNER = 4;
+    private const uint WS_CAPTION = 0x00C00000;
+    private const uint WS_THICKFRAME = 0x00040000;
+    private const uint WS_MINIMIZEBOX = 0x00020000;
+    private const uint WS_MAXIMIZEBOX = 0x00010000;
+    private const uint WS_EX_TOPMOST = 0x00000008;
+    private const uint WS_EX_TOOLWINDOW = 0x00000080;
+    private const uint WS_EX_NOACTIVATE = 0x08000000;
+    private const int MaxDetectedModelChars = 64;
     private const uint WM_NULL = 0x0000;
     private const uint TH32CS_SNAPPROCESS = 0x00000002;
     private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
@@ -101,6 +112,13 @@ internal static class CocoGeminiBridge
     };
     private static readonly string[] SafetyOverlayRoles = {
         "alert", "alertdialog", "dialog", "status", "banner"
+    };
+    // Why: never match bare "Mini" as a substring because the main window title "Gemini" contains "mini".
+    private static readonly string[] AuxiliaryWindowTitleHints = {
+        "mini chat", "gemini mini", "mini-chat", "quick chat", "quick ask"
+    };
+    private static readonly string[] ModelPickerContextHints = {
+        "mode", "model", "picker", "模式", "模型"
     };
 
     [ComImport]
@@ -190,8 +208,46 @@ internal static class CocoGeminiBridge
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetProcessTimes(IntPtr hProcess, out FILETIME lpCreationTime, out FILETIME lpExitTime, out FILETIME lpKernelTime, out FILETIME lpUserTime);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WIN32_RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
     [DllImport("user32.dll")]
     private static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hWnd, out WIN32_RECT lpRect);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLong")]
+    private static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtr")]
+    private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
@@ -204,6 +260,21 @@ internal static class CocoGeminiBridge
 
     [DllImport("wintrust.dll", ExactSpelling = true, SetLastError = false, CharSet = CharSet.Unicode)]
     private static extern int WinVerifyTrust(IntPtr hwnd, [MarshalAs(UnmanagedType.LPStruct)] Guid pgActionID, ref WINTRUST_DATA pWVTData);
+
+    private sealed class WindowCandidate
+    {
+        public IntPtr Hwnd;
+        public int Pid;
+        public bool IsVisible;
+        public bool IsMinimized;
+        public bool HasOwner;
+        public string Title = "";
+        public string ClassName = "";
+        public long Style;
+        public long ExStyle;
+        public int Width;
+        public int Height;
+    }
 
     private sealed class GeminiWindowInfo
     {
@@ -244,6 +315,7 @@ internal static class CocoGeminiBridge
         public string SafetyState;
         public string SafetyReason;
         public string TranscriptFingerprint;
+        public string DetectedModel = "";
         public string BaselineTail;
         public string ReplyText;
         public int TextLength;
@@ -627,85 +699,250 @@ internal static class CocoGeminiBridge
         long totalBytes = 0;
         Process[] procs = Process.GetProcessesByName("Gemini");
         info.ProcessCount = procs.Length;
-        List<Process> windowProcs = new List<Process>();
+        HashSet<int> geminiPids = new HashSet<int>();
 
         for (int i = 0; i < procs.Length; i++)
         {
             Process p = procs[i];
             try
             {
+                geminiPids.Add(p.Id);
                 totalBytes += p.WorkingSet64;
-                if (p.MainWindowHandle != IntPtr.Zero)
-                {
-                    windowProcs.Add(p);
-                }
-                else
-                {
-                    try { p.Dispose(); } catch { }
-                }
             }
             catch
+            {
+            }
+            finally
             {
                 try { p.Dispose(); } catch { }
             }
         }
 
         info.TotalMemoryMb = Math.Round(totalBytes / (1024.0 * 1024.0), 1);
-
-        try
+        if (geminiPids.Count == 0)
         {
-            if (windowProcs.Count == 0)
-            {
-                return info;
-            }
-            if (windowProcs.Count > 1)
-            {
-                info.WindowFound = true;
-                info.MultipleWindows = true;
-                return info;
-            }
-
-            Process target = windowProcs[0];
-            info.WindowFound = true;
-            info.Hwnd = target.MainWindowHandle;
-            info.Pid = target.Id;
-            info.Minimized = IsIconic(info.Hwnd);
-
-            int cloaked = 0;
-            DwmGetWindowAttribute(info.Hwnd, DWMWA_CLOAKED, out cloaked, 4);
-            info.Cloaked = cloaked;
-
-            bool vdChecked;
-            bool onCurrent;
-            TryCheckVirtualDesktop(info.Hwnd, out vdChecked, out onCurrent);
-            info.VirtualDesktopChecked = vdChecked;
-            info.OnCurrentVirtualDesktop = onCurrent;
-            // Dual verification: must be explicitly NOT on current virtual desktop AND DWM cloaked.
-            info.IsolatedOtherDesktop = vdChecked && !onCurrent && cloaked != 0;
-
-            string exePath;
-            long creationTicks;
-            ReadProcessIdentity(info.Pid, out exePath, out creationTicks);
-            info.ExecutablePath = exePath ?? "";
-            info.IsAppExecutable = IsRealGeminiAppExecutable(info.ExecutablePath);
-            info.ProcessInstanceId = info.Pid.ToString(CultureInfo.InvariantCulture) + ":" + creationTicks.ToString(CultureInfo.InvariantCulture);
-
-            bool sigValid;
-            string sigSubject;
-            string sigError;
-            VerifyGoogleAuthenticodeCached(info.Pid, creationTicks, info.ExecutablePath, out sigValid, out sigSubject, out sigError);
-            info.SignatureValid = sigValid;
-            info.SignatureSubject = sigSubject ?? "";
-            info.SignatureError = sigError ?? "";
             return info;
         }
-        finally
+
+        // Why: enumerate all top-level windows across every Gemini PID instead of relying on Process.MainWindowHandle,
+        // so same-PID secondary main windows still trip MultipleWindows and same-PID Mini Chat overlays never mask the main window.
+        List<WindowCandidate> candidates = new List<WindowCandidate>();
+        EnumWindows(delegate(IntPtr hwnd, IntPtr lParam)
         {
-            for (int i = 0; i < windowProcs.Count; i++)
+            uint pid = 0;
+            GetWindowThreadProcessId(hwnd, out pid);
+            if (!geminiPids.Contains((int)pid))
             {
-                try { windowProcs[i].Dispose(); } catch { }
+                return true;
+            }
+            bool visible = IsWindowVisible(hwnd);
+            if (!visible)
+            {
+                return true;
+            }
+            WindowCandidate c = new WindowCandidate();
+            c.Hwnd = hwnd;
+            c.Pid = (int)pid;
+            c.IsVisible = true;
+            c.IsMinimized = IsIconic(hwnd);
+            c.HasOwner = GetWindow(hwnd, GW_OWNER) != IntPtr.Zero;
+            c.Title = GetWindowTitle(hwnd);
+            c.ClassName = GetWindowClassName(hwnd);
+            c.Style = GetWindowStyleLong(hwnd, GWL_STYLE);
+            c.ExStyle = GetWindowStyleLong(hwnd, GWL_EXSTYLE);
+            if (!c.IsMinimized)
+            {
+                WIN32_RECT rect;
+                if (GetWindowRect(hwnd, out rect))
+                {
+                    c.Width = rect.Right - rect.Left;
+                    c.Height = rect.Bottom - rect.Top;
+                }
+            }
+            candidates.Add(c);
+            return true;
+        }, IntPtr.Zero);
+
+        IntPtr targetHwnd;
+        int targetPid;
+        bool windowFound;
+        bool multipleWindows;
+        SelectPrimaryGeminiWindow(candidates.ToArray(), out targetHwnd, out targetPid, out windowFound, out multipleWindows);
+
+        info.WindowFound = windowFound;
+        info.MultipleWindows = multipleWindows;
+        if (!windowFound || multipleWindows)
+        {
+            return info;
+        }
+
+        info.Hwnd = targetHwnd;
+        info.Pid = targetPid;
+        info.Minimized = IsIconic(info.Hwnd);
+
+        int cloaked = 0;
+        DwmGetWindowAttribute(info.Hwnd, DWMWA_CLOAKED, out cloaked, 4);
+        info.Cloaked = cloaked;
+
+        bool vdChecked;
+        bool onCurrent;
+        TryCheckVirtualDesktop(info.Hwnd, out vdChecked, out onCurrent);
+        info.VirtualDesktopChecked = vdChecked;
+        info.OnCurrentVirtualDesktop = onCurrent;
+        // Dual verification: must be explicitly NOT on current virtual desktop AND DWM cloaked.
+        info.IsolatedOtherDesktop = vdChecked && !onCurrent && cloaked != 0;
+
+        string exePath;
+        long creationTicks;
+        ReadProcessIdentity(info.Pid, out exePath, out creationTicks);
+        info.ExecutablePath = exePath ?? "";
+        info.IsAppExecutable = IsRealGeminiAppExecutable(info.ExecutablePath);
+        info.ProcessInstanceId = info.Pid.ToString(CultureInfo.InvariantCulture) + ":" + creationTicks.ToString(CultureInfo.InvariantCulture);
+
+        bool sigValid;
+        string sigSubject;
+        string sigError;
+        VerifyGoogleAuthenticodeCached(info.Pid, creationTicks, info.ExecutablePath, out sigValid, out sigSubject, out sigError);
+        info.SignatureValid = sigValid;
+        info.SignatureSubject = sigSubject ?? "";
+        info.SignatureError = sigError ?? "";
+        return info;
+    }
+
+    private static string GetWindowTitle(IntPtr hwnd)
+    {
+        try
+        {
+            StringBuilder sb = new StringBuilder(256);
+            int len = GetWindowText(hwnd, sb, sb.Capacity);
+            if (len > 0)
+            {
+                return sb.ToString(0, len).Trim();
             }
         }
+        catch
+        {
+        }
+        return "";
+    }
+
+    private static string GetWindowClassName(IntPtr hwnd)
+    {
+        try
+        {
+            StringBuilder sb = new StringBuilder(128);
+            int len = GetClassName(hwnd, sb, sb.Capacity);
+            if (len > 0)
+            {
+                return sb.ToString(0, len).Trim();
+            }
+        }
+        catch
+        {
+        }
+        return "";
+    }
+
+    private static long GetWindowStyleLong(IntPtr hwnd, int index)
+    {
+        try
+        {
+            if (IntPtr.Size == 8)
+            {
+                return GetWindowLongPtr64(hwnd, index).ToInt64();
+            }
+            return (long)GetWindowLong32(hwnd, index);
+        }
+        catch
+        {
+            return 0L;
+        }
+    }
+
+    // Filter only windows with explicit auxiliary/overlay markers; never drop standard app windows by size alone.
+    private static bool IsAuxiliaryWindowCandidate(WindowCandidate c)
+    {
+        if (c == null || !c.IsVisible)
+        {
+            return true;
+        }
+
+        string title = c.Title ?? "";
+        if (!string.IsNullOrEmpty(title) && ContainsAnySubstringIgnoreCase(title, AuxiliaryWindowTitleHints))
+        {
+            return true;
+        }
+
+        bool isToolWindow = (c.ExStyle & (long)WS_EX_TOOLWINDOW) != 0;
+        bool isNoActivate = (c.ExStyle & (long)WS_EX_NOACTIVATE) != 0;
+        if (isToolWindow || isNoActivate || c.HasOwner)
+        {
+            return true;
+        }
+
+        bool hasStandardChrome = (c.Style & (long)(WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX)) != 0;
+        bool isTopMost = (c.ExStyle & (long)WS_EX_TOPMOST) != 0;
+        // Why: Gemini's official Mini Chat overlay is a frameless WS_EX_TOPMOST window (no caption/thickframe/min/max chrome),
+        // whereas real Gemini main windows carry standard desktop window chrome regardless of resized dimensions.
+        if (isTopMost && !hasStandardChrome)
+        {
+            return true;
+        }
+
+        // Ignore invisible/1px untitled Chromium helper windows without standard chrome.
+        if (string.IsNullOrEmpty(title) && !hasStandardChrome && !c.IsMinimized && (c.Width <= 1 || c.Height <= 1))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static void SelectPrimaryGeminiWindow(
+        WindowCandidate[] candidates,
+        out IntPtr targetHwnd,
+        out int targetPid,
+        out bool windowFound,
+        out bool multipleWindows)
+    {
+        targetHwnd = IntPtr.Zero;
+        targetPid = 0;
+        windowFound = false;
+        multipleWindows = false;
+
+        if (candidates == null || candidates.Length == 0)
+        {
+            return;
+        }
+
+        List<WindowCandidate> primary = new List<WindowCandidate>();
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            WindowCandidate c = candidates[i];
+            if (c == null || c.Hwnd == IntPtr.Zero || !c.IsVisible)
+            {
+                continue;
+            }
+            if (!IsAuxiliaryWindowCandidate(c))
+            {
+                primary.Add(c);
+            }
+        }
+
+        if (primary.Count == 0)
+        {
+            return;
+        }
+        if (primary.Count > 1)
+        {
+            windowFound = true;
+            multipleWindows = true;
+            return;
+        }
+
+        windowFound = true;
+        targetHwnd = primary[0].Hwnd;
+        targetPid = primary[0].Pid;
     }
 
     private static bool IsRealGeminiAppExecutable(string exePath)
@@ -932,6 +1169,7 @@ internal static class CocoGeminiBridge
         snap.SafetyState = "ok";
         snap.SafetyReason = "";
         snap.TranscriptFingerprint = "";
+        snap.DetectedModel = "";
         snap.BaselineTail = "";
         snap.ReplyText = "";
 
@@ -1008,6 +1246,14 @@ internal static class CocoGeminiBridge
                             confirmButtons.Add(nm);
                         }
                     }
+                    if (string.IsNullOrEmpty(snap.DetectedModel))
+                    {
+                        string detectedModel = TryExtractDetectedModelFromButtonName(nm);
+                        if (!string.IsNullOrEmpty(detectedModel))
+                        {
+                            snap.DetectedModel = detectedModel;
+                        }
+                    }
                 }
                 else if (ctrlType == UIA_ControlTypeIds.UIA_TextControlTypeId)
                 {
@@ -1072,6 +1318,75 @@ internal static class CocoGeminiBridge
         snap.SafetyReason = safetyReason;
 
         return snap;
+    }
+
+    // Read-only parse of cached mode/model picker button Name; never expands or focuses controls.
+    private static string TryExtractDetectedModelFromButtonName(string buttonName)
+    {
+        if (string.IsNullOrEmpty(buttonName))
+        {
+            return "";
+        }
+        if (!ContainsAnySubstringIgnoreCase(buttonName, ModelPickerContextHints))
+        {
+            return "";
+        }
+
+        string candidate = "";
+        int idx = buttonName.IndexOf("currently ", StringComparison.OrdinalIgnoreCase);
+        if (idx >= 0)
+        {
+            candidate = buttonName.Substring(idx + "currently ".Length);
+        }
+        else
+        {
+            idx = buttonName.IndexOf("currently:", StringComparison.OrdinalIgnoreCase);
+            if (idx >= 0)
+            {
+                candidate = buttonName.Substring(idx + "currently:".Length);
+            }
+            else
+            {
+                idx = buttonName.IndexOf("当前", StringComparison.Ordinal);
+                if (idx >= 0)
+                {
+                    candidate = buttonName.Substring(idx + "当前".Length).TrimStart();
+                    if (candidate.StartsWith("为", StringComparison.Ordinal) || candidate.StartsWith("是", StringComparison.Ordinal))
+                    {
+                        candidate = candidate.Substring(1);
+                    }
+                }
+            }
+        }
+
+        if (string.IsNullOrEmpty(candidate))
+        {
+            return "";
+        }
+
+        int nl = candidate.IndexOfAny(new char[] { '\r', '\n' });
+        if (nl >= 0)
+        {
+            candidate = candidate.Substring(0, nl);
+        }
+
+        candidate = candidate.Trim(
+            ' ', '\t', '\r', '\n',
+            '.', ',', ';', ':', '!', '?',
+            ')', ']', '}', '(', '[', '{', '"', '\'',
+            '。', '，', '；', '：', '！', '？',
+            '）', '】', '」', '”', '’', '（', '【', '「', '“', '‘'
+        );
+
+        if (string.IsNullOrEmpty(candidate))
+        {
+            return "";
+        }
+        if (candidate.Length > MaxDetectedModelChars)
+        {
+            candidate = candidate.Substring(0, MaxDetectedModelChars).Trim();
+        }
+        return candidate;
     }
 
     private static string HandleProbe()
@@ -1669,6 +1984,7 @@ internal static class CocoGeminiBridge
         sb.Append("\"safety_state\":").Append(JsonStr(snap != null ? snap.SafetyState : "ok")).Append(",");
         sb.Append("\"safety_reason\":").Append(JsonStr(snap != null ? snap.SafetyReason : "")).Append(",");
         sb.Append("\"transcript_fingerprint\":").Append(JsonStr(snap != null ? snap.TranscriptFingerprint : "")).Append(",");
+        sb.Append("\"detected_model\":").Append(JsonStr(snap != null ? snap.DetectedModel : "")).Append(",");
         sb.AppendFormat(CultureInfo.InvariantCulture, "\"gemini_memory_mb\":{0:0.0},", win.TotalMemoryMb);
         sb.Append("\"process_count\":").Append(win.ProcessCount.ToString(CultureInfo.InvariantCulture));
         sb.Append("}");

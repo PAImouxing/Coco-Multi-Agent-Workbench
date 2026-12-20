@@ -2,6 +2,7 @@ import type { StoreApi } from 'zustand'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
+  listSupportedBuiltinCatalogAgents,
   normalizeBuiltinAgentId,
   resolveNextActiveAgentAfterRemoval,
   sanitizeAddedBuiltinAgentIds
@@ -27,6 +28,8 @@ type CocoShellAgentActionKeys =
   | 'completeOnboardingDetect'
   | 'setOnboardingDetectModalOpen'
   | 'syncLegacyDetectedAgents'
+  | 'reconcileAutoDetectedAgents'
+  | 'dismissDiscoveredBuiltinAgents'
 
 export function createCocoShellAgentActions(
   set: ShellSetState,
@@ -59,8 +62,11 @@ export function createCocoShellAgentActions(
             ? activeSession.agentId !== nextActiveAgentId
             : s.activeAgentId !== nextActiveAgentId)
         )
+        const cleanSet = new Set<string>(cleanIds)
         return {
           addedBuiltinAgentIds: nextAdded,
+          removedBuiltinAgentIds: s.removedBuiltinAgentIds.filter((id) => !cleanSet.has(id)),
+          discoveredBuiltinAgentIds: s.discoveredBuiltinAgentIds.filter((id) => !cleanSet.has(id)),
           activeAgentId: nextActiveAgentId,
           onboardingAgentDetectDone: true,
           onboardingDetectModalOpen: false,
@@ -154,11 +160,20 @@ export function createCocoShellAgentActions(
             (activeSession.agentId === agentId || activeSession.agentId !== nextActiveAgentId))
         )
         const apiTokenId = parseApiTokenIdFromAgentId(agentId)
+        const removedBuiltinId = apiTokenId ? null : normalizeBuiltinAgentId(agentId)
+        const nextRemovedBuiltinIds =
+          removedBuiltinId && !s.removedBuiltinAgentIds.includes(removedBuiltinId)
+            ? [...s.removedBuiltinAgentIds, removedBuiltinId]
+            : s.removedBuiltinAgentIds
         return {
           ...(apiTokenId
             ? { addedApiTokenIds: s.addedApiTokenIds.filter((id) => id !== apiTokenId) }
             : {
                 addedBuiltinAgentIds: s.addedBuiltinAgentIds.filter((id) => id !== agentId),
+                removedBuiltinAgentIds: nextRemovedBuiltinIds,
+                discoveredBuiltinAgentIds: removedBuiltinId
+                  ? s.discoveredBuiltinAgentIds.filter((id) => id !== removedBuiltinId)
+                  : s.discoveredBuiltinAgentIds,
                 customAgents: s.customAgents.filter((item) => item.id !== agentId)
               }),
           activeAgentId: nextActiveAgentId,
@@ -194,12 +209,14 @@ export function createCocoShellAgentActions(
         return
       }
       const existingSet = new Set(state.addedBuiltinAgentIds)
+      const removedSet = new Set(state.removedBuiltinAgentIds)
       const extras: string[] = []
       for (const rawId of detectedIds) {
         const id = normalizeBuiltinAgentId(rawId)
         if (
           id &&
           !existingSet.has(id) &&
+          !removedSet.has(id) &&
           (!isTuiAgent(id) || isTuiAgentEnabled(id, disabledTuiAgents))
         ) {
           existingSet.add(id)
@@ -211,6 +228,79 @@ export function createCocoShellAgentActions(
           extras.length > 0 ? [...s.addedBuiltinAgentIds, ...extras] : s.addedBuiltinAgentIds,
         pendingLegacyDetectedSync: false
       }))
+      persistSnapshot(get())
+    },
+    reconcileAutoDetectedAgents: (detectedIds, disabledTuiAgents, platform) => {
+      const state = get()
+      const supportedSet = new Set<string>(listSupportedBuiltinCatalogAgents(platform))
+      const existingSet = new Set<string>(state.addedBuiltinAgentIds)
+      const removedSet = new Set<string>(state.removedBuiltinAgentIds)
+      const seen = new Set<string>()
+      const candidates: string[] = []
+      for (const rawId of detectedIds) {
+        const id = normalizeBuiltinAgentId(rawId)
+        if (
+          !id ||
+          seen.has(id) ||
+          !supportedSet.has(id) ||
+          existingSet.has(id) ||
+          removedSet.has(id) ||
+          (isTuiAgent(id) && !isTuiAgentEnabled(id, disabledTuiAgents))
+        ) {
+          continue
+        }
+        seen.add(id)
+        candidates.push(id)
+      }
+
+      const isFreshUnconfigured =
+        !state.onboardingAgentDetectDone &&
+        state.addedBuiltinAgentIds.length === 0 &&
+        state.addedApiTokenIds.length === 0 &&
+        state.customAgents.length === 0 &&
+        state.removedBuiltinAgentIds.length === 0
+
+      if (isFreshUnconfigured) {
+        if (candidates.length === 0) {
+          return []
+        }
+        set({
+          addedBuiltinAgentIds: candidates,
+          activeAgentId: candidates[0] ?? '',
+          onboardingAgentDetectDone: true,
+          onboardingDetectModalOpen: false,
+          discoveredBuiltinAgentIds: []
+        })
+        persistSnapshot(get())
+        return candidates
+      }
+
+      const unchanged =
+        candidates.length === state.discoveredBuiltinAgentIds.length &&
+        candidates.every((id, idx) => state.discoveredBuiltinAgentIds[idx] === id)
+      if (!unchanged) {
+        set({ discoveredBuiltinAgentIds: candidates })
+      }
+      return candidates
+    },
+    dismissDiscoveredBuiltinAgents: (agentIds) => {
+      const cleanIds = sanitizeAddedBuiltinAgentIds(agentIds)
+      if (cleanIds.length === 0) {
+        return
+      }
+      const cleanSet = new Set<string>(cleanIds)
+      set((s) => {
+        const nextRemoved = [...s.removedBuiltinAgentIds]
+        for (const id of cleanIds) {
+          if (!nextRemoved.includes(id)) {
+            nextRemoved.push(id)
+          }
+        }
+        return {
+          removedBuiltinAgentIds: nextRemoved,
+          discoveredBuiltinAgentIds: s.discoveredBuiltinAgentIds.filter((id) => !cleanSet.has(id))
+        }
+      })
       persistSnapshot(get())
     }
   }

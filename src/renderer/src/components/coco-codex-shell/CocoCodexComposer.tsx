@@ -293,6 +293,7 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Elem
             <div className="coco-v2-composer-left">
               {isGeminiDesktopBridge ? (
                 <CocoGeminiDesktopFixedModelBadges
+                  detectedModel={props.geminiDesktopStatus?.lastHealth?.detectedModel}
                   onOpenHealthModal={props.onOpenGeminiDesktopHealthModal}
                 />
               ) : !isApiAgent ? (

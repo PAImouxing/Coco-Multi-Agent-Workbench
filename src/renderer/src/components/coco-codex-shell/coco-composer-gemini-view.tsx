@@ -154,9 +154,14 @@ export function CocoComposerGeminiHeaderBar(props: {
 }
 
 export function CocoGeminiDesktopFixedModelBadges(props?: {
+  detectedModel?: string | null
   onOpenHealthModal?: () => void
 }): React.JSX.Element {
   const onOpenHealthModal = props?.onOpenHealthModal
+  const normalizedModel = props?.detectedModel?.trim() ?? ''
+  const modelLabel = normalizedModel
+    ? `桌面端 · ${normalizedModel}`
+    : GEMINI_DESKTOP_FIXED_MODEL_LABEL
   return (
     <>
       <span
@@ -165,7 +170,7 @@ export function CocoGeminiDesktopFixedModelBadges(props?: {
         title="实际模型由官方桌面端决定，Coco 绝不自动切换模式"
       >
         <Lock size={11} aria-hidden="true" />
-        <span>{GEMINI_DESKTOP_FIXED_MODEL_LABEL}</span>
+        <span>{modelLabel}</span>
       </span>
       <span className="coco-gemini-plain-hint">仅纯文本 · 不传附件 / 不跑工具</span>
       {onOpenHealthModal ? (

@@ -79,6 +79,7 @@ export function resolveOnboardingMigrationSlice(params: {
   fastModeByAgent: Readonly<Record<string, boolean>>
 }): {
   addedBuiltinAgentIds: string[]
+  removedBuiltinAgentIds: string[]
   onboardingAgentDetectDone: boolean
   onboardingDetectModalOpen: boolean
   pendingLegacyDetectedSync: boolean
@@ -143,8 +144,14 @@ export function resolveOnboardingMigrationSlice(params: {
       ? migratedActiveAgentId
       : (availableIds[0] ?? '')
 
+  const addedBuiltinSet = new Set(addedBuiltinAgentIds)
+  const removedBuiltinAgentIds = sanitizeAddedBuiltinAgentIds(
+    persisted.removedBuiltinAgentIds
+  ).filter((id) => !addedBuiltinSet.has(id))
+
   return {
     addedBuiltinAgentIds,
+    removedBuiltinAgentIds,
     onboardingAgentDetectDone,
     onboardingDetectModalOpen: !onboardingAgentDetectDone,
     pendingLegacyDetectedSync,

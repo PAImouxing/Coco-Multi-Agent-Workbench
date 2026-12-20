@@ -144,6 +144,7 @@ export function persistShellSnapshot(state: CocoCodexShellState): void {
     sidebarWidth: state.sidebarWidth,
     activeAgentId: state.activeAgentId,
     addedBuiltinAgentIds: state.addedBuiltinAgentIds,
+    removedBuiltinAgentIds: state.removedBuiltinAgentIds,
     addedApiTokenIds: state.addedApiTokenIds,
     onboardingAgentDetectDone: state.onboardingAgentDetectDone,
     ...(state.pendingLegacyDetectedSync ? { pendingLegacyDetectedSync: true } : {}),

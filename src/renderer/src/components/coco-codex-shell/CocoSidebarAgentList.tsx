@@ -3,6 +3,7 @@ import { Plus, X } from 'lucide-react'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { prewarmVisibleAgentCatalogs } from '@/components/team-preset/team-agent-model-catalog-store'
 import { isStructuredChatCapableAgent } from './coco-agent-capability-routing'
+import { buildBuiltinCocoAgentEntry, normalizeBuiltinAgentId } from './coco-agent-catalog'
 import { prewarmCustomApiTokenModels } from './coco-api-direct-dispatch'
 import { useCocoApiTokensStore } from './coco-api-tokens-client'
 import { CocoAgentIcon } from './CocoAgentIcons'
@@ -12,18 +13,24 @@ import { resolveTuiAgentForCocoEntry } from './coco-native-chat-launcher'
 export function CocoSidebarAgentList(props: {
   allAgents: readonly CocoAgentEntry[]
   activeAgentId: string
+  discoveredAgentIds?: readonly string[]
   onOpenCustomAgent: () => void
   onOpenDetectModal: () => void
   onSelectAgent: (agentId: string) => void
   onRemoveAgent: (agentId: string) => void
+  onAcceptDiscoveredAgents?: (agentIds: readonly string[]) => void
+  onDismissDiscoveredAgents?: (agentIds: readonly string[]) => void
 }): React.JSX.Element {
   const {
     allAgents,
     activeAgentId,
+    discoveredAgentIds,
     onOpenCustomAgent,
     onOpenDetectModal,
     onSelectAgent,
-    onRemoveAgent
+    onRemoveAgent,
+    onAcceptDiscoveredAgents,
+    onDismissDiscoveredAgents
   } = props
   const { detectedIds } = useDetectedAgents({ kind: 'local' })
   const apiTokens = useCocoApiTokensStore((s) => s.tokens)
@@ -31,6 +38,27 @@ export function CocoSidebarAgentList(props: {
   const installedSet = useMemo(
     () => (detectedIds ? new Set<string>(detectedIds) : null),
     [detectedIds]
+  )
+  const discoveredEntries = useMemo(() => {
+    if (!discoveredAgentIds || discoveredAgentIds.length === 0) {
+      return []
+    }
+    const existingSet = new Set(allAgents.map((item) => item.id))
+    const seen = new Set<string>()
+    const entries: CocoAgentEntry[] = []
+    for (const rawId of discoveredAgentIds) {
+      const id = normalizeBuiltinAgentId(rawId)
+      if (!id || existingSet.has(id) || seen.has(id)) {
+        continue
+      }
+      seen.add(id)
+      entries.push(buildBuiltinCocoAgentEntry(id))
+    }
+    return entries
+  }, [allAgents, discoveredAgentIds])
+  const discoveredIds = useMemo(
+    () => discoveredEntries.map((entry) => entry.id),
+    [discoveredEntries]
   )
 
   useEffect(() => {
@@ -161,6 +189,46 @@ export function CocoSidebarAgentList(props: {
           })}
         </div>
       )}
+
+      {discoveredEntries.length > 0 && (onAcceptDiscoveredAgents || onDismissDiscoveredAgents) ? (
+        <div
+          className="coco-orca-discover-card"
+          data-testid="coco-sidebar-discover-card"
+          role="status"
+        >
+          <div className="coco-orca-discover-head">
+            <span>发现新本机代理</span>
+            <span className="coco-orca-discover-badge">自动扫描</span>
+          </div>
+          <p className="coco-orca-discover-desc">
+            检测到本机新安装{' '}
+            <strong>{discoveredEntries.map((entry) => entry.name).join('、')}</strong>
+            ，是否加入侧栏？
+          </p>
+          <div className="coco-orca-discover-btns">
+            {onAcceptDiscoveredAgents ? (
+              <button
+                type="button"
+                className="coco-orca-discover-add"
+                data-testid="coco-discover-accept"
+                onClick={() => onAcceptDiscoveredAgents(discoveredIds)}
+              >
+                一键加入
+              </button>
+            ) : null}
+            {onDismissDiscoveredAgents ? (
+              <button
+                type="button"
+                className="coco-orca-discover-skip"
+                data-testid="coco-discover-dismiss"
+                onClick={() => onDismissDiscoveredAgents(discoveredIds)}
+              >
+                暂不加入
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       <button type="button" className="coco-orca-add-agent-btn" onClick={onOpenCustomAgent}>
         <Plus size={13} strokeWidth={1.8} />

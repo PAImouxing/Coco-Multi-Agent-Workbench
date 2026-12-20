@@ -761,4 +761,44 @@ describe('coco-gemini-bridge-engine 离线仿真三组测谎仪', () => {
     expect(crashStatus.circuit.reasonCode).toBe('unknown_send_result')
     expect(crashStatus.unknownSendSessionIds).toContain('sess-crashed')
   })
+
+  it('passes through normalized detected_model to health.detectedModel without affecting 7-item checks', async () => {
+    const userDataDir = await createUserDataDir()
+    let probePayload: BridgeProbePayload = makeHealthyProbe({ detected_model: '  Neon  ' })
+    const fake = createFakeTransport({
+      probe: async () => probePayload
+    })
+    const engine = new GeminiDesktopBridgeEngine({
+      userDataDir,
+      platform: 'win32',
+      transport: fake.transport,
+      now: () => 1_760_000_000_000
+    })
+
+    const neonReport = await engine.runHealthCheck()
+    expect(neonReport.allPassed).toBe(true)
+    expect(neonReport.items).toHaveLength(7)
+    expect(neonReport.detectedModel).toBe('Neon')
+
+    const longName = `Gemini-${'X'.repeat(80)}`
+    probePayload = makeHealthyProbe({ detected_model: longName })
+    const cappedReport = await engine.runHealthCheck()
+    expect(cappedReport.allPassed).toBe(true)
+    expect(cappedReport.detectedModel).toBe(longName.slice(0, 64))
+
+    for (const emptyCandidate of [undefined, '', '   \t\n  ']) {
+      const nextProbe = makeHealthyProbe()
+      if (emptyCandidate === undefined) {
+        delete nextProbe.detected_model
+      } else {
+        nextProbe.detected_model = emptyCandidate
+      }
+      probePayload = nextProbe
+      const report = await engine.runHealthCheck()
+      expect(report.allPassed).toBe(true)
+      expect(report.items).toHaveLength(7)
+      expect(report.detectedModel).toBeUndefined()
+      expect('detectedModel' in report).toBe(false)
+    }
+  })
 })

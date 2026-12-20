@@ -1,12 +1,12 @@
 import type React from 'react'
-import { AlertTriangle } from 'lucide-react'
+import { useState } from 'react'
+import { AlertTriangle, X } from 'lucide-react'
 import {
   GEMINI_DESKTOP_BRIDGE_DAILY_LIMIT,
   GEMINI_DESKTOP_BRIDGE_HOURLY_LIMIT,
   type GeminiDesktopBridgeBarState,
   type GeminiDesktopStatusSnapshot
 } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
-import { CocoGeminiDesktopHealthCard } from './CocoGeminiDesktopHealthCard'
 
 export type CocoGeminiDesktopStatusBarProps = {
   status: GeminiDesktopStatusSnapshot | null
@@ -51,7 +51,26 @@ export function CocoGeminiDesktopStatusBar(
     onSwitchToApi
   } = props
 
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null)
+
   const barState = resolveBarState(props)
+  const lastHealth = status?.lastHealth ?? null
+  const failedItems = lastHealth ? lastHealth.items.filter((item) => item.status !== 'pass') : []
+  const failedCount = failedItems.length
+  const warnSignature = status?.circuit.tripped
+    ? `tripped:${status.circuit.reasonCode ?? status.circuit.message ?? 'unknown'}`
+    : failedItems.map((item) => item.id).join(',') || 'not_ready'
+  const warnDismissKey = barState === 'tripped_or_not_ready' ? `${barState}:${warnSignature}` : null
+  // Clear dismiss state when leaving or changing warning signature so subsequent faults auto-expand.
+  if (dismissedKey !== null && dismissedKey !== warnDismissKey) {
+    setDismissedKey(null)
+  }
+  const isWarnCollapsed = warnDismissKey !== null && dismissedKey === warnDismissKey
+  const warnSummary =
+    status?.circuit.message ||
+    lastHealth?.summary ||
+    '已在发送前拦截、未扣配额 · 按提示处理后点击重新检查'
+
   if (barState === 'ready' && !unknownSendResult) {
     return null
   }
@@ -60,10 +79,6 @@ export function CocoGeminiDesktopStatusBar(
   const hourlyUsed = status?.quota.hourlyUsed ?? 0
   const hourlyLimit = status?.quota.hourlyLimit ?? GEMINI_DESKTOP_BRIDGE_HOURLY_LIMIT
   const quotaChip = `今日 ${dailyUsed}/${dailyLimit} · 本小时 ${hourlyUsed}/${hourlyLimit}`
-  const lastHealth = status?.lastHealth ?? null
-  const failedCount = lastHealth
-    ? lastHealth.items.filter((item) => item.status !== 'pass').length
-    : 0
 
   return (
     <div className="coco-gemini-status-stack" data-testid="gemini-desktop-status-stack">
@@ -153,50 +168,74 @@ export function CocoGeminiDesktopStatusBar(
       ) : null}
 
       {barState === 'tripped_or_not_ready' ? (
-        <div
-          className="coco-gemini-notice-bar coco-gemini-bridge-bar-blocked"
-          data-testid="gemini-bridge-bar"
-          data-bar-state="tripped_or_not_ready"
-          role="alert"
-        >
-          <div className="coco-gemini-bridge-row">
-            <div className="coco-gemini-bridge-left">
-              <span className="coco-gemini-bridge-dot coco-gemini-bridge-dot-fail" />
-              <span className="coco-gemini-bridge-title">
-                {status?.circuit.tripped
-                  ? '桥接已熔断保护'
-                  : `环境未就绪（${failedCount || 1} 项体检未通过）`}
-              </span>
-              <span className="coco-gemini-bridge-sub">
-                {status?.circuit.message ||
-                  lastHealth?.summary ||
-                  '已在发送前拦截、未扣配额 · 按提示处理后点击重新检查'}
-              </span>
-            </div>
-            <div className="coco-gemini-notice-actions">
-              <button
-                type="button"
-                className="coco-v2-btn-primary"
-                disabled={checkingHealth}
-                onClick={onRecheck}
-              >
-                {checkingHealth ? '检查中...' : '重新检查'}
-              </button>
-              <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToApi}>
-                改用官方 API
-              </button>
+        isWarnCollapsed ? (
+          <button
+            type="button"
+            className="coco-gemini-bridge-collapsed-pill"
+            data-testid="gemini-bridge-bar-collapsed"
+            data-bar-state="tripped_or_not_ready"
+            onClick={() => setDismissedKey(null)}
+          >
+            <span className="coco-gemini-bridge-dot coco-gemini-bridge-dot-warn" />
+            <span>
+              {status?.circuit.tripped ? '桥接已熔断 · 点击展开' : '桌面端未就绪 · 点击展开'}
+            </span>
+          </button>
+        ) : (
+          <div
+            className="coco-gemini-notice-bar coco-gemini-bridge-bar-light-warn"
+            data-testid="gemini-bridge-bar"
+            data-bar-state="tripped_or_not_ready"
+            role="alert"
+          >
+            <div className="coco-gemini-bridge-row coco-gemini-bridge-row-single">
+              <div className="coco-gemini-bridge-left coco-gemini-bridge-left-single">
+                <span className="coco-gemini-bridge-dot coco-gemini-bridge-dot-warn" />
+                <span className="coco-gemini-bridge-title">
+                  {status?.circuit.tripped
+                    ? '桥接已熔断保护'
+                    : `环境未就绪（${failedCount || 1} 项未通过）`}
+                </span>
+                <span
+                  className="coco-gemini-bridge-sub coco-gemini-bridge-sub-ellipsis"
+                  title={warnSummary}
+                >
+                  {warnSummary}
+                </span>
+              </div>
+              <div className="coco-gemini-notice-actions coco-gemini-bridge-actions-compact">
+                <button
+                  type="button"
+                  className="coco-v2-pill-btn"
+                  data-testid="gemini-bridge-open-health"
+                  onClick={onOpenHealthModal}
+                >
+                  查看详情
+                </button>
+                <button
+                  type="button"
+                  className="coco-v2-pill-btn"
+                  disabled={checkingHealth}
+                  onClick={onRecheck}
+                >
+                  {checkingHealth ? '检查中...' : '重新检查'}
+                </button>
+                <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToApi}>
+                  改用官方 API
+                </button>
+                <button
+                  type="button"
+                  className="coco-gemini-bridge-dismiss-btn"
+                  aria-label="收起提示条"
+                  data-testid="gemini-bridge-bar-dismiss"
+                  onClick={() => setDismissedKey(warnDismissKey)}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              </div>
             </div>
           </div>
-          {lastHealth ? (
-            <div className="coco-gemini-blocked-checks">
-              <CocoGeminiDesktopHealthCard
-                report={lastHealth}
-                loading={checkingHealth}
-                showRecheckButton={false}
-              />
-            </div>
-          ) : null}
-        </div>
+        )
       ) : null}
 
       {barState === 'quota_exhausted' ? (

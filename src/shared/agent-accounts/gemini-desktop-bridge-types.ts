@@ -94,6 +94,7 @@ export type GeminiDesktopHealthReport = {
   items: GeminiDesktopHealthCheckItem[]
   processInstanceId?: string
   transcriptFingerprint?: string
+  detectedModel?: string
   safetyState: GeminiDesktopSafetyState
   barState: GeminiDesktopBridgeBarState
   summary: string

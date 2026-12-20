@@ -31,6 +31,20 @@ function makePendingItems(detail: string): GeminiDesktopHealthCheckItem[] {
   return PENDING_ITEM_META.map(([id, label]) => ({ id, label, status: 'warn', detail }))
 }
 
+const MAX_DETECTED_MODEL_LENGTH = 64
+
+function normalizeDetectedModel(value: unknown): string | undefined {
+  // Trim and cap untrusted UIA button labels before surfacing in health reports.
+  if (typeof value !== 'string') {
+    return undefined
+  }
+  const trimmed = value.trim()
+  if (!trimmed) {
+    return undefined
+  }
+  return trimmed.slice(0, MAX_DETECTED_MODEL_LENGTH)
+}
+
 export function buildBinaryFailedHealthReport(params: {
   now: number
   binaryCheck: Extract<CocoGeminiBridgeBinaryCheckResult, { ok: false }>
@@ -218,6 +232,7 @@ export function evaluateProbeHealthReport(params: {
               : !probe.in_chat_mode || !probe.editor_found
                 ? 'ui_changed'
                 : undefined
+  const detectedModel = normalizeDetectedModel(probe.detected_model)
   const draft: GeminiDesktopHealthReport = {
     checkedAt: now,
     allPassed,
@@ -226,6 +241,7 @@ export function evaluateProbeHealthReport(params: {
     ...(probe.transcript_fingerprint
       ? { transcriptFingerprint: probe.transcript_fingerprint }
       : {}),
+    ...(detectedModel ? { detectedModel } : {}),
     safetyState: probe.safety_state,
     barState: 'ready',
     summary: allPassed

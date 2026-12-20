@@ -111,6 +111,7 @@ export type PersistedShellState = {
   sidebarWidth?: number
   activeAgentId: string
   addedBuiltinAgentIds?: string[]
+  removedBuiltinAgentIds?: string[]
   addedApiTokenIds?: string[]
   onboardingAgentDetectDone?: boolean
   pendingLegacyDetectedSync?: boolean
@@ -145,6 +146,8 @@ export type CocoCodexShellState = {
   sidebarWidth: number
   activeAgentId: string
   addedBuiltinAgentIds: string[]
+  removedBuiltinAgentIds: string[]
+  discoveredBuiltinAgentIds: string[]
   addedApiTokenIds: string[]
   onboardingAgentDetectDone: boolean
   onboardingDetectModalOpen: boolean
@@ -242,6 +245,12 @@ export type CocoCodexShellState = {
     detectedIds: readonly string[],
     disabledTuiAgents?: readonly string[] | null
   ) => void
+  reconcileAutoDetectedAgents: (
+    detectedIds: readonly string[],
+    disabledTuiAgents?: readonly string[] | null,
+    platform?: NodeJS.Platform
+  ) => string[]
+  dismissDiscoveredBuiltinAgents: (agentIds: readonly string[]) => void
   createSession: (input?: {
     id?: string
     title?: string

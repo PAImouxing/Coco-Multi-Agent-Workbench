@@ -377,7 +377,22 @@ describe('coco-gemini-bridge-binary', () => {
         `$safeBareText = $mSafe.Invoke($null, @([string[]]@(''), [string[]]@(''), [int[]]@(50020), [int[]]@(0), [string[]]@('reCAPTCHA')))`,
         `$safeIframeRecaptcha = $mSafe.Invoke($null, @([string[]]@('', ''), [string[]]@('', ''), [int[]]@(50020, 50030), [int[]]@(0, 0), [string[]]@('I am not a robot', 'reCAPTCHA')))`,
         `$safeDialog = $mSafe.Invoke($null, @([string[]]@('', ''), [string[]]@('', 'dialog'), [int[]]@(50020, 50026), [int[]]@(0, 0), [string[]]@('Sign in to Gemini', '')))`,
-        `@{ valErr=$valErr; rSwitch=$rSwitch; obsSwitch=$argsSwitch[3]; swSwitch=$argsSwitch[4]; rFresh=$rFreshSwitch; swFresh=$argsFreshSwitch[4]; rGood=$rGood; obsGood=$argsGood[3]; swGood=$argsGood[4]; endsLong=$endsLong; endsOverlap=$endsOverlap; endsExact=$endsExact; rLong=$rLong; obsLong=$argsLong[3]; swLong=$argsLong[4]; safeChatRecaptcha=$safeChatRecaptcha; safeChatStatusChild=$safeChatStatusChild; safeBareText=$safeBareText; safeIframeRecaptcha=$safeIframeRecaptcha; safeDialog=$safeDialog } | ConvertTo-Json -Compress`
+        `$candT = $t.GetNestedType('WindowCandidate', [System.Reflection.BindingFlags]'NonPublic')`,
+        `$mSelect = $t.GetMethod('SelectPrimaryGeminiWindow', $bf)`,
+        `function New-Cand([long]$hwnd, [int]$pidVal, [string]$title, [long]$style, [long]$exStyle, [int]$w, [int]$h, [bool]$hasOwner=$false, [bool]$vis=$true) { $c = [Activator]::CreateInstance($candT); $candT.GetField('Hwnd').SetValue($c, [IntPtr]$hwnd); $candT.GetField('Pid').SetValue($c, $pidVal); $candT.GetField('IsVisible').SetValue($c, $vis); $candT.GetField('IsMinimized').SetValue($c, $false); $candT.GetField('HasOwner').SetValue($c, $hasOwner); $candT.GetField('Title').SetValue($c, $title); $candT.GetField('ClassName').SetValue($c, 'Chrome_WidgetWin_1'); $candT.GetField('Style').SetValue($c, $style); $candT.GetField('ExStyle').SetValue($c, $exStyle); $candT.GetField('Width').SetValue($c, $w); $candT.GetField('Height').SetValue($c, $h); return $c }`,
+        `function Invoke-Select($items) { $arr = [Array]::CreateInstance($candT, $items.Count); for ($i=0; $i -lt $items.Count; $i++) { $arr.SetValue($items[$i], $i) }; $args = [object[]]@($arr, [IntPtr]::Zero, 0, $false, $false); $mSelect.Invoke($null, $args) | Out-Null; return @{ hwnd=([IntPtr]$args[1]).ToInt64(); pid=[int]$args[2]; found=[bool]$args[3]; multi=[bool]$args[4] } }`,
+        `$mainStyle = [long]0x15C70000; $mainEx = [long]0x00000100; $miniStyle = [long]0x04000000; $miniEx = [long]0x00000008`,
+        `$cMain1 = New-Cand 1001 26996 'Gemini' $mainStyle $mainEx 1550 838`,
+        `$cMain2SamePid = New-Cand 1002 26996 'Gemini' $mainStyle $mainEx 1200 800`,
+        `$cMainSmallOtherPid = New-Cand 1003 27001 'Gemini' $mainStyle $mainEx 400 350`,
+        `$cMiniFrameless = New-Cand 2001 26996 'Google Gemini' $miniStyle $miniEx 540 500`,
+        `$cMiniTitle = New-Cand 2002 26996 'Gemini Mini Chat' $mainStyle $mainEx 520 480`,
+        `$winSingle = Invoke-Select @($cMain1)`,
+        `$winMainAndMini = Invoke-Select @($cMiniFrameless, $cMiniTitle, $cMain1)`,
+        `$winSamePidTwoMain = Invoke-Select @($cMain1, $cMain2SamePid)`,
+        `$winDiffPidSmallMain = Invoke-Select @($cMain1, $cMainSmallOtherPid)`,
+        `$winOnlyMini = Invoke-Select @($cMiniFrameless, $cMiniTitle)`,
+        `@{ valErr=$valErr; rSwitch=$rSwitch; obsSwitch=$argsSwitch[3]; swSwitch=$argsSwitch[4]; rFresh=$rFreshSwitch; swFresh=$argsFreshSwitch[4]; rGood=$rGood; obsGood=$argsGood[3]; swGood=$argsGood[4]; endsLong=$endsLong; endsOverlap=$endsOverlap; endsExact=$endsExact; rLong=$rLong; obsLong=$argsLong[3]; swLong=$argsLong[4]; safeChatRecaptcha=$safeChatRecaptcha; safeChatStatusChild=$safeChatStatusChild; safeBareText=$safeBareText; safeIframeRecaptcha=$safeIframeRecaptcha; safeDialog=$safeDialog; winSingle=$winSingle; winMainAndMini=$winMainAndMini; winSamePidTwoMain=$winSamePidTwoMain; winDiffPidSmallMain=$winDiffPidSmallMain; winOnlyMini=$winOnlyMini } | ConvertTo-Json -Compress`
       ].join('; ')
       const encodedPs = Buffer.from(psScript, 'utf16le').toString('base64')
       const psRes = await new Promise<string>((resolvePromise, rejectPromise) => {
@@ -419,6 +434,12 @@ describe('coco-gemini-bridge-binary', () => {
       expect(parsed.safeBareText).toBe(false)
       expect(parsed.safeIframeRecaptcha).toBe(true)
       expect(parsed.safeDialog).toBe(true)
+      // P0#1: 顶层窗口枚举分类与多主窗熔断（覆盖同进程 Mini Chat、同进程双主窗、跨进程小主窗与仅 Mini Chat）
+      expect(parsed.winSingle).toEqual({ hwnd: 1001, pid: 26996, found: true, multi: false })
+      expect(parsed.winMainAndMini).toEqual({ hwnd: 1001, pid: 26996, found: true, multi: false })
+      expect(parsed.winSamePidTwoMain).toMatchObject({ found: true, multi: true })
+      expect(parsed.winDiffPidSmallMain).toMatchObject({ found: true, multi: true })
+      expect(parsed.winOnlyMini).toMatchObject({ found: false, multi: false })
     }
   )
 })

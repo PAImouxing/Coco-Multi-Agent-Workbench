@@ -29,6 +29,7 @@ export type BridgeProbePayload = {
   safety_state: GeminiDesktopSafetyState
   safety_reason: string
   transcript_fingerprint: string
+  detected_model?: string
   gemini_memory_mb: number
   process_count: number
 }

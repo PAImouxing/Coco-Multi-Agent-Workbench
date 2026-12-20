@@ -88,6 +88,8 @@ beforeEach(() => {
   useCocoCodexShellStore.setState({
     activeAgentId: '',
     addedBuiltinAgentIds: [],
+    removedBuiltinAgentIds: [],
+    discoveredBuiltinAgentIds: [],
     customAgents: [],
     onboardingAgentDetectDone: false,
     onboardingDetectModalOpen: true,
@@ -644,5 +646,35 @@ describe('CocoOnboardingDetectModal 与交互反例测试', () => {
       Object.defineProperty(window, 'api', { configurable: true, value: prevApi })
       Object.defineProperty(navigator, 'userAgent', { configurable: true, value: prevUa })
     }
+  })
+
+  it('CocoSidebarAgentList 展示老用户轻量「发现新本机代理」卡片，支持一键加入与暂不加入', () => {
+    const onAccept = vi.fn()
+    const onDismiss = vi.fn()
+    const codex = buildBuiltinCocoAgentEntry('codex')
+    render(
+      <CocoSidebarAgentList
+        allAgents={[codex]}
+        activeAgentId="codex"
+        discoveredAgentIds={['codex', 'claude']}
+        onOpenCustomAgent={vi.fn()}
+        onOpenDetectModal={vi.fn()}
+        onSelectAgent={vi.fn()}
+        onRemoveAgent={vi.fn()}
+        onAcceptDiscoveredAgents={onAccept}
+        onDismissDiscoveredAgents={onDismiss}
+      />
+    )
+
+    const card = screen.getByTestId('coco-sidebar-discover-card')
+    expect(card.textContent).toContain('发现新本机代理')
+    expect(card.textContent).toContain('Claude Code')
+    expect(card.textContent).not.toContain('Codex')
+
+    fireEvent.click(screen.getByTestId('coco-discover-accept'))
+    expect(onAccept).toHaveBeenCalledWith(['claude'])
+
+    fireEvent.click(screen.getByTestId('coco-discover-dismiss'))
+    expect(onDismiss).toHaveBeenCalledWith(['claude'])
   })
 })

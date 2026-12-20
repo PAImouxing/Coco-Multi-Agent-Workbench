@@ -1,4 +1,4 @@
-import { GEMINI_DESKTOP_AGENT_ID } from './coco-agent-catalog'
+import { GEMINI_DESKTOP_AGENT_ID, sanitizeAddedBuiltinAgentIds } from './coco-agent-catalog'
 import { buildApiAgentId } from './coco-api-tokens-client'
 import type {
   CocoChatMessage,
@@ -72,6 +72,11 @@ export function migrateLegacyGeminiPersistedState(
 
   const hasDesktopIntent =
     hasMigratedDesktopSession || persisted.geminiChannel === 'desktop-bridge' || consentAccepted
+  // Why: honor explicit user removal of gemini-desktop across restarts even if legacy cli channel + consent remain persisted.
+  const removedBuiltinSet = new Set<string>(
+    sanitizeAddedBuiltinAgentIds(persisted.removedBuiltinAgentIds)
+  )
+  const desktopExplicitlyRemoved = removedBuiltinSet.has(GEMINI_DESKTOP_AGENT_ID)
 
   let nextAddedApi = rawAddedApi ? [...rawAddedApi] : undefined
   if (migratedApiTokenIds.length > 0) {
@@ -86,7 +91,7 @@ export function migrateLegacyGeminiPersistedState(
 
   let nextAddedBuiltin = rawAddedBuiltin ? [...rawAddedBuiltin] : undefined
   if (nextAddedBuiltin && nextAddedBuiltin.includes('gemini')) {
-    const shouldAddDesktop = hasDesktopIntent
+    const shouldAddDesktop = hasDesktopIntent && !desktopExplicitlyRemoved
     const keepLegacyGemini = persisted.geminiChannel === 'cli'
     const rebuilt: string[] = []
     for (const id of nextAddedBuiltin) {
@@ -104,7 +109,7 @@ export function migrateLegacyGeminiPersistedState(
       }
     }
     nextAddedBuiltin = rebuilt
-  } else if (nextAddedBuiltin && hasMigratedDesktopSession) {
+  } else if (nextAddedBuiltin && hasMigratedDesktopSession && !desktopExplicitlyRemoved) {
     if (!nextAddedBuiltin.includes(GEMINI_DESKTOP_AGENT_ID)) {
       nextAddedBuiltin = [...nextAddedBuiltin, GEMINI_DESKTOP_AGENT_ID]
     }
@@ -118,16 +123,22 @@ export function migrateLegacyGeminiPersistedState(
   if (activeSessionOverride) {
     nextActiveAgentId = activeSessionOverride
   } else if (nextActiveAgentId === 'gemini') {
-    if (persisted.geminiChannel === 'desktop-bridge') {
+    if (persisted.geminiChannel === 'desktop-bridge' && !desktopExplicitlyRemoved) {
       nextActiveAgentId = GEMINI_DESKTOP_AGENT_ID
     } else if (persisted.geminiChannel === 'api' && migratedApiTokenIds.length === 1) {
       nextActiveAgentId = buildApiAgentId(migratedApiTokenIds[0]!)
     }
   }
 
+  const addedBuiltinChanged =
+    rawAddedBuiltin !== null &&
+    nextAddedBuiltin !== undefined &&
+    (nextAddedBuiltin.length !== rawAddedBuiltin.length ||
+      nextAddedBuiltin.some((id, idx) => rawAddedBuiltin[idx] !== id))
+
   const changed =
     sessionAgentOverrides.size > 0 ||
-    nextAddedBuiltin !== rawAddedBuiltin ||
+    addedBuiltinChanged ||
     nextAddedApi !== rawAddedApi ||
     nextActiveAgentId !== persisted.activeAgentId
 
