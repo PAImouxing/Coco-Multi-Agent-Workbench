@@ -419,4 +419,84 @@ describe('Stage 3A Gemini 桌面端纯净双锁控件与 4 类镜面卡片协议
     }
     expect(transport.clickCardAction).toHaveBeenCalledTimes(1)
   })
+
+  it('热修回归 1：sendMessage 在异步获取跨进程锁期间同步占锁，阻断并发 selectModel 且失败时释放锁', async () => {
+    const userDataDir = makeTempDir()
+    const store = new GeminiDesktopBridgeStore({ userDataDir })
+    let releaseCrossLock!: (acquired: boolean) => void
+    const acquireSpy = vi.spyOn(store, 'acquireCrossProcessLock').mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          releaseCrossLock = resolve
+        })
+    )
+    const transport = makeMockTransport()
+    const engine = new GeminiDesktopBridgeEngine({
+      userDataDir,
+      platform: 'win32',
+      store,
+      transport
+    })
+    await engine.acceptConsent()
+    const gesture = engine.issueHumanGestureToken({
+      sessionId: 'sess-reverse',
+      textDigest: 'b'.repeat(64),
+      windowVisible: true
+    })
+    if (!gesture.ok) {
+      throw new Error(gesture.message)
+    }
+
+    const sendPromise = engine.sendMessage({
+      sessionId: 'sess-reverse',
+      text: 'reverse race message',
+      gestureToken: gesture.token,
+      windowVisible: true
+    })
+    const concurrentSelect = await engine.selectModel({
+      expectedProcessInstanceId: '1234:999',
+      modelTier: 'carbon'
+    })
+    expect(concurrentSelect.ok).toBe(false)
+    if (!concurrentSelect.ok) {
+      expect(concurrentSelect.code).toBe('single_flight_busy')
+    }
+    expect(transport.selectModel).not.toHaveBeenCalled()
+
+    releaseCrossLock(false)
+    const sendRes = await sendPromise
+    expect(sendRes.ok).toBe(false)
+    expect(acquireSpy).toHaveBeenCalledTimes(1)
+
+    const afterRelease = await engine.selectModel({
+      expectedProcessInstanceId: '1234:999',
+      modelTier: 'carbon'
+    })
+    expect(afterRelease.ok).toBe(true)
+    expect(transport.selectModel).toHaveBeenCalledTimes(1)
+  })
+
+  it('热修回归 2：listControls 同步状态事件在释放 controlLockHeld 后广播，最终事件与引擎均为空闲', async () => {
+    const transport = makeMockTransport()
+    const events: boolean[] = []
+    const engine = new GeminiDesktopBridgeEngine({
+      userDataDir: makeTempDir(),
+      platform: 'win32',
+      transport,
+      onEvent: (event) => {
+        if (event.type === 'status_changed') {
+          events.push(event.snapshot.quota.inFlight)
+        }
+      }
+    })
+    await engine.acceptConsent()
+    await engine.runHealthCheck()
+    events.length = 0
+
+    const res = await engine.listControls('1234:999')
+    expect(res.ok).toBe(true)
+    expect(events.length).toBeGreaterThan(0)
+    expect(events.at(-1)).toBe(false)
+    expect((await engine.getStatus()).quota.inFlight).toBe(false)
+  })
 })

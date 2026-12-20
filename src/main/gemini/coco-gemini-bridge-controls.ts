@@ -224,7 +224,9 @@ export type BridgeControlsController = {
 export function createBridgeControlsController(
   host: BridgeControlsControllerHost
 ): BridgeControlsController {
-  const buildDeps = (): BridgeControlsEngineDeps => {
+  const buildDeps = (
+    onDeferredHealth?: (nextHealth: GeminiDesktopHealthReport) => void
+  ): BridgeControlsEngineDeps => {
     const state = host.getState()
     return {
       store: host.store,
@@ -252,7 +254,12 @@ export function createBridgeControlsController(
       },
       onControlsSynced: async (controls) => {
         const nextHealth = mergeControlsIntoHealth(host.getState().lastHealth, controls, host.now())
-        if (nextHealth) {
+        if (!nextHealth) {
+          return
+        }
+        if (onDeferredHealth) {
+          onDeferredHealth(nextHealth)
+        } else {
           await host.onHealthUpdated(nextHealth)
         }
       }
@@ -260,7 +267,7 @@ export function createBridgeControlsController(
   }
 
   const runWithControlLock = async <T>(
-    fn: () => Promise<T>
+    fn: (deps: BridgeControlsEngineDeps) => Promise<T>
   ): Promise<T | { ok: false; code: 'single_flight_busy'; message: string }> => {
     // Synchronously acquire control lock before any await to close async race windows with sendMessage.
     const state = host.getState()
@@ -271,19 +278,26 @@ export function createBridgeControlsController(
         message: '桌面端桥接正在发送或读取回复（全应用单飞锁定），请等待完成后再操作控件。'
       }
     }
+    let pendingHealth: GeminiDesktopHealthReport | null = null
     host.setControlLockHeld(true)
+    let result: T
     try {
-      return await fn()
+      result = await fn(buildDeps((nextHealth) => (pendingHealth = nextHealth)))
     } finally {
       host.setControlLockHeld(false)
     }
+    // Emit status update strictly after releasing controlLockHeld so renderer snapshots never stick at inFlight=true.
+    if (pendingHealth) {
+      await host.onHealthUpdated(pendingHealth)
+    }
+    return result
   }
 
   return {
-    listControls: (id) => runWithControlLock(() => executeBridgeListControls(buildDeps(), id)),
-    selectModel: (p) => runWithControlLock(() => executeBridgeSelectModel(buildDeps(), p)),
+    listControls: (id) => runWithControlLock((deps) => executeBridgeListControls(deps, id)),
+    selectModel: (p) => runWithControlLock((deps) => executeBridgeSelectModel(deps, p)),
     toggleDeepResearch: (p) =>
-      runWithControlLock(() => executeBridgeToggleDeepResearch(buildDeps(), p)),
+      runWithControlLock((deps) => executeBridgeToggleDeepResearch(deps, p)),
     clickCardAction: async (p) => {
       const blocked = checkBridgeCardActionConcurrency(host.getState(), p.sessionId)
       if (blocked) {
