@@ -1,32 +1,32 @@
 # Coco 热交接卡（开局唯一必读）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-20` | 版本：`v1.2.32`（基线 `v1.4` / `1b5ece84217`） | 状态：`#150-v1.2.32-released`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-20` | 版本：`v1.2.33`（发布提交 `435220a97e4`） | 状态：`#153-v1.2.33-released-and-verified-online`
 
-## 1. 当前状态快照
+## 1. 当前状态（v1.2.33 已完成全量打包、本机升级与线上发版）
 
-- **最新版本已正式发布**：`v1.2.32` 已完成全流程闭环发版，工作区干净、主仓与发行仓完全对齐。
-- **最近完成（#150）**：
-  1. 双份全局规则（`~/.codex/AGENTS.md` 与 `~/.gemini/config/rules/global-rules.md`）同步一致，提交 v1.2.32 功能（`8340eb3aa1e`）与升版发布（`1b5ece84217`）两笔 commit（零 `--no-verify`）。
-  2. 完成 Windows 安装包构建与全项验真：`dist/coco-windows-setup.exe`（`160,438,831` B）与 `latest.yml` 大小/SHA-512 一致，打包版原生桥 SHA-256 与离线二进制帧 `ping` 通过，`app.asar` 7,643 条目零泄漏。
-  3. 本机静默升级至 `1.2.32.0`（保留 `%APPDATA%\coco` 用户配置、零触碰正式版 Orca），安装目录原生桥 SHA-256 校验通过。
-  4. 打标 `v1.2.32` 并推送至 `coco/main` 与标签；正式发布 `PAImouxing/Coco-Releases` `v1.2.32`（含 `.exe`/`.blockmap`/`latest.yml`，`isDraft=false`）并完成线上核验。
-- **下一步待办**：无遗留阻塞项，等待用户下一波需求指令（如后续 Wave 2 或体验优化）。
+- **代码与标签**：
+  - 功能与回归测试提交：`ba751540319`（`feat(coco): restore onboarding detect modal, fix send latency, and upgrade Gemini desktop zero-focus controls`）；
+  - 升版发布提交：`435220a97e4`（`release(coco): v1.2.33`，已推送 `coco/main` 与标签 `v1.2.33`）。
+- **打包与线上验真**：
+  - Windows 安装包 `coco-windows-setup.exe`（`160,469,237` B）、`.blockmap`（`167,929` B）与 `latest.yml`（`378` B）已正式发布至 `PAImouxing/Coco-Releases`（`v1.2.33`，`isDraft=false`，Latest），线上三件套资产字节数与本地完全一致。
+  - `app.asar` 6,976 条目零调试文件泄漏；打包版与本机安装版 `coco-gemini-bridge.exe` SHA-256（`7b2153819b09...`）与离线二进制帧 `ping` 全通过；本机已静默升级至 `1.2.33.0`（保留 `%APPDATA%\Coco` 配置，未碰正式版 Orca）。
+- **已知环境小提醒**：
+  - 本地 `D:\软件\coco\.git\config` 中 `remote.coco.proxy` 与 `remote.upstream.proxy` 硬编码为 `http://127.0.0.1:10809`，但本机 `10809` 实际为 SOCKS5 端口；下次推送可按需临时覆盖 `-c remote.coco.proxy=http://127.0.0.1:10824` 或征得同意后清理该行配置。
 
-## 2. 核心红线索引（唯一真源：`AGENTS.md`，此处不复读防打架）
+## 2. 下一步
+
+- 工作区基线已推进至 `v1.2.33`，无挂起任务与未收单后台作业，等待用户开启下一版本需求或试用反馈。
+
+## 3. 核心红线索引（唯一真源：`AGENTS.md`）
 
 <!-- PROFILE_HANDOFF_START -->
 
-- **最高红线**：严禁用 Coco 客户端向真实 AI 代理发对话或派真实子代理测试；禁为凑绿灯放宽/跳过/删除已有测试；禁碰正式版 Orca；一切改动站「干净 Windows」视角；严禁未经拍板自动 `git commit/push`/打 tag。其余三方闭环、子代理 Helium 分档与 `120k/160k/200k/220k` 自动接力细则均以 `AGENTS.md` 为唯一真源。
+- **最高红线**：严禁用 Coco 客户端向真实 AI 代理发对话或派真实子代理测试；禁为凑绿灯放宽/跳过/删除已有测试；禁碰正式版 Orca；一切改动站「干净 Windows」视角；严禁未经拍板自动 `git commit/push`/打 tag；严禁混入 Gemini CLI；严禁修改 `Gemini.exe` 窗口样式（`WS_EX_NOACTIVATE`/`SetWindowPos`/`ShowWindow`）。
 
 <!-- PROFILE_HANDOFF_END -->
-
-## 3. 速查命令与指针
-
-- **门禁与计量**：大改收口 `corepack pnpm check:coco`（发版后 `check:coco:release`）；小改与迭代 `gate:coco`/对应单测（`--config config/vitest.config.ts --maxWorkers=1`）；原生桥编译 `node config/scripts/native-build/windows/build-coco-gemini-bridge.mjs`；记忆严检 `node .project-memory/compact-memory.mjs --check --strict`；自动接力 `node .agents/hooks/coco-relay.mjs start|stage-done|gate-pass|review-prompt|record-review|merge|handoff|subagents|status|stop`
-- **打包装机**：导 `C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat` 后 `corepack pnpm run build:win`；停 `*\Programs\coco\*` 清 `%APPDATA%\coco` 后 `dist\coco-windows-setup.exe /S`。
 
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先读 D:\软件\coco\AGENTS.md 与 HANDOFF.md，首行标「已核验 HANDOFF（Coco #150-v1.2.32-released）」。遵循零附和与行业顶级 1% 客观判断，守硬红线：禁碰正式版 Orca、严禁用 Coco 向真实 AI 发对话测试、禁为凑绿灯删改测试、禁 --no-verify。当前基线为 v1.2.32 正式发布态（主仓与 Coco-Releases 已对齐，本机已静默升级至 1.2.32.0），工作区干净无遗留阻塞。请等待我的新需求指令。
+请先读 D:\软件\coco\AGENTS.md 与 HANDOFF.md，首行标「已核验 HANDOFF（Coco #153）」。Coco v1.2.33 已完成提交（435220a97e4）、打标推送、Windows 打包、本机静默升级至 1.2.33.0、PAImouxing/Coco-Releases 正式发布及发版后全量在线门禁验真。请直接承接用户新的需求或体验反馈。
 ```
