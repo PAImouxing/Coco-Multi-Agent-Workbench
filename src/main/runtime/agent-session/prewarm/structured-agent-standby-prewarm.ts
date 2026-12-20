@@ -120,7 +120,7 @@ async function prewarmCodexStandby(
       ? accountHome.path
       : ''
   const codexHomePath = resolveCodexHomePath(accountHomePath, environment)
-  const { args } = buildCodexAppServerArgs({
+  const { args } = await buildCodexAppServerArgs({
     prefixArgs: resolved.prefixArgs,
     codexHome: codexHomePath,
     rawLaunchArgs: structuredAgentConfiguredArgs('codex', settings)

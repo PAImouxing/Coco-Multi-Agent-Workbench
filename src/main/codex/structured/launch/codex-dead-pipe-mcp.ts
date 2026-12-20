@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { escapeTomlBasicString } from '../../configuration/toml/config-toml-syntax'
 import {
@@ -36,12 +36,12 @@ let cachedActivePipes: CachedActivePipes | null = null
 const cachedTomlByPath = new Map<string, CachedTomlParse>()
 const MAX_CACHED_TOML_FILES = 16
 
-function readCachedActiveWindowsPipes(nowMs: number): ReadonlySet<string> | null {
+async function readCachedActiveWindowsPipes(nowMs: number): Promise<ReadonlySet<string> | null> {
   if (cachedActivePipes && cachedActivePipes.expiresAt > nowMs) {
     return cachedActivePipes.pipes
   }
   try {
-    const names = readdirSync(WINDOWS_PIPE_DIR)
+    const names = await readdir(WINDOWS_PIPE_DIR)
     const pipes = new Set<string>()
     for (const name of names) {
       pipes.add(name.toLowerCase())
@@ -57,16 +57,16 @@ function readCachedActiveWindowsPipes(nowMs: number): ReadonlySet<string> | null
   }
 }
 
-function readCodexConfigNamedPipes(
+async function readCodexConfigNamedPipes(
   codexHomePath: string
-): ReadonlyMap<string, CodexMcpNamedPipeEntry> {
+): Promise<ReadonlyMap<string, CodexMcpNamedPipeEntry>> {
   const cleanHome = codexHomePath.trim()
   if (!cleanHome) {
     return new Map()
   }
   const configPath = join(cleanHome, 'config.toml')
   try {
-    const info = statSync(configPath)
+    const info = await stat(configPath)
     if (!info.isFile() || info.size === 0) {
       return new Map()
     }
@@ -74,7 +74,7 @@ function readCodexConfigNamedPipes(
     if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {
       return cached.entries
     }
-    const content = readFileSync(configPath, 'utf8')
+    const content = await readFile(configPath, 'utf8')
     const entries = parseCodexMcpNamedPipesFromToml(content)
     if (cachedTomlByPath.size >= MAX_CACHED_TOML_FILES) {
       const oldest = cachedTomlByPath.keys().next().value
@@ -97,21 +97,21 @@ function formatMcpServerDisableOverride(serverName: string): string {
 }
 
 /** Generates per-process `-c mcp_servers.<name>.enabled=false` overrides for offline Windows named-pipe MCP servers. */
-export function codexDeadPipeMcpOffArgs(
+export async function codexDeadPipeMcpOffArgs(
   codexHomePath: string,
   options?: CodexDeadPipeMcpOptions
-): string[] {
+): Promise<string[]> {
   if ((options?.platform ?? process.platform) !== 'win32') {
     return []
   }
-  const entries = readCodexConfigNamedPipes(codexHomePath)
+  const entries = await readCodexConfigNamedPipes(codexHomePath)
   if (entries.size === 0) {
     return []
   }
 
   let checkPipe: ((pipeName: string) => boolean) | null = options?.isPipeAvailable ?? null
   if (!checkPipe) {
-    const activePipes = readCachedActiveWindowsPipes((options?.now ?? Date.now)())
+    const activePipes = await readCachedActiveWindowsPipes((options?.now ?? Date.now)())
     if (!activePipes) {
       return []
     }

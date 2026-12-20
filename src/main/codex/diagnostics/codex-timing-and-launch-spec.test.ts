@@ -86,7 +86,7 @@ describe('codex structured launch spec & standby key parity', () => {
     const codexHome = resolveCodexHomePath(accountHomePath, baseEnvironment)
     expect(codexHome).toBe(accountHomePath)
 
-    const { args: prewarmArgs } = buildCodexAppServerArgs({
+    const { args: prewarmArgs } = await buildCodexAppServerArgs({
       prefixArgs: [],
       codexHome,
       rawLaunchArgs: ['--model', 'gpt-5-codex']
@@ -112,7 +112,7 @@ describe('codex structured launch spec & standby key parity', () => {
     )
 
     for (const hasVisuals of [false, true]) {
-      const { args: liveArgs } = buildCodexAppServerArgs({
+      const { args: liveArgs } = await buildCodexAppServerArgs({
         prefixArgs: [],
         codexHome,
         rawLaunchArgs: ['--model', 'gpt-5-codex']
@@ -200,8 +200,8 @@ describe('codex structured launch spec & standby key parity', () => {
     expect(terminalHandleKey).not.toBe(prewarmKey)
   })
 
-  it('enables live reasoning summary by default before user args so explicit user overrides win', () => {
-    const { args } = buildCodexAppServerArgs({
+  it('enables live reasoning summary by default before user args so explicit user overrides win', async () => {
+    const { args } = await buildCodexAppServerArgs({
       prefixArgs: ['--prefix'],
       codexHome: 'C:\\Users\\demo\\.codex-empty',
       rawLaunchArgs: ['-c', 'model_reasoning_summary="none"', '--model', 'gpt-5-codex']

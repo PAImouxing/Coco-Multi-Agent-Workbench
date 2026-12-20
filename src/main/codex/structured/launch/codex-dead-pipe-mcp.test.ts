@@ -65,7 +65,7 @@ describe('codex-dead-pipe-mcp', () => {
     expect(parsed.has('normal_http')).toBe(false)
   })
 
-  it('isolates only offline named-pipe MCP servers on win32, allows live pipes, and never mutates config.toml', () => {
+  it('isolates only offline named-pipe MCP servers on win32, allows live pipes, and never mutates config.toml', async () => {
     const configPath = join(root, 'config.toml')
     const originalToml = [
       '[mcp_servers.node_repl]',
@@ -89,7 +89,7 @@ describe('codex-dead-pipe-mcp', () => {
 
     // Dead pipes are disabled per-process; mixed server with at least one live pipe stays enabled;
     // already-disabled server is skipped cleanly.
-    const argsWhenDead = codexDeadPipeMcpOffArgs(root, {
+    const argsWhenDead = await codexDeadPipeMcpOffArgs(root, {
       platform: 'win32',
       isPipeAvailable: (name) => name.toLowerCase() === 'live-one'
     })
@@ -101,7 +101,7 @@ describe('codex-dead-pipe-mcp', () => {
     ])
 
     // Once official desktop pipe is live, node_repl MUST NOT be blocked by name.
-    const argsWhenDesktopLive = codexDeadPipeMcpOffArgs(root, {
+    const argsWhenDesktopLive = await codexDeadPipeMcpOffArgs(root, {
       platform: 'win32',
       isPipeAvailable: (name) =>
         name.toLowerCase() === 'codex-computer-use-dead' || name.toLowerCase() === 'live-one'
@@ -110,7 +110,7 @@ describe('codex-dead-pipe-mcp', () => {
 
     // Non-Windows platforms never emit Windows named-pipe overrides.
     expect(
-      codexDeadPipeMcpOffArgs(root, {
+      await codexDeadPipeMcpOffArgs(root, {
         platform: 'darwin',
         isPipeAvailable: () => false
       })
@@ -120,9 +120,9 @@ describe('codex-dead-pipe-mcp', () => {
     expect(readFileSync(configPath, 'utf8')).toBe(originalToml)
   })
 
-  it('returns empty overrides cleanly when config.toml is missing or malformed (clean Windows)', () => {
+  it('returns empty overrides cleanly when config.toml is missing or malformed (clean Windows)', async () => {
     expect(
-      codexDeadPipeMcpOffArgs(root, {
+      await codexDeadPipeMcpOffArgs(root, {
         platform: 'win32',
         isPipeAvailable: () => false
       })
@@ -131,14 +131,14 @@ describe('codex-dead-pipe-mcp', () => {
     writeFileSync(join(root, 'config.toml'), '[[[broken = == toml\n"unterminated', 'utf8')
     clearCodexDeadPipeMcpCache()
     expect(
-      codexDeadPipeMcpOffArgs(root, {
+      await codexDeadPipeMcpOffArgs(root, {
         platform: 'win32',
         isPipeAvailable: () => false
       })
     ).toEqual([])
   })
 
-  it('ignores commented-out pipes inside multiline arrays and trailing comments while still parsing real multiline strings', () => {
+  it('ignores commented-out pipes inside multiline arrays and trailing comments while still parsing real multiline strings', async () => {
     const toml = [
       '[mcp_servers.healthy_multiline]',
       'command = "node"',
@@ -164,7 +164,7 @@ describe('codex-dead-pipe-mcp', () => {
     const configPath = join(root, 'config.toml')
     writeFileSync(configPath, toml, 'utf8')
     expect(
-      codexDeadPipeMcpOffArgs(root, {
+      await codexDeadPipeMcpOffArgs(root, {
         platform: 'win32',
         isPipeAvailable: () => false
       })

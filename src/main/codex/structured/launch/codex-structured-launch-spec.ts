@@ -27,12 +27,13 @@ export function resolveCodexHomePath(
 }
 
 /** Build app-server CLI arguments from one shared specification so prewarm keys match live launches. */
-export function buildCodexAppServerArgs(input: {
+export async function buildCodexAppServerArgs(input: {
   prefixArgs: readonly string[]
   codexHome: string
   rawLaunchArgs: readonly string[]
-}): { userArgs: string[]; args: string[] } {
+}): Promise<{ userArgs: string[]; args: string[] }> {
   const userArgs = codexStructuredLaunchArgs(input.rawLaunchArgs)
+  const deadPipeOffArgs = await codexDeadPipeMcpOffArgs(input.codexHome)
   // Why: place Orca hooks-off, offline named-pipe MCP isolation, and default reasoning summary
   // before user args so explicit user -c overrides always win and standby keys stay identical.
   return {
@@ -40,7 +41,7 @@ export function buildCodexAppServerArgs(input: {
     args: [
       ...input.prefixArgs,
       ...codexOrcaHooksOffArgs(input.codexHome),
-      ...codexDeadPipeMcpOffArgs(input.codexHome),
+      ...deadPipeOffArgs,
       ...CODEX_DEFAULT_REASONING_SUMMARY_ARGS,
       ...userArgs,
       'app-server'

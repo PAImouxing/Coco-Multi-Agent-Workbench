@@ -205,7 +205,7 @@ export function codexStructuredLaunchPart(
       })
     }
     const codexHome = resolveCodexHomePath(accountHome.path, environment)
-    const { userArgs, args: appServerArgs } = buildCodexAppServerArgs({
+    const { userArgs, args: appServerArgs } = await buildCodexAppServerArgs({
       prefixArgs,
       codexHome,
       rawLaunchArgs
