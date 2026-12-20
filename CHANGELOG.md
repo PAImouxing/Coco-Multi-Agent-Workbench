@@ -2,6 +2,13 @@
 
 所有 Windows 安装包与更新清单（`latest.yml`）托管在 [PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.2.34 (2026-12-20)
+
+### Fixed
+
+- **Gemini 桌面端发送与控件反向并发窗口**：发送消息在异步获取跨进程单飞锁前先同步占位互斥锁（失败或异常时立即释放），彻底堵死「先发消息、等待跨进程锁期间发起切换模型/查询控件/切换 Deep research」的反向竞态。
+- **Gemini 桌面端控件同步后前端残留忙碌态**：将控件查询或切换成功后的状态快照广播延后至控件互斥锁释放后执行，避免渲染层停留在 `inFlight=true` 导致无法继续发送。
+
 ## v1.2.33 (2026-12-20)
 
 ### Added
