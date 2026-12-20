@@ -1,21 +1,22 @@
 # Coco 热交接卡（开局唯一必读）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-20` | 版本：`v1.2.31`（基线 `v1.4` / `a76b1afb549`） | 状态：`#148-v1.2.31-released`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-20` | 版本：`v1.2.32`（基线 `v1.4` / `1b5ece84217`） | 状态：`#150-v1.2.32-released`
 
 ## 1. 当前状态快照
 
-- **基线与发布态**：`main` 已推进至 `v1.2.31`（功能提交 `bfa56760d61` + 发版提交 `11d0e575ec2`，已推送至 `coco` 远端并打 `v1.2.31` 标签）；`PAImouxing/Coco-Releases` 已上线正式 `v1.2.31` Release（Latest，含 `coco-windows-setup.exe` / `.blockmap` / `latest.yml`）；本机 Coco 已静默升级至 `1.2.31.0`；工作区干净、自动接力关闭。
-- **本棒（#148）已完成核验**：
-  1. **Wave 2B 全量提交与发版元数据同步**：提交 Wave 2B 全部 127 文件变更（Gemini 桌面端原生 UIA 桥接、API 直连推理深度档位、Codex 死管道 MCP 检测、Claude 预热零子进程及 R3 四项边界修复）并升版 `v1.2.31`（同步 `package.json`、`CHANGELOG.md`、中英文 README，Codex 审阅 `git diff` 放行）。
-  2. **重打 `v1.2.31` 安装包与本机静默升级**：导 `vcvars64.bat` 完成 `build:win`，核验 `dist/coco-windows-setup.exe`（`160,435,320` B）与 `latest.yml` 一致、打包版原生桥二进制帧 `ping` 与 SHA-256 均通过；仅停 `*\Programs\coco\*` 静默升级本机安装至 `1.2.31.0`（保留用户 `%APPDATA%\coco` 配置，零触碰 Orca）且安装目录原生桥 SHA-256 验真通过。
-  3. **主仓推送、正式发版与线上验真**：经当前生效代理 `127.0.0.1:10824` 推送 `coco/main` 与 `v1.2.31` 标签，发布 `PAImouxing/Coco-Releases` `v1.2.31` Release；发版后在线门禁抓出新入库文件 `codex-dead-pipe-mcp.ts` 的 3 处同步 fs 调用，已就地改造为异步 `node:fs/promises`（经 Codex 审阅放行）并复跑 `corepack pnpm check:coco:release` 13/13 全绿（含线上 Release 与 `latest.yml` SHA-256 校验）。
-- **待留意小事项**：本机仓库 `.git/config` 仍记录旧代理端口 `http://127.0.0.1:10809`，后续若需直连 `git push` 可按需更新为当前代理端口。
+- **最新版本已正式发布**：`v1.2.32` 已完成全流程闭环发版，工作区干净、主仓与发行仓完全对齐。
+- **最近完成（#150）**：
+  1. 双份全局规则（`~/.codex/AGENTS.md` 与 `~/.gemini/config/rules/global-rules.md`）同步一致，提交 v1.2.32 功能（`8340eb3aa1e`）与升版发布（`1b5ece84217`）两笔 commit（零 `--no-verify`）。
+  2. 完成 Windows 安装包构建与全项验真：`dist/coco-windows-setup.exe`（`160,438,831` B）与 `latest.yml` 大小/SHA-512 一致，打包版原生桥 SHA-256 与离线二进制帧 `ping` 通过，`app.asar` 7,643 条目零泄漏。
+  3. 本机静默升级至 `1.2.32.0`（保留 `%APPDATA%\coco` 用户配置、零触碰正式版 Orca），安装目录原生桥 SHA-256 校验通过。
+  4. 打标 `v1.2.32` 并推送至 `coco/main` 与标签；正式发布 `PAImouxing/Coco-Releases` `v1.2.32`（含 `.exe`/`.blockmap`/`latest.yml`，`isDraft=false`）并完成线上核验。
+- **下一步待办**：无遗留阻塞项，等待用户下一波需求指令（如后续 Wave 2 或体验优化）。
 
 ## 2. 核心红线索引（唯一真源：`AGENTS.md`，此处不复读防打架）
 
 <!-- PROFILE_HANDOFF_START -->
 
-- **最高红线**：严禁用 Coco 客户端向真实 AI 代理发对话或派真实子代理测试；禁为凑绿灯放宽/跳过/删除已有测试；禁碰正式版 Orca；一切改动站「干净 Windows」视角；严禁自动 `git commit/push`/打 tag。其余三方闭环、子代理 Helium 分档与 `120k/160k/200k/220k` 自动接力细则均以 `AGENTS.md` 为唯一真源。
+- **最高红线**：严禁用 Coco 客户端向真实 AI 代理发对话或派真实子代理测试；禁为凑绿灯放宽/跳过/删除已有测试；禁碰正式版 Orca；一切改动站「干净 Windows」视角；严禁未经拍板自动 `git commit/push`/打 tag。其余三方闭环、子代理 Helium 分档与 `120k/160k/200k/220k` 自动接力细则均以 `AGENTS.md` 为唯一真源。
 
 <!-- PROFILE_HANDOFF_END -->
 
@@ -27,5 +28,5 @@
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先读 D:\软件\coco\AGENTS.md 与 HANDOFF.md，首行标「已核验 HANDOFF（Coco #148-v1.2.31-released）」。遵循零附和与行业顶级 1% 客观判断，守硬红线：禁碰正式版 Orca、严禁用 Coco 向真实 AI 发对话测试、禁为凑绿灯删改测试、禁 --no-verify。v1.2.31（Wave 2B：Gemini 桌面端原生 UIA 桥接、API 直连推理深度与可靠性加固）已推送主仓、静默升级本机并正式发布至 Coco-Releases，发版后全量在线门禁通过，工作区干净。请按我的下一条新需求开展分析或执行。
+请先读 D:\软件\coco\AGENTS.md 与 HANDOFF.md，首行标「已核验 HANDOFF（Coco #150-v1.2.32-released）」。遵循零附和与行业顶级 1% 客观判断，守硬红线：禁碰正式版 Orca、严禁用 Coco 向真实 AI 发对话测试、禁为凑绿灯删改测试、禁 --no-verify。当前基线为 v1.2.32 正式发布态（主仓与 Coco-Releases 已对齐，本机已静默升级至 1.2.32.0），工作区干净无遗留阻塞。请等待我的新需求指令。
 ```
