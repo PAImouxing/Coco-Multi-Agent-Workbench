@@ -1,4 +1,4 @@
-import { access, mkdtemp, readdir, rm } from 'node:fs/promises'
+import { access, chmod, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -32,6 +32,8 @@ import {
   cleanupUnusedPrivateTempConnect
 } from '../acp/launch/acp-private-temp'
 import type { AcpStructuredConnection } from '../acp/process/acp-structured-connection'
+import * as processHost from '@orca/process-host'
+import * as loginShellEnvironment from '../startup/shell-environment/login-shell-environment'
 import type { LaunchEnvironmentSettings } from '../runtime/agent-session/launch/structured-agent-launch-support'
 
 function createFakeHandle(label: string) {
@@ -247,9 +249,56 @@ describe('SingleSlotStandbyPool & buildStandbyLaunchKey', () => {
       expect(
         await prewarmStructuredAgentStandby(
           { agent: 'claude', workDir: tempDir },
-          { getSettings: () => MINIMAL_SETTINGS }
+          {
+            getSettings: () => ({
+              ...MINIMAL_SETTINGS,
+              agentDefaultEnv: { claude: { PATH: tempDir } }
+            })
+          }
         )
-      ).toEqual({ started: false, reason: 'unsupported' })
+      ).toEqual({ started: false, reason: 'unverified-binary' })
+
+      const fakeClaude = join(tempDir, process.platform === 'win32' ? 'claude.exe' : 'claude')
+      await writeFile(fakeClaude, 'stub-claude-binary', 'utf8')
+      if (process.platform !== 'win32') {
+        await chmod(fakeClaude, 0o755)
+      }
+      // Claude prewarm caches executable lookup only and must never spawn `claude --version` or a login shell subprocess.
+      const loginEnvSpy = vi.spyOn(loginShellEnvironment, 'resolveLoginShellEnvironment')
+      const spawnSpy = vi.spyOn(processHost, 'spawnProcess')
+      try {
+        expect(
+          await prewarmStructuredAgentStandby(
+            { agent: 'claude', workDir: tempDir },
+            {
+              getSettings: () => ({
+                ...MINIMAL_SETTINGS,
+                agentDefaultEnv: { claude: { PATH: tempDir } }
+              })
+            }
+          )
+        ).toEqual({ started: true, reason: 'preflight-cached' })
+        // Second prewarm hits executable cache cleanly and still spawns zero child processes.
+        expect(
+          await prewarmStructuredAgentStandby(
+            { agent: 'claude', workDir: tempDir },
+            {
+              getSettings: () => ({
+                ...MINIMAL_SETTINGS,
+                agentDefaultEnv: { claude: { PATH: tempDir } }
+              })
+            }
+          )
+        ).toEqual({ started: true, reason: 'preflight-cached' })
+        expect(loginEnvSpy).toHaveBeenCalled()
+        for (const [opts] of loginEnvSpy.mock.calls) {
+          expect(opts?.cachedOnly).toBe(true)
+        }
+        expect(spawnSpy).not.toHaveBeenCalled()
+      } finally {
+        loginEnvSpy.mockRestore()
+        spawnSpy.mockRestore()
+      }
 
       expect(
         await prewarmStructuredAgentStandby(

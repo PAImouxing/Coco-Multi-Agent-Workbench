@@ -127,6 +127,24 @@ export function createAgentModelCatalogService(
       !params.savedOnly &&
       !params.verifiedOnly &&
       !params.legacy &&
+      result.origin !== 'unknown' &&
+      !result.listingInProgress &&
+      !lifetime.signal.aborted &&
+      params.records !== null &&
+      params.operation?.current() !== false
+    ) {
+      const bound = memoryBinding(answerParams)
+      if (bound && deps.store.probeDue(bound.fingerprint)) {
+        // Why: serve cached models immediately on non-blocking reads while silently refreshing once stale (>=24h or expired).
+        void lookup.request(params, captureRead(params))
+        return { ...result, listingInProgress: true as const }
+      }
+    }
+    if (
+      !waits &&
+      !params.savedOnly &&
+      !params.verifiedOnly &&
+      !params.legacy &&
       result.origin === 'unknown' &&
       !lifetime.signal.aborted &&
       params.records !== null &&

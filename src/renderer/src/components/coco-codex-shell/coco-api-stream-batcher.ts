@@ -17,6 +17,7 @@ export type SendApiDirectPromptInput = {
   modelId: string
   expectedEndpointFingerprint: string
   prompt: string
+  reasoningEffort?: string
   historyMessages: readonly {
     id: string
     role: 'user' | 'assistant'

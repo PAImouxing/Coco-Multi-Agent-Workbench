@@ -9,8 +9,10 @@ import { CocoOnboardingDetectModal } from './CocoOnboardingDetectModal'
 import { CocoSidebarAgentList } from './CocoSidebarAgentList'
 import { CocoCommandPalette } from './CocoCommandPalette'
 import {
+  GEMINI_DESKTOP_AGENT_ID,
   buildBuiltinCocoAgentEntry,
   getVisibleCocoAgents,
+  listSupportedBuiltinCatalogAgents,
   resolveCocoAgentById
 } from './coco-agent-catalog'
 import { buildApiAgentId, useCocoApiTokensStore } from './coco-api-tokens-client'
@@ -119,7 +121,7 @@ describe('CocoOnboardingDetectModal 与交互反例测试', () => {
   })
 
   it('取消勾选后点击「重新检测」按钮，保留用户取消偏好并自动勾选新检出代理；也支持恢复已禁用项', async () => {
-    mockDetectedState.detectedIds = ['codex', 'gemini']
+    mockDetectedState.detectedIds = ['codex', 'claude']
     mockDetectedState.isLoading = false
     useAppStore.setState({
       settings: createGlobalSettingsFixture({ disabledTuiAgents: ['codex'] })
@@ -134,14 +136,14 @@ describe('CocoOnboardingDetectModal 与交互反例测试', () => {
       expect(screen.getByRole('button', { name: '添加所选代理（2）' })).toBeTruthy()
     })
 
-    // 手动取消勾选 Gemini
-    fireEvent.click(screen.getByRole('checkbox', { name: /Gemini/ }))
+    // 手动取消勾选 Claude Code
+    fireEvent.click(screen.getByRole('checkbox', { name: /Claude Code/ }))
     expect(screen.getByRole('button', { name: '添加所选代理（1）' })).toBeTruthy()
 
     // 真实点击「重新检测」按钮触发 refresh，并模拟新发现 antigravity
     mockRefresh.mockImplementation(async () => {
-      mockDetectedState.detectedIds = ['codex', 'gemini', 'antigravity']
-      return ['codex', 'gemini', 'antigravity']
+      mockDetectedState.detectedIds = ['codex', 'claude', 'antigravity']
+      return ['codex', 'claude', 'antigravity']
     })
     fireEvent.click(screen.getByRole('button', { name: '重新检测' }))
     expect(mockRefresh).toHaveBeenCalledTimes(1)
@@ -151,7 +153,7 @@ describe('CocoOnboardingDetectModal 与交互反例测试', () => {
       expect(screen.getByRole('button', { name: '添加所选代理（2）' })).toBeTruthy()
     })
 
-    // 点击确认添加 -> 解除 codex 禁用并添加 antigravity，保留用户取消的 gemini 未添加
+    // 点击确认添加 -> 解除 codex 禁用并添加 antigravity，保留用户取消的 claude 未添加
     fireEvent.click(screen.getByRole('button', { name: '添加所选代理（2）' }))
     await waitFor(() => {
       const store = useCocoCodexShellStore.getState()
@@ -174,7 +176,11 @@ describe('CocoOnboardingDetectModal 与交互反例测试', () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByText('已扫描 44 个内置代理 · 检测到 0 个已安装')).toBeTruthy()
+      expect(
+        screen.getByText(
+          `已扫描 ${listSupportedBuiltinCatalogAgents().length} 个内置代理 · 检测到 0 个已安装`
+        )
+      ).toBeTruthy()
     })
 
     // 弹窗打开时按 Ctrl+K 不穿透唤起命令面板
@@ -596,6 +602,47 @@ describe('CocoOnboardingDetectModal 与交互反例测试', () => {
       })
     } finally {
       Object.defineProperty(window, 'api', { configurable: true, value: prevApi })
+    }
+  })
+
+  it('Windows 探测到已安装 Gemini 桌面端时将其识别为已安装并可勾选添加，同时排除旧 gemini CLI', async () => {
+    const prevApi = 'api' in window ? window.api : undefined
+    const prevUa = navigator.userAgent
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+    })
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: Object.assign({}, prevApi && typeof prevApi === 'object' ? prevApi : {}, {
+        geminiDesktop: {
+          detectInstalled: vi.fn().mockResolvedValue({ installed: true })
+        }
+      })
+    })
+    mockDetectedState.detectedIds = []
+    mockDetectedState.isLoading = false
+
+    try {
+      render(<CocoOnboardingDetectModal />)
+
+      await waitFor(() => {
+        expect(screen.getByTestId(`icon-${GEMINI_DESKTOP_AGENT_ID}`)).toBeTruthy()
+        expect(screen.getByRole('button', { name: '添加所选代理（1）' })).toBeTruthy()
+      })
+      // 旧 gemini CLI 不再出现在可添加内置目录中
+      expect(screen.queryByTestId('icon-gemini')).toBeNull()
+
+      fireEvent.click(screen.getByRole('button', { name: '添加所选代理（1）' }))
+      await waitFor(() => {
+        const store = useCocoCodexShellStore.getState()
+        expect(store.addedBuiltinAgentIds).toEqual([GEMINI_DESKTOP_AGENT_ID])
+        expect(store.onboardingAgentDetectDone).toBe(true)
+        expect(store.onboardingDetectModalOpen).toBe(false)
+      })
+    } finally {
+      Object.defineProperty(window, 'api', { configurable: true, value: prevApi })
+      Object.defineProperty(navigator, 'userAgent', { configurable: true, value: prevUa })
     }
   })
 })

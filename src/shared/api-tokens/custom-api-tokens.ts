@@ -13,6 +13,12 @@ export {
   type ValidateBaseUrlResult
 } from './custom-api-url-policy'
 
+export {
+  clampApiReasoningEffort,
+  resolveApiModelReasoningEfforts,
+  supportsOpenAiXhighReasoningEffort
+} from './api-reasoning-effort'
+
 export const MIN_CUSTOM_API_KEY_LENGTH = 4
 
 export type CustomApiTokenProvider = 'openai' | 'anthropic' | 'google' | 'openai-compatible'
@@ -243,6 +249,29 @@ export type ApiDirectChatMessage = {
   content: string
 }
 
+export type ApiReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh'
+
+/** Normalize UI or wire reasoning depth labels to canonical API reasoning effort levels. */
+export function normalizeApiReasoningEffort(raw?: string | null): ApiReasoningEffort | undefined {
+  const clean = (raw ?? '').trim().toLowerCase()
+  if (!clean || clean === 'auto' || clean === 'none' || clean === 'off' || clean === 'default') {
+    return undefined
+  }
+  if (clean === 'low' || clean === 'minimal' || clean === '低') {
+    return 'low'
+  }
+  if (clean === 'medium' || clean === 'normal' || clean === '中') {
+    return 'medium'
+  }
+  if (clean === 'high' || clean === '高') {
+    return 'high'
+  }
+  if (clean === 'xhigh' || clean === 'max' || clean === '超高') {
+    return 'xhigh'
+  }
+  return undefined
+}
+
 export type StartCustomApiChatStreamInput = {
   requestId: string
   tokenId: string
@@ -250,6 +279,7 @@ export type StartCustomApiChatStreamInput = {
   expectedEndpointFingerprint: string
   messages: readonly ApiDirectChatMessage[]
   systemPrompt?: string
+  reasoningEffort?: string
 }
 
 export type StartCustomApiChatStreamResult = {

@@ -4,6 +4,7 @@ import type { CocoAgentEntry } from './coco-codex-shell-store'
 import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import type { ComposerDropdownKind } from './CocoComposerMenus'
+import { getIntlLocale } from '@/i18n/i18n'
 
 export function CocoComposerTray(props: {
   projectName: string
@@ -80,6 +81,10 @@ export function CocoComposerAttachments(props: {
 
 export function CocoComposerRightControls(props: {
   isWebAgent: boolean
+  isGeminiDesktopBridge?: boolean
+  desktopBridgeMaxChars?: number
+  desktopBridgeSendDisabled?: boolean
+  desktopBridgeSendLabel?: string
   openMenu: ComposerDropdownKind
   currentModelLabel: string
   supportsEffort: boolean
@@ -100,6 +105,10 @@ export function CocoComposerRightControls(props: {
 }): React.JSX.Element {
   const {
     isWebAgent,
+    isGeminiDesktopBridge = false,
+    desktopBridgeMaxChars = 8_000,
+    desktopBridgeSendDisabled = false,
+    desktopBridgeSendLabel,
     openMenu,
     currentModelLabel,
     supportsEffort,
@@ -120,6 +129,8 @@ export function CocoComposerRightControls(props: {
   } = props
   const canStop = Boolean((embeddedBridge?.isWorking && embeddedBridge.canStop) || isApiStreaming)
   const hasDraft = Boolean(draft.trim())
+  const charCount = draft.length
+  const overBridgeLimit = isGeminiDesktopBridge && charCount > desktopBridgeMaxChars
   const handleStop = (): void => {
     if (isApiStreaming) {
       onStopApiStream?.()
@@ -130,7 +141,20 @@ export function CocoComposerRightControls(props: {
 
   return (
     <div className="coco-v2-composer-right">
-      {!isWebAgent ? (
+      {isGeminiDesktopBridge ? (
+        <span
+          className={
+            overBridgeLimit
+              ? 'coco-gemini-char-count coco-gemini-char-count-over'
+              : 'coco-gemini-char-count'
+          }
+          data-testid="gemini-desktop-char-count"
+        >
+          {charCount} / {desktopBridgeMaxChars.toLocaleString(getIntlLocale())}
+        </span>
+      ) : null}
+
+      {!isWebAgent && !isGeminiDesktopBridge ? (
         <>
           <button
             type="button"
@@ -206,9 +230,11 @@ export function CocoComposerRightControls(props: {
         <button
           type="button"
           className="coco-v2-send-btn"
-          title={embeddedBridge ? '发送消息到当前对话' : '发送并开始对话'}
+          title={
+            desktopBridgeSendLabel || (embeddedBridge ? '发送消息到当前对话' : '发送并开始对话')
+          }
           aria-label="发送消息"
-          disabled={!hasDraft || isApiStreaming}
+          disabled={!hasDraft || isApiStreaming || overBridgeLimit || desktopBridgeSendDisabled}
           onClick={onSend}
         >
           <ArrowUp size={15} strokeWidth={2.2} />

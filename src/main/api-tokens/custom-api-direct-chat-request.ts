@@ -1,6 +1,9 @@
-import type {
-  ApiDirectChatMessage,
-  CustomApiTokenProvider
+import {
+  clampApiReasoningEffort,
+  normalizeApiReasoningEffort,
+  type ApiDirectChatMessage,
+  type ApiReasoningEffort,
+  type CustomApiTokenProvider
 } from '../../shared/api-tokens/custom-api-tokens'
 import { redactAndTruncateApiText } from './custom-api-protocol-urls'
 
@@ -41,28 +44,57 @@ export function extractJsonStreamError(rawJson: string, apiKey: string): string 
     : '上游返回了空的非流式 JSON 响应。'
 }
 
+const REASONING_BUDGET_TOKENS: Readonly<Record<ApiReasoningEffort, number>> = {
+  low: 1024,
+  medium: 4096,
+  high: 8192,
+  xhigh: 16384
+}
+
+const GOOGLE_THINKING_LEVEL: Readonly<Record<ApiReasoningEffort, 'LOW' | 'MEDIUM' | 'HIGH'>> = {
+  low: 'LOW',
+  medium: 'MEDIUM',
+  high: 'HIGH',
+  xhigh: 'HIGH'
+}
+
 export function buildChatRequestBody(
   provider: CustomApiTokenProvider,
   model: string,
   messages: readonly ApiDirectChatMessage[],
-  systemPrompt?: string
+  systemPrompt?: string,
+  reasoningEffort?: string
 ): Record<string, unknown> {
   const sys = systemPrompt?.trim() ?? ''
+  const effort = clampApiReasoningEffort(
+    provider,
+    model,
+    normalizeApiReasoningEffort(reasoningEffort)
+  )
   if (provider === 'anthropic') {
+    const budgetTokens = effort ? REASONING_BUDGET_TOKENS[effort] : null
     return {
       model,
       stream: true,
-      max_tokens: 4096,
+      // Why: Anthropic requires max_tokens > thinking.budget_tokens whenever extended thinking is enabled.
+      max_tokens: budgetTokens ? Math.max(4096, budgetTokens + 4096) : 4096,
+      ...(budgetTokens ? { thinking: { type: 'enabled', budget_tokens: budgetTokens } } : {}),
       ...(sys ? { system: sys } : {}),
       messages: messages.map((m) => ({ role: m.role, content: m.content }))
     }
   }
   if (provider === 'google') {
+    const thinkingConfig = effort
+      ? /gemini-3/i.test(model)
+        ? { includeThoughts: true, thinkingLevel: GOOGLE_THINKING_LEVEL[effort] }
+        : { includeThoughts: true, thinkingBudget: REASONING_BUDGET_TOKENS[effort] }
+      : null
     return {
       contents: messages.map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
         parts: [{ text: m.content }]
       })),
+      ...(thinkingConfig ? { generationConfig: { thinkingConfig } } : {}),
       ...(sys ? { systemInstruction: { parts: [{ text: sys }] } } : {})
     }
   }
@@ -70,5 +102,10 @@ export function buildChatRequestBody(
     ...(sys ? [{ role: 'system', content: sys }] : []),
     ...messages.map((m) => ({ role: m.role, content: m.content }))
   ]
-  return { model, stream: true, messages: openAiMsgs }
+  return {
+    model,
+    stream: true,
+    ...(effort ? { reasoning_effort: effort } : {}),
+    messages: openAiMsgs
+  }
 }

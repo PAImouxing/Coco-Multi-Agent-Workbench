@@ -179,10 +179,11 @@ export async function resolveHostAgentBaseEnvironment(
   settings: Pick<
     GlobalSettings,
     'nativeChatInheritShellEnvironment' | 'nativeChatShellEnvironmentVariables'
-  >
+  >,
+  options?: { cachedOnly?: boolean }
 ): Promise<Record<string, string>> {
   return structuredAgentBaseEnvironment({
-    shellEnv: await hostShellEnvironment(),
+    shellEnv: await hostShellEnvironment(options?.cachedOnly ?? false),
     policy: nativeChatShellEnvironmentPolicy(settings)
   })
 }

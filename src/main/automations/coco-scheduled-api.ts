@@ -7,6 +7,7 @@ import {
 } from '../../shared/api-tokens/custom-api-tokens'
 import {
   getRequiredApiKeyEnvNames,
+  isForbiddenAutomationAgent,
   OFFICIAL_TOKEN_PROVIDER_BY_AGENT,
   normalizeCocoAutomationMaxFailures,
   normalizeCocoAutomationMaxTurns,
@@ -30,6 +31,11 @@ export async function resolveScheduledKey(
   env: NodeJS.ProcessEnv,
   store: Pick<CustomApiTokenStore, 'listSummaries' | 'resolveById'> | null
 ) {
+  if (isForbiddenAutomationAgent(agentId)) {
+    throw new Error(
+      '防封合规硬拦截：定时任务永久禁止使用「Gemini 桌面端桥接」，请改用官方 API Key 通道。'
+    )
+  }
   const provider = OFFICIAL_TOKEN_PROVIDER_BY_AGENT[agentId]
   const baseUrl = CUSTOM_API_TOKEN_DEFAULT_BASE_URL[provider]
   if (!baseUrl || !getRequiredApiKeyEnvNames(agentId).length) {

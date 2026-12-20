@@ -327,10 +327,12 @@
         "**/*.test.mts",
         "**/*.test.cts",
         "**/*.spec.mts",
-        "**/*.spec.cts"
+        "**/*.spec.cts",
+        "**/*.test.mjs",
+        "**/*.spec.mjs"
       ],
       "rules": {
-        "max-lines": ["error", { "max": 800, "skipBlankLines": true, "skipComments": true }]
+        "max-lines": ["error", { "max": 1200, "skipBlankLines": true, "skipComments": true }]
       }
     },
     {

@@ -3,6 +3,7 @@ import type {
   AiVaultSession
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { GeminiDesktopSessionAnchor } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import type { CustomApiTokenProvider } from '../../../../shared/api-tokens/custom-api-tokens'
 import type { BotPipelineDefinition } from '../../../../shared/pipelines/pipeline-types'
 import type { CrossModelReviewGuardMode } from '../../../../shared/pipelines/cross-model-review-types'
@@ -10,7 +11,12 @@ import type { CocoSettingsTabId } from './coco-settings-helper'
 import type { CocoThinkingLevel } from './coco-thinking-effort'
 import type { CocoGeminiChannel, CocoGeminiDesktopBridgeConsent } from './coco-gemini-channels'
 export * from './coco-thinking-effort'
-export { BUILTIN_COCO_AGENTS, DEFAULT_MODEL_SENTINEL } from './coco-agent-catalog'
+export {
+  BUILTIN_COCO_AGENTS,
+  DEFAULT_MODEL_SENTINEL,
+  GEMINI_DESKTOP_AGENT_ID,
+  isGeminiDesktopAgentId
+} from './coco-agent-catalog'
 
 export const DEFAULT_SIDEBAR_WIDTH = 224
 export const MIN_SIDEBAR_WIDTH = 180
@@ -28,7 +34,7 @@ export function clampCocoSidebarWidth(width: number, viewportWidth?: number): nu
 export type CocoShellSection = 'chat' | 'team' | 'tasks' | 'automations' | 'customize' | 'settings'
 export type CocoTeamArea = 'group' | 'pipeline'
 export type CocoCustomizeTabId = 'skills' | 'plugins'
-export type CocoAgentKind = 'cli' | 'web' | 'api'
+export type CocoAgentKind = 'cli' | 'web' | 'api' | 'desktop'
 export type CocoAgentIconKind = 'claude' | 'codex' | 'antigravity' | 'gemini' | 'custom'
 export type CocoDrawerKind = 'diff' | 'terminal' | 'preview' | 'native-chat' | 'review' | null
 export type CocoPermissionMode = 'approve' | 'auto'
@@ -78,6 +84,12 @@ export type CocoRecentSession = {
   geminiChannel?: CocoGeminiChannel
   /** Gemini 会话关联通道账号/令牌引用（如 api:<tokenId> 或 cli:local）。 */
   geminiAccountRef?: string
+  /** Gemini 桌面端桥接双锚点指纹（进程实例 + 末条对话摘要），用于发送前防串台复核。 */
+  geminiDesktopAnchor?: GeminiDesktopSessionAnchor
+  /** 检测到桌面 2 切聊天/重启/换号时的只读冻结原因。 */
+  geminiDesktopFrozenReason?: string
+  /** 上次桌面端桥接发送处于结果未知态（照计配额，严禁自动重发）。 */
+  geminiDesktopUnknownSend?: boolean
   worktreeId?: string
   branch?: string
   nativeTabId?: string
@@ -188,7 +200,16 @@ export type CocoCodexShellState = {
   consumePendingComposerDraft: (id: number) => void
   recordUserMessage: (
     content: string,
-    context?: { worktreeId?: string; branch?: string }
+    context?: {
+      worktreeId?: string
+      branch?: string
+      sessionId?: string
+      agentId?: string
+      geminiChannel?: CocoGeminiChannel
+      strictSessionTarget?: boolean
+      expectExistingSession?: boolean
+      activateOnCreate?: boolean
+    }
   ) => CocoRecentSession | null
   appendAssistantMessage: (
     sessionId: string,
@@ -222,10 +243,14 @@ export type CocoCodexShellState = {
     disabledTuiAgents?: readonly string[] | null
   ) => void
   createSession: (input?: {
+    id?: string
     title?: string
     worktreeId?: string
     branch?: string
     modelId?: string
+    agentId?: string
+    geminiChannel?: CocoGeminiChannel
+    activate?: boolean
   }) => CocoRecentSession
   openVaultSession: (session: AiVaultSession, mappedAgentId: string) => void
   archiveVaultSession: (session: AiVaultSession, mappedAgentId: string, label: string) => void
@@ -241,6 +266,9 @@ export type CocoCodexShellState = {
   bindSessionNativeTab: (sessionId: string, nativeTabId: string) => void
   bindSessionPtyTab: (sessionId: string, ptyTabId: string) => void
   bindSessionApiFingerprint: (sessionId: string, fingerprint: string) => void
+  bindSessionGeminiDesktopAnchor: (sessionId: string, anchor: GeminiDesktopSessionAnchor) => void
+  freezeSessionGeminiDesktop: (sessionId: string, reason: string) => void
+  markSessionGeminiDesktopUnknownSend: (sessionId: string, unknown: boolean) => void
   markSessionPtyStarted: (sessionId: string) => void
   setActiveDrawer: (drawer: CocoDrawerKind) => void
   toggleDrawer: (drawer: Exclude<CocoDrawerKind, null>) => void

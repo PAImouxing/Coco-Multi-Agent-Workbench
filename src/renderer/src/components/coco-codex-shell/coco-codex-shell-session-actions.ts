@@ -1,5 +1,6 @@
 import type { StoreApi } from 'zustand'
 import { discardApiDirectChat } from './use-coco-api-direct-chat'
+import { discardGeminiDesktopBridgeSession } from './use-coco-gemini-desktop-bridge'
 import {
   DEFAULT_MODEL_SENTINEL,
   persistShellSnapshot as persistSnapshot,
@@ -15,6 +16,7 @@ import {
 } from './coco-vault-session-actions'
 import {
   findActiveGeminiApiToken,
+  isGeminiDesktopAgentId,
   normalizeCocoGeminiChannel,
   sanitizeGeminiDesktopBridgeConsent
 } from './coco-gemini-channels'
@@ -39,6 +41,9 @@ type CocoShellSessionActionKeys =
   | 'bindSessionNativeTab'
   | 'bindSessionPtyTab'
   | 'bindSessionApiFingerprint'
+  | 'bindSessionGeminiDesktopAnchor'
+  | 'freezeSessionGeminiDesktop'
+  | 'markSessionGeminiDesktopUnknownSend'
   | 'markSessionPtyStarted'
   | 'setGeminiChannel'
   | 'setGeminiDesktopBridgeConsent'
@@ -63,36 +68,45 @@ export function createCocoShellSessionActions(
   return {
     createSession: (input) => {
       const state = get()
-      const agentId = state.activeAgentId
-      const inheritedModel =
-        input?.modelId?.trim() || state.selectedModelByAgent[agentId] || DEFAULT_MODEL_SENTINEL
-      const geminiAccountRef =
-        agentId === 'gemini'
-          ? state.geminiChannel === 'api'
+      const agentId = input?.agentId?.trim() || state.activeAgentId
+      const isDesktopBridgeAgent = isGeminiDesktopAgentId(agentId)
+      const effectiveGeminiChannel = isDesktopBridgeAgent
+        ? 'desktop-bridge'
+        : (input?.geminiChannel ?? state.geminiChannel)
+      const inheritedModel = isDesktopBridgeAgent
+        ? input?.modelId?.trim() || '跟随桌面端当前模型'
+        : input?.modelId?.trim() || state.selectedModelByAgent[agentId] || DEFAULT_MODEL_SENTINEL
+      const geminiAccountRef = isDesktopBridgeAgent
+        ? 'desktop-bridge:local'
+        : agentId === 'gemini'
+          ? effectiveGeminiChannel === 'api'
             ? (() => {
                 const tok = findActiveGeminiApiToken(useCocoApiTokensStore.getState().tokens)
                 return tok ? `api:${tok.id}` : undefined
               })()
-            : state.geminiChannel === 'cli'
+            : effectiveGeminiChannel === 'cli'
               ? 'cli:local'
               : 'desktop-bridge:local'
           : undefined
       const session: CocoRecentSession = {
-        id: `session-${Date.now()}-${++nextSessionSeq}`,
+        id: input?.id?.trim() || `session-${Date.now()}-${++nextSessionSeq}`,
         title: input?.title?.trim() || '新对话',
         agentId,
         modelId: inheritedModel,
-        ...(agentId === 'gemini' ? { geminiChannel: state.geminiChannel } : {}),
+        ...(isDesktopBridgeAgent || agentId === 'gemini'
+          ? { geminiChannel: effectiveGeminiChannel }
+          : {}),
         ...(geminiAccountRef ? { geminiAccountRef } : {}),
         worktreeId: input?.worktreeId,
         branch: input?.branch,
         updatedAt: Date.now()
       }
+      const shouldActivate = input?.activate !== false
       set((s) => ({
         recentSessions: [session, ...s.recentSessions].slice(0, 40),
-        activeSessionId: session.id,
-        activeSection: 'chat',
-        activeDrawer: null
+        ...(shouldActivate
+          ? { activeSessionId: session.id, activeSection: 'chat', activeDrawer: null }
+          : {})
       }))
       persistSnapshot(get())
       return session
@@ -182,6 +196,7 @@ export function createCocoShellSessionActions(
     },
     deleteSession: (sessionId) => {
       discardApiDirectChat(sessionId)
+      discardGeminiDesktopBridgeSession(sessionId)
       persist(
         () =>
           set((s) =>
@@ -214,6 +229,37 @@ export function createCocoShellSessionActions(
           set((s) => ({
             recentSessions: patchRecentSession(s.recentSessions, sessionId, {
               apiEndpointFingerprint
+            })
+          })),
+        get
+      ),
+    bindSessionGeminiDesktopAnchor: (sessionId, geminiDesktopAnchor) =>
+      persist(
+        () =>
+          set((s) => ({
+            recentSessions: patchRecentSession(s.recentSessions, sessionId, {
+              geminiDesktopAnchor,
+              geminiDesktopFrozenReason: undefined
+            })
+          })),
+        get
+      ),
+    freezeSessionGeminiDesktop: (sessionId, reason) =>
+      persist(
+        () =>
+          set((s) => ({
+            recentSessions: patchRecentSession(s.recentSessions, sessionId, {
+              geminiDesktopFrozenReason: reason.trim() || '检测到桌面 2 会话已切换或重启'
+            })
+          })),
+        get
+      ),
+    markSessionGeminiDesktopUnknownSend: (sessionId, unknown) =>
+      persist(
+        () =>
+          set((s) => ({
+            recentSessions: patchRecentSession(s.recentSessions, sessionId, {
+              geminiDesktopUnknownSend: unknown ? true : undefined
             })
           })),
         get

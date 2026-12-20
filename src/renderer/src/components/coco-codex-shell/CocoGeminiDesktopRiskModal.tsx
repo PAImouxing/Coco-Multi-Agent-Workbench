@@ -1,6 +1,11 @@
 import type React from 'react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ShieldAlert, X } from 'lucide-react'
+import {
+  GEMINI_DESKTOP_BRIDGE_CONSENT_VERSION,
+  type GeminiDesktopHealthReport
+} from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
+import { CocoGeminiDesktopHealthCard } from './CocoGeminiDesktopHealthCard'
 
 export type GeminiDesktopInstallStatus = {
   installed: boolean
@@ -47,36 +52,55 @@ async function probeGeminiDesktopInstalled(
 
 export type CocoGeminiDesktopRiskModalProps = {
   open: boolean
+  mode?: 'risk' | 'health'
   initialChecked?: boolean
+  healthReport?: GeminiDesktopHealthReport | null
+  checkingHealth?: boolean
   detectDesktopInstalled?: () => Promise<GeminiDesktopInstallStatus>
+  onRunHealthCheck?: (options?: {
+    clearCircuit?: boolean
+  }) => Promise<GeminiDesktopHealthReport | null>
+  onRevokeConsent?: () => void
   onClose: () => void
   onConfirmRisk: () => void
 }
 
-const DESKTOP_BRIDGE_RISK_ITEMS: readonly { title: string; desc: string }[] = [
+const DESKTOP_BRIDGE_BOUNDARIES: readonly { title: string; desc: string }[] = [
   {
-    title: '1. 不偷 Cookie、不改官方文件，但仍存在官方风控与条款风险',
-    desc: '本通道仅通过系统原生无障碍接口与本机官方桌面端协作，绝不窃取登录态或篡改安装文件；但第三方自动化交互仍可能触发官方风控或条款限制，需由您自行评估并承担风险。'
+    title: '仅限低频人工纯文本聊天',
+    desc: '严禁定时任务、跨模型自动评审、批处理或并发；不传附件、不改文件、不自动切换桌面端模式。'
   },
   {
-    title: '2. 仅限低频人工聊天与聊方案，严禁定时或并发调用',
-    desc: '桌面端桥接定位于偶尔手动探讨思路，禁止接入定时任务、批处理脚本或多任务并发请求，以免造成窗口冲突或账号异常。'
+    title: '自限护栏（跨重启保留）',
+    desc: '全应用单飞 · 2 秒防连点 · 每 5 分钟 6 次 / 每小时 15 次 / 每日 40 次后台低频护栏 · 上限 8,000 字 · 零自动重试。'
   },
   {
-    title: '3. 需自行安装登录官方桌面端，且运行期间不可最小化',
-    desc: '干净 Windows 默认不包含官方桌面端；启用前需自行完成官方安装与登录，桥接对话时需保持客户端窗口处于可见未最小化状态。'
+    title: '桌面 2 防抢焦与防串台',
+    desc: '桌面端须置于虚拟桌面 2 且未最小化；切对话、换号或重启即自动冻结旧会话只读。'
   },
   {
-    title: '4. 会话严格隔离，Wave 2B 独立专题验证后解锁',
-    desc: '桌面端桥接历史与官方 API 及历史只读归档彻底隔离，绝不跨通道混发；当前仅开放界面展示、风险确认持久化与只读安装检测，零 Python 依赖的原生无障碍低频人工桥接将于 Wave 2B 独立专题验证后解锁。'
+    title: '一次确认免打扰 · 随时撤销',
+    desc: '主进程持久化协议版本，日常免每条弹窗；随时可撤销授权，撤销后旧历史与草稿转只读。'
   }
 ] as const
 
 function CocoGeminiDesktopRiskModalContent(
   props: Omit<CocoGeminiDesktopRiskModalProps, 'open'>
 ): React.JSX.Element {
-  const { initialChecked = false, detectDesktopInstalled, onClose, onConfirmRisk } = props
+  const {
+    mode = 'risk',
+    initialChecked = false,
+    healthReport = null,
+    checkingHealth = false,
+    detectDesktopInstalled,
+    onRunHealthCheck,
+    onRevokeConsent,
+    onClose,
+    onConfirmRisk
+  } = props
   const [checked, setChecked] = useState<boolean>(Boolean(initialChecked))
+  const [localReport, setLocalReport] = useState<GeminiDesktopHealthReport | null>(healthReport)
+  const [localChecking, setLocalChecking] = useState<boolean>(false)
   const [probeState, setProbeState] = useState<{
     loading: boolean
     result: GeminiDesktopInstallStatus | null
@@ -86,16 +110,49 @@ function CocoGeminiDesktopRiskModalContent(
   })
 
   useEffect(() => {
+    if (healthReport) {
+      setLocalReport(healthReport)
+    }
+  }, [healthReport])
+
+  const triggerHealthCheck = useCallback(
+    async (clearCircuit: boolean) => {
+      const desktopApi = typeof window !== 'undefined' ? window.api?.geminiDesktop : undefined
+      const runner =
+        onRunHealthCheck ??
+        (desktopApi?.runHealthCheck
+          ? (opts?: { clearCircuit?: boolean }) => desktopApi.runHealthCheck(opts)
+          : undefined)
+      if (!runner) {
+        return
+      }
+      setLocalChecking(true)
+      try {
+        const next = await runner({ clearCircuit })
+        if (next) {
+          setLocalReport(next)
+        }
+      } catch {
+        // Keep previous report or empty fallback when native probe is unavailable.
+      } finally {
+        setLocalChecking(false)
+      }
+    },
+    [onRunHealthCheck]
+  )
+
+  useEffect(() => {
     let cancelled = false
     void probeGeminiDesktopInstalled(detectDesktopInstalled).then((result) => {
       if (!cancelled) {
         setProbeState({ loading: false, result })
       }
     })
+    void triggerHealthCheck(false)
     return () => {
       cancelled = true
     }
-  }, [detectDesktopInstalled])
+  }, [detectDesktopInstalled, triggerHealthCheck])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
@@ -108,6 +165,10 @@ function CocoGeminiDesktopRiskModalContent(
       document.removeEventListener('keydown', handleKeyDown)
     }
   }, [onClose])
+
+  const effectiveReport = localReport ?? healthReport
+  const isChecking = checkingHealth || localChecking
+  const isHealthMode = mode === 'health'
 
   return (
     <div
@@ -124,17 +185,23 @@ function CocoGeminiDesktopRiskModalContent(
         className="coco-v2-modal coco-orch-modal coco-gemini-risk-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="Gemini 桌面端桥接风险说明"
+        aria-label={isHealthMode ? 'Gemini 桌面端桥接 7 项实时体检' : 'Gemini 桌面端桥接风险说明'}
       >
         <div className="coco-orch-modal-head">
           <div>
             <h2 className="coco-v2-modal-title coco-gemini-risk-title">
               <ShieldAlert size={16} aria-hidden="true" />
-              <span>Gemini 桌面端桥接（实验性）风险说明</span>
+              <span>
+                {isHealthMode
+                  ? 'Gemini 桌面端桥接 · 7 项实时体检'
+                  : '启用 Gemini 桌面端桥接（实验性 · 低频人工）'}
+              </span>
+              <span className="coco-gemini-ver-pill">{GEMINI_DESKTOP_BRIDGE_CONSENT_VERSION}</span>
             </h2>
             <p className="coco-v2-modal-desc">
-              Wave 2B 独立专题规划中：零 Python 依赖的原生 Windows
-              无障碍低频人工桥接（严禁定时/并发），当前仅开放风险确认与本机只读安装检测。
+              {isHealthMode
+                ? '「重新检查」仅用于解除异常熔断，绝不会清零今日/本小时/5 分钟低频护栏配额或 2 秒防连点冷却。'
+                : '零 Python、零剪贴板、零抢焦原生无障碍桥接，不提取 Cookie / Token、不改安装包；风险确认不替代厂商授权，可随时撤销。'}
             </p>
           </div>
           <button
@@ -166,40 +233,69 @@ function CocoGeminiDesktopRiskModalContent(
           )}
         </div>
 
-        <div className="coco-orch-modal-card coco-gemini-risk-list">
-          {DESKTOP_BRIDGE_RISK_ITEMS.map((item) => (
-            <div key={item.title} className="coco-orch-modal-row coco-gemini-risk-row">
-              <div className="coco-orch-modal-row-text">
-                <div className="coco-orch-modal-row-title">{item.title}</div>
-                <div className="coco-orch-modal-row-sub">{item.desc}</div>
+        {!isHealthMode ? (
+          <div className="coco-gemini-boundary-grid">
+            {DESKTOP_BRIDGE_BOUNDARIES.map((item) => (
+              <div key={item.title} className="coco-gemini-boundary-card">
+                <div className="coco-gemini-boundary-title">{item.title}</div>
+                <div className="coco-gemini-boundary-desc">{item.desc}</div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : null}
 
-        <label className="coco-gemini-risk-consent">
-          <input
-            type="checkbox"
-            data-testid="gemini-risk-checkbox"
-            checked={checked}
-            onChange={(event) => setChecked(event.target.checked)}
-          />
-          <span>我已完整阅读并知晓上述 4 条风险说明（仅确认知情，第一波不开放发送）</span>
-        </label>
+        <CocoGeminiDesktopHealthCard
+          report={effectiveReport}
+          loading={isChecking}
+          showRecheckButton={true}
+          onRecheck={() => void triggerHealthCheck(true)}
+        />
+
+        {!isHealthMode ? (
+          <label className="coco-gemini-risk-consent">
+            <input
+              type="checkbox"
+              data-testid="gemini-risk-checkbox"
+              checked={checked}
+              onChange={(event) => setChecked(event.target.checked)}
+            />
+            <span>
+              我已完整阅读并理解上述风险、限流与使用边界，确认仅用于本机低频人工聊天，并自行承担相关条款与验证码/冷却风险。
+            </span>
+          </label>
+        ) : null}
 
         <div className="coco-gemini-risk-actions">
-          <button type="button" className="coco-v2-btn-secondary" onClick={onClose}>
-            取消
-          </button>
-          <button
-            type="button"
-            className="coco-v2-btn-primary"
-            data-testid="gemini-risk-confirm"
-            disabled={!checked}
-            onClick={onConfirmRisk}
-          >
-            已知晓风险（第二波解锁）
-          </button>
+          {isHealthMode && onRevokeConsent ? (
+            <button
+              type="button"
+              className="coco-v2-pill-btn coco-gemini-pill-danger"
+              data-testid="gemini-consent-revoke"
+              onClick={onRevokeConsent}
+            >
+              撤销授权并停用
+            </button>
+          ) : (
+            <span className="coco-gemini-risk-footnote">
+              官方 Gemini API 直连永久默认且不受任何影响
+            </span>
+          )}
+          <div className="coco-gemini-risk-btn-group">
+            <button type="button" className="coco-v2-btn-secondary" onClick={onClose}>
+              {isHealthMode ? '关闭' : '取消'}
+            </button>
+            {!isHealthMode ? (
+              <button
+                type="button"
+                className="coco-v2-btn-primary"
+                data-testid="gemini-risk-confirm"
+                disabled={!checked}
+                onClick={onConfirmRisk}
+              >
+                确认风险并启用桌面端桥接
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>
@@ -214,8 +310,13 @@ export function CocoGeminiDesktopRiskModal(
   }
   return (
     <CocoGeminiDesktopRiskModalContent
+      mode={props.mode}
       initialChecked={props.initialChecked}
+      healthReport={props.healthReport}
+      checkingHealth={props.checkingHealth}
       detectDesktopInstalled={props.detectDesktopInstalled}
+      onRunHealthCheck={props.onRunHealthCheck}
+      onRevokeConsent={props.onRevokeConsent}
       onClose={props.onClose}
       onConfirmRisk={props.onConfirmRisk}
     />

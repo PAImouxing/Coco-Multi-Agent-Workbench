@@ -1,11 +1,11 @@
 import React from 'react'
 import { Check, RefreshCw } from 'lucide-react'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { CocoBuiltinAgentId } from './coco-agent-catalog'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import type { CocoAgentEntry } from './coco-codex-shell-types'
 
 export type OnboardingCatalogRow = {
-  id: TuiAgent
+  id: CocoBuiltinAgentId
   entry: CocoAgentEntry
   protocol: string
   installed: boolean

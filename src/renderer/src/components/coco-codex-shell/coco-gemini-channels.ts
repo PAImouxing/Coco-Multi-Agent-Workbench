@@ -1,5 +1,12 @@
 import type { CustomApiTokenSummary } from '../../../../shared/api-tokens/custom-api-tokens'
-import type { CocoAttachedFile, CocoRecentSession } from './coco-codex-shell-types'
+import { GEMINI_DESKTOP_BRIDGE_CONSENT_VERSION } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
+import { GEMINI_DESKTOP_AGENT_ID, isGeminiDesktopAgentId } from './coco-agent-catalog'
+import type {
+  CocoAttachedFile,
+  CocoRecentSession,
+  PersistedShellState
+} from './coco-codex-shell-types'
+import { migrateLegacyGeminiPersistedState as migratePersistedGemini } from './coco-gemini-channel-migration'
 import {
   findActiveGeminiApiToken,
   isOfficialGoogleGeminiToken,
@@ -15,6 +22,8 @@ import {
 } from './coco-gemini-api-policy'
 
 export {
+  GEMINI_DESKTOP_AGENT_ID,
+  isGeminiDesktopAgentId,
   findActiveGeminiApiToken,
   isOfficialGoogleGeminiToken,
   normalizeCocoGeminiChannel,
@@ -146,15 +155,27 @@ export function resolveLegacyGeminiDraft(params: {
   const effectiveWorktreeId = activeSession ? activeSession.worktreeId : worktreeId
   const candidateKeys: string[] = []
   const pushKey = (wt: string | undefined, sid: string | null): void => {
-    const key = buildCocoComposerDraftKey({
+    const legacyKey = buildCocoComposerDraftKey({
       worktreeId: wt,
       sessionId: sid,
       agentId: 'gemini',
       geminiChannel: targetChannel,
       geminiAccountRef: targetAccountRef
     })
-    if (!candidateKeys.includes(key)) {
-      candidateKeys.push(key)
+    const keys = [legacyKey, JSON.stringify(['legacy-conflict', legacyKey])]
+    if (targetChannel === 'desktop-bridge') {
+      keys.push(JSON.stringify([wt, sid, GEMINI_DESKTOP_AGENT_ID]))
+    } else if (
+      targetChannel === 'api' &&
+      targetAccountRef.startsWith('api:') &&
+      targetAccountRef !== 'api:none'
+    ) {
+      keys.push(JSON.stringify([wt, sid, targetAccountRef]))
+    }
+    for (const key of keys) {
+      if (!candidateKeys.includes(key)) {
+        candidateKeys.push(key)
+      }
     }
   }
 
@@ -189,7 +210,7 @@ export type CocoGeminiDesktopBridgeConsent = {
   version: string
 }
 
-export const GEMINI_DESKTOP_RISK_CONSENT_VERSION = 'v1.2.29-wave1'
+export const GEMINI_DESKTOP_RISK_CONSENT_VERSION = GEMINI_DESKTOP_BRIDGE_CONSENT_VERSION
 
 export type CocoGeminiChannelMeta = {
   id: CocoGeminiChannel
@@ -216,15 +237,15 @@ export const COCO_GEMINI_CHANNELS: readonly CocoGeminiChannelMeta[] = [
     shortLabel: '官方 API 直连',
     badge: '默认 · 极速',
     badgeTone: 'ok',
-    desc: '零安装、原生流式直连官方接口；干净 Windows 填密钥即聊，绝不默认锁死输入框。'
+    desc: '零安装、原生流式直连官方接口；永久默认且不受桌面端状态与配额影响。'
   },
   {
     id: 'desktop-bridge',
     label: 'Gemini 桌面端桥接',
-    shortLabel: '桌面端桥接（规划中）',
-    badge: '第二波专题规划中',
+    shortLabel: '桌面端桥接',
+    badge: '实验性 · 低频人工',
     badgeTone: 'exp',
-    desc: 'Wave 2B 独立专题：零 Python 依赖的原生 Windows 无障碍低频人工桥接（严禁定时/并发）。'
+    desc: '零 Python / 零剪贴板 / 零抢焦原生无障碍桥接；仅限人工纯文本，严禁定时/并发/自动评审。'
   }
 ] as const
 
@@ -238,9 +259,8 @@ export function sanitizeGeminiDesktopBridgeConsent(raw: unknown): CocoGeminiDesk
   const entries = new Map<string, unknown>(Object.entries(raw))
   const rawVersionValue = entries.get('version')
   const rawVersion = typeof rawVersionValue === 'string' ? rawVersionValue.trim() : ''
-  const version = rawVersion.length > 0 ? rawVersion : GEMINI_DESKTOP_RISK_CONSENT_VERSION
-  // 版本号变更后需重新确认风险，避免旧版同意态静默沿用
-  if (entries.get('accepted') !== true || version !== GEMINI_DESKTOP_RISK_CONSENT_VERSION) {
+  // 严格版本号精确匹配：缺失 version 或版本不一致一律判定未授权，防止老版本同意态静默越权沿用
+  if (entries.get('accepted') !== true || rawVersion !== GEMINI_DESKTOP_RISK_CONSENT_VERSION) {
     return {
       accepted: false,
       version: GEMINI_DESKTOP_RISK_CONSENT_VERSION
@@ -261,4 +281,13 @@ export function getGeminiChannelMeta(channel: CocoGeminiChannel): CocoGeminiChan
     return LEGACY_GEMINI_CLI_META
   }
   return COCO_GEMINI_CHANNELS.find((item) => item.id === channel) ?? COCO_GEMINI_CHANNELS[0]
+}
+
+export function migrateLegacyGeminiPersistedState(
+  persisted: Partial<PersistedShellState>
+): Partial<PersistedShellState> {
+  const consentAccepted = sanitizeGeminiDesktopBridgeConsent(
+    persisted.geminiDesktopBridgeConsent
+  ).accepted
+  return migratePersistedGemini(persisted, consentAccepted)
 }

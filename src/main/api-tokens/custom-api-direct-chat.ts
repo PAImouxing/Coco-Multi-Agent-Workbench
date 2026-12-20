@@ -167,7 +167,13 @@ export class CustomApiDirectChatService {
       url: endpoint.url,
       provider: token.provider,
       apiKey: token.apiKey,
-      body: buildChatRequestBody(token.provider, model, input.messages, input.systemPrompt),
+      body: buildChatRequestBody(
+        token.provider,
+        model,
+        input.messages,
+        input.systemPrompt,
+        input.reasoningEffort
+      ),
       timeoutMs: this.timeoutMs,
       fetchImpl: this.fetchImpl,
       state,

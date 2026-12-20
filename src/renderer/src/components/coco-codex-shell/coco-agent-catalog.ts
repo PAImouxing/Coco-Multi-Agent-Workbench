@@ -1,136 +1,34 @@
 import type { CustomApiTokenSummary } from '../../../../shared/api-tokens/custom-api-tokens'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
-  TUI_AGENT_CONFIG,
-  getTuiAgentLaunchCommand,
-  isTuiAgent
-} from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import {
-  ALL_TUI_AGENTS,
-  tuiAgentDisplayName
-} from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import {
-  TUI_AGENT_AUTO_PICK_ORDER,
-  isTuiAgentEnabled
-} from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+  DEFAULT_MODEL_SENTINEL,
+  GEMINI_DESKTOP_AGENT_ID,
+  buildBuiltinCocoAgentEntry,
+  isBuiltinAgentSupportedOnPlatform,
+  resolveCocoPlatform,
+  type CocoBuiltinAgentId
+} from './coco-agent-builtin-catalog'
 import { buildApiCocoAgentEntry, parseApiTokenIdFromAgentId } from './coco-api-tokens-client'
 import type { CocoAgentEntry } from './coco-codex-shell-types'
 
-export const DEFAULT_MODEL_SENTINEL = '__cli_default__'
+export {
+  BUILTIN_COCO_AGENTS,
+  DEFAULT_MODEL_SENTINEL,
+  GEMINI_DESKTOP_AGENT_ID,
+  GEMINI_DESKTOP_BUILTIN_AGENT,
+  LEGACY_DEFAULT_BUILTIN_AGENT_IDS,
+  buildBuiltinCocoAgentEntry,
+  describeBuiltinCocoAgentProtocol,
+  isBuiltinAgentSupportedOnPlatform,
+  isGeminiDesktopAgentId,
+  listSupportedBuiltinCatalogAgents,
+  listSupportedBuiltinTuiAgents,
+  resolveCocoPlatform,
+  type CocoBuiltinAgentId
+} from './coco-agent-builtin-catalog'
 
-const makeBuiltinEntry = (
-  id: 'claude' | 'codex' | 'antigravity' | 'gemini',
-  name: string,
-  commandOrUrl: string
-): CocoAgentEntry => ({
-  id,
-  name,
-  kind: 'cli',
-  iconKind: id,
-  commandOrUrl,
-  builtIn: true,
-  defaultModel: DEFAULT_MODEL_SENTINEL
-})
-
-export const BUILTIN_COCO_AGENTS: CocoAgentEntry[] = [
-  makeBuiltinEntry('claude', 'Claude Code', 'claude'),
-  makeBuiltinEntry('codex', 'Codex', 'codex'),
-  makeBuiltinEntry('antigravity', 'Antigravity', 'agy -p'),
-  makeBuiltinEntry('gemini', 'Gemini', 'gemini')
-]
-
-export const LEGACY_DEFAULT_BUILTIN_AGENT_IDS: readonly TuiAgent[] = [
-  'claude',
-  'codex',
-  'antigravity',
-  'gemini'
-] as const
-
-const CORE_BUILTIN_MAP = new Map<string, CocoAgentEntry>(
-  BUILTIN_COCO_AGENTS.map((agent) => [agent.id, agent])
-)
-
-export function resolveCocoPlatform(userAgent?: string): NodeJS.Platform {
-  const ua = userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '')
-  if (/mac/i.test(ua)) {
-    return 'darwin'
-  }
-  if (/linux/i.test(ua)) {
-    return 'linux'
-  }
-  return 'win32'
-}
-
-export function isBuiltinAgentSupportedOnPlatform(
-  id: TuiAgent,
-  platform: NodeJS.Platform = resolveCocoPlatform()
-): boolean {
-  const unsupported = TUI_AGENT_CONFIG[id].detectUnsupportedRuntimes
-  return !unsupported || !unsupported.includes(platform)
-}
-
-/** 枚举当前平台可探测的全部内置代理（Windows 精确 44 个），核心 4 项置前，其余按稳定顺序排列。 */
-export function listSupportedBuiltinTuiAgents(
-  platform: NodeJS.Platform = resolveCocoPlatform()
-): TuiAgent[] {
-  const ordered: TuiAgent[] = []
-  const seen = new Set<TuiAgent>()
-  const appendIfSupported = (id: TuiAgent): void => {
-    if (seen.has(id) || !isBuiltinAgentSupportedOnPlatform(id, platform)) {
-      return
-    }
-    seen.add(id)
-    ordered.push(id)
-  }
-
-  for (const id of LEGACY_DEFAULT_BUILTIN_AGENT_IDS) {
-    appendIfSupported(id)
-  }
-  for (const id of TUI_AGENT_AUTO_PICK_ORDER) {
-    appendIfSupported(id)
-  }
-  for (const id of ALL_TUI_AGENTS) {
-    appendIfSupported(id)
-  }
-  return ordered
-}
-
-export function describeBuiltinCocoAgentProtocol(
-  id: TuiAgent,
-  isStructuredCapable: boolean
-): string {
-  if (id === 'codex') {
-    return '原生 App Server'
-  }
-  if (id === 'claude') {
-    return '原生 Control'
-  }
-  return isStructuredCapable ? '原生 ACP' : '终端 PTY'
-}
-
-export function buildBuiltinCocoAgentEntry(
-  id: TuiAgent,
-  platform: NodeJS.Platform = resolveCocoPlatform()
-): CocoAgentEntry {
-  const core = CORE_BUILTIN_MAP.get(id)
-  if (core) {
-    return core
-  }
-  const cfg = TUI_AGENT_CONFIG[id]
-  const displayName = tuiAgentDisplayName(id) ?? id
-  return {
-    id,
-    name: displayName,
-    kind: 'cli',
-    iconKind: 'custom',
-    commandOrUrl: getTuiAgentLaunchCommand(cfg, platform),
-    description: `${displayName} CLI`,
-    builtIn: true,
-    defaultModel: DEFAULT_MODEL_SENTINEL
-  }
-}
-
-export function normalizeBuiltinAgentId(raw: unknown): TuiAgent | null {
+export function normalizeBuiltinAgentId(raw: unknown): CocoBuiltinAgentId | null {
   if (typeof raw !== 'string') {
     return null
   }
@@ -138,16 +36,19 @@ export function normalizeBuiltinAgentId(raw: unknown): TuiAgent | null {
   if (!clean) {
     return null
   }
+  if (clean === GEMINI_DESKTOP_AGENT_ID) {
+    return GEMINI_DESKTOP_AGENT_ID
+  }
   const migrated = clean === 'gemini-web' ? 'gemini' : clean
   return isTuiAgent(migrated) ? migrated : null
 }
 
-export function sanitizeAddedBuiltinAgentIds(raw: unknown): TuiAgent[] {
+export function sanitizeAddedBuiltinAgentIds(raw: unknown): CocoBuiltinAgentId[] {
   if (!Array.isArray(raw)) {
     return []
   }
-  const seen = new Set<TuiAgent>()
-  const out: TuiAgent[] = []
+  const seen = new Set<CocoBuiltinAgentId>()
+  const out: CocoBuiltinAgentId[] = []
   for (const item of raw) {
     const normalized = normalizeBuiltinAgentId(item)
     if (normalized && !seen.has(normalized)) {
@@ -204,7 +105,7 @@ export function getVisibleCocoAgents(params: {
       !id ||
       seen.has(id) ||
       !isBuiltinAgentSupportedOnPlatform(id, resolvedPlatform) ||
-      !isTuiAgentEnabled(id, disabledTuiAgents)
+      (id !== GEMINI_DESKTOP_AGENT_ID && !isTuiAgentEnabled(id, disabledTuiAgents))
     ) {
       continue
     }

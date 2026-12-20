@@ -21,9 +21,20 @@ export type CocoAutomationGuardEvaluation =
   | { allowed: true }
   | {
       allowed: false
-      reason: 'missing_api_key' | 'consecutive_failures'
+      reason: 'missing_api_key' | 'consecutive_failures' | 'forbidden_channel'
       message: string
     }
+
+const FORBIDDEN_AUTOMATION_AGENT_PATTERN = /(?:desktop[-_]?bridge|gemini[-_:]?desktop)/i
+
+/** 2026 防封 ToS 红线：Gemini 桌面端桥接严禁接入任何定时任务、批处理或无人值守调度。 */
+export function isForbiddenAutomationAgent(agentId: string | null | undefined): boolean {
+  const value = String(agentId ?? '').trim()
+  if (!value) {
+    return false
+  }
+  return FORBIDDEN_AUTOMATION_AGENT_PATTERN.test(value)
+}
 
 const REQUIRED_API_KEY_ENV_BY_AGENT: Readonly<Record<string, readonly string[]>> = {
   claude: ['ANTHROPIC_API_KEY'],
@@ -105,6 +116,7 @@ export function countRecentConsecutiveFailures(
 
 export function evaluateCocoAutomationLaunchGuard(params: {
   agentId: TuiAgent | string
+  geminiChannel?: string | null
   guard?: CocoAutomationGuardConfig | null
   recentRuns?: readonly Pick<AutomationRun, 'id' | 'status' | 'createdAt'>[]
   currentRunId?: string
@@ -113,12 +125,29 @@ export function evaluateCocoAutomationLaunchGuard(params: {
 }): CocoAutomationGuardEvaluation {
   const {
     agentId,
+    geminiChannel,
     guard,
     recentRuns = [],
     currentRunId,
     env = {},
     configuredOfficialProviders = []
   } = params
+  if (
+    isForbiddenAutomationAgent(agentId) ||
+    (String(agentId || '')
+      .trim()
+      .toLowerCase() === 'gemini' &&
+      String(geminiChannel ?? '')
+        .trim()
+        .toLowerCase() === 'desktop-bridge')
+  ) {
+    return {
+      allowed: false,
+      reason: 'forbidden_channel',
+      message:
+        '防封合规硬拦截：定时任务与无人值守调度永久禁止使用「Gemini 桌面端桥接」，请改用官方 API Key 通道。'
+    }
+  }
   if (!guard) {
     return { allowed: true }
   }

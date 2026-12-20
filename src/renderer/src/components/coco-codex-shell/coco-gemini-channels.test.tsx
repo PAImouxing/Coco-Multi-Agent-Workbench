@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { CustomApiTokenSummary } from '../../../../shared/api-tokens/custom-api-tokens'
+import type { GeminiDesktopStatusSnapshot } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
+import { GEMINI_DESKTOP_AGENT_ID } from './coco-agent-catalog'
 import {
   COCO_GEMINI_CHANNELS,
   GEMINI_DESKTOP_RISK_CONSENT_VERSION,
@@ -11,6 +13,7 @@ import {
   findActiveGeminiApiToken,
   getGeminiChannelMeta,
   isOfficialGoogleGeminiToken,
+  migrateLegacyGeminiPersistedState,
   normalizeCocoGeminiChannel,
   resolveGeminiRecordMessageMeta,
   resolveGeminiSessionApiToken,
@@ -23,12 +26,11 @@ import { checkGeminiPreSendGuard, tryDispatchGeminiChannelPrompt } from './use-c
 import { rehydrateSessionDraftsFromStorage, useSessionDrafts } from './coco-composer-session'
 import {
   CocoGeminiChannelReadonlyBar,
-  CocoGeminiChannelSwitcher,
-  CocoGeminiDesktopRiskModal,
+  CocoGeminiDesktopStatusBar,
   CocoGeminiSlowAndErrorBar
 } from './CocoGeminiChannelControls'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
-import { useCocoApiTokensStore } from './coco-api-tokens-client'
+import { buildApiAgentId, useCocoApiTokensStore } from './coco-api-tokens-client'
 
 afterEach(() => {
   cleanup()
@@ -95,10 +97,10 @@ describe('coco-gemini-channels Wave 2A 通道重构、老配置只读迁移与�
         acceptedAt: 1730000000000,
         version: 'v1.0.0-old'
       })
-    ).toEqual({
-      accepted: false,
-      version: GEMINI_DESKTOP_RISK_CONSENT_VERSION
-    })
+    ).toEqual({ accepted: false, version: GEMINI_DESKTOP_RISK_CONSENT_VERSION })
+    expect(
+      sanitizeGeminiDesktopBridgeConsent({ accepted: true, acceptedAt: 1730000000000 })
+    ).toEqual({ accepted: false, version: GEMINI_DESKTOP_RISK_CONSENT_VERSION })
   })
 
   it('findActiveGeminiApiToken 仅允许启用且指向官方地址的 Google 令牌，绝不静默回退第三方代理', () => {
@@ -189,19 +191,29 @@ describe('coco-gemini-channels Wave 2A 通道重构、老配置只读迁移与�
       sessionChannel: 'cli'
     })
 
-    // 桌面端桥接在 Wave 2B 前始终只读锁定
+    // 桌面端桥接未授权时只读拦截，授权后解锁
     expect(
       resolveGeminiSessionIsolation({
         currentAgentId: 'gemini',
         activeChannel: 'desktop-bridge',
         activeSession: null,
-        messageCount: 0
+        messageCount: 0,
+        desktopBridgeConsentAccepted: false
       })
     ).toEqual({
       readonly: true,
-      reason: 'desktop-bridge-wave2-locked',
+      reason: 'desktop-bridge-consent-required',
       activeChannel: 'desktop-bridge'
     })
+    expect(
+      resolveGeminiSessionIsolation({
+        currentAgentId: 'gemini',
+        activeChannel: 'desktop-bridge',
+        activeSession: null,
+        messageCount: 0,
+        desktopBridgeConsentAccepted: true
+      })
+    ).toBeNull()
 
     // 无来源标识的旧历史记录保持只读，绝不静默转发
     expect(
@@ -389,64 +401,6 @@ describe('coco-gemini-channels Wave 2A 通道重构、老配置只读迁移与�
   })
 })
 
-describe('CocoGeminiDesktopRiskModal 强风险确认弹窗', () => {
-  it('未勾选复选框时确认按钮禁用，手动勾选后可确认并触发 onConfirmRisk', async () => {
-    const onConfirmRisk = vi.fn()
-    const onClose = vi.fn()
-    const detectDesktopInstalled = vi.fn().mockResolvedValue({
-      installed: false,
-      platform: 'win32'
-    })
-
-    render(
-      <CocoGeminiDesktopRiskModal
-        open={true}
-        detectDesktopInstalled={detectDesktopInstalled}
-        onClose={onClose}
-        onConfirmRisk={onConfirmRisk}
-      />
-    )
-
-    await waitFor(() => {
-      expect(screen.getByTestId('gemini-desktop-probe-status').textContent).toContain('未检测到')
-    })
-
-    const confirmBtn = screen.getByTestId('gemini-risk-confirm')
-    const checkbox = screen.getByTestId('gemini-risk-checkbox')
-    if (!(confirmBtn instanceof HTMLButtonElement) || !(checkbox instanceof HTMLInputElement)) {
-      throw new Error('Expected button and checkbox controls')
-    }
-
-    expect(confirmBtn.disabled).toBe(true)
-    fireEvent.click(confirmBtn)
-    expect(onConfirmRisk).not.toHaveBeenCalled()
-
-    fireEvent.click(checkbox)
-    expect(checkbox.checked).toBe(true)
-    expect(confirmBtn.disabled).toBe(false)
-
-    fireEvent.click(confirmBtn)
-    expect(onConfirmRisk).toHaveBeenCalledTimes(1)
-  })
-
-  it('干净 Windows 下 detectDesktopInstalled 抛错时安全降级显示未检测到且不崩溃', async () => {
-    const detectDesktopInstalled = vi.fn().mockRejectedValue(new Error('IPC unavailable'))
-
-    render(
-      <CocoGeminiDesktopRiskModal
-        open={true}
-        detectDesktopInstalled={detectDesktopInstalled}
-        onClose={vi.fn()}
-        onConfirmRisk={vi.fn()}
-      />
-    )
-
-    await waitFor(() => {
-      expect(screen.getByTestId('gemini-desktop-probe-status').textContent).toContain('未检测到')
-    })
-  })
-})
-
 describe('CocoGeminiSlowAndErrorBar 官方 API 引导与真实报错直显', () => {
   it('直显真实报错文本且不丢失原始原因，并支持一键切 Antigravity 与了解桌面端桥接', () => {
     const onSwitchToApi = vi.fn()
@@ -470,7 +424,7 @@ describe('CocoGeminiSlowAndErrorBar 官方 API 引导与真实报错直显', () 
 
     fireEvent.click(screen.getByText('检查 API 配置'))
     fireEvent.click(screen.getByText('切到 Antigravity'))
-    fireEvent.click(screen.getByText('了解桌面端桥接'))
+    fireEvent.click(screen.getByText('桌面端桥接'))
 
     expect(onSwitchToApi).toHaveBeenCalledTimes(1)
     expect(onSwitchToAntigravity).toHaveBeenCalledTimes(1)
@@ -498,56 +452,23 @@ describe('CocoGeminiSlowAndErrorBar 官方 API 引导与真实报错直显', () 
     )
     fireEvent.click(screen.getByText('配置 API 令牌'))
     fireEvent.click(screen.getByText('改用 Antigravity'))
-    fireEvent.click(screen.getByText('桌面端桥接（第二波）'))
+    fireEvent.click(screen.getByText('切换到桌面端桥接'))
     expect(onSwitchToApi).toHaveBeenCalledTimes(1)
     expect(onSwitchToAntigravity).toHaveBeenCalledTimes(1)
     expect(onOpenDesktopRiskModal).toHaveBeenCalledTimes(1)
   })
 })
 
-describe('CocoGeminiChannelSwitcher 与 CocoGeminiChannelReadonlyBar 交互守卫', () => {
-  it('通道下拉仅含官方 API 与桌面端桥接两项（彻底移除 CLI），未同意风险先弹风险说明', () => {
-    const onSelectChannel = vi.fn()
-    const onRequestDesktopRiskModal = vi.fn()
-
-    const { rerender } = render(
-      <CocoGeminiChannelSwitcher
-        channel="api"
-        consentAccepted={false}
-        onSelectChannel={onSelectChannel}
-        onRequestDesktopRiskModal={onRequestDesktopRiskModal}
-      />
-    )
-
-    fireEvent.click(screen.getByTestId('gemini-channel-trigger'))
-    expect(screen.getByTestId('gemini-channel-popover')).toBeTruthy()
-    expect(screen.queryByTestId('gemini-channel-option-cli')).toBeNull()
-    expect(screen.getByTestId('gemini-channel-option-api')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('gemini-channel-option-desktop-bridge'))
-
-    expect(onRequestDesktopRiskModal).toHaveBeenCalledTimes(1)
-    expect(onSelectChannel).not.toHaveBeenCalled()
-
-    rerender(
-      <CocoGeminiChannelSwitcher
-        channel="api"
-        consentAccepted={true}
-        onSelectChannel={onSelectChannel}
-        onRequestDesktopRiskModal={onRequestDesktopRiskModal}
-      />
-    )
-
-    fireEvent.click(screen.getByTestId('gemini-channel-trigger'))
-    fireEvent.click(screen.getByTestId('gemini-channel-option-desktop-bridge'))
-    expect(onSelectChannel).toHaveBeenCalledWith('desktop-bridge')
-
+describe('CocoGeminiChannelReadonlyBar 与 CocoGeminiDesktopStatusBar 交互守卫', () => {
+  it('桌面端桥接未授权只读条展示版本号、无切回官方命令行按钮并正确触发三大操作回调', () => {
     const isolation = resolveGeminiSessionIsolation({
       currentAgentId: 'gemini',
       activeChannel: 'desktop-bridge',
       activeSession: null,
-      messageCount: 0
+      messageCount: 0,
+      desktopBridgeConsentAccepted: false
     })
-    expect(isolation?.reason).toBe('desktop-bridge-wave2-locked')
+    expect(isolation?.reason).toBe('desktop-bridge-consent-required')
 
     const onOpenRiskModal = vi.fn()
     const onSwitchToApi = vi.fn()
@@ -562,9 +483,11 @@ describe('CocoGeminiChannelSwitcher 与 CocoGeminiChannelReadonlyBar 交互守�
       />
     )
 
-    expect(screen.getByTestId('gemini-readonly-bar').textContent).toContain('Wave 2B')
+    expect(screen.getByTestId('gemini-readonly-bar').textContent).toContain(
+      GEMINI_DESKTOP_RISK_CONSENT_VERSION
+    )
     expect(screen.queryByText('切回官方命令行')).toBeNull()
-    fireEvent.click(screen.getByText('查看风险说明'))
+    fireEvent.click(screen.getByText('查看风险并启用'))
     fireEvent.click(screen.getByText('改用官方 API 直连'))
     fireEvent.click(screen.getByText('改用 Antigravity'))
 
@@ -723,7 +646,13 @@ describe('useCocoCodexShellStore Gemini 老配置只读迁移与防静默回退�
     }))
     expect(store.getState().recordUserMessage('should block legacy')).toBeNull()
 
-    // 7. 桌面端桥接通道在 Wave 2B 前始终拒绝写入
+    // 7. 桌面端桥接：未授权拒写、授权解锁、冻结与撤销后立刻恢复拒写
+    store.getState().setGeminiDesktopBridgeConsent({
+      accepted: false,
+      version: GEMINI_DESKTOP_RISK_CONSENT_VERSION
+    })
+    store.setState({ geminiChannel: 'desktop-bridge', activeSessionId: null })
+    expect(store.getState().recordUserMessage('should block unconsented bridge')).toBeNull()
     store.getState().setGeminiDesktopBridgeConsent({
       accepted: true,
       acceptedAt: Date.now(),
@@ -732,7 +661,17 @@ describe('useCocoCodexShellStore Gemini 老配置只读迁移与防静默回退�
     expect(store.getState().geminiDesktopBridgeConsent.accepted).toBe(true)
     store.getState().setGeminiChannel('desktop-bridge')
     expect(store.getState().activeSessionId).toBeNull()
-    expect(store.getState().recordUserMessage('should block wave2b bridge')).toBeNull()
+    const bridgeSession = store.getState().recordUserMessage('hello wave2b bridge')
+    expect(bridgeSession?.geminiChannel).toBe('desktop-bridge')
+    expect(bridgeSession?.geminiAccountRef).toBe('desktop-bridge:local')
+    store.getState().freezeSessionGeminiDesktop(bridgeSession!.id, '窗口已切换对话')
+    expect(store.getState().recordUserMessage('should block frozen bridge')).toBeNull()
+    store.getState().setGeminiDesktopBridgeConsent({
+      accepted: false,
+      version: GEMINI_DESKTOP_RISK_CONSENT_VERSION
+    })
+    store.setState({ activeSessionId: null })
+    expect(store.getState().recordUserMessage('should block after revoke')).toBeNull()
   })
 
   it('#9 回归：旧 cli/desktop-bridge 空会话（0消息）一律只读禁写，草稿跨重启完整保留原文空白与附件', () => {
@@ -893,5 +832,299 @@ describe('useCocoCodexShellStore Gemini 老配置只读迁移与防静默回退�
     expect(screen.getByTestId('gemini-legacy-draft-files').textContent).toContain('design-spec.pdf')
     fireEvent.click(screen.getByText('复制未发草稿'))
     expect(writeText).toHaveBeenCalledWith(rawBridgeText)
+  })
+
+  it('Stage 1 拆分迁移：三类老会话无损归属且幂等，缺失令牌与旧 CLI 严格保留只读不静默切付费 API', () => {
+    const legacyPersisted = {
+      activeAgentId: 'gemini',
+      activeSessionId: 's-desktop',
+      addedBuiltinAgentIds: ['codex', 'gemini'],
+      addedApiTokenIds: [],
+      geminiChannel: 'desktop-bridge' as const,
+      geminiDesktopBridgeConsent: {
+        accepted: true,
+        acceptedAt: 1730000000000,
+        version: GEMINI_DESKTOP_RISK_CONSENT_VERSION
+      },
+      recentSessions: [
+        {
+          id: 's-desktop',
+          title: '桌面桥接老会话',
+          agentId: 'gemini',
+          geminiChannel: 'desktop-bridge' as const,
+          geminiAccountRef: 'desktop-bridge:local',
+          updatedAt: 300
+        },
+        {
+          id: 's-api-bound',
+          title: '官方 API 老会话',
+          agentId: 'gemini',
+          geminiChannel: 'api' as const,
+          geminiAccountRef: 'api:tok-official',
+          updatedAt: 200
+        },
+        {
+          id: 's-api-missing-ref',
+          title: '无令牌绑定 API 老会话',
+          agentId: 'gemini',
+          geminiChannel: 'api' as const,
+          geminiAccountRef: 'api:none',
+          updatedAt: 150
+        },
+        {
+          id: 's-cli',
+          title: '旧 CLI 老会话',
+          agentId: 'gemini',
+          geminiChannel: 'cli' as const,
+          geminiAccountRef: 'cli:local',
+          updatedAt: 100
+        }
+      ],
+      messagesBySession: {
+        's-desktop': [
+          {
+            id: 'm-1',
+            role: 'user' as const,
+            content: 'hello desktop',
+            agentId: 'gemini',
+            model: '__coco_default__',
+            createdAt: 1
+          }
+        ],
+        's-api-bound': [
+          {
+            id: 'm-2',
+            role: 'user' as const,
+            content: 'hello api',
+            agentId: 'gemini',
+            model: 'gemini-2.5-pro',
+            createdAt: 2
+          }
+        ],
+        's-cli': [
+          {
+            id: 'm-3',
+            role: 'user' as const,
+            content: 'hello cli',
+            agentId: 'gemini',
+            model: '__coco_default__',
+            createdAt: 3
+          }
+        ]
+      }
+    }
+
+    const migratedOnce = migrateLegacyGeminiPersistedState(legacyPersisted)
+    const migratedTwice = migrateLegacyGeminiPersistedState(migratedOnce)
+    // 幂等性：重复迁移结果完全一致
+    expect(migratedTwice).toEqual(migratedOnce)
+
+    const byId = new Map((migratedOnce.recentSessions ?? []).map((s) => [s.id, s]))
+    // 1. desktop-bridge 历史会话迁移归属 gemini-desktop（不静默改付费 API）
+    expect(byId.get('s-desktop')?.agentId).toBe(GEMINI_DESKTOP_AGENT_ID)
+    expect(migratedOnce.messagesBySession?.['s-desktop']?.[0]?.agentId).toBe(
+      GEMINI_DESKTOP_AGENT_ID
+    )
+    expect(migratedOnce.activeAgentId).toBe(GEMINI_DESKTOP_AGENT_ID)
+    expect(migratedOnce.addedBuiltinAgentIds).toEqual(['codex', GEMINI_DESKTOP_AGENT_ID])
+
+    // 2. api 历史会话带有效令牌引用时关联标准 API 代理；缺失令牌引用时保持只读不换号
+    expect(byId.get('s-api-bound')?.agentId).toBe(buildApiAgentId('tok-official'))
+    expect(migratedOnce.messagesBySession?.['s-api-bound']?.[0]?.agentId).toBe(
+      buildApiAgentId('tok-official')
+    )
+    expect(migratedOnce.addedApiTokenIds).toEqual(['tok-official'])
+    expect(byId.get('s-api-missing-ref')?.agentId).toBe('gemini')
+    expect(
+      resolveGeminiSessionIsolation({
+        currentAgentId: 'gemini',
+        activeChannel: 'api',
+        activeSession: byId.get('s-api-missing-ref') ?? null,
+        messageCount: 1,
+        apiTokens: [buildToken({ id: 'tok-other' })]
+      })
+    ).toEqual({
+      readonly: true,
+      reason: 'account-mismatch-or-unavailable',
+      activeChannel: 'api',
+      sessionChannel: 'api'
+    })
+
+    // 3. cli 历史会话保持只读保留，绝不自动切换付费 API 或 gemini-desktop
+    expect(byId.get('s-cli')?.agentId).toBe('gemini')
+    expect(migratedOnce.messagesBySession?.['s-cli']?.[0]?.agentId).toBe('gemini')
+    const cliSlice = resolveInitialShellSliceFromPersisted({
+      activeAgentId: 'gemini',
+      addedBuiltinAgentIds: ['gemini'],
+      geminiChannel: 'cli',
+      recentSessions: [
+        {
+          id: 's-cli-only',
+          title: '旧 CLI',
+          agentId: 'gemini',
+          geminiChannel: 'cli',
+          updatedAt: 100
+        }
+      ]
+    })
+    expect(cliSlice.geminiChannel).toBe('cli')
+    expect(cliSlice.recentSessions[0]?.agentId).toBe('gemini')
+    expect(cliSlice.activeAgentId).toBe('gemini')
+  })
+
+  it('CocoGeminiDesktopStatusBar 已授权就绪态返回 null（零顶部常驻绿条），仅异常/未授权/冷却/耗尽时渲染', () => {
+    const baseStatus: GeminiDesktopStatusSnapshot = {
+      platform: 'win32',
+      consent: {
+        accepted: true,
+        version: GEMINI_DESKTOP_RISK_CONSENT_VERSION,
+        acceptedAt: 1730000000000
+      },
+      quota: {
+        dailyUsed: 2,
+        dailyLimit: 60,
+        hourlyUsed: 1,
+        hourlyLimit: 12,
+        cooldownRemainingMs: 0,
+        inFlight: false
+      },
+      circuit: { tripped: false },
+      lastHealth: null,
+      barState: 'ready',
+      unknownSendSessionIds: []
+    }
+    const baseHandlers = {
+      checkingHealth: false,
+      isStreaming: false,
+      cooldownRemainingSec: 0,
+      elapsedSec: 0,
+      unknownSendResult: false,
+      onOpenRiskModal: vi.fn(),
+      onOpenHealthModal: vi.fn(),
+      onRecheck: vi.fn(),
+      onRevokeConsent: vi.fn(),
+      onStopGeneration: vi.fn(),
+      onSwitchToApi: vi.fn()
+    }
+
+    // 1. 已授权 + 正常就绪态 -> 返回 null（无顶部常驻绿条）
+    const { container, rerender } = render(
+      <CocoGeminiDesktopStatusBar status={baseStatus} consentAccepted={true} {...baseHandlers} />
+    )
+    expect(container.firstChild).toBeNull()
+    expect(screen.queryByTestId('gemini-desktop-status-stack')).toBeNull()
+
+    // 2. 未授权 -> 渲染 unconsented 提示条
+    rerender(
+      <CocoGeminiDesktopStatusBar status={baseStatus} consentAccepted={false} {...baseHandlers} />
+    )
+    expect(screen.getByTestId('gemini-bridge-bar').getAttribute('data-bar-state')).toBe(
+      'unconsented'
+    )
+
+    // 3. 冷却中 -> 渲染 busy_or_cooldown 提示条
+    rerender(
+      <CocoGeminiDesktopStatusBar
+        status={baseStatus}
+        consentAccepted={true}
+        {...baseHandlers}
+        cooldownRemainingSec={15}
+      />
+    )
+    expect(screen.getByTestId('gemini-bridge-bar').getAttribute('data-bar-state')).toBe(
+      'busy_or_cooldown'
+    )
+
+    // 4. 熔断/异常 -> 渲染 tripped_or_not_ready 提示条
+    rerender(
+      <CocoGeminiDesktopStatusBar
+        status={{
+          ...baseStatus,
+          barState: 'tripped_or_not_ready',
+          circuit: {
+            tripped: true,
+            message: '桌面 2 未找到窗口',
+            trippedAt: Date.now()
+          }
+        }}
+        consentAccepted={true}
+        {...baseHandlers}
+      />
+    )
+    expect(screen.getByTestId('gemini-bridge-bar').getAttribute('data-bar-state')).toBe(
+      'tripped_or_not_ready'
+    )
+
+    // 5. 配额耗尽 -> 渲染 quota_exhausted 提示条
+    rerender(
+      <CocoGeminiDesktopStatusBar
+        status={{ ...baseStatus, barState: 'quota_exhausted' }}
+        consentAccepted={true}
+        {...baseHandlers}
+      />
+    )
+    expect(screen.getByTestId('gemini-bridge-bar').getAttribute('data-bar-state')).toBe(
+      'quota_exhausted'
+    )
+  })
+
+  it('R1 P1#5: 旧 5 元组草稿迁移后消费旧键落盘、发送清空重启不复活，且冲突旧稿隔离可读回', () => {
+    const legacyDesktopKey = buildCocoComposerDraftKey({
+      worktreeId: 'wt-r1-p5',
+      sessionId: 'sess-r1-p5',
+      agentId: 'gemini',
+      geminiChannel: 'desktop-bridge',
+      geminiAccountRef: 'desktop-bridge:local'
+    })
+    const newDesktopKey = JSON.stringify(['wt-r1-p5', 'sess-r1-p5', GEMINI_DESKTOP_AGENT_ID])
+
+    // 1. 旧键迁入新键并立即消费落盘；清空新键后跨重启绝不复活
+    localStorage.setItem(
+      'coco-composer-drafts-v1',
+      JSON.stringify({ [legacyDesktopKey]: { text: '旧草稿待发', files: [] } })
+    )
+    rehydrateSessionDraftsFromStorage()
+    expect(useSessionDrafts.getState()[newDesktopKey]?.text).toBe('旧草稿待发')
+    expect(useSessionDrafts.getState()[legacyDesktopKey]).toBeUndefined()
+    expect(localStorage.getItem('coco-composer-drafts-v1')).not.toContain('"desktop-bridge"')
+
+    // 模拟发送清空新键草稿后重启
+    useSessionDrafts.setState({ [newDesktopKey]: { text: '', files: [] } })
+    useSessionDrafts.setState({}, true)
+    rehydrateSessionDraftsFromStorage()
+    expect(useSessionDrafts.getState()[newDesktopKey]).toBeUndefined()
+    expect(useSessionDrafts.getState()[legacyDesktopKey]).toBeUndefined()
+
+    // 2. 若新旧键同时存在不同非空草稿，保留新稿并将旧稿隔离到 legacy-conflict 键供回读
+    localStorage.setItem(
+      'coco-composer-drafts-v1',
+      JSON.stringify({
+        [newDesktopKey]: { text: '新草稿内容', files: [] },
+        [legacyDesktopKey]: { text: '冲突旧草稿', files: [] }
+      })
+    )
+    rehydrateSessionDraftsFromStorage()
+    const stateAfterConflict = useSessionDrafts.getState()
+    expect(stateAfterConflict[newDesktopKey]?.text).toBe('新草稿内容')
+    expect(stateAfterConflict[legacyDesktopKey]).toBeUndefined()
+    const conflictDraft = resolveLegacyGeminiDraft({
+      isolation: {
+        readonly: true,
+        reason: 'channel-mismatch',
+        activeChannel: 'api',
+        sessionChannel: 'desktop-bridge'
+      },
+      activeSession: {
+        id: 'sess-r1-p5',
+        agentId: 'gemini',
+        worktreeId: 'wt-r1-p5',
+        geminiChannel: 'desktop-bridge',
+        geminiAccountRef: 'desktop-bridge:local'
+      },
+      worktreeId: 'wt-r1-p5',
+      sessionId: 'sess-r1-p5',
+      drafts: stateAfterConflict
+    })
+    expect(conflictDraft?.text).toBe('冲突旧草稿')
   })
 })

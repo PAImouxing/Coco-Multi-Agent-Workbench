@@ -15,6 +15,7 @@ import {
   sanitizePersistedSessions
 } from './coco-vault-session-actions'
 import {
+  migrateLegacyGeminiPersistedState,
   normalizeCocoGeminiChannel,
   sanitizeGeminiDesktopBridgeConsent
 } from './coco-gemini-channels'
@@ -198,7 +199,8 @@ export function formatCocoProjectDisplayName(name: string | null | undefined): s
   return clean
 }
 
-export function resolveInitialShellSliceFromPersisted(persisted: Partial<PersistedShellState>) {
+export function resolveInitialShellSliceFromPersisted(rawPersisted: Partial<PersistedShellState>) {
+  const persisted = migrateLegacyGeminiPersistedState(rawPersisted)
   const rawInitialMessages =
     persisted.messagesBySession && typeof persisted.messagesBySession === 'object'
       ? persisted.messagesBySession

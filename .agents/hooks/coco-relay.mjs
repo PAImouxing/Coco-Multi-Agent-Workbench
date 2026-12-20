@@ -15,10 +15,13 @@ import {
   evaluateRelayThreshold,
   extractStagesFromPlan,
   extractTitleFromPlan,
+  formatThresholdK,
   getActiveWorkDir,
   getDefaultAppDataDir,
   getDefaultWorktreePath,
   getTranscriptPath,
+  isManagedRelayOwner,
+  isRetiredRelayConversation,
   normalizeCodexReview,
   readConversationTelemetry,
   readRelayState,
@@ -26,6 +29,13 @@ import {
 } from './coco-relay-state.mjs'
 import { mergeIsolationToMain, prepareIsolationWorktree } from './coco-relay-isolation.mjs'
 import { runRelayCli } from './coco-relay-cli.mjs'
+import {
+  collectHandedOffSubagents,
+  createNextConversation,
+  inspectHandedOffSubagents,
+  readSubagentResultFromTranscript,
+  scanSubagentsFromTranscript
+} from './coco-relay-subagents.mjs'
 
 export {
   DEFAULT_RELAY_BRANCH,
@@ -40,17 +50,24 @@ export {
   buildZeroCacheHint,
   computeFileHash,
   computeRepoSnapshot,
+  createNextConversation,
   evaluateRelayThreshold,
   extractStagesFromPlan,
   extractTitleFromPlan,
+  formatThresholdK,
   getActiveWorkDir,
   getDefaultAppDataDir,
   getDefaultWorktreePath,
   getTranscriptPath,
+  inspectHandedOffSubagents,
+  isManagedRelayOwner,
+  isRetiredRelayConversation,
   mergeIsolationToMain,
   prepareIsolationWorktree,
   readConversationTelemetry,
   readRelayState,
+  readSubagentResultFromTranscript,
+  scanSubagentsFromTranscript,
   writeRelayState
 }
 
@@ -109,6 +126,11 @@ export function startRelaySession(opts = {}) {
     lastHandoffFp: computeFileHash(handoffPath),
     lastConversationId: null,
     lastNewConversationId: null,
+    ownerConversationId: convId || null,
+    retiredConversations: {},
+    activeDesktopTasks: [],
+    activeSubagents: [],
+    handedOffSubagents: [],
     notifiedLevels: {},
     stopRemindedConversations: {},
     stopPushesByConversation: {},
@@ -170,6 +192,9 @@ export function completeCurrentStage(opts = {}) {
 
   const nextPendingIdx = state.stages.findIndex((s) => s.status === 'pending')
   const convId = opts.conversationId ?? env.ANTIGRAVITY_CONVERSATION_ID ?? ''
+  if (convId) {
+    state.ownerConversationId = convId
+  }
   const getTelemetry =
     opts.getTelemetry ?? ((id) => readConversationTelemetry(id, { appDataDir: opts.appDataDir }))
   const telemetry = convId ? getTelemetry(convId) : null
@@ -227,6 +252,11 @@ export function markFinalGatePassed(opts = {}) {
       status: 'stages_incomplete',
       reason: `仍有 ${unfinished.length} 个阶段未通过分段验收（当前：${unfinished[0].title}），禁止跳过直接进终审。`
     }
+  }
+  const env = opts.env ?? process.env
+  const convId = opts.conversationId ?? env.ANTIGRAVITY_CONVERSATION_ID ?? ''
+  if (convId) {
+    state.ownerConversationId = convId
   }
   state.phase = 'codex_review'
   writeRelayState(state, statePath)
@@ -332,6 +362,11 @@ export function recordCodexReviewResult(opts = {}) {
 
   review.status = 'needs_fix'
   state.codexReview = review
+  const env = opts.env ?? process.env
+  const convId = opts.conversationId ?? env.ANTIGRAVITY_CONVERSATION_ID ?? ''
+  if (convId) {
+    state.ownerConversationId = convId
+  }
   state.phase = 'codex_review'
   writeRelayState(state, statePath)
   return {
@@ -344,29 +379,6 @@ export function recordCodexReviewResult(opts = {}) {
     nextAction: 'fix_blocking_and_rereview',
     reason: `Codex 首审报出阻塞项（第 ${review.roundsUsed}/${review.maxRounds} 轮），请集中修复阻塞项、重跑门禁后进入最终纯增量复审（第 ${review.roundsUsed + 1}/${review.maxRounds} 轮，禁扩面）。`
   }
-}
-
-export async function createNextConversation(payload, env = process.env, fetchImpl = fetch) {
-  const lsAddress = env.ANTIGRAVITY_LS_ADDRESS
-  const csrfToken = env.ANTIGRAVITY_CSRF_TOKEN
-  if (!lsAddress || !csrfToken) {
-    throw new Error('缺少 ANTIGRAVITY_LS_ADDRESS 或 ANTIGRAVITY_CSRF_TOKEN，无法自动创建新窗口。')
-  }
-  const url = `http://${lsAddress}/product.v1.ConversationService/CreateConversation`
-  const res = await fetchImpl(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Connect-Protocol-Version': '1',
-      'x-antigravity-csrf-token': csrfToken
-    },
-    body: JSON.stringify(payload)
-  })
-  const text = await res.text()
-  if (!res.ok) {
-    throw new Error(`CreateConversation 失败 (HTTP ${res.status}): ${text}`)
-  }
-  return JSON.parse(text)
 }
 
 export async function executeHandoff(opts = {}) {
@@ -389,12 +401,13 @@ export async function executeHandoff(opts = {}) {
   const getRepoFp = opts.getRepoFp ?? (() => computeRepoSnapshot(activeWorkDir))
 
   const currentConvId = opts.conversationId ?? env.ANTIGRAVITY_CONVERSATION_ID ?? ''
-  if (currentConvId && state.lastConversationId === currentConvId && !opts.force) {
+  if (currentConvId && isRetiredRelayConversation(state, currentConvId) && !opts.force) {
+    const retiredInfo = state.retiredConversations?.[currentConvId]
     return {
       ok: true,
       status: 'already_handed_off',
       mode: adHoc ? 'adhoc' : 'managed',
-      newConversationId: state.lastNewConversationId,
+      newConversationId: retiredInfo?.handedOffTo ?? state.lastNewConversationId,
       reason: '当前窗口已经触发过自动接力，跳过重复建窗。'
     }
   }
@@ -467,6 +480,9 @@ export async function executeHandoff(opts = {}) {
     typeof opts.title === 'string' && opts.title.trim() ? opts.title.trim() : null
   const baseTitle = adHoc ? (explicitTitle ?? 'Coco 自动交接') : (explicitTitle ?? state.title)
 
+  const handedOffSubagents = collectHandedOffSubagents(state, currentConvId, opts.appDataDir)
+  const activeDesktopTasks = Array.isArray(state.activeDesktopTasks) ? state.activeDesktopTasks : []
+
   const requestBody = {
     title: `${baseTitle} [接力 #${nextRound}]`,
     tags: ['coco-relay'],
@@ -480,7 +496,9 @@ export async function executeHandoff(opts = {}) {
           previousConversationId: currentConvId,
           state: adHoc ? null : state,
           adHoc,
-          repoRoot
+          repoRoot,
+          desktopTasks: activeDesktopTasks,
+          subagents: handedOffSubagents
         })
       }
     ]
@@ -516,6 +534,20 @@ export async function executeHandoff(opts = {}) {
   state.lastHandoffFp = currentHandoffFp
   state.lastConversationId = currentConvId || null
   state.lastNewConversationId = newConvId
+  if (!adHoc) {
+    state.ownerConversationId = newConvId || null
+  }
+  if (currentConvId) {
+    state.retiredConversations = {
+      ...state.retiredConversations,
+      [currentConvId]: {
+        handedOffTo: newConvId,
+        retiredAt: new Date().toISOString()
+      }
+    }
+  }
+  state.handedOffSubagents = handedOffSubagents
+  state.activeSubagents = []
   if (!adHoc && inheritedModel && (!state.lockedModel || explicitModel)) {
     state.lockedModel = inheritedModel
   }
@@ -529,6 +561,8 @@ export async function executeHandoff(opts = {}) {
     inheritedModel: inheritedModel ?? null,
     contextTokens: telemetry?.contextTokens ?? null,
     newConversationId: newConvId,
+    activeDesktopTasks,
+    handedOffSubagents,
     title: requestBody.title
   }
 }
@@ -538,6 +572,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
     buildCodexReviewPrompt,
     completeCurrentStage,
     executeHandoff,
+    inspectHandedOffSubagents,
     markFinalGatePassed,
     recordCodexReviewResult,
     startRelaySession

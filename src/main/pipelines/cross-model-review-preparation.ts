@@ -1,6 +1,9 @@
 import { resolve } from 'node:path'
 import { access } from 'node:fs/promises'
-import { selectCrossModelReviewer } from '../../shared/pipelines/cross-model-review-rules'
+import {
+  isDesktopBridgeReviewIdentifier,
+  selectCrossModelReviewer
+} from '../../shared/pipelines/cross-model-review-rules'
 import type {
   CrossModelReviewRecord,
   CrossModelReviewRequest
@@ -12,6 +15,12 @@ export async function resolveReviewer(
   request: CrossModelReviewRequest,
   { tokenStore, detectCli }: CrossModelReviewServiceDeps
 ) {
+  if (
+    isDesktopBridgeReviewIdentifier(request.reviewerModelId) ||
+    isDesktopBridgeReviewIdentifier(request.authorAgentId)
+  ) {
+    throw new Error('全链路拦截：跨模型评审禁止使用 Gemini 桌面端桥接通道。')
+  }
   const catalog = buildPipelineModelCatalog({
     tokens: await tokenStore.listSummaries(),
     customAgents: request.customAgents,

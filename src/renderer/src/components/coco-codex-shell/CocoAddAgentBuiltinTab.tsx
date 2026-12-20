@@ -1,22 +1,23 @@
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Plus, RefreshCw, RotateCcw, Search } from 'lucide-react'
 import { toast } from 'sonner'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store/index'
 import { isStructuredChatCapableAgent } from './coco-agent-capability-routing'
 import {
+  GEMINI_DESKTOP_AGENT_ID,
   buildBuiltinCocoAgentEntry,
   describeBuiltinCocoAgentProtocol,
-  listSupportedBuiltinTuiAgents
+  listSupportedBuiltinCatalogAgents,
+  type CocoBuiltinAgentId
 } from './coco-agent-catalog'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import { useCocoCodexShellStore, type CocoAgentEntry } from './coco-codex-shell-store'
 import { restoreBuiltinAgentsToSidebar } from './CocoEmptyAgentStage'
 
 type BuiltinRow = {
-  id: TuiAgent
+  id: CocoBuiltinAgentId
   entry: CocoAgentEntry
   protocol: string
   installed: boolean
@@ -35,10 +36,48 @@ export function CocoAddAgentBuiltinTab(props: { onClose: () => void }): React.JS
 
   const [query, setQuery] = useState('')
   const [addingId, setAddingId] = useState<string | null>(null)
-  const supportedIds = useMemo(() => listSupportedBuiltinTuiAgents(), [])
+  const [geminiDesktopInstalled, setGeminiDesktopInstalled] = useState(false)
+  const probeGeminiDesktopInstalled = useCallback(async (): Promise<boolean> => {
+    const detect =
+      typeof window !== 'undefined' ? window.api?.geminiDesktop?.detectInstalled : undefined
+    if (typeof detect !== 'function') {
+      return false
+    }
+    try {
+      const result = await detect()
+      return Boolean(result?.installed)
+    } catch {
+      return false
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    void probeGeminiDesktopInstalled().then((installed) => {
+      if (!cancelled) {
+        setGeminiDesktopInstalled(installed)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [probeGeminiDesktopInstalled])
+
+  const effectiveDetectedIds = useMemo<readonly string[] | null>(() => {
+    if (detectedIds === null) {
+      return null
+    }
+    const baseIds: readonly string[] = detectedIds
+    if (!geminiDesktopInstalled || baseIds.includes(GEMINI_DESKTOP_AGENT_ID)) {
+      return baseIds
+    }
+    return [...baseIds, GEMINI_DESKTOP_AGENT_ID]
+  }, [detectedIds, geminiDesktopInstalled])
+
+  const supportedIds = useMemo(() => listSupportedBuiltinCatalogAgents(), [])
 
   const { hiddenCount, addableRows } = useMemo(() => {
-    const installedSet = new Set<string>(detectedIds ?? [])
+    const installedSet = new Set<string>(effectiveDetectedIds ?? [])
     const addedSet = new Set<string>(addedBuiltinAgentIds)
     const disabledSet = new Set<string>(disabledTuiAgents ?? [])
     let hidden = 0
@@ -63,7 +102,7 @@ export function CocoAddAgentBuiltinTab(props: { onClose: () => void }): React.JS
       })
     }
     return { hiddenCount: hidden, addableRows: addable }
-  }, [supportedIds, detectedIds, addedBuiltinAgentIds, disabledTuiAgents])
+  }, [supportedIds, effectiveDetectedIds, addedBuiltinAgentIds, disabledTuiAgents])
 
   const trimmedQuery = query.trim().toLowerCase()
   const filteredRows = useMemo(() => {
@@ -93,14 +132,20 @@ export function CocoAddAgentBuiltinTab(props: { onClose: () => void }): React.JS
     if (scanning) {
       return
     }
-    void refresh().then((ids) => {
+    void Promise.all([refresh(), probeGeminiDesktopInstalled()]).then(([ids, desktopInstalled]) => {
+      setGeminiDesktopInstalled(desktopInstalled)
       const outcome = useAppStore.getState().readLocalAgentInventory?.(undefined, true)
       if (outcome?.state === 'failed') {
         toast.error('重新检测本机代理失败，请检查系统环境后重试')
         return
       }
+      const baseIds: readonly string[] = ids
+      const mergedIds =
+        desktopInstalled && !baseIds.includes(GEMINI_DESKTOP_AGENT_ID)
+          ? [...baseIds, GEMINI_DESKTOP_AGENT_ID]
+          : baseIds
       const supportedSet = new Set<string>(supportedIds)
-      const count = ids.filter((id) => supportedSet.has(id)).length
+      const count = mergedIds.filter((id) => supportedSet.has(id)).length
       toast.success(`重新检测完成：本机共检测到 ${count} 个已安装内置代理`)
     })
   }

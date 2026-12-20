@@ -178,9 +178,211 @@ export function isRelayHandoffPath(targetPath, relayState, repoRoot = REPO_ROOT)
 }
 
 export function isRelayAllowedHardCommand(cmd) {
-  return /(?:coco-relay\.mjs\s+(?:handoff|stop|status|stage-done|gate-pass|record-review|merge)|check:coco|compact-memory\.mjs|\bgit\s+(?:status|diff)\b)/i.test(
+  return /(?:coco-relay\.mjs\s+(?:handoff|stop|status|stage-done|gate-pass|record-review|merge|subagents)|compact-memory\.mjs|\bgit\s+(?:status|diff)\b)/i.test(
     cmd
   )
+}
+
+export function isRelayWrapUpCommand(cmd) {
+  if (!cmd || !cmd.trim()) {
+    return false
+  }
+  if (/\b(?:build:win|electron-builder|codex\s+exec)\b/i.test(cmd)) {
+    return false
+  }
+  if (isRelayAllowedHardCommand(cmd)) {
+    return true
+  }
+  return /(?:check:coco|gate:coco|coco-silent-gate\.mjs|\bvitest\b|\bpnpm\s+(?:run\s+)?(?:test|typecheck|tc(?::(?:node|web|cli))?)\b|\bnode\s+--test\b|\boxfmt\b|\boxlint\b)/i.test(
+    cmd
+  )
+}
+
+export function isRelayInspectionImagePath(targetPath) {
+  if (!targetPath || typeof targetPath !== 'string') {
+    return false
+  }
+  return /\.(?:png|jpe?g|webp|gif)$/i.test(targetPath.trim())
+}
+
+export function normalizeTrackedFilePath(targetPath, activeWorkDir, repoRoot = REPO_ROOT) {
+  if (!targetPath || typeof targetPath !== 'string') {
+    return ''
+  }
+  const abs = path.resolve(activeWorkDir || repoRoot, targetPath)
+  return abs.toLowerCase()
+}
+
+export function isEditedInCurrentWindow(targetPath, conv, activeWorkDir, repoRoot = REPO_ROOT) {
+  if (!targetPath || !conv) {
+    return false
+  }
+  const targetNorm = normalizeTrackedFilePath(targetPath, activeWorkDir, repoRoot)
+  if (!targetNorm) {
+    return false
+  }
+  const tracked = [
+    ...(Array.isArray(conv.editedAllFiles) ? conv.editedAllFiles : []),
+    ...(Array.isArray(conv.editedSrcFiles) ? conv.editedSrcFiles : [])
+  ]
+  for (const item of tracked) {
+    const absA = normalizeTrackedFilePath(item, activeWorkDir, repoRoot)
+    const absB = normalizeTrackedFilePath(item, repoRoot, repoRoot)
+    if (targetNorm === absA || targetNorm === absB) {
+      return true
+    }
+  }
+  return false
+}
+
+export function extractMcpToolInfo(toolName, args) {
+  if (toolName === 'call_mcp_tool') {
+    const server = String(args?.ServerName ?? '')
+      .trim()
+      .toLowerCase()
+    const tool = String(args?.ToolName ?? '')
+      .trim()
+      .toLowerCase()
+    const mcpArgs = args?.Arguments && typeof args.Arguments === 'object' ? args.Arguments : {}
+    return { isMcp: true, server, tool, mcpArgs }
+  }
+  const m = String(toolName || '').match(/^mcp_([^_]+)_(.+)$/i)
+  if (m) {
+    return {
+      isMcp: true,
+      server: m[1].toLowerCase(),
+      tool: m[2].toLowerCase(),
+      mcpArgs: args && typeof args === 'object' ? args : {}
+    }
+  }
+  return { isMcp: false, server: '', tool: '', mcpArgs: {} }
+}
+
+export function isDesktopNewTaskCall(toolName, args) {
+  const info = extractMcpToolInfo(toolName, args)
+  return info.server === 'geminidock-win' && (info.tool === 'dispatch' || info.tool === 'followup')
+}
+
+export function isDesktopControlOrReadCall(toolName, args) {
+  const info = extractMcpToolInfo(toolName, args)
+  return (
+    info.server === 'geminidock-win' &&
+    ['status', 'approve', 'cancel', 'check', 'list_chats', 'read_chat'].includes(info.tool)
+  )
+}
+
+function extractPayloadOutputText(payload) {
+  const candidates = [payload?.result, payload?.output, payload?.response, payload?.toolResult]
+  for (const c of candidates) {
+    if (typeof c === 'string' && c.trim()) {
+      return c
+    }
+    if (c && typeof c === 'object') {
+      try {
+        return JSON.stringify(c)
+      } catch {
+        // ignore serialization error
+      }
+    }
+  }
+  return ''
+}
+
+export function trackBackgroundToolsOnPostUse(toolName, args, payload, convId, relayState) {
+  let changed = false
+  const text = extractPayloadOutputText(payload)
+
+  if (toolName === 'invoke_subagent') {
+    const match = text.match(/"conversationId"\s*:\s*"([0-9a-f-]{36})"/i)
+    const subId = match?.[1]
+    if (subId) {
+      const list = Array.isArray(relayState.activeSubagents) ? [...relayState.activeSubagents] : []
+      if (!list.some((item) => item?.conversationId === subId)) {
+        list.push({
+          conversationId: subId,
+          role: typeof args?.Role === 'string' ? args.Role.trim() : null,
+          typeName: typeof args?.TypeName === 'string' ? args.TypeName.trim() : null,
+          parentConversationId: convId !== 'default' ? convId : null,
+          launchedAt: new Date().toISOString()
+        })
+        relayState.activeSubagents = list
+        changed = true
+      }
+    }
+    return changed
+  }
+
+  if (toolName === 'manage_subagents') {
+    const action = String(args?.Action ?? '').toLowerCase()
+    const list = Array.isArray(relayState.activeSubagents) ? relayState.activeSubagents : []
+    if (action === 'kill_all' && list.length > 0) {
+      relayState.activeSubagents = list.filter(
+        (item) => item?.parentConversationId && item.parentConversationId !== convId
+      )
+      return true
+    }
+    if (
+      action === 'kill' &&
+      Array.isArray(args?.ConversationIds) &&
+      args.ConversationIds.length > 0
+    ) {
+      const killSet = new Set(args.ConversationIds.map(String))
+      const next = list.filter((item) => !killSet.has(String(item?.conversationId ?? '')))
+      if (next.length !== list.length) {
+        relayState.activeSubagents = next
+        return true
+      }
+    }
+    return false
+  }
+
+  const mcp = extractMcpToolInfo(toolName, args)
+  if (mcp.server === 'geminidock-win') {
+    const tasks = Array.isArray(relayState.activeDesktopTasks)
+      ? [...relayState.activeDesktopTasks]
+      : []
+    if (mcp.tool === 'dispatch') {
+      const idMatch =
+        text.match(/"task_id"\s*:\s*"([^"]+)"/i) || text.match(/\btask_id[=:]\s*([a-zA-Z0-9._-]+)/i)
+      const taskId = idMatch?.[1]
+      if (taskId && !tasks.some((t) => t?.taskId === taskId)) {
+        tasks.push({
+          taskId,
+          dir: typeof mcp.mcpArgs?.dir === 'string' ? mcp.mcpArgs.dir : null,
+          summary:
+            typeof mcp.mcpArgs?.brief_text === 'string'
+              ? mcp.mcpArgs.brief_text.replace(/\s+/g, ' ').trim().slice(0, 120)
+              : null,
+          dispatchedAt: new Date().toISOString()
+        })
+        relayState.activeDesktopTasks = tasks
+        changed = true
+      }
+    } else if (mcp.tool === 'cancel') {
+      const targetId = typeof mcp.mcpArgs?.task_id === 'string' ? mcp.mcpArgs.task_id : ''
+      if (targetId) {
+        const next = tasks.filter((t) => t?.taskId !== targetId)
+        if (next.length !== tasks.length) {
+          relayState.activeDesktopTasks = next
+          changed = true
+        }
+      }
+    } else if (mcp.tool === 'status') {
+      const targetId = typeof mcp.mcpArgs?.task_id === 'string' ? mcp.mcpArgs.task_id : ''
+      const isTerminal =
+        /"(?:status|state)"\s*:\s*"(?:done|completed|failed|cancelled|canceled|timeout|error|succeeded)"/i.test(
+          text
+        ) || /"done"\s*:\s*true/i.test(text)
+      if (targetId && isTerminal) {
+        const next = tasks.filter((t) => t?.taskId !== targetId)
+        if (next.length !== tasks.length) {
+          relayState.activeDesktopTasks = next
+          changed = true
+        }
+      }
+    }
+  }
+  return changed
 }
 
 export function isCodexDiffReviewCommand(cmd) {
@@ -207,9 +409,31 @@ export function readState(statePath = STATE_PATH) {
   return { conversations: {} }
 }
 
+const MAX_RETAINED_CONVERSATIONS = 20
+
+export function pruneStateConversations(state, maxEntries = MAX_RETAINED_CONVERSATIONS) {
+  if (!state?.conversations || typeof state.conversations !== 'object') {
+    return state
+  }
+  const entries = Object.entries(state.conversations)
+  if (entries.length <= maxEntries) {
+    return state
+  }
+  const sorted = entries.sort((a, b) => {
+    const ta = Date.parse(a[1]?.updatedAt || '') || 0
+    const tb = Date.parse(b[1]?.updatedAt || '') || 0
+    return tb - ta
+  })
+  return {
+    ...state,
+    conversations: Object.fromEntries(sorted.slice(0, maxEntries))
+  }
+}
+
 export function writeState(state, statePath = STATE_PATH) {
   try {
-    fs.writeFileSync(statePath, JSON.stringify(state, null, 2), 'utf8')
+    const pruned = pruneStateConversations(state)
+    fs.writeFileSync(statePath, JSON.stringify(pruned, null, 2), 'utf8')
   } catch {
     // Fail open on transient FS errors.
   }

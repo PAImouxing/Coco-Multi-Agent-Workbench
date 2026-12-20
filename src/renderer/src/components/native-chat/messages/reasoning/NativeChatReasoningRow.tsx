@@ -46,9 +46,10 @@ export function NativeChatReasoningRow({
   turnIsWorking?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  // Keyed like the live line, so a block opened while it streamed lands open, and windowing keeps it.
+  const isStreaming = turnIsWorking && message.state !== 'completed'
+  // Why: expand live streaming thoughts by default while finished rows stay collapsed unless toggled by the user.
   const disclosureKey = nativeChatReasoningDisclosureKey(message.id)
-  const disclosure = useNativeChatDisclosure(disclosureKey, false)
+  const disclosure = useNativeChatDisclosure(disclosureKey, isStreaming)
   // Held outside the collapsible body, so collapsing and reopening a streaming thought resumes its reveal.
   const heldReveals = useNativeChatHeldReveals(disclosureKey)
   if (!markdown.trim()) {

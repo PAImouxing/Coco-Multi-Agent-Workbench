@@ -33,6 +33,7 @@ import { useCocoApiDirectChat } from './use-coco-api-direct-chat'
 import { useCocoCrossModelReview } from './use-coco-cross-model-review'
 import { resolveEffectiveSessionModelId } from './coco-send-model-guard'
 import { useCocoNavHistory } from './use-coco-nav-history'
+import { useGeminiDesktopBridgeLifecycle } from './use-coco-gemini-desktop-bridge'
 
 const Terminal = lazy(() => import('@/components/terminal/workbench/Terminal'))
 const TerminalWorkbenchContainer = lazy(() =>
@@ -48,9 +49,7 @@ const NativeOrcaSettings = lazy(() => import('@/components/settings/Settings'))
 
 const openHealthCenter = (): void => useAppStore.getState().openHealthPage()
 const toggleReviewDrawer = (): void => useCocoCodexShellStore.getState().toggleDrawer('review')
-const refreshRateLimitsAfterTurn = (): void => {
-  void useAppStore.getState().fetchRateLimits()
-}
+const refreshRateLimitsAfterTurn = (): void => void useAppStore.getState().fetchRateLimits()
 const openDetectModal = (): void =>
   useCocoCodexShellStore.getState().setOnboardingDetectModalOpen(true)
 const openAddApiTokenModal = (): void => {
@@ -151,11 +150,13 @@ export function CocoCodexShell(props: {
   ])
 
   const setup = useFirstRun(currentAgent, Boolean(activeContext.workDir))
+  useGeminiDesktopBridgeLifecycle()
   const execution = useCocoShellExecution({ activeSession, currentAgent, matchedRawVault })
   const { activeApiStream, stopApiDirectChat } = useCocoApiDirectChat(activeSessionId)
-  const handleStopApiStream = useCallback(() => {
-    stopApiDirectChat(activeSessionId)
-  }, [activeSessionId, stopApiDirectChat])
+  const handleStopApiStream = useCallback(
+    () => stopApiDirectChat(activeSessionId),
+    [activeSessionId, stopApiDirectChat]
+  )
 
   const liveNativeTab = useMemo(() => {
     if (
@@ -252,8 +253,12 @@ export function CocoCodexShell(props: {
     activeSection === 'chat' &&
     !onboardingDetectModalOpen &&
     Boolean(standbyTuiAgent && activeContext.workDir && !setup)
+  // Why: warm standby whenever the selected chat has no live backend process yet (welcome screen
+  // or reopened history thread) without clearing an in-flight standby the moment send starts.
+  const standbyNeedsWarmup =
+    !showHealthCenter && !showNativeWorkbench && !liveNativeTab && !activeApiStream
   useCocoStandbyPrewarm({
-    enabled: standbyEligibleOnChat && isWelcomeEmpty,
+    enabled: standbyEligibleOnChat && standbyNeedsWarmup,
     clearWhenDisabled: activeSection !== 'team' && !standbyEligibleOnChat,
     agentId: standbyTuiAgent,
     workDir: activeContext.workDir,

@@ -1,15 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { toast } from 'sonner'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { prewarmVisibleAgentCatalogs } from '@/components/team-preset/team-agent-model-catalog-store'
 import { useAppStore } from '@/store/index'
 import { isStructuredChatCapableAgent } from './coco-agent-capability-routing'
 import {
+  GEMINI_DESKTOP_AGENT_ID,
   buildBuiltinCocoAgentEntry,
   describeBuiltinCocoAgentProtocol,
-  listSupportedBuiltinTuiAgents
+  listSupportedBuiltinCatalogAgents,
+  type CocoBuiltinAgentId
 } from './coco-agent-catalog'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
 import { restoreBuiltinAgentsToSidebar } from './CocoEmptyAgentStage'
@@ -19,7 +21,7 @@ const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 export function buildOnboardingCatalogRows(params: {
-  supportedIds: readonly TuiAgent[]
+  supportedIds: readonly CocoBuiltinAgentId[]
   detectedIds: readonly string[] | null
   addedBuiltinAgentIds: readonly string[]
   disabledTuiAgents?: readonly string[] | null
@@ -70,16 +72,57 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
     'all'
   )
 
-  const supportedIds = useMemo(() => listSupportedBuiltinTuiAgents(), [])
+  const [geminiDesktopInstalled, setGeminiDesktopInstalled] = useState(false)
+  const probeGeminiDesktopInstalled = useCallback(async (): Promise<boolean> => {
+    const detect =
+      typeof window !== 'undefined' ? window.api?.geminiDesktop?.detectInstalled : undefined
+    if (typeof detect !== 'function') {
+      return false
+    }
+    try {
+      const result = await detect()
+      return Boolean(result?.installed)
+    } catch {
+      return false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    let cancelled = false
+    void probeGeminiDesktopInstalled().then((installed) => {
+      if (!cancelled) {
+        setGeminiDesktopInstalled(installed)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [open, probeGeminiDesktopInstalled])
+
+  const effectiveDetectedIds = useMemo<readonly string[] | null>(() => {
+    if (detectedIds === null) {
+      return null
+    }
+    const baseIds: readonly string[] = detectedIds
+    if (!geminiDesktopInstalled || baseIds.includes(GEMINI_DESKTOP_AGENT_ID)) {
+      return baseIds
+    }
+    return [...baseIds, GEMINI_DESKTOP_AGENT_ID]
+  }, [detectedIds, geminiDesktopInstalled])
+
+  const supportedIds = useMemo(() => listSupportedBuiltinCatalogAgents(), [])
   const { installedRows, uninstalledRows } = useMemo(
     () =>
       buildOnboardingCatalogRows({
         supportedIds,
-        detectedIds,
+        detectedIds: effectiveDetectedIds,
         addedBuiltinAgentIds,
         disabledTuiAgents
       }),
-    [supportedIds, detectedIds, addedBuiltinAgentIds, disabledTuiAgents]
+    [supportedIds, effectiveDetectedIds, addedBuiltinAgentIds, disabledTuiAgents]
   )
 
   const [selectedIds, setSelectedIds] = useState<string[]>([])
@@ -113,7 +156,7 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
   }, [open])
 
   useEffect(() => {
-    if (!open || detectedIds === null) {
+    if (!open || effectiveDetectedIds === null) {
       return
     }
     const selectableSet = new Set<string>(
@@ -128,8 +171,9 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
     }
 
     const structuredInstalled = installedRows
-      .filter((row) => isStructuredChatCapableAgent(row.id))
       .map((row) => row.id)
+      .filter(isTuiAgent)
+      .filter((id) => isStructuredChatCapableAgent(id))
     if (structuredInstalled.length > 0) {
       void prewarmVisibleAgentCatalogs(structuredInstalled)
     }
@@ -144,7 +188,7 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
       }
       return next
     })
-  }, [open, detectedIds, installedRows])
+  }, [open, effectiveDetectedIds, installedRows])
 
   const handleDismiss = useCallback((): void => {
     const isFirstTime = !onboardingDone
@@ -212,14 +256,20 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
     if (scanning) {
       return
     }
-    void refresh().then((ids) => {
+    void Promise.all([refresh(), probeGeminiDesktopInstalled()]).then(([ids, desktopInstalled]) => {
+      setGeminiDesktopInstalled(desktopInstalled)
       const outcome = useAppStore.getState().readLocalAgentInventory?.(undefined, true)
       if (outcome?.state === 'failed') {
         toast.error('重新检测本机代理失败，请检查系统环境后重试')
         return
       }
+      const baseIds: readonly string[] = ids
+      const mergedIds =
+        desktopInstalled && !baseIds.includes(GEMINI_DESKTOP_AGENT_ID)
+          ? [...baseIds, GEMINI_DESKTOP_AGENT_ID]
+          : baseIds
       const supportedSet = new Set<string>(supportedIds)
-      const count = ids.filter((id) => supportedSet.has(id)).length
+      const count = mergedIds.filter((id) => supportedSet.has(id)).length
       if (count === 0) {
         toast.info('重新检测完成：本机暂未检测到已安装的 AI 命令行工具，建议改用 API 令牌')
       } else {
@@ -245,9 +295,9 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
       const result = await restoreBuiltinAgentsToSidebar(orderedPicked)
       if (result.ok) {
         const visibleSet = new Set(result.visibleIds)
-        const addedStructured = orderedPicked.filter(
-          (id) => visibleSet.has(id) && isStructuredChatCapableAgent(id)
-        )
+        const addedStructured = orderedPicked
+          .filter(isTuiAgent)
+          .filter((id) => visibleSet.has(id) && isStructuredChatCapableAgent(id))
         if (addedStructured.length > 0) {
           void prewarmVisibleAgentCatalogs(addedStructured)
         }

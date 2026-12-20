@@ -17,6 +17,7 @@ import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/selection
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { agentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import { resolveProviderUsagePolicy } from './provider-usage-policy'
 
@@ -49,6 +50,7 @@ export function createProviderAccountServices(
   const claudeAccounts = new ClaudeAccountService(store, rateLimits, claudeRuntimeAuth)
   // Chats' agents (a bot's too) keep the account they launched with: idle ones restart on the new one.
   claudeAccounts.onSelectionApplied((committed) => {
+    agentModelCatalogStore.expireScopes('claude')
     void import('../../native-chat/agent-session-wire/host/structured-agent-session-account-switch')
       .then(({ releaseIdleChatsOnOtherAccount }) =>
         releaseIdleChatsOnOtherAccount(getStructuredAgentSessionHost(), 'claude', committed)
@@ -60,6 +62,7 @@ export function createProviderAccountServices(
   // agy's saved accounts swap its one login, which a chat's running agy keeps: same as above, and
   // a chat still running a turn on the previous account says so.
   AGY_HOST_SELECTION.onChanged((committed) => {
+    agentModelCatalogStore.expireAgent('antigravity')
     void import('../../native-chat/agent-session-wire/host/structured-agent-session-saved-account-switch')
       .then(({ moveChatsToSelectedAccount }) =>
         moveChatsToSelectedAccount(

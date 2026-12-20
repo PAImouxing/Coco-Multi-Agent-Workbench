@@ -16,7 +16,7 @@ export function toPipelineCustomAgentHints(
 ): PipelineCustomAgentHint[] {
   const out: PipelineCustomAgentHint[] = []
   for (const item of customAgents) {
-    if (item.kind === 'api') {
+    if (item.kind === 'api' || item.kind === 'desktop') {
       continue
     }
     out.push({

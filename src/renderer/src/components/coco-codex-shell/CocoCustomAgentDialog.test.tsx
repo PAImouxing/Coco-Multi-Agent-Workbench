@@ -10,6 +10,7 @@ import type {
 } from '../../../../shared/api-tokens/custom-api-tokens'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import { useAppStore } from '@/store/index'
+import { GEMINI_DESKTOP_AGENT_ID } from './coco-agent-catalog'
 import { buildApiAgentId, useCocoApiTokensStore } from './coco-api-tokens-client'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
 import { CocoCustomAgentDialog } from './CocoCustomAgentDialog'
@@ -26,7 +27,7 @@ const mockDetectedState: {
   detectionFailed: boolean
   needsServerUpdate: boolean
 } = {
-  detectedIds: ['codex', 'claude', 'gemini'],
+  detectedIds: ['codex', 'claude', 'opencode'],
   isLoading: false,
   isRefreshing: false,
   detectionFailed: false,
@@ -81,11 +82,11 @@ function setCustomApiTokensBridge(): void {
 }
 
 beforeEach(() => {
-  mockRefresh.mockReset().mockResolvedValue(['codex', 'claude', 'gemini'])
+  mockRefresh.mockReset().mockResolvedValue(['codex', 'claude', 'opencode'])
   mockOpenSettingsTarget.mockReset()
   mockOpenSettingsPage.mockReset()
   mockReadLocalInventory.mockReset().mockReturnValue({
-    ids: ['codex', 'claude', 'gemini'],
+    ids: ['codex', 'claude', 'opencode'],
     state: 'successful'
   })
   mockUpdateSettings
@@ -101,7 +102,7 @@ beforeEach(() => {
   mockProbeModels.mockReset()
   setCustomApiTokensBridge()
 
-  mockDetectedState.detectedIds = ['codex', 'claude', 'gemini']
+  mockDetectedState.detectedIds = ['codex', 'claude', 'opencode']
   mockDetectedState.isLoading = false
   mockDetectedState.isRefreshing = false
   mockDetectedState.detectionFailed = false
@@ -138,26 +139,64 @@ describe('CocoCustomAgentDialog 2 Tab 添加代理弹窗离线测谎测试', () 
     // codex 已在侧栏且未禁用，应被隐藏；claude 已添加但被禁用，应保留且显示「恢复」
     expect(screen.queryByTestId('icon-codex')).toBeNull()
     expect(screen.getByTestId('icon-claude')).toBeTruthy()
-    expect(screen.getByTestId('icon-gemini')).toBeTruthy()
+    expect(screen.getByTestId('icon-opencode')).toBeTruthy()
     expect(screen.getByText(/已隐藏侧栏已有 1 个/)).toBeTruthy()
     expect(screen.getByRole('button', { name: '恢复' })).toBeTruthy()
 
-    // 搜索过滤只剩 Gemini
-    fireEvent.change(screen.getByLabelText('搜索内置代理'), { target: { value: 'gemini' } })
+    // 搜索过滤只剩 OpenCode
+    fireEvent.change(screen.getByLabelText('搜索内置代理'), { target: { value: 'opencode' } })
     expect(screen.queryByTestId('icon-claude')).toBeNull()
-    expect(screen.getByTestId('icon-gemini')).toBeTruthy()
+    expect(screen.getByTestId('icon-opencode')).toBeTruthy()
 
     // 点击重新检测本机触发 refresh
     fireEvent.click(screen.getByRole('button', { name: '重新检测本机' }))
     await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1))
 
-    // 点击添加将 gemini 加入侧栏并设为激活代理
+    // 点击添加将 opencode 加入侧栏并设为激活代理
     fireEvent.click(screen.getByRole('button', { name: '添加' }))
     await waitFor(() => {
       const st = useCocoCodexShellStore.getState()
-      expect(st.addedBuiltinAgentIds).toContain('gemini')
-      expect(st.activeAgentId).toBe('gemini')
+      expect(st.addedBuiltinAgentIds).toContain('opencode')
+      expect(st.activeAgentId).toBe('opencode')
     })
+  })
+
+  it('Tab 1 搜索 gemini 时不展示已下线旧 gemini CLI，Windows 检测到 Gemini 桌面端后可一键添加', async () => {
+    const prevApi = 'api' in window ? window.api : undefined
+    const prevUa = navigator.userAgent
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+    })
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: Object.assign({}, prevApi && typeof prevApi === 'object' ? prevApi : {}, {
+        geminiDesktop: {
+          detectInstalled: vi.fn().mockResolvedValue({ installed: true })
+        }
+      })
+    })
+
+    try {
+      render(<CocoCustomAgentDialog />)
+
+      fireEvent.change(screen.getByLabelText('搜索内置代理'), { target: { value: 'gemini' } })
+      expect(screen.queryByTestId('icon-gemini')).toBeNull()
+      await waitFor(() => {
+        expect(screen.getByTestId(`icon-${GEMINI_DESKTOP_AGENT_ID}`)).toBeTruthy()
+        expect(screen.getByRole('button', { name: '添加' })).toBeTruthy()
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: '添加' }))
+      await waitFor(() => {
+        const st = useCocoCodexShellStore.getState()
+        expect(st.addedBuiltinAgentIds).toContain(GEMINI_DESKTOP_AGENT_ID)
+        expect(st.activeAgentId).toBe(GEMINI_DESKTOP_AGENT_ID)
+      })
+    } finally {
+      Object.defineProperty(window, 'api', { configurable: true, value: prevApi })
+      Object.defineProperty(navigator, 'userAgent', { configurable: true, value: prevUa })
+    }
   })
 
   it('Tab 2 API 令牌：切换协议自动更新默认地址且丢弃旧协议在途探测结果；支持手填模型、保存写 DPAPI 真源上侧栏', async () => {

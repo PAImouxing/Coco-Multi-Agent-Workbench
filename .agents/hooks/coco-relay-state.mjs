@@ -11,9 +11,37 @@ export const DEFAULT_RELAY_BRANCH = 'coco-relay/active'
 
 export const DEFAULT_THRESHOLDS = {
   stageHandoff: 120_000,
-  warn: 170_000,
+  warn: 160_000,
   soft: 200_000,
-  hard: 250_000
+  hard: 220_000
+}
+
+export function formatThresholdK(value, fallback) {
+  const num = Number.isFinite(Number(value)) ? Number(value) : fallback
+  return Math.round(num / 1000)
+}
+
+export function isRetiredRelayConversation(state, convId) {
+  if (!convId || convId === 'default' || !state) {
+    return false
+  }
+  if (state.lastConversationId === convId) {
+    return true
+  }
+  return Boolean(state.retiredConversations && state.retiredConversations[convId])
+}
+
+export function isManagedRelayOwner(state, convId) {
+  if (!state?.enabled || !convId || convId === 'default') {
+    return false
+  }
+  if (state.ownerConversationId) {
+    return state.ownerConversationId === convId
+  }
+  if (state.lastNewConversationId) {
+    return state.lastNewConversationId === convId
+  }
+  return true
 }
 
 export const MAX_CONSECUTIVE_NO_PROGRESS = 2
@@ -263,6 +291,11 @@ export function readRelayState(statePath = RELAY_STATE_PATH, repoRoot = REPO_ROO
     lastHandoffFp: null,
     lastConversationId: null,
     lastNewConversationId: null,
+    ownerConversationId: null,
+    retiredConversations: {},
+    activeDesktopTasks: [],
+    activeSubagents: [],
+    handedOffSubagents: [],
     notifiedLevels: {},
     stopRemindedConversations: {},
     stopPushesByConversation: {},
@@ -278,6 +311,21 @@ export function readRelayState(statePath = RELAY_STATE_PATH, repoRoot = REPO_ROO
           stages: Array.isArray(parsed.stages) ? parsed.stages : [],
           codexReview: normalizeCodexReview(parsed.codexReview),
           isolation: normalizeIsolation(parsed.isolation, repoRoot),
+          ownerConversationId:
+            typeof parsed.ownerConversationId === 'string' && parsed.ownerConversationId.trim()
+              ? parsed.ownerConversationId.trim()
+              : null,
+          retiredConversations:
+            parsed.retiredConversations && typeof parsed.retiredConversations === 'object'
+              ? parsed.retiredConversations
+              : {},
+          activeDesktopTasks: Array.isArray(parsed.activeDesktopTasks)
+            ? parsed.activeDesktopTasks
+            : [],
+          activeSubagents: Array.isArray(parsed.activeSubagents) ? parsed.activeSubagents : [],
+          handedOffSubagents: Array.isArray(parsed.handedOffSubagents)
+            ? parsed.handedOffSubagents
+            : [],
           stopPushesByConversation:
             parsed.stopPushesByConversation && typeof parsed.stopPushesByConversation === 'object'
               ? parsed.stopPushesByConversation
@@ -333,8 +381,48 @@ export function buildRelayPrompt({
   previousConversationId,
   state,
   adHoc = false,
-  repoRoot = REPO_ROOT
+  repoRoot = REPO_ROOT,
+  desktopTasks = null,
+  subagents = null
 }) {
+  const thresholds = state?.thresholds ?? DEFAULT_THRESHOLDS
+  const stageK = formatThresholdK(thresholds.stageHandoff, DEFAULT_THRESHOLDS.stageHandoff)
+  const warnK = formatThresholdK(thresholds.warn, DEFAULT_THRESHOLDS.warn)
+  const softK = formatThresholdK(thresholds.soft, DEFAULT_THRESHOLDS.soft)
+  const hardK = formatThresholdK(thresholds.hard, DEFAULT_THRESHOLDS.hard)
+  const pendingDesktop = Array.isArray(desktopTasks)
+    ? desktopTasks
+    : Array.isArray(state?.activeDesktopTasks)
+      ? state.activeDesktopTasks
+      : []
+  const pendingSubagents = Array.isArray(subagents)
+    ? subagents
+    : Array.isArray(state?.handedOffSubagents)
+      ? state.handedOffSubagents
+      : []
+
+  const appendBackgroundHandoffLines = (lines) => {
+    if (pendingDesktop.length > 0) {
+      lines.push('【重要：后台 Gemini 桌面端未收单任务（收单前严禁同时改同一仓库代码）】')
+      for (const task of pendingDesktop) {
+        lines.push(
+          `- task_id=${task.taskId}${task.dir ? ` | dir=${task.dir}` : ''}${task.summary ? ` | 摘要：${task.summary}` : ''} → 请先调用 geminidock-win:status(task_id="${task.taskId}") 查询进度与收单。`
+        )
+      }
+    }
+    if (pendingSubagents.length > 0) {
+      lines.push('【重要：上一窗口遗留子代理（不会自动推送回新窗，请主动查状态捞结果）】')
+      for (const sub of pendingSubagents) {
+        lines.push(
+          `- subagent=${sub.conversationId}${sub.role ? ` (${sub.role})` : ''}${sub.typeName ? ` [${sub.typeName}]` : ''}`
+        )
+      }
+      lines.push(
+        `请运行 \`node .agents/hooks/coco-relay.mjs subagents\` 一键查询旧子代理运行状态并直接捞取落盘结论（若写码子代理仍在运行，须等其结束后再动同一片代码）。`
+      )
+    }
+  }
+
   if (adHoc || !planPath) {
     const lines = [
       `这是全窗口自动交接第 #${nextRound} 棒（上一窗口：${previousConversationId || '未知'}）。`,
@@ -342,11 +430,12 @@ export function buildRelayPrompt({
       `1. 项目规则：${path.join(repoRoot, 'AGENTS.md')}`,
       `2. 最新交接与待办：${handoffPath}`
     ]
+    appendBackgroundHandoffLines(lines)
     if (summary && summary.trim()) {
       lines.push(`上一棒交接摘要：${summary.trim()}`)
     }
     lines.push(
-      `接力规则：若剩余任务全部完成，按极简 4 块汇报正常收工（无需建新窗）；若中途上下文再次达到 200k 软兜底或 250k 硬上限且仍有未完成任务，请把最新进度写入 ${handoffPath} 并运行 \`node .agents/hooks/coco-relay.mjs handoff --summary "剩余待办"\` 自动开下一棒新窗。`
+      `接力规则：若剩余任务全部完成，按极简 4 块汇报正常收工（无需建新窗）；中途达 ${warnK}k 提前收尾、${softK}k 收尾硬闸（禁开新活，仅放行已改文件收尾与单测检查）、${hardK}k 彻底封死，写清 ${handoffPath} 后运行 \`node .agents/hooks/coco-relay.mjs handoff --summary "剩余待办"\` 自动开下一棒新窗。`
     )
     return lines.join('\n')
   }
@@ -374,11 +463,12 @@ export function buildRelayPrompt({
       }
     }
   }
+  appendBackgroundHandoffLines(lines)
   if (summary && summary.trim()) {
     lines.push(`上一棒交接摘要：${summary.trim()}`)
   }
   lines.push(
-    `连跑要求：从当前未完成阶段继续干，每做完一小段立刻跑对应单测并调用 \`node .agents/hooks/coco-relay.mjs stage-done\`；阶段交界若上下文已达 120k+ 立刻执行 \`handoff\` 自动开新窗跑下一段，低于 120k 直接同窗连跑；中途到 170k 预警 / 200k 软兜底 / 250k 硬上限时写清交接并 \`handoff\`；全部阶段验完跑全量门禁与实拍（\`gate-pass\`）→ Codex 终审（\`record-review\`，最多 2 轮无阻塞即放行）→ 过关后执行 \`merge\` 零冲突自动合回主线（不自动提交/推送/发版）并向用户交付最终报告。`
+    `连跑要求：从当前未完成阶段继续干，每做完一小段立刻跑对应单测并调用 \`node .agents/hooks/coco-relay.mjs stage-done\`；阶段交界上下文已达 ${stageK}k+ 立刻执行 \`handoff\` 自动开新窗跑下一段，低于 ${stageK}k 直接同窗连跑；中途 ${warnK}k 预警（禁开新大活）、${softK}k 收尾硬闸（只放行已改文件收尾与验证检查）、${hardK}k 彻底封死，写清交接后立刻 \`handoff\`；全部阶段验完跑全量门禁与实拍（\`gate-pass\`）→ Codex 终审（\`record-review\`，最多 2 轮无阻塞即放行）→ 过关后执行 \`merge\` 零冲突自动合回主线（不自动提交/推送/发版）并向用户交付最终报告。`
   )
   return lines.join('\n')
 }
@@ -388,20 +478,23 @@ export function buildThresholdHint(level, contextTokens, state) {
   const relayOn = Boolean(state?.enabled)
   const planPath = state?.planPath || '原始方案文档'
   const handoffPath = state?.handoffPath || path.join(REPO_ROOT, 'HANDOFF.md')
+  const warnK = formatThresholdK(state?.thresholds?.warn, DEFAULT_THRESHOLDS.warn)
+  const softK = formatThresholdK(state?.thresholds?.soft, DEFAULT_THRESHOLDS.soft)
+  const hardK = formatThresholdK(state?.thresholds?.hard, DEFAULT_THRESHOLDS.hard)
   if (level === 'warn') {
     return relayOn
-      ? `[Coco 自动接力 · 170k 预警] 当前真实上下文约 ${k}k。请不要再开新的大步骤，先把手上正在做的这一小步收尾，准备好把后面还要做的事写进 ${planPath} 与 ${handoffPath}，再交接给下一个窗口。`
-      : `[Coco 上下文保护 · 170k 预警] 当前真实上下文约 ${k}k。请不要再开新大任务，把手头这步做完后更新 ${handoffPath} 准备换新窗口。`
+      ? `[Coco 自动接力 · ${warnK}k 预警] 当前真实上下文约 ${k}k。请不要再开新的大步骤或新派耗时子代理/桌面端任务，先把手上正在做的这一小步收尾，准备在 ${softK}k 收尾锁前将剩余待办写入 ${planPath} 与 ${handoffPath} 交接给下一窗口。`
+      : `[Coco 上下文保护 · ${warnK}k 预警] 当前真实上下文约 ${k}k。请不要再开新大任务或新派耗时后台活，把手头这步收尾后更新 ${handoffPath} 准备换新窗口。`
   }
   if (level === 'soft') {
     return relayOn
-      ? `[Coco 自动接力 · 200k 软兜底] 当前真实上下文约 ${k}k（允许略超 200k 但绝不能超过 250k）。请尽快完成手头最后收尾，把剩余待办写清到 ${planPath} 与 ${handoffPath}，随后执行 \`node .agents/hooks/coco-relay.mjs handoff\` 自动开启下一棒新窗口并停止本窗口。`
-      : `[Coco 上下文保护 · 200k 软兜底] 当前真实上下文约 ${k}k（最晚不超过 250k）。请尽快收尾当前步骤并更新 ${handoffPath}；若仍有未完成任务，请直接运行 \`node .agents/hooks/coco-relay.mjs handoff --summary "剩余待办"\` 自动开新窗续跑（若已全部完工则直接收工）。`
+      ? `[Coco 自动接力 · ${softK}k 收尾硬闸] 当前真实上下文约 ${k}k（已禁开新活，最晚 ${hardK}k 彻底封死）。当前仅放行读写本窗已改文件、跑单测/门禁验证、读验收截图、查/停后台任务与写交接；请立刻把手头这一步收干净，把剩余待办写清到 ${planPath} 与 ${handoffPath}，随后执行 \`node .agents/hooks/coco-relay.mjs handoff\` 自动开启下一棒新窗口。`
+      : `[Coco 上下文保护 · ${softK}k 收尾硬闸] 当前真实上下文约 ${k}k（已禁开新活，最晚 ${hardK}k 彻底封死）。请立刻把手头这一步收干净并更新 ${handoffPath}；若仍有未完成任务，直接运行 \`node .agents/hooks/coco-relay.mjs handoff --summary "剩余待办"\` 自动开新窗续跑（若已全部完工则直接收工）。`
   }
   if (level === 'hard') {
     return relayOn
-      ? `[Coco 自动接力 · 250k 硬上限] 当前真实上下文已达 ${k}k！请立刻停止开启任何新改动，马上把剩余待办写入 ${planPath} 与 ${handoffPath}，执行 \`node .agents/hooks/coco-relay.mjs handoff\` 自动开新窗接力，并结束当前窗口。`
-      : `[Coco 上下文保护 · 250k 硬上限] 当前真实上下文已达 ${k}k！已拦截新源码读取与常规改动，请立刻更新 ${handoffPath}；若仍有未完成任务，直接执行 \`node .agents/hooks/coco-relay.mjs handoff --summary "剩余待办"\` 自动开新窗续跑（若已全部完工则直接收工）。`
+      ? `[Coco 自动接力 · ${hardK}k 绝对硬上限] 当前真实上下文已达 ${k}k！已彻底封死所有业务读写与常规命令，请立刻把最新进度与报错结论写入 ${planPath} 与 ${handoffPath}，执行 \`node .agents/hooks/coco-relay.mjs handoff\` 自动开新窗接力，并静默结束当前窗口。`
+      : `[Coco 上下文保护 · ${hardK}k 绝对硬上限] 当前真实上下文已达 ${k}k！已彻底封死业务读写与常规命令，请立刻更新 ${handoffPath}；若仍有未完成任务，直接执行 \`node .agents/hooks/coco-relay.mjs handoff --summary "剩余待办"\` 自动开新窗续跑（若已全部完工则直接收工）。`
   }
   return null
 }

@@ -2,16 +2,12 @@ import { useCocoChatSend } from './use-coco-chat-send'
 import type React from 'react'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Plus, ShieldCheck, Zap } from 'lucide-react'
+import { GEMINI_DESKTOP_BRIDGE_MAX_CHARS } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import { useAppStore } from '@/store/index'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useSessionDraft } from './coco-composer-session'
-import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
 import { useCocoVisibleAgents } from './coco-agent-capability-routing'
-import {
-  useCocoCodexShellStore,
-  type CocoAgentEntry,
-  type CocoRecentSession
-} from './coco-codex-shell-store'
+import { useCocoCodexShellStore } from './coco-codex-shell-store'
 import { resolveCocoAgentQuota } from './coco-codex-quota-helper'
 import { buildComposerContextChip } from './coco-codex-context-helper'
 import { resolveAttachedFileEntry } from './coco-native-chat-launcher'
@@ -40,31 +36,17 @@ import {
   useCocoComposerGeminiState,
   useCocoPendingDraftSync
 } from './use-coco-composer-gemini'
-import { CocoGeminiChannelSwitcher, CocoGeminiSlowAndErrorBar } from './CocoGeminiChannelControls'
+import { isGeminiDesktopAgentId } from './coco-agent-catalog'
+import {
+  CocoComposerGeminiHeaderBar,
+  CocoGeminiDesktopFixedModelBadges,
+  resolveCocoComposerGeminiViewState,
+  type CocoCodexComposerProps
+} from './coco-composer-gemini-view'
 
 type DropdownKind = ComposerDropdownKind
 
-export function CocoCodexComposer(props: {
-  currentAgent: CocoAgentEntry
-  projectName: string
-  branchName: string
-  worktreeId?: string
-  embeddedBridge?: NativeChatEmbeddedBridge | null
-  isApiStreaming?: boolean
-  geminiErrorText?: string | null
-  onOpenGeminiDesktopRiskModal?: () => void
-  onStopApiStream?: () => void
-  onOpenTerminal: () => void
-  onOpenDiff: () => void
-  onOpenPreview: () => void
-  onUserMessageSent: (sessionKey: string, baselineId: string, prompt: string) => void
-  workDir: string
-  onExecuteAgentPrompt: (
-    agent: CocoAgentEntry,
-    prompt: string,
-    session: CocoRecentSession | null
-  ) => void
-}): React.JSX.Element {
+export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Element {
   const { currentAgent, worktreeId, embeddedBridge = null } = props
   const { onOpenTerminal, onOpenDiff, onOpenPreview } = props
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
@@ -108,30 +90,7 @@ export function CocoCodexComposer(props: {
   )
 
   const allAgents = useCocoVisibleAgents()
-  const {
-    discoveredModels,
-    loadingModels,
-    isStructuredAgent,
-    catalogUnavailable,
-    currentModelId,
-    currentModelLabel,
-    supportsEffort,
-    effortSettable,
-    effortDisabledReason,
-    supportedEffortOptions,
-    effectiveEffort,
-    effectiveThinkingLabel,
-    permissionMode,
-    fastModeSupported,
-    fastModeSettable,
-    fastModeDisabledReason,
-    fastModeEnabled,
-    refreshModels,
-    handleTogglePermissionMode,
-    handleSelectModel,
-    handleSelectThinking,
-    handleToggleFastMode
-  } = useCocoComposerModelOptions({
+  const modelOpts = useCocoComposerModelOptions({
     currentAgent,
     activeSession,
     worktreeId,
@@ -198,6 +157,25 @@ export function CocoCodexComposer(props: {
 
   const handleSend = useCocoChatSend(props, currentAgent, draftKey)
   const { isApiAgent } = gemini
+  const isGeminiDesktopAgent =
+    isGeminiDesktopAgentId(currentAgent.id) || currentAgent.kind === 'desktop'
+  const bridgeCooldownSec = props.geminiDesktopCooldownSec ?? 0
+  const {
+    isGeminiDesktopBridge,
+    isPlainTextOnlyChannel,
+    textareaDisabled: bridgeTextareaDisabled,
+    sendDisabled: bridgeSendDisabled,
+    sendTitle: bridgeSendTitle,
+    placeholder: textareaPlaceholder
+  } = resolveCocoComposerGeminiViewState({
+    isGeminiAgent: gemini.isGeminiAgent,
+    isGeminiDesktopAgent,
+    geminiChannel: gemini.geminiChannel,
+    isApiAgent,
+    status: props.geminiDesktopStatus,
+    streaming: props.geminiDesktopStreaming,
+    cooldownSec: bridgeCooldownSec
+  })
   if (currentAgent.kind === 'web') {
     return (
       <div className="coco-v2-msg-actions">
@@ -212,22 +190,33 @@ export function CocoCodexComposer(props: {
   return (
     <div className="coco-v2-composer-dock">
       <div className="coco-v2-composer-wrap">
-        {gemini.isGeminiAgent ? (
-          <CocoGeminiSlowAndErrorBar
-            channel={gemini.geminiChannel}
-            errorText={gemini.geminiErrorText}
-            hasGeminiApiToken={Boolean(gemini.activeGeminiApiToken)}
-            onSwitchToApi={gemini.handleSwitchGeminiToApi}
-            onSwitchToAntigravity={gemini.handleSwitchGeminiToAntigravity}
-            onOpenDesktopRiskModal={() => props.onOpenGeminiDesktopRiskModal?.()}
-          />
-        ) : null}
+        <CocoComposerGeminiHeaderBar
+          isGeminiAgent={gemini.isGeminiAgent}
+          isGeminiDesktopBridge={isGeminiDesktopBridge}
+          geminiChannel={gemini.geminiChannel}
+          geminiErrorText={gemini.geminiErrorText}
+          hasGeminiApiToken={Boolean(gemini.activeGeminiApiToken)}
+          consentAccepted={gemini.geminiDesktopBridgeConsent.accepted}
+          status={props.geminiDesktopStatus}
+          checkingHealth={props.geminiDesktopCheckingHealth}
+          streaming={props.geminiDesktopStreaming}
+          cooldownSec={bridgeCooldownSec}
+          elapsedSec={props.geminiDesktopElapsedSec}
+          unknownSend={props.geminiDesktopUnknownSend}
+          onSwitchToApi={gemini.handleSwitchGeminiToApi}
+          onSwitchToAntigravity={gemini.handleSwitchGeminiToAntigravity}
+          onOpenRiskModal={props.onOpenGeminiDesktopRiskModal}
+          onOpenHealthModal={props.onOpenGeminiDesktopHealthModal}
+          onRecheckHealth={props.onRecheckGeminiDesktopHealth}
+          onRevokeConsent={props.onRevokeGeminiDesktopConsent}
+          onStopStream={props.onStopApiStream}
+        />
         <div className="coco-v2-composer-card">
-          {!isApiAgent ? (
+          {!isPlainTextOnlyChannel ? (
             <CocoComposerAttachments attachedFiles={attachedFiles} onRemove={removeAttachedFile} />
           ) : null}
 
-          {!isApiAgent ? (
+          {!isPlainTextOnlyChannel ? (
             <CocoSlashSkillMenu
               skills={matchedSlashSkills}
               activeIndex={slashIndex}
@@ -244,11 +233,8 @@ export function CocoCodexComposer(props: {
             ref={textareaRef}
             className="coco-v2-composer-textarea"
             rows={2}
-            placeholder={
-              isApiAgent
-                ? '输入消息，Enter 发送，Shift + Enter 换行'
-                : '随心输入，输入 / 唤出本机技能，Enter 发送，Shift + Enter 换行'
-            }
+            disabled={bridgeTextareaDisabled}
+            placeholder={textareaPlaceholder}
             value={draft}
             onChange={(e) => {
               setDraft(e.target.value)
@@ -260,7 +246,7 @@ export function CocoCodexComposer(props: {
                 return
               }
               if (
-                !isApiAgent &&
+                !isPlainTextOnlyChannel &&
                 handleSlashMenuKeyDown({
                   event: e,
                   skills: matchedSlashSkills,
@@ -277,12 +263,17 @@ export function CocoCodexComposer(props: {
               }
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
-                handleSend()
+                if (
+                  !bridgeSendDisabled &&
+                  (!isGeminiDesktopBridge || draft.length <= GEMINI_DESKTOP_BRIDGE_MAX_CHARS)
+                ) {
+                  handleSend()
+                }
               }
             }}
           />
 
-          {!isApiAgent ? (
+          {!isPlainTextOnlyChannel ? (
             <input
               ref={fileInputRef}
               type="file"
@@ -300,15 +291,11 @@ export function CocoCodexComposer(props: {
 
           <div className="coco-v2-composer-footer">
             <div className="coco-v2-composer-left">
-              {gemini.isGeminiAgent ? (
-                <CocoGeminiChannelSwitcher
-                  channel={gemini.geminiChannel}
-                  consentAccepted={gemini.geminiDesktopBridgeConsent.accepted}
-                  onSelectChannel={gemini.setGeminiChannel}
-                  onRequestDesktopRiskModal={() => props.onOpenGeminiDesktopRiskModal?.()}
+              {isGeminiDesktopBridge ? (
+                <CocoGeminiDesktopFixedModelBadges
+                  onOpenHealthModal={props.onOpenGeminiDesktopHealthModal}
                 />
-              ) : null}
-              {!isApiAgent ? (
+              ) : !isApiAgent ? (
                 <>
                   <button
                     type="button"
@@ -323,11 +310,15 @@ export function CocoCodexComposer(props: {
                   <button
                     type="button"
                     className="coco-v2-select-trigger"
-                    onClick={handleTogglePermissionMode}
+                    onClick={modelOpts.handleTogglePermissionMode}
                     title="点击切换执行审批模式（确认后执行 / 自动执行）"
                   >
-                    {permissionMode === 'approve' ? <ShieldCheck size={13} /> : <Zap size={13} />}
-                    <span>{permissionMode === 'approve' ? '帮我批准' : '自动执行'}</span>
+                    {modelOpts.permissionMode === 'approve' ? (
+                      <ShieldCheck size={13} />
+                    ) : (
+                      <Zap size={13} />
+                    )}
+                    <span>{modelOpts.permissionMode === 'approve' ? '帮我批准' : '自动执行'}</span>
                   </button>
                 </>
               ) : null}
@@ -335,20 +326,24 @@ export function CocoCodexComposer(props: {
 
             <CocoComposerRightControls
               isWebAgent={false}
+              isGeminiDesktopBridge={isGeminiDesktopBridge}
+              desktopBridgeMaxChars={GEMINI_DESKTOP_BRIDGE_MAX_CHARS}
+              desktopBridgeSendDisabled={bridgeSendDisabled}
+              desktopBridgeSendLabel={bridgeSendTitle}
               openMenu={openMenu}
-              currentModelLabel={currentModelLabel}
-              supportsEffort={supportsEffort}
-              thinkingLabel={effectiveThinkingLabel}
-              effortSettable={effortSettable}
-              effortDisabledReason={effortDisabledReason}
-              fastModeSupported={fastModeSupported}
-              fastModeSettable={fastModeSettable}
-              fastModeDisabledReason={fastModeDisabledReason}
-              fastModeActive={fastModeEnabled}
-              onToggleFastMode={handleToggleFastMode}
+              currentModelLabel={modelOpts.currentModelLabel}
+              supportsEffort={modelOpts.supportsEffort}
+              thinkingLabel={modelOpts.effectiveThinkingLabel}
+              effortSettable={modelOpts.effortSettable}
+              effortDisabledReason={modelOpts.effortDisabledReason}
+              fastModeSupported={modelOpts.fastModeSupported}
+              fastModeSettable={modelOpts.fastModeSettable}
+              fastModeDisabledReason={modelOpts.fastModeDisabledReason}
+              fastModeActive={modelOpts.fastModeEnabled}
+              onToggleFastMode={modelOpts.handleToggleFastMode}
               draft={draft}
               embeddedBridge={embeddedBridge}
-              isApiStreaming={props.isApiStreaming}
+              isApiStreaming={props.isApiStreaming || Boolean(props.geminiDesktopStreaming)}
               onStopApiStream={props.onStopApiStream}
               onOpenPopover={(kind, target) => openPopoverAt(kind, target)}
               onSend={handleSend}
@@ -373,32 +368,32 @@ export function CocoCodexComposer(props: {
         allWorktrees={allWorktrees}
         allAgents={allAgents}
         currentAgent={currentAgent}
-        currentModelId={currentModelId}
-        modelOptions={discoveredModels}
-        loadingModels={loadingModels}
+        currentModelId={modelOpts.currentModelId}
+        modelOptions={modelOpts.discoveredModels}
+        loadingModels={modelOpts.loadingModels}
         isApiMode={isApiAgent}
-        isStructuredAgent={isStructuredAgent}
-        catalogUnavailable={catalogUnavailable}
-        onRefreshModels={refreshModels}
+        isStructuredAgent={modelOpts.isStructuredAgent}
+        catalogUnavailable={modelOpts.catalogUnavailable}
+        onRefreshModels={modelOpts.refreshModels}
         onOpenOrchestratorSettings={
           currentAgent.id === 'antigravity' ? () => setOrchestratorSettingsOpen(true) : undefined
         }
-        effortOptions={supportedEffortOptions}
-        effectiveEffort={effectiveEffort}
-        effortSettable={effortSettable}
-        effortDisabledReason={effortDisabledReason}
-        fastModeSupported={fastModeSupported}
-        fastModeSettable={fastModeSettable}
-        fastModeDisabledReason={fastModeDisabledReason}
-        fastModeEnabled={fastModeEnabled}
-        onToggleFastMode={handleToggleFastMode}
+        effortOptions={modelOpts.supportedEffortOptions}
+        effectiveEffort={modelOpts.effectiveEffort}
+        effortSettable={modelOpts.effortSettable}
+        effortDisabledReason={modelOpts.effortDisabledReason}
+        fastModeSupported={modelOpts.fastModeSupported}
+        fastModeSettable={modelOpts.fastModeSettable}
+        fastModeDisabledReason={modelOpts.fastModeDisabledReason}
+        fastModeEnabled={modelOpts.fastModeEnabled}
+        onToggleFastMode={modelOpts.handleToggleFastMode}
         onClose={() => setOpenMenu(null)}
         onSelectWorktree={setActiveWorktree}
         onOpenAddRepo={() => openModal('add-repo')}
         onOpenCreateWorktree={() => openModal('create-worktree')}
         onSelectAgent={setActiveAgentId}
-        onSelectModel={handleSelectModel}
-        onSelectThinking={handleSelectThinking}
+        onSelectModel={modelOpts.handleSelectModel}
+        onSelectThinking={modelOpts.handleSelectThinking}
         onOpenTerminal={onOpenTerminal}
         onOpenDiff={onOpenDiff}
         onOpenPreview={onOpenPreview}

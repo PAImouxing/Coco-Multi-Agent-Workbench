@@ -2,10 +2,16 @@ import { useCallback, useEffect, useMemo } from 'react'
 import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
 import { useAppStore } from '@/store/index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { parseApiTokenIdFromAgentId, useCocoApiTokensStore } from './coco-api-tokens-client'
+import {
+  buildApiAgentId,
+  parseApiTokenIdFromAgentId,
+  useCocoApiTokensStore
+} from './coco-api-tokens-client'
 import type { CustomApiTokenSummary } from '../../../../shared/api-tokens/custom-api-tokens'
 import {
   buildCocoComposerDraftKey,
+  findActiveGeminiApiToken,
+  isGeminiDesktopAgentId,
   resolveGeminiComposerAccountRef,
   resolveGeminiSessionApiToken
 } from './coco-gemini-channels'
@@ -159,6 +165,7 @@ export function useCocoComposerGeminiState(params: {
   const setGeminiChannel = useCocoCodexShellStore((s) => s.setGeminiChannel)
   const openAddAgentModal = useCocoCodexShellStore((s) => s.openAddAgentModal)
   const addBuiltinAgents = useCocoCodexShellStore((s) => s.addBuiltinAgents)
+  const addApiTokenAgent = useCocoCodexShellStore((s) => s.addApiTokenAgent)
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const sessionMessageCount = useCocoCodexShellStore((s) =>
     activeSession ? (s.messagesBySession[activeSession.id]?.length ?? 0) : 0
@@ -166,6 +173,8 @@ export function useCocoComposerGeminiState(params: {
   const apiTokens = useCocoApiTokensStore((s) => s.tokens)
 
   const isGeminiAgent = currentAgent.id === 'gemini'
+  const isGeminiDesktopAgent =
+    isGeminiDesktopAgentId(currentAgent.id) || currentAgent.kind === 'desktop'
   const activeGeminiApiToken = useMemo(
     () =>
       isGeminiAgent
@@ -200,14 +209,18 @@ export function useCocoComposerGeminiState(params: {
     isGeminiAgent && geminiChannel === 'api' ? geminiErrorText || null : null
 
   const handleSwitchGeminiToApi = useCallback(() => {
-    if (geminiChannel !== 'api') {
-      setGeminiChannel('api')
+    const officialToken = activeGeminiApiToken ?? findActiveGeminiApiToken(apiTokens)
+    if (officialToken) {
+      const apiAgentId = buildApiAgentId(officialToken.id)
+      addApiTokenAgent(officialToken.id, {
+        activate: true,
+        defaultModel: officialToken.defaultModel
+      })
+      setActiveAgentId(apiAgentId)
       return
     }
-    if (!activeGeminiApiToken) {
-      openAddAgentModal('api')
-    }
-  }, [activeGeminiApiToken, geminiChannel, openAddAgentModal, setGeminiChannel])
+    openAddAgentModal('api')
+  }, [activeGeminiApiToken, addApiTokenAgent, apiTokens, openAddAgentModal, setActiveAgentId])
 
   const handleSwitchGeminiToAntigravity = useCallback(() => {
     addBuiltinAgents(['antigravity'], { activateFirst: true })
@@ -219,6 +232,7 @@ export function useCocoComposerGeminiState(params: {
     geminiDesktopBridgeConsent,
     setGeminiChannel,
     isGeminiAgent,
+    isGeminiDesktopAgent,
     activeGeminiApiToken,
     geminiAccountRef,
     draftKey,

@@ -31,6 +31,7 @@ import {
   resolveSendApiToken,
   triggerCrossReviewBaseline
 } from './use-coco-composer-gemini'
+import { executeGeminiDesktopBridgeSend } from './coco-composer-gemini-dispatch'
 import { reportStructuredAgentSendClicked } from '@/lib/agent-session/structured-agent-timing-client'
 
 export {
@@ -79,8 +80,16 @@ export function useCocoChatSend(
     if (!clean || currentAgent.kind === 'web') {
       return
     }
-    const geminiGuard = checkGeminiPreSendGuard({ agentId: currentAgent.id, sessionId })
+    const geminiGuard = checkGeminiPreSendGuard({
+      agentId: currentAgent.id,
+      agentKind: currentAgent.kind,
+      sessionId
+    })
     if (geminiGuard.blocked) {
+      return
+    }
+    if (geminiGuard.isGeminiDesktopBridge) {
+      await executeGeminiDesktopBridgeSend({ sessionId, text: clean, begin, finish })
       return
     }
     const { geminiApiToken, isGeminiApi } = geminiGuard

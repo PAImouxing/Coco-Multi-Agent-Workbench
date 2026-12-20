@@ -33,6 +33,7 @@ export async function runRelayCli(actions) {
     buildCodexReviewPrompt,
     completeCurrentStage,
     executeHandoff,
+    inspectHandedOffSubagents,
     markFinalGatePassed,
     recordCodexReviewResult,
     startRelaySession
@@ -163,6 +164,9 @@ export async function runRelayCli(actions) {
           codexReview: state.codexReview,
           planPath: state.planPath,
           handoffPath: state.handoffPath,
+          ownerConversationId: state.ownerConversationId,
+          activeDesktopTasks: state.activeDesktopTasks,
+          handedOffSubagents: state.handedOffSubagents,
           relayCount: state.relayCount,
           consecutiveNoProgress: state.consecutiveNoProgress,
           thresholds: state.thresholds,
@@ -179,6 +183,14 @@ export async function runRelayCli(actions) {
         2
       )
     )
+    return
+  }
+
+  if (cmd === 'subagents') {
+    const result = await inspectHandedOffSubagents({
+      id: typeof args.id === 'string' ? args.id : undefined
+    })
+    console.log(JSON.stringify(result, null, 2))
     return
   }
 
@@ -202,7 +214,7 @@ export async function runRelayCli(actions) {
   }
 
   console.error(
-    '支持子命令：start | stage-done | gate-pass | review-prompt | record-review | merge | handoff | status | stop'
+    '支持子命令：start | stage-done | gate-pass | review-prompt | record-review | merge | handoff | subagents | status | stop'
   )
   process.exit(1)
 }

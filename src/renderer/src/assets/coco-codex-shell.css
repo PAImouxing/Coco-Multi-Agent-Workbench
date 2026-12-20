@@ -8196,9 +8196,320 @@
 
 .coco-gemini-risk-actions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
   margin-top: 14px;
+}
+
+.coco-gemini-risk-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.coco-gemini-risk-footnote {
+  font-size: 11.5px;
+  color: #71717a;
+}
+
+.coco-gemini-ver-pill {
+  font-size: 11px;
+  font-weight: 500;
+  color: #52525b;
+  background: #f4f4f5;
+  border: 1px solid #e4e4e7;
+  border-radius: 999px;
+  padding: 1px 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.coco-gemini-boundary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.coco-gemini-boundary-card {
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid #e4e4e7;
+  background: #fafafa;
+}
+
+.coco-gemini-boundary-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #18181b;
+  margin-bottom: 3px;
+}
+
+.coco-gemini-boundary-desc {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #52525b;
+}
+
+.coco-gemini-health-card {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+}
+
+.coco-gemini-health-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.coco-gemini-health-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #18181b;
+}
+
+.coco-gemini-health-pill {
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.coco-gemini-health-pill-ok {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.coco-gemini-health-pill-warn {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.coco-gemini-health-pill-fail {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.coco-gemini-health-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.coco-gemini-health-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid #e4e4e7;
+  background: #fafafa;
+}
+
+.coco-gemini-health-item-warn {
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+
+.coco-gemini-health-item-fail {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.coco-gemini-health-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-top: 5px;
+  flex-shrink: 0;
+  background: #10b981;
+}
+
+.coco-gemini-health-item-warn .coco-gemini-health-dot {
+  background: #f59e0b;
+}
+
+.coco-gemini-health-item-fail .coco-gemini-health-dot {
+  background: #ef4444;
+}
+
+.coco-gemini-health-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.coco-gemini-health-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.coco-gemini-health-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #18181b;
+}
+
+.coco-gemini-health-status {
+  font-size: 11px;
+  color: #52525b;
+  flex-shrink: 0;
+}
+
+.coco-gemini-health-sub {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #52525b;
+  margin-top: 2px;
+  word-break: break-word;
+}
+
+.coco-gemini-health-hint {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #b91c1c;
+  margin-top: 3px;
+}
+
+.coco-gemini-health-empty {
+  font-size: 12px;
+  color: #71717a;
+  padding: 6px 2px;
+}
+
+.coco-gemini-bridge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  width: 100%;
+}
+
+.coco-gemini-bridge-left {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.coco-gemini-bridge-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.coco-gemini-bridge-dot-ok {
+  background: #10b981;
+}
+
+.coco-gemini-bridge-dot-sending {
+  background: #2563eb;
+}
+
+.coco-gemini-bridge-dot-warn {
+  background: #f59e0b;
+}
+
+.coco-gemini-bridge-dot-fail {
+  background: #ef4444;
+}
+
+.coco-gemini-bridge-title {
+  font-weight: 600;
+  color: #18181b;
+}
+
+.coco-gemini-bridge-sub {
+  font-size: 11.5px;
+  color: #52525b;
+}
+
+.coco-gemini-bridge-bar-ready {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+}
+
+.coco-gemini-bridge-bar-sending {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.coco-gemini-bridge-bar-cooldown {
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+
+.coco-gemini-bridge-bar-blocked {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.coco-gemini-blocked-checks {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.coco-gemini-quota-chip {
+  font-size: 11px;
+  color: #3f3f46;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #e4e4e7;
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.coco-gemini-pill-danger {
+  color: #b91c1c;
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.coco-gemini-fixed-model-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #3f3f46;
+  background: #f4f4f5;
+  border: 1px solid #e4e4e7;
+  border-radius: 999px;
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+
+.coco-gemini-plain-hint {
+  font-size: 11px;
+  color: #71717a;
+  white-space: nowrap;
+}
+
+.coco-gemini-char-count {
+  font-size: 11px;
+  color: #71717a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.coco-gemini-char-count-over {
+  color: #b91c1c;
+  font-weight: 600;
 }
 
 @import './coco-orca-skin.css';

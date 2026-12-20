@@ -2,6 +2,7 @@ import {
   buildGuardedExtraAgentArgs,
   DEFAULT_COCO_AUTOMATION_MAX_FAILURES,
   DEFAULT_COCO_AUTOMATION_MAX_TURNS,
+  isForbiddenAutomationAgent,
   normalizeCocoAutomationMaxFailures,
   normalizeCocoAutomationMaxTurns
 } from '../../../../shared/automations/coco-automation-guard'
@@ -203,6 +204,11 @@ export function buildCocoAutomationCreateInput(
   const name = draft.name.trim()
   const prompt = draft.prompt.trim()
   const repoId = draft.repoId.trim()
+  if (isForbiddenAutomationAgent(draft.agentId)) {
+    throw new Error(
+      '防封合规拦截：定时任务永久禁止选择「Gemini 桌面端桥接」，请使用官方 API Key 通道。'
+    )
+  }
   if (!name) {
     throw new Error('请填写定时任务名称。')
   }

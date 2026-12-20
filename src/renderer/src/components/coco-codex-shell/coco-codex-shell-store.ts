@@ -1,5 +1,9 @@
 import { create } from 'zustand'
-import { getVisibleCocoAgents } from './coco-agent-catalog'
+import {
+  GEMINI_DESKTOP_BUILTIN_AGENT,
+  getVisibleCocoAgents,
+  isGeminiDesktopAgentId
+} from './coco-agent-catalog'
 import {
   buildTokenEndpointFingerprint,
   parseApiTokenIdFromAgentId,
@@ -15,6 +19,7 @@ import {
 } from './coco-codex-shell-types'
 import { loadInitialShellSlice } from './coco-codex-shell-persistence'
 import { createCocoShellAgentActions } from './coco-codex-shell-agent-actions'
+import { createCocoShellMessageActions } from './coco-codex-shell-message-actions'
 import { createCocoShellSessionActions } from './coco-codex-shell-session-actions'
 import { resolveGeminiRecordMessageMeta } from './coco-gemini-channels'
 
@@ -76,14 +81,13 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
 
   addAttachedFile: (file) => {
     const cleanPath = file.path.trim()
-    if (!cleanPath) {
-      return
+    if (cleanPath) {
+      set((s) => ({
+        attachedFiles: s.attachedFiles.some((item) => item.path === cleanPath)
+          ? s.attachedFiles
+          : [...s.attachedFiles, { ...file, path: cleanPath }]
+      }))
     }
-    set((s) => ({
-      attachedFiles: s.attachedFiles.some((item) => item.path === cleanPath)
-        ? s.attachedFiles
-        : [...s.attachedFiles, { ...file, path: cleanPath }]
-    }))
   },
   setShellEnabled: (_enabled) => persist(() => set({ shellEnabled: true }), get),
   toggleSidebarCollapsed: () =>
@@ -118,18 +122,12 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
       () =>
         set((s) => {
           const target = s.recentSessions.find((item) => item.id === sessionId)
-          const shouldSyncAgent = options?.syncAgentDefault !== false
           return {
             recentSessions: s.recentSessions.map((item) =>
               item.id === sessionId ? { ...item, modelId } : item
             ),
-            ...(target && shouldSyncAgent
-              ? {
-                  selectedModelByAgent: {
-                    ...s.selectedModelByAgent,
-                    [target.agentId]: modelId
-                  }
-                }
+            ...(target && options?.syncAgentDefault !== false
+              ? { selectedModelByAgent: { ...s.selectedModelByAgent, [target.agentId]: modelId } }
               : {})
           }
         }),
@@ -139,13 +137,8 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     persist(
       () =>
         set((s) => {
-          const next = { ...s.fastModeByAgent }
-          if (enabled) {
-            next[agentId] = true
-          } else {
-            delete next[agentId]
-          }
-          return { fastModeByAgent: next }
+          const { [agentId]: _removed, ...rest } = s.fastModeByAgent
+          return { fastModeByAgent: enabled ? { ...rest, [agentId]: true } : rest }
         }),
       get
     ),
@@ -175,43 +168,56 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
       apiTokens: useCocoApiTokensStore.getState().tokens,
       customAgents: state.customAgents
     })
-    const agent = visibleAgents.find((a) => a.id === state.activeAgentId)
-    let session = state.recentSessions.find((item) => item.id === state.activeSessionId) ?? null
+    const targetAgentId = context?.agentId ?? state.activeAgentId
+    const targetGeminiChannel = context?.geminiChannel ?? state.geminiChannel
+    const agent =
+      visibleAgents.find((a) => a.id === targetAgentId) ??
+      (isGeminiDesktopAgentId(targetAgentId) ? GEMINI_DESKTOP_BUILTIN_AGENT : undefined)
+    const lookupSessionId = context?.strictSessionTarget ? context.sessionId : state.activeSessionId
+    let session = state.recentSessions.find((item) => item.id === lookupSessionId) ?? null
+    if (context?.strictSessionTarget && context.expectExistingSession && !session) {
+      return null
+    }
     if (!agent || agent.kind === 'web') {
       return null
     }
     const isEffectiveApi =
-      agent.kind === 'api' || (agent.id === 'gemini' && state.geminiChannel === 'api')
+      agent.kind === 'api' || (agent.id === 'gemini' && targetGeminiChannel === 'api')
+    const isGeminiDesktopBridge =
+      isGeminiDesktopAgentId(agent.id) ||
+      agent.kind === 'desktop' ||
+      (agent.id === 'gemini' && targetGeminiChannel === 'desktop-bridge')
     if (
       session &&
       (session.agentId !== agent.id ||
-        (!isEffectiveApi && session.worktreeId !== context?.worktreeId))
+        (!isEffectiveApi && !isGeminiDesktopBridge && session.worktreeId !== context?.worktreeId))
     ) {
+      if (context?.strictSessionTarget) {
+        return null
+      }
       session = null
     }
     const existingHistoryCount = session ? (state.messagesBySession[session.id]?.length ?? 0) : 0
     const allTokens = useCocoApiTokensStore.getState().tokens
     const geminiPolicy = resolveGeminiRecordMessageMeta({
       agentId: agent.id,
-      geminiChannel: state.geminiChannel,
+      geminiChannel: targetGeminiChannel,
       activeSession: session,
       existingHistoryCount,
-      apiTokens: allTokens
+      apiTokens: allTokens,
+      desktopBridgeConsentAccepted: state.geminiDesktopBridgeConsent.accepted
     })
     if (geminiPolicy.blocked) {
       return null
     }
-    const currentApiFingerprint = isEffectiveApi
-      ? (() => {
-          const matched = geminiPolicy.isGeminiApi
-            ? geminiPolicy.geminiApiToken
-            : (() => {
-                const tokenId = agent.apiTokenId ?? parseApiTokenIdFromAgentId(agent.id)
-                return tokenId ? (allTokens.find((item) => item.id === tokenId) ?? null) : null
-              })()
-          return matched ? buildTokenEndpointFingerprint(matched) : undefined
-        })()
-      : undefined
+    const tokenId = agent.apiTokenId ?? parseApiTokenIdFromAgentId(agent.id)
+    const matchedToken = geminiPolicy.isGeminiApi
+      ? geminiPolicy.geminiApiToken
+      : tokenId
+        ? (allTokens.find((item) => item.id === tokenId) ?? null)
+        : null
+    const currentApiFingerprint =
+      isEffectiveApi && matchedToken ? buildTokenEndpointFingerprint(matchedToken) : undefined
     if (
       isEffectiveApi &&
       session &&
@@ -222,17 +228,22 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     ) {
       return null
     }
-    const model =
-      session?.modelId ||
-      state.selectedModelByAgent[agent.id] ||
-      agent.defaultModel ||
-      DEFAULT_MODEL_SENTINEL
+    const model = isGeminiDesktopBridge
+      ? '跟随桌面端当前模型'
+      : session?.modelId ||
+        state.selectedModelByAgent[agent.id] ||
+        agent.defaultModel ||
+        DEFAULT_MODEL_SENTINEL
     if (!session) {
       session = get().createSession({
+        id: context?.sessionId,
         title: Array.from(clean).slice(0, 18).join(''),
         worktreeId: context?.worktreeId,
         branch: context?.branch,
-        modelId: model
+        modelId: model,
+        agentId: agent.id,
+        geminiChannel: targetGeminiChannel,
+        activate: context?.activateOnCreate
       })
     }
     const sessionId = session.id
@@ -276,34 +287,7 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
     return get().recentSessions.find((item) => item.id === sessionId) ?? session
   },
 
-  appendAssistantMessage: (sessionId, msg) => {
-    // 防止已删除会话在迟到回调中把孤立消息写回 localStorage
-    if (!get().recentSessions.some((item) => item.id === sessionId)) {
-      return
-    }
-    const now = msg.createdAt ?? Date.now()
-    const assistantMsg: CocoChatMessage = {
-      id: msg.id ?? `msg-a-${now}`,
-      role: 'assistant',
-      content: msg.content,
-      ...(msg.reasoning ? { reasoning: msg.reasoning } : {}),
-      ...(msg.error ? { error: msg.error } : {}),
-      agentId: msg.agentId,
-      model: msg.model,
-      createdAt: now
-    }
-    set((s) => ({
-      recentSessions: s.recentSessions.map((i) =>
-        i.id === sessionId ? { ...i, updatedAt: now } : i
-      ),
-      messagesBySession: {
-        ...s.messagesBySession,
-        [sessionId]: [...(s.messagesBySession[sessionId] ?? []), assistantMsg]
-      }
-    }))
-    persistSnapshot(get())
-  },
-
+  ...createCocoShellMessageActions(set, get),
   ...createCocoShellAgentActions(set, get),
   ...createCocoShellSessionActions(set, get)
 }))

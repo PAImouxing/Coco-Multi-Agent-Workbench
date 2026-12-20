@@ -50,11 +50,12 @@ export function NativeChatTurnActivityLine({
   const resolved = describeNativeChatActiveTurnLabel(line)
   const label = resolved.source === 'activity' ? resolved.text : statusLabel(resolved.key, t)
   const { reasoning } = line
-  // The finished row reads this key too, so a block opened here lands open once it ends.
+  // Why: expand active reasoning live by default while letting a user's manual collapse persist
+  // in the disclosure store without altering the finished NativeChatReasoningRow default state.
   const disclosureKey = reasoning
     ? nativeChatReasoningDisclosureKey(reasoning.message.id)
     : undefined
-  const disclosure = useNativeChatDisclosure(disclosureKey, false)
+  const disclosure = useNativeChatDisclosure(disclosureKey, true)
   const open = reasoning !== null && disclosure.open
   const labelId = useId()
   // The body unmounts when collapsed; this line outlives it, so its reveal resumes on reopening.

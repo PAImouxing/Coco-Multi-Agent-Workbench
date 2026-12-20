@@ -4,6 +4,7 @@ import {
   API_ENDPOINT_FINGERPRINT_PREFIX,
   type CustomApiTokenSummary
 } from '../../../../shared/api-tokens/custom-api-tokens'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { useAppStore } from '@/store/index'
 import {
   getVisibleCocoAgents,
@@ -33,10 +34,11 @@ export async function restoreBuiltinAgentsToSidebar(
     return { ok: false, visibleIds: [] }
   }
   const appState = useAppStore.getState()
+  const tuiCleanIds = cleanIds.filter(isTuiAgent)
   const currentDisabled = appState.settings?.disabledTuiAgents ?? []
-  const needsEnable = currentDisabled.some((id) => cleanIds.includes(id))
+  const needsEnable = currentDisabled.some((id) => tuiCleanIds.includes(id))
   if (needsEnable) {
-    const nextDisabled = currentDisabled.filter((id) => !cleanIds.includes(id))
+    const nextDisabled = currentDisabled.filter((id) => !tuiCleanIds.includes(id))
     try {
       await appState.updateSettings({ disabledTuiAgents: nextDisabled })
     } catch {
@@ -44,7 +46,7 @@ export async function restoreBuiltinAgentsToSidebar(
       return { ok: false, visibleIds: [] }
     }
     const afterDisabled = useAppStore.getState().settings?.disabledTuiAgents ?? []
-    if (cleanIds.some((id) => afterDisabled.includes(id))) {
+    if (tuiCleanIds.some((id) => afterDisabled.includes(id))) {
       toast.error('代理仍处于禁用状态，未能加入侧边栏')
       return { ok: false, visibleIds: [] }
     }

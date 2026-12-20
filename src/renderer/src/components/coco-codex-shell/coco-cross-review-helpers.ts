@@ -8,6 +8,7 @@ import type {
 import {
   buildCrossModelRepairDraft,
   countUrgentFindings,
+  isDesktopBridgeReviewIdentifier,
   shouldAutoRepairFromReview
 } from '../../../../shared/pipelines/cross-model-review-rules'
 import type {
@@ -35,14 +36,7 @@ export function buildReviewChipSummary(params: {
   elapsedSec: number
   autoRepairTriggeredId: string | null
 }): CocoReviewChipSummary {
-  const {
-    guardMode,
-    catalogLoaded,
-    distinctEngineCount,
-    activeRecord,
-    elapsedSec,
-    autoRepairTriggeredId
-  } = params
+  const { guardMode, catalogLoaded, distinctEngineCount, activeRecord, elapsedSec } = params
   const prefix =
     guardMode === 'auto-repair' ? '托管' : guardMode === 'smart-guard' ? '护航' : '评审'
   if (catalogLoaded && distinctEngineCount < 2 && guardMode !== 'manual') {
@@ -55,7 +49,7 @@ export function buildReviewChipSummary(params: {
     if (activeRecord.verdict === 'pass') {
       return { label: `${prefix} · 已复核所选范围`, tone: 'pass' }
     }
-    if (autoRepairTriggeredId && autoRepairTriggeredId === activeRecord.reviewId) {
+    if (params.autoRepairTriggeredId && params.autoRepairTriggeredId === activeRecord.reviewId) {
       return { label: `${prefix} · 已提交 1/1 · 待验证`, tone: 'auto-repaired' }
     }
     const urgent = countUrgentFindings(activeRecord)
@@ -65,6 +59,28 @@ export function buildReviewChipSummary(params: {
     }
   }
   return { label: prefix, tone: 'idle' }
+}
+
+/** 判断当前会话/代理是否归属 Gemini 桌面端桥接，全链路禁止跨模型评审与自动修补。 */
+export function isGeminiDesktopBridgeReviewBlocked(params: {
+  authorAgentId?: string | null
+  sessionId?: string | null
+  reviewerModelId?: string | null
+}): boolean {
+  if (
+    isDesktopBridgeReviewIdentifier(params.authorAgentId) ||
+    isDesktopBridgeReviewIdentifier(params.reviewerModelId)
+  ) {
+    return true
+  }
+  const shell = useCocoCodexShellStore.getState()
+  const session = params.sessionId
+    ? shell.recentSessions.find((i) => i.id === params.sessionId)
+    : null
+  return (
+    (session?.agentId === 'gemini' && session.geminiChannel === 'desktop-bridge') ||
+    (params.authorAgentId === 'gemini' && shell.geminiChannel === 'desktop-bridge')
+  )
 }
 
 /** 处理自动评审完成后的智能护航备草稿或全自动 1 轮熔断打回。 */
@@ -77,15 +93,16 @@ export function dispatchAutoReviewFollowUp(params: {
   onAutoRepairTriggered: (reviewId: string) => void
   isCurrent: () => boolean
 }): void {
-  const {
-    guardMode,
-    record,
-    bridge,
-    autoRepairRoundsUsedRef,
-    nextTurnIsAutoRepairRef,
-    onAutoRepairTriggered,
-    isCurrent
-  } = params
+  const { guardMode, record, bridge, autoRepairRoundsUsedRef, nextTurnIsAutoRepairRef } = params
+  if (
+    isGeminiDesktopBridgeReviewBlocked({
+      authorAgentId: record.authorAgentId,
+      sessionId: record.sessionKey,
+      reviewerModelId: record.reviewerModelId
+    })
+  ) {
+    return
+  }
   const urgentCount = countUrgentFindings(record)
   if (
     shouldAutoRepairFromReview({
@@ -108,7 +125,7 @@ export function dispatchAutoReviewFollowUp(params: {
       } catch {
         accepted = false
       }
-      if (!isCurrent()) {
+      if (!params.isCurrent()) {
         return
       }
       if (!accepted) {
@@ -116,7 +133,7 @@ export function dispatchAutoReviewFollowUp(params: {
         toast.warning('修补提交失败，建议保留在评审报告中，可手动追加')
         return
       }
-      onAutoRepairTriggered(record.reviewId)
+      params.onAutoRepairTriggered(record.reviewId)
       toast.info('修补请求已提交，尚未验证')
     })()
     return
@@ -201,16 +218,9 @@ export function usePipelineReviewerCatalog(customAgents: readonly CocoAgentEntry
   const [loaded, setLoaded] = useState(false)
   const hints = useMemo(
     () =>
-      customAgents.flatMap((item) =>
-        item.kind === 'cli' || item.kind === 'web'
-          ? [
-              {
-                id: item.id,
-                name: item.name,
-                kind: item.kind,
-                commandOrUrl: item.commandOrUrl
-              }
-            ]
+      customAgents.flatMap((i) =>
+        i.kind === 'cli' || i.kind === 'web'
+          ? [{ id: i.id, name: i.name, kind: i.kind, commandOrUrl: i.commandOrUrl }]
           : []
       ),
     [customAgents]
@@ -262,6 +272,12 @@ export function buildCrossModelReviewRequest(params: {
   triggeredAutomatically?: boolean
   customAgents: CrossModelReviewRequest['customAgents']
 }): CrossModelReviewRequest {
+  if (
+    isDesktopBridgeReviewIdentifier(params.reviewerModelId) ||
+    isDesktopBridgeReviewIdentifier(params.authorAgentId)
+  ) {
+    throw new Error('全链路拦截：跨模型评审与自动修补禁止使用 Gemini 桌面端桥接通道。')
+  }
   return {
     sessionKey: params.sessionKey,
     workDir: params.workDir,

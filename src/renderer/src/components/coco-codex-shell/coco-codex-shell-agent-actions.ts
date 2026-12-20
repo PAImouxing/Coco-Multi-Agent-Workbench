@@ -1,4 +1,5 @@
 import type { StoreApi } from 'zustand'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
   normalizeBuiltinAgentId,
@@ -196,7 +197,11 @@ export function createCocoShellAgentActions(
       const extras: string[] = []
       for (const rawId of detectedIds) {
         const id = normalizeBuiltinAgentId(rawId)
-        if (id && !existingSet.has(id) && isTuiAgentEnabled(id, disabledTuiAgents)) {
+        if (
+          id &&
+          !existingSet.has(id) &&
+          (!isTuiAgent(id) || isTuiAgentEnabled(id, disabledTuiAgents))
+        ) {
           existingSet.add(id)
           extras.push(id)
         }

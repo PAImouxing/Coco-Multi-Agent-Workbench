@@ -1,34 +1,36 @@
 # Coco 热交接卡（开局唯一必读）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-17` | 基线：`v1.4` | 状态：`#136-v1.2.30-released`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-20` | 版本：`v1.2.30`（基线 `v1.4` / `2f79207adce5`） | 状态：`#147-wave2b-r3-packaged-ready`
 
 ## 1. 当前状态快照
 
-- **最新正式版与工作区**：`main` 已合入并推送 `v1.2.30`（Wave 2A 主题提交 `8f88802dde2` + 发版提交 `fe136065a19`，已打并推送远端标签 `v1.2.30`），工作区干净。
-- **本棒（#136）已完成核验与发版**：
-  1. **残余两项 P1 最小闭环与全量门禁全绿**：完成 `structured-agent-prewarm-credentials.ts` 中 `gh/hosts.yml` `oauth_token` 严格非空值校验（含反例单测）与 `use-native-chat-paced-text.ts` / `NativeChatPacedMarkdown.tsx` / `NativeChatAssistantMessageRow.tsx` 的 `reportFirstPaint` 仅助手正文隔离（含反例单测），`corepack pnpm check:coco` 13/13（78 文件，`230.1s`）全部 PASS。
-  2. **构建零泄漏与干净净装实拍验真**：导 `vcvars64.bat` 执行 `build:win` 生成 `coco-windows-setup.exe`（160,367,619 B），`app.asar`（7,641 文件）0 泄漏且 `latest.yml` 版本与体积一致；清 `%APPDATA%\coco` 静默装机后以 `ORCA_BACKGROUND_LAUNCH=1` 只读实拍拼图读图验收，首启检测、主页空态、`Coco v1.2.30`、中文额度兜底与添加代理光学统一图标全部正常，`0 pageErrors`、`0 consoleErrors`、零 Orca 穿帮。
-  3. **正式发版与线上验真**：已发布 `PAImouxing/Coco-Releases` 正式 `v1.2.30` Release（`coco-windows-setup.exe` / `.blockmap` / `latest.yml`）并通过 `corepack pnpm check:coco:release` 线上验真。
-- **下一阶段入口**：按规划启动 **Wave 2B 独立专题**（干净 Windows 零 Python 依赖的原生 UIA Gemini 桌面端「低频人工聊天」后台桥接，严格遵循 `AGENTS.md` 限定条款：强风险知情确认、虚拟桌面防抢焦、剪贴板保护恢复、单飞限流、验证码/最小化/改版即时熔断，严禁接入定时任务、批处理或并发调用；走标准大改三方闭环：先双路出方案 → 原型拍板 → 自动接力分段实现）。
+- **Wave 2B R3 全流程已完成、全量门禁 13/13 全绿、Windows 安装包重打包核验通过、自动接力已关闭（等待用户拍板提交与发版）**：
+  - **R2 残余 4 项真缺陷已全部清零并补齐测谎仪回归单测**：
+    - ✅ **#1（P0）**：`executeBridgeStopGeneration` 在 `preparing` 或缺完整归属凭据时仅取消本地等待、零调用原生停止；原生 `HandleStopGeneration` 缺 `expected_process_instance_id` / `baseline_fingerprint` / `expected_prompt` 时零触碰窗口直接返回 `missing_stop_credentials`。
+    - ✅ **#3（P1）**：`IsNonChatSafetyControl` 改写为先走完完整祖先链排除 `article` 与 `ChatBodyClassHints`，禁止 `depth=0` 文本节点凭 `reCAPTCHA` 放行，仅认非聊天祖先层的真实告警/iframe 容器。
+    - ✅ **#4（P1 高危）**：`FindAllAnchorEndsDescending` 修正 .NET `LastIndexOf` 反向起搜位（首轮 `body.Length - 1`，命中 `idx > 0` 后下轮 `idx + anchor.Length - 2`），真 exe 反射实测 102 字符基线 + 短问句/回复与重叠锚点均精准命中不误判切会话。
+    - ✅ **#9（P1）**：Claude 预热链路 `prewarmClaudeStandby` → `resolveHostStructuredAgentLaunchEnvironment` → `resolveHostAgentBaseEnvironment` 透传 `{ cachedOnly: true }`，冷缓存回退 `process.env` 且零 `spawnProcess`。
+    - ✅ 同步拆分 `src/main/gemini/coco-gemini-bridge-quota.ts` 消除 `oxlint` `max-lines` 告警；重编 `coco-gemini-bridge.exe`（SHA-256 `50e83575b68fdf2af84fa0e8ee4e217e4835147cb9e23b4baece6034c92d2718`）。
+  - **门禁与打包产物核验（全部实证通过）**：
+    - `corepack pnpm check:coco` **13/13 全绿**（`files=127`, `oxfmt`/`oxlint`/`design-system`/`typecheck` 0 错/`vitest` 23 组/6 项质量门禁/`compliance`/`memory --strict`）；钩子单测 14/14 通过。
+    - 导 `vcvars64.bat` 完成 `corepack pnpm run build:win`：`dist/coco-windows-setup.exe`（`160,435,065` B，与 `dist/latest.yml` 吻合）、打包版 `resources/bin/coco-gemini-bridge.exe` SHA-256 一致且离线 `ping`/`missing_stop_credentials` 实测通过、`app.asar` 7,643 条目零泄漏。
+  - **未做动作（待用户拍板）**：未装机覆盖本机已装 Coco、未执行 `git commit` / `git push` / 升版发版（`v1.2.30` 尚未打 tag 推送）。
 
-## 2. 本项目核心红线（详见 `AGENTS.md`）
+## 2. 核心红线索引（唯一真源：`AGENTS.md`，此处不复读防打架）
 
 <!-- PROFILE_HANDOFF_START -->
 
-- **测试禁令(最高红线)**:**严禁用 Coco 客户端向真实 AI 代理发对话或派真实子代理测试**(限 Vitest/Mock/静态门禁/不发消息只读 UI 实拍);**禁为凑绿灯擅改/放宽/跳过/删除已有测试**;研发用 `research(flash)` 瘦调研,写码大改按三方闭环派桌面 2。
-- **大小改分界与三方闭环**:小改(<=2 非高危文件且 <=80 行)主窗直出跑基础检查且**默认不开接力**;大改(>=3 文件/>80 行/新功能/改交互/涉代理/密钥/迁移/打包/状态架构)走**双路出方案(第一人称纯净传话) → 合并按需复审 → 拍板后默认自动开分段隔离接力(免用户每次提醒) → 桌面 2 任务模式(锁 Neon)分段写码 + 主窗逐段单测验收 → 全量门禁与实拍 → Codex(`gpt-6.3-astra`/`medium`,高危按需 `high`)终审(无阻塞 bug 即放行,全程最多 2 轮硬熔断) → 零冲突自动合回主线待用户拍板提交发版**。
-- **窗口防爆、缓存与隔离**:单窗锁死同模型与思考档位(接力启动即锁档兜底防掉档);全窗口默认 170k 预警/200k 软兜底/250k 硬拦截 + 阶段交界 120k 提前换窗 + 未完工禁提前停手;禁碰 Orca;**一切改动强制站「干净 Windows」视角**;装机前必清 `%APPDATA%\coco`;禁 `--no-verify`。
+- **最高红线**：严禁用 Coco 客户端向真实 AI 代理发对话或派真实子代理测试；禁为凑绿灯放宽/跳过/删除已有测试；禁碰正式版 Orca；一切改动站「干净 Windows」视角；严禁自动 `git commit/push`/打 tag。其余三方闭环、子代理 Helium 分档与 `120k/160k/200k/220k` 自动接力细则均以 `AGENTS.md` 为唯一真源。
 
 <!-- PROFILE_HANDOFF_END -->
 
 ## 3. 速查命令与指针
 
-- **门禁与计量**：大改收口 `corepack pnpm check:coco`（发版后 `check:coco:release`）；小改与迭代 `gate:coco`/对应单测（`--config config/vitest.config.ts --maxWorkers=1`）；记忆严检 `node .project-memory/compact-memory.mjs --check --strict`；Codex 消耗账 `node .agents/hooks/codex-ledger.mjs summary 7`；自动接力 `node .agents/hooks/coco-relay.mjs start|stage-done|gate-pass|review-prompt|record-review|merge|handoff|status|stop`
-- **研发派活**：大改先 `geminidock-win:check` + `gembridge status` 核 `/health: 200` → 派桌面 2（写码 `ui_mode: "task"`、调研 `ui_mode: "chat"`，均锁死 `Neon`，传 `allowed_files` + `coco-*` 技能）→ 主窗初审（`diff` + 单测/实拍）→ Codex 终审（仅 P0/P1 打回、增量复审、2 轮熔断）+ `check:coco`。
-- **打包装机**：导 `vcvars64.bat` 后 `corepack pnpm run build:win`；停 `*\Programs\coco\*` 清 `%APPDATA%\coco` 后 `dist\coco-windows-setup.exe /S`；推代码用 `-c remote.coco.proxy=http://127.0.0.1:10810`。
+- **门禁与计量**：大改收口 `corepack pnpm check:coco`（发版后 `check:coco:release`）；小改与迭代 `gate:coco`/对应单测（`--config config/vitest.config.ts --maxWorkers=1`）；原生桥编译 `node config/scripts/native-build/windows/build-coco-gemini-bridge.mjs`；记忆严检 `node .project-memory/compact-memory.mjs --check --strict`；自动接力 `node .agents/hooks/coco-relay.mjs start|stage-done|gate-pass|review-prompt|record-review|merge|handoff|subagents|status|stop`
+- **打包装机**：导 `C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat` 后 `corepack pnpm run build:win`；停 `*\Programs\coco\*` 清 `%APPDATA%\coco` 后 `dist\coco-windows-setup.exe /S`。
 
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先读 D:\软件\coco\AGENTS.md 与 HANDOFF.md，首行标「已核验 HANDOFF（Coco #136-v1.2.30-released）」。遵循零附和与行业顶级 1% 客观判断，守硬红线：禁碰正式版 Orca、严禁用 Coco 向真实 AI 发对话测试、禁为凑绿灯删改测试、禁 --no-verify。v1.2.30（Wave 2A）已正式发版上线并通过干净净装实拍与线上验真。现在启动 Wave 2B 独立专题（干净 Windows 零 Python 依赖的原生 UIA Gemini 桌面端「低频人工聊天」后台桥接，严守 AGENTS.md 限定条款：强风险知情确认、虚拟桌面防抢焦、剪贴板保护恢复、单飞限流、验证码/最小化/改版即时熔断，严禁定时任务/批处理/并发）。请按标准大改三方闭环先做首轮调研、波及面核查与第一人称纯净传话双路出方案，汇总后交我拍板。
+请先读 D:\软件\coco\AGENTS.md 与 HANDOFF.md，首行标「已核验 HANDOFF（Coco #147-wave2b-r3-packaged-ready）」。Wave 2B R3 的 4 项残余缺陷（#1/#3/#4/#9）已全部修完并重编原生桥，check:coco 13/13 全绿，dist/coco-windows-setup.exe 已重打包核验通过，自动接力已关闭。等待用户确认：装机体验 / git commit & push / 发版（按需升版与更新 CHANGELOG）。
 ```

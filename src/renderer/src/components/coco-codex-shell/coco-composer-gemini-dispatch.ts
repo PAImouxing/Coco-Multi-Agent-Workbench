@@ -5,7 +5,15 @@ import { dispatchApiDirectSessionPrompt } from './coco-api-direct-dispatch'
 import { buildGeminiCliSetupCommand } from './coco-native-chat-launcher'
 import { dispatchRawPtyCommandWhenReady } from './coco-pty-dispatch'
 import { useCocoApiTokensStore } from './coco-api-tokens-client'
-import { resolveGeminiSessionApiToken, resolveGeminiSessionIsolation } from './coco-gemini-channels'
+import {
+  isGeminiDesktopAgentId,
+  resolveGeminiSessionApiToken,
+  resolveGeminiSessionIsolation
+} from './coco-gemini-channels'
+import {
+  isAnyGeminiDesktopBridgeStreaming,
+  sendGeminiDesktopBridgePrompt
+} from './use-coco-gemini-desktop-bridge'
 import {
   useCocoCodexShellStore,
   type CocoAgentEntry,
@@ -50,17 +58,41 @@ export function tryDispatchGeminiChannelPrompt(params: {
   onClearDrawer: () => void
 }): boolean {
   const { agent, prompt, session, onClearDrawer } = params
-  if (agent.id !== 'gemini') {
+  const isDesktopAgent = isGeminiDesktopAgentId(agent.id) || agent.kind === 'desktop'
+  if (agent.id !== 'gemini' && !isDesktopAgent) {
     return false
   }
   const shellState = useCocoCodexShellStore.getState()
   const geminiChannel = shellState.geminiChannel
-  if (geminiChannel === 'cli') {
+  if (!isDesktopAgent && geminiChannel === 'cli') {
     toast.info('Gemini CLI 通道已下线，请显式切换为官方 API 直连或改用 Antigravity 后新建对话')
     return true
   }
-  if (geminiChannel === 'desktop-bridge') {
-    toast.info('Gemini 桌面端桥接将在第二波专题（Wave 2B）解锁，当前暂不开放发送')
+  if (isDesktopAgent || geminiChannel === 'desktop-bridge') {
+    const messageCount = session ? (shellState.messagesBySession[session.id]?.length ?? 0) : 0
+    const isolation = resolveGeminiSessionIsolation({
+      currentAgentId: agent.id,
+      activeChannel: 'desktop-bridge',
+      activeSession: session,
+      messageCount,
+      desktopBridgeConsentAccepted: shellState.geminiDesktopBridgeConsent.accepted
+    })
+    if (isolation) {
+      toast.info(
+        isolation.reason === 'desktop-bridge-consent-required'
+          ? '请先阅读并确认 Gemini 桌面端桥接风险说明后再发送'
+          : isolation.reason === 'desktop-bridge-session-frozen'
+            ? '当前桌面端桥接会话已防串台冻结为只读，请新建独立桥接会话'
+            : '当前会话处于跨通道或旧记录只读隔离态，请新建独立会话后再发送'
+      )
+      return true
+    }
+    if (isAnyGeminiDesktopBridgeStreaming()) {
+      toast.info('桌面端桥接全应用单飞运行中，请等待当前回复完成或先点击停止')
+      return true
+    }
+    onClearDrawer()
+    void sendGeminiDesktopBridgePrompt({ session, text: prompt })
     return true
   }
   if (geminiChannel === 'api') {
@@ -106,29 +138,61 @@ export function tryDispatchGeminiChannelPrompt(params: {
 
 export function checkGeminiPreSendGuard(params: {
   agentId: string
+  agentKind?: CocoAgentEntry['kind']
   sessionId: string | null
 }):
   | { blocked: true }
-  | { blocked: false; geminiApiToken: CustomApiTokenSummary | null; isGeminiApi: boolean } {
+  | {
+      blocked: false
+      geminiApiToken: CustomApiTokenSummary | null
+      isGeminiApi: boolean
+      isGeminiDesktopBridge?: boolean
+    } {
   const preSendShell = useCocoCodexShellStore.getState()
-  if (params.agentId !== 'gemini') {
+  const isDesktopAgent = isGeminiDesktopAgentId(params.agentId) || params.agentKind === 'desktop'
+  if (params.agentId !== 'gemini' && !isDesktopAgent) {
     return { blocked: false, geminiApiToken: null, isGeminiApi: false }
   }
-  const activeGeminiChannel = preSendShell.geminiChannel
-  if (activeGeminiChannel === 'cli') {
+  const activeGeminiChannel = isDesktopAgent ? 'desktop-bridge' : preSendShell.geminiChannel
+  if (!isDesktopAgent && activeGeminiChannel === 'cli') {
     toast.info('Gemini CLI 通道已下线，请显式切换为官方 API 直连或改用 Antigravity 后新建对话')
-    return { blocked: true }
-  }
-  if (activeGeminiChannel === 'desktop-bridge') {
-    toast.info('Gemini 桌面端桥接将在第二波专题（Wave 2B）解锁，当前暂不开放发送')
     return { blocked: true }
   }
   const preSendSession =
     preSendShell.recentSessions.find((item) => item.id === params.sessionId) ?? null
-  const apiTokens = useCocoApiTokensStore.getState().tokens
   const messageCount = preSendSession
     ? (preSendShell.messagesBySession[preSendSession.id]?.length ?? 0)
     : 0
+  if (isDesktopAgent || activeGeminiChannel === 'desktop-bridge') {
+    const isolation = resolveGeminiSessionIsolation({
+      currentAgentId: params.agentId,
+      activeChannel: 'desktop-bridge',
+      activeSession: preSendSession,
+      messageCount,
+      desktopBridgeConsentAccepted: preSendShell.geminiDesktopBridgeConsent.accepted
+    })
+    if (isolation) {
+      toast.info(
+        isolation.reason === 'desktop-bridge-consent-required'
+          ? '请先阅读并确认 Gemini 桌面端桥接风险说明后再发送'
+          : isolation.reason === 'desktop-bridge-session-frozen'
+            ? '检测到桌面 2 已切换对话或重启，本会话已冻结为只读，请新建独立桥接会话'
+            : '当前会话处于跨通道或旧记录只读隔离态，请新建独立会话后再发送'
+      )
+      return { blocked: true }
+    }
+    if (isAnyGeminiDesktopBridgeStreaming()) {
+      toast.info('桌面端桥接全应用单飞运行中，请等待当前回复完成或先点击停止')
+      return { blocked: true }
+    }
+    return {
+      blocked: false,
+      geminiApiToken: null,
+      isGeminiApi: false,
+      isGeminiDesktopBridge: true
+    }
+  }
+  const apiTokens = useCocoApiTokensStore.getState().tokens
   const isolation = resolveGeminiSessionIsolation({
     currentAgentId: params.agentId,
     activeChannel: activeGeminiChannel,
@@ -161,4 +225,25 @@ export function checkGeminiPreSendGuard(params: {
     geminiApiToken,
     isGeminiApi: true
   }
+}
+
+export async function executeGeminiDesktopBridgeSend(params: {
+  sessionId: string | null
+  text: string
+  begin: () => boolean
+  finish: (clearDraft: boolean) => void
+}): Promise<void> {
+  const store = useCocoCodexShellStore.getState()
+  const session = store.recentSessions.find((item) => item.id === params.sessionId) ?? null
+  if (!params.begin()) {
+    return
+  }
+  let clearDraft = false
+  try {
+    const res = await sendGeminiDesktopBridgePrompt({ session, text: params.text })
+    clearDraft = res.clearDraft
+  } catch {
+    toast.error('桌面端桥接发送失败，已保留当前草稿')
+  }
+  params.finish(clearDraft)
 }

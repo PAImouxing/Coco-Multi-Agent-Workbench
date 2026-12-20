@@ -136,10 +136,11 @@ export async function structuredAgentLaunchAdmission(
 /** The environment a new local chat launch starts from, before its account binding. */
 export async function resolveHostStructuredAgentLaunchEnvironment(
   agent: string,
-  settings: LaunchEnvironmentSettings
+  settings: LaunchEnvironmentSettings,
+  options?: { cachedOnly?: boolean }
 ): Promise<Record<string, string>> {
   return overlayEnvironmentVariables(
-    await resolveHostAgentBaseEnvironment(settings),
+    await resolveHostAgentBaseEnvironment(settings, options),
     structuredAgentSettingsEnv(agent, settings),
     process.platform
   )

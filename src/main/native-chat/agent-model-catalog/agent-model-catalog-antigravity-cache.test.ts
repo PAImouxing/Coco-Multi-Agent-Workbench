@@ -1,6 +1,7 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { AGENT_MODEL_CATALOG_MAX_AGE_MS } from './agent-model-catalog-entry-lifetime'
 import { agentModelCatalogEntry } from './agent-model-catalog-entry'
 import { agentModelCatalogFingerprint } from './agent-model-catalog-fingerprint'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
@@ -290,4 +291,47 @@ it('reuses the same account-level cache across different workspacePath values wi
     folder: '/workspace/project-alpha'
   })
   expect(store.get(folderPollutedKey)).toBeNull()
+})
+
+it('treats entries within 24h TTL as fresh and triggers silent background refresh once 24h expires', async () => {
+  let clock = 10_000
+  let probeCount = 0
+  const gate = Promise.withResolvers<AgentModelCatalogSuccess>()
+  const { service, probeRun } = createAntigravityHarness({
+    now: () => clock,
+    runProbe: async () => {
+      probeCount += 1
+      return probeCount === 1 ? makeSuccess(['gemini-day1']) : gate.promise
+    }
+  })
+
+  const day1 = await service.read({ agent: 'antigravity', waitForListing: true })
+  expect(day1.origin).toBe('probe')
+  expect(probeRun).toHaveBeenCalledTimes(1)
+
+  // 23h59m 后仍命中新鲜缓存，不发起新探测
+  clock += AGENT_MODEL_CATALOG_MAX_AGE_MS - 1_000
+  const stillFresh = await service.read({ agent: 'antigravity', waitForListing: false })
+  expect(stillFresh.origin).toBe('probe')
+  expect(stillFresh.listingInProgress).toBeUndefined()
+  expect(probeRun).toHaveBeenCalledTimes(1)
+
+  // 满 24h 后立即秒出旧缓存，同时后台静默刷新
+  clock += 1_000
+  const staleInstant = await service.read({ agent: 'antigravity', waitForListing: false })
+  expect(staleInstant.origin).toBe('probe')
+  if (staleInstant.origin !== 'unknown') {
+    expect(staleInstant.models.map((m) => m.id)).toEqual(['gemini-day1'])
+  }
+  expect(staleInstant.listingInProgress).toBe(true)
+  await vi.waitFor(() => {
+    expect(probeRun).toHaveBeenCalledTimes(2)
+  })
+
+  gate.resolve(makeSuccess(['gemini-day2']))
+  const refreshed = await service.read({ agent: 'antigravity', waitForListing: true })
+  expect(refreshed.origin).toBe('probe')
+  if (refreshed.origin !== 'unknown') {
+    expect(refreshed.models.map((m) => m.id)).toEqual(['gemini-day2'])
+  }
 })

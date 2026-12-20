@@ -5,6 +5,7 @@ import {
   extractCodexTokensUsed,
   parseCodexMeta
 } from './codex-ledger.mjs'
+import { runGit } from './coco-relay-state.mjs'
 import {
   DEFAULT_THRESHOLDS,
   RELAY_STATE_PATH,
@@ -13,10 +14,13 @@ import {
   buildZeroCacheHint,
   evaluateRelayThreshold,
   getActiveWorkDir,
+  isManagedRelayOwner,
+  isRetiredRelayConversation,
   readConversationTelemetry,
   readRelayState,
   writeRelayState
 } from './coco-relay.mjs'
+import { evaluateRelayToolGate } from './coco-hooks-relay-gate.mjs'
 import {
   COCO_DEV_LAUNCH_RE,
   GIT_NO_VERIFY_RE,
@@ -33,11 +37,11 @@ import {
   isHighRiskRepoPath,
   isLargeChangeState,
   isReadOnlySearchSegment,
-  isRelayAllowedHardCommand,
-  isRelayHandoffPath,
+  normalizeTrackedFilePath,
   readState,
   runOxfmtSingleFile,
   splitCommandSegments,
+  trackBackgroundToolsOnPostUse,
   writeState
 } from './coco-hooks-helpers.mjs'
 
@@ -102,9 +106,11 @@ export function evaluatePreToolUse(payload, opts = {}) {
     }
   }
 
-  // 250k 硬止损真拦截（全窗口默认启用，与自动接力解耦）：达硬上限后仅放行写交接/方案与收口/交接命令
+  const statePath = opts.statePath ?? STATE_PATH
   const convId = String(payload?.conversationId || 'default')
   const relayState = readRelayState(relayStatePath, repoRoot)
+  const activeWorkDir = getActiveWorkDir(relayState, repoRoot)
+
   if (
     name === 'run_command' &&
     relayState.enabled &&
@@ -116,56 +122,19 @@ export function evaluatePreToolUse(payload, opts = {}) {
       reason: `Coco 防无限返工硬拦截：本任务 Codex 审查已达上限（${relayState.codexReview.roundsUsed}/${relayState.codexReview.maxRounds} 轮），严禁继续自动返稿，请直接将残余分歧交用户拍板。`
     }
   }
-  if (convId !== 'default' && relayState.lastConversationId !== convId) {
-    const telemetry = getTelemetry(convId)
-    if (
-      telemetry &&
-      evaluateRelayThreshold(telemetry.contextTokens, relayState.thresholds) === 'hard'
-    ) {
-      const k = Math.round(telemetry.contextTokens / 1000)
-      const nextStepHint = relayState.enabled
-        ? '请立刻将剩余待办写入方案/交接文档并运行 `node .agents/hooks/coco-relay.mjs handoff` 开启下一棒。'
-        : '请立刻更新 HANDOFF.md；若仍有未完成任务，请直接运行 `node .agents/hooks/coco-relay.mjs handoff --summary "剩余待办"` 自动开新窗续跑（若已全部完工则直接收工）。'
-      if (name === 'run_command') {
-        const cmd = String(args.CommandLine ?? '')
-        if (!isRelayAllowedHardCommand(cmd)) {
-          return {
-            decision: 'deny',
-            reason: `Coco 250k 硬止损拦截（当前约 ${k}k）：禁止继续执行常规命令。${nextStepHint}`
-          }
-        }
-      } else if (
-        name === 'edit_file' ||
-        name === 'write_file' ||
-        name === 'mcp_agy-dart_fast_apply_edits'
-      ) {
-        const paths = extractEditedPaths(name, args)
-        const allAllowed =
-          paths.length > 0 && paths.every((p) => isRelayHandoffPath(p, relayState, repoRoot))
-        if (!allAllowed) {
-          return {
-            decision: 'deny',
-            reason: `Coco 250k 硬止损拦截（当前约 ${k}k）：禁止继续修改业务文件。${nextStepHint}`
-          }
-        }
-      } else if (name === 'read_file') {
-        const target = typeof args.Path === 'string' ? args.Path : ''
-        if (!isRelayHandoffPath(target, relayState, repoRoot)) {
-          return {
-            decision: 'deny',
-            reason: `Coco 250k 硬止损拦截（当前约 ${k}k）：禁止继续读取新源码文件。${nextStepHint}`
-          }
-        }
-      } else if (
-        name === 'mcp_agy-dart_fast_batch_search' ||
-        name === 'mcp_agy-dart_fast_read_slices'
-      ) {
-        return {
-          decision: 'deny',
-          reason: `Coco 250k 硬止损拦截（当前约 ${k}k）：禁止继续批量搜索或切片读源码。${nextStepHint}`
-        }
-      }
-    }
+
+  const relayGate = evaluateRelayToolGate({
+    name,
+    args,
+    convId,
+    relayState,
+    activeWorkDir,
+    repoRoot,
+    statePath,
+    getTelemetry
+  })
+  if (relayGate) {
+    return relayGate
   }
 
   return { decision: 'allow' }
@@ -195,20 +164,31 @@ export function handlePostToolUse(payload, opts = {}) {
   const conv = state.conversations[convId] ?? {
     dirtyCode: false,
     editedSrcFiles: [],
+    editedAllFiles: [],
     highRiskTouched: false,
     lastBasicCheckFp: null,
     lastCheckCocoFp: null,
-    lastCodexReviewFp: null
+    lastCodexReviewFp: null,
+    updatedAt: new Date().toISOString()
   }
   if (!Array.isArray(conv.editedSrcFiles)) {
     conv.editedSrcFiles = []
+  }
+  if (!Array.isArray(conv.editedAllFiles)) {
+    conv.editedAllFiles = []
   }
 
   if (name === 'edit_file' || name === 'write_file' || name === 'mcp_agy-dart_fast_apply_edits') {
     const paths = extractEditedPaths(name, args)
     let touchedCode = false
+    let touchedAny = false
     for (const p of paths) {
       const abs = path.resolve(repoRoot, p)
+      const normTracked = normalizeTrackedFilePath(abs, activeWorkDir, repoRoot)
+      if (normTracked && !conv.editedAllFiles.includes(normTracked)) {
+        conv.editedAllFiles.push(normTracked)
+        touchedAny = true
+      }
       let rel = path.relative(activeWorkDir, abs)
       if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
         rel = path.relative(repoRoot, abs)
@@ -233,11 +213,14 @@ export function handlePostToolUse(payload, opts = {}) {
         formatFile(abs)
       }
     }
-    if (touchedCode) {
-      conv.dirtyCode = true
-      conv.lastBasicCheckFp = null
-      conv.lastCheckCocoFp = null
-      conv.lastCodexReviewFp = null
+    if (touchedCode || touchedAny) {
+      if (touchedCode) {
+        conv.dirtyCode = true
+        conv.lastBasicCheckFp = null
+        conv.lastCheckCocoFp = null
+        conv.lastCodexReviewFp = null
+      }
+      conv.updatedAt = new Date().toISOString()
       state.conversations[convId] = conv
       writeState(state, statePath)
     }
@@ -275,14 +258,20 @@ export function handlePostToolUse(payload, opts = {}) {
         if (isCodexReview) {
           conv.lastCodexReviewFp = fp
         }
+        conv.updatedAt = new Date().toISOString()
         state.conversations[convId] = conv
         writeState(state, statePath)
       }
     }
   }
 
-  // 全窗口默认上下文监测（170k 软预警 / 200k 软兜底 / 250k 硬上限）+ 大窗零缓存失效预警
-  if (convId !== 'default' && relayState.lastConversationId !== convId) {
+  // 自动追踪后台桌面端任务号与本窗内置子代理，供跨窗口交接无缝移交
+  if (trackBackgroundToolsOnPostUse(name, args, payload, convId, relayState)) {
+    writeRelayState(relayState, relayStatePath)
+  }
+
+  // 全窗口默认上下文监测（160k 提前预警 / 200k 收尾硬闸 / 220k 绝对硬上限）+ 大窗零缓存失效预警（覆盖读/写/搜/命令全工具）
+  if (convId !== 'default' && !isRetiredRelayConversation(relayState, convId)) {
     const telemetry = getTelemetry(convId)
     if (telemetry) {
       const messages = []
@@ -320,6 +309,30 @@ export function handlePostToolUse(payload, opts = {}) {
   return {}
 }
 
+function resolveHeadCommit(cwd) {
+  try {
+    return runGit(cwd, ['rev-parse', 'HEAD']).trim() || null
+  } catch {
+    return null
+  }
+}
+
+function isCodexReviewCircuitBroken(relayState, activeWorkDir, getHeadCommit) {
+  const review = relayState?.codexReview
+  const maxRounds = Number(review?.maxRounds ?? 2)
+  const roundsUsed = Number(review?.roundsUsed ?? 0)
+  if (review?.status !== 'circuit_breaker' || maxRounds <= 0 || roundsUsed < maxRounds) {
+    return false
+  }
+  const baseCommit = relayState?.isolation?.baseCommit
+  if (typeof baseCommit === 'string' && baseCommit.trim()) {
+    const head = (getHeadCommit ?? resolveHeadCommit)(activeWorkDir)
+    // Require matching HEAD so a historical circuit breaker from an already-committed release never leaks into future work.
+    return Boolean(head) && head === baseCommit.trim()
+  }
+  return true
+}
+
 export function evaluateStop(payload, opts = {}) {
   if (payload?.continuationActive === true) {
     return {}
@@ -338,9 +351,21 @@ export function evaluateStop(payload, opts = {}) {
     opts.getChangedLines ?? ((files) => countChangedLinesForFiles(files, activeWorkDir))
   const getTelemetry = opts.getTelemetry ?? ((id) => readConversationTelemetry(id))
   const convId = String(payload?.conversationId || 'default')
+  // 已交接退休的旧窗口直接放行收工，彻底杜绝旧窗因未过收口门禁或被延迟子代理唤醒而原地卡死
+  if (convId !== 'default' && isRetiredRelayConversation(relayStateForScope, convId)) {
+    return {}
+  }
+  const telemetry = convId !== 'default' ? getTelemetry(convId) : null
+  const contextTokens = telemetry?.contextTokens ?? null
+  const level =
+    contextTokens !== null
+      ? evaluateRelayThreshold(contextTokens, relayStateForScope.thresholds)
+      : 'ok'
+
   const state = readState(statePath)
   const conv = state.conversations[convId]
-  if (conv && conv.dirtyCode) {
+  // 若已触发绝对硬上限（220k），不再用收口门禁/Codex 审查把旧窗锁死，改为引导写交接后交给新窗验真
+  if (conv && conv.dirtyCode && level !== 'hard') {
     const currentFp = getFingerprint(conv.editedSrcFiles)
     const changedLines = getChangedLines(conv.editedSrcFiles)
     const largeChange = isLargeChangeState(conv, changedLines)
@@ -349,7 +374,12 @@ export function evaluateStop(payload, opts = {}) {
       if (!currentFp || conv.lastCheckCocoFp !== currentFp) {
         missing.push('全量门禁 `corepack pnpm check:coco`')
       }
-      if (!currentFp || conv.lastCodexReviewFp !== currentFp) {
+      const skipCodexOnBreaker = isCodexReviewCircuitBroken(
+        relayStateForScope,
+        activeWorkDir,
+        opts.getHeadCommit
+      )
+      if (!skipCodexOnBreaker && (!currentFp || conv.lastCodexReviewFp !== currentFp)) {
         missing.push('Codex (`gpt-6.3-astra`/`medium`) 审阅 `git diff`')
       }
     } else if (
@@ -373,14 +403,9 @@ export function evaluateStop(payload, opts = {}) {
     writeState(state, statePath)
   }
 
-  // 门禁已通过：全窗口达到 200k/250k 且未交接时提醒自动开新窗；受管大改模式未完工时禁止提前停等用户打字
+  // 门禁已通过（或已撞 220k 硬上限跳过门禁锁死）：达到 200k/220k 且未交接时提醒自动开新窗；受管大改模式仅对主线拥有者窗口禁止提前停等用户打字
   const relayState = readRelayState(relayStatePath, repoRoot)
-  if (convId !== 'default' && relayState.lastConversationId !== convId) {
-    const telemetry = getTelemetry(convId)
-    const contextTokens = telemetry?.contextTokens ?? null
-    const level =
-      contextTokens !== null ? evaluateRelayThreshold(contextTokens, relayState.thresholds) : 'ok'
-
+  if (convId !== 'default' && !isRetiredRelayConversation(relayState, convId)) {
     const shouldRemindHandoff = relayState.enabled
       ? level !== 'ok'
       : level === 'soft' || level === 'hard'
@@ -400,7 +425,7 @@ export function evaluateStop(payload, opts = {}) {
     }
 
     const hasManagedWorkflow =
-      relayState.enabled &&
+      isManagedRelayOwner(relayState, convId) &&
       ((Array.isArray(relayState.stages) && relayState.stages.length > 0) ||
         ['final_gate', 'codex_review', 'ready_to_merge'].includes(relayState.phase))
     if (hasManagedWorkflow && !TERMINAL_PHASES.has(relayState.phase) && level === 'ok') {

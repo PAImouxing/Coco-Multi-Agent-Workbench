@@ -278,4 +278,31 @@ describe('agent-cli-version-cache', () => {
     expect(next.fingerprint?.fingerprint).not.toBe(initial?.fingerprint)
     expect(clearSpy).toHaveBeenCalledWith('cli-binary-changed')
   })
+
+  it('reuses short-TTL resolved target cache while failing closed immediately if a target disappears', async () => {
+    const cliPath = join(root, process.platform === 'win32' ? 'fast-cli.exe' : 'fast-cli')
+    await writeFile(cliPath, 'fast-v1', 'utf8')
+    if (process.platform !== 'win32') {
+      await chmod(cliPath, 0o755)
+    }
+
+    const first = await resolveCliBinaryFingerprint({
+      program: process.platform === 'win32' ? 'fast-cli' : 'fast-cli',
+      env: { PATH: root }
+    })
+    const second = await resolveCliBinaryFingerprint({
+      program: process.platform === 'win32' ? 'fast-cli' : 'fast-cli',
+      env: { PATH: root }
+    })
+    expect(first).not.toBeNull()
+    expect(second).toEqual(first)
+
+    // Deleting the target binary must immediately invalidate the cached target resolution (fail closed).
+    await rm(cliPath)
+    const afterDelete = await resolveCliBinaryFingerprint({
+      program: process.platform === 'win32' ? 'fast-cli' : 'fast-cli',
+      env: { PATH: root }
+    })
+    expect(afterDelete).toBeNull()
+  })
 })

@@ -257,7 +257,8 @@ export async function sendApiDirectPrompt(input: SendApiDirectPromptInput): Prom
       tokenId: cleanTokenId,
       model: cleanModelId,
       expectedEndpointFingerprint: cleanFingerprint,
-      messages
+      messages,
+      ...(input.reasoningEffort ? { reasoningEffort: input.reasoningEffort } : {})
     })
     return res.accepted ? true : failSend(res.error || '未能发起 API 流式对话。')
   } catch (err) {

@@ -15,6 +15,7 @@ import {
   buildCodexAppServerArgs,
   buildCodexBaseLaunchEnv,
   buildCodexInheritedEnvToDelete,
+  CODEX_DEFAULT_REASONING_SUMMARY_ARGS,
   resolveCodexHomePath
 } from '../structured/launch/codex-structured-launch-spec'
 import {
@@ -197,6 +198,21 @@ describe('codex structured launch spec & standby key parity', () => {
       'win32'
     )
     expect(terminalHandleKey).not.toBe(prewarmKey)
+  })
+
+  it('enables live reasoning summary by default before user args so explicit user overrides win', () => {
+    const { args } = buildCodexAppServerArgs({
+      prefixArgs: ['--prefix'],
+      codexHome: 'C:\\Users\\demo\\.codex-empty',
+      rawLaunchArgs: ['-c', 'model_reasoning_summary="none"', '--model', 'gpt-5-codex']
+    })
+
+    const defaultIndex = args.indexOf(CODEX_DEFAULT_REASONING_SUMMARY_ARGS[1]!)
+    const userOverrideIndex = args.indexOf('model_reasoning_summary="none"')
+    expect(defaultIndex).toBeGreaterThan(0)
+    expect(args[defaultIndex - 1]).toBe('-c')
+    expect(userOverrideIndex).toBeGreaterThan(defaultIndex)
+    expect(args.at(-1)).toBe('app-server')
   })
 })
 

@@ -17,6 +17,7 @@ import type {
 import {
   buildCrossModelReviewRequest,
   buildReviewChipSummary,
+  isGeminiDesktopBridgeReviewBlocked,
   usePipelineReviewerCatalog,
   type CocoReviewChipSummary
 } from './coco-cross-review-helpers'
@@ -92,6 +93,18 @@ export function useCocoCrossModelReview(params: {
         return null
       }
       if (!isHere()) {
+        return null
+      }
+      if (
+        isGeminiDesktopBridgeReviewBlocked({
+          authorAgentId,
+          sessionId: sessionKey,
+          reviewerModelId: overrides?.reviewerModelId ?? selectedId
+        })
+      ) {
+        const msg = '全链路拦截：跨模型评审与自动修补禁止调用「Gemini 桌面端桥接」'
+        setStartError(msg)
+        toast.info(msg)
         return null
       }
       const origin = turn.current
@@ -175,6 +188,9 @@ export function useCocoCrossModelReview(params: {
 
   const handleAssistantTurnCompleted = useCallback(
     (payload: NativeChatCrossModelReviewPayload) => {
+      if (isGeminiDesktopBridgeReviewBlocked({ authorAgentId, sessionId: sessionKey })) {
+        return
+      }
       const origin = claimAssistantTurn(payload)
       if (!origin) {
         return
@@ -233,6 +249,7 @@ export function useCocoCrossModelReview(params: {
       authorModelName,
       preferredReviewerId,
       catalog.models,
+      sessionKey,
       workDir,
       startReview
     ]

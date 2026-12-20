@@ -16,6 +16,46 @@ function sanitizeAttachedFile(raw: unknown): CocoAttachedFile | null {
   return { name: raw.name, path: raw.path, hasAbsolutePath: raw.hasAbsolutePath === true }
 }
 
+function resolveMigratedGeminiDraftKey(key: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(key)
+    if (!Array.isArray(parsed) || parsed.length !== 5 || parsed[2] !== 'gemini') {
+      return null
+    }
+    const [worktreeId, sessionId, , channel, accountRef] = parsed
+    if (channel === 'desktop-bridge') {
+      return JSON.stringify([worktreeId, sessionId, 'gemini-desktop'])
+    }
+    if (
+      channel === 'api' &&
+      typeof accountRef === 'string' &&
+      accountRef.startsWith('api:') &&
+      accountRef !== 'api:none'
+    ) {
+      return JSON.stringify([worktreeId, sessionId, accountRef])
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+function isSameDraftEntry(a: CocoSessionDraftEntry, b: CocoSessionDraftEntry): boolean {
+  if (a.text !== b.text || a.files.length !== b.files.length) {
+    return false
+  }
+  return a.files.every(
+    (file, index) =>
+      file.name === b.files[index]?.name &&
+      file.path === b.files[index]?.path &&
+      file.hasAbsolutePath === b.files[index]?.hasAbsolutePath
+  )
+}
+
+function buildLegacyConflictDraftKey(legacyKey: string): string {
+  return JSON.stringify(['legacy-conflict', legacyKey])
+}
+
 function loadPersistedSessionDrafts(): Record<string, CocoSessionDraftEntry> {
   if (typeof localStorage === 'undefined') {
     return {}
@@ -30,6 +70,11 @@ function loadPersistedSessionDrafts(): Record<string, CocoSessionDraftEntry> {
       return {}
     }
     const result: Record<string, CocoSessionDraftEntry> = {}
+    const migratedPairs: {
+      legacyKey: string
+      migratedKey: string
+      entry: CocoSessionDraftEntry
+    }[] = []
     for (const [key, value] of Object.entries(parsed)) {
       if (!isRecord(value)) {
         continue
@@ -42,8 +87,30 @@ function loadPersistedSessionDrafts(): Record<string, CocoSessionDraftEntry> {
         : []
       // Why: preserve exact raw text (including leading/trailing whitespace) and attachment list across restarts.
       if (text.length > 0 || files.length > 0) {
-        result[key] = { text, files }
+        const entry: CocoSessionDraftEntry = { text, files }
+        const migratedKey = resolveMigratedGeminiDraftKey(key)
+        if (migratedKey) {
+          migratedPairs.push({ legacyKey: key, migratedKey, entry })
+        } else {
+          result[key] = entry
+        }
       }
+    }
+    if (migratedPairs.length > 0) {
+      for (const { legacyKey, migratedKey, entry } of migratedPairs) {
+        const existing = result[migratedKey]
+        if (!existing) {
+          // Consume legacy key into the new scoped key so clearing/sending does not revive it on restart.
+          result[migratedKey] = entry
+        } else if (!isSameDraftEntry(existing, entry)) {
+          // Preserve conflicting legacy draft separately without overwriting the newer draft or re-migrating later.
+          const conflictKey = buildLegacyConflictDraftKey(legacyKey)
+          if (!result[conflictKey]) {
+            result[conflictKey] = entry
+          }
+        }
+      }
+      persistSessionDrafts(result)
     }
     return result
   } catch {

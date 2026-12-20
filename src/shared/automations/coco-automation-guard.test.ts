@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   buildGuardedExtraAgentArgs,
   countRecentConsecutiveFailures,
-  evaluateCocoAutomationLaunchGuard
+  evaluateCocoAutomationLaunchGuard,
+  isForbiddenAutomationAgent
 } from './coco-automation-guard'
 
 describe('coco-automation-guard', () => {
@@ -88,5 +89,28 @@ describe('coco-automation-guard', () => {
       configuredOfficialProviders: ['google']
     })
     expect(allowedByStoredToken).toEqual({ allowed: true })
+  })
+
+  it('Wave 2B 全链路拦截：无论是否配置 cocoGuard 或 API Key，均永久禁止 desktop-bridge 定时任务', () => {
+    for (const forbidden of [
+      'desktop-bridge',
+      'gemini-desktop-bridge',
+      'desktop-bridge:local',
+      'GEMINI_DESKTOP_BRIDGE'
+    ]) {
+      expect(isForbiddenAutomationAgent(forbidden)).toBe(true)
+      const resNoGuard = evaluateCocoAutomationLaunchGuard({
+        agentId: forbidden,
+        guard: undefined,
+        env: { GEMINI_API_KEY: 'AIza-fake' },
+        configuredOfficialProviders: ['google']
+      })
+      expect(resNoGuard.allowed).toBe(false)
+      if (!resNoGuard.allowed) {
+        expect(resNoGuard.reason).toBe('forbidden_channel')
+      }
+    }
+    expect(isForbiddenAutomationAgent('gemini')).toBe(false)
+    expect(isForbiddenAutomationAgent('codex')).toBe(false)
   })
 })

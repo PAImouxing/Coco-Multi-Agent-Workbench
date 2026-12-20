@@ -177,7 +177,47 @@ async function prewarmCodexStandby(
 }
 
 /**
- * Zero-token standby prewarm for Codex (win32/darwin) and shared-tool-process ACP agents.
+ * Zero-process, zero-token preflight prewarm for Claude Code: warms shell env, CLI path/shim
+ * resolution, and binary fingerprint caches without spawning `claude` or any CLI subprocess.
+ */
+async function prewarmClaudeStandby(
+  workDir: string,
+  context: StandbyPrewarmHostContext
+): Promise<StandbyPrewarmResult> {
+  await sharedStandbyPrewarmPool.clear('claude-preflight')
+  const settings = context.getSettings()
+  // Why: Claude prewarm must stay strictly zero-subprocess even on cold shell-env cache.
+  const environment = await resolveHostStructuredAgentLaunchEnvironment('claude', settings, {
+    cachedOnly: true
+  })
+  const pathEnv = pathEnvRelativeTo(environment.PATH ?? environment.Path, workDir)
+  const homePath = environment.HOME ?? environment.USERPROFILE
+  const resolved = await resolveStructuredAgentCommandAsync('claude', settings, {
+    pathEnv,
+    ...(homePath ? { homePath } : {})
+  })
+  // Why: custom wrapper commands may depend on per-chat state; only prewarm standard Claude binaries.
+  if (resolved.configuredProgram) {
+    return { started: false, reason: 'custom-command' }
+  }
+  const paired = await withCliRuntimeOnPathAsync(resolved.command, environment, {
+    platform: process.platform
+  })
+  const binaryFingerprint = await resolveCliBinaryFingerprint({
+    program: resolved.command,
+    prefixArgs: resolved.prefixArgs,
+    cwd: workDir,
+    env: paired
+  })
+  if (!binaryFingerprint) {
+    return { started: false, reason: 'unverified-binary' }
+  }
+  return { started: true, reason: 'preflight-cached' }
+}
+
+/**
+ * Zero-token standby prewarm for Codex (win32/darwin), shared-tool-process ACP agents,
+ * and zero-process preflight warming for Claude Code.
  * Never throws or prompts UI on missing CLI, signed-out accounts, web agents, or missing project dirs.
  */
 export async function prewarmStructuredAgentStandby(
@@ -191,8 +231,9 @@ export async function prewarmStructuredAgentStandby(
       return { started: false, reason: 'invalid-target' }
     }
     const isCodex = agent === 'codex'
-    const isAcp = !isCodex && acpLaunchSpecFor(agent) !== null
-    if (!isCodex && !isAcp) {
+    const isClaude = agent === 'claude'
+    const isAcp = !isCodex && !isClaude && acpLaunchSpecFor(agent) !== null
+    if (!isCodex && !isClaude && !isAcp) {
       await sharedStandbyPrewarmPool.clear('unsupported')
       return { started: false, reason: 'unsupported' }
     }
@@ -202,6 +243,9 @@ export async function prewarmStructuredAgentStandby(
     }
     if (isCodex) {
       return await prewarmCodexStandby(request.workDir, context)
+    }
+    if (isClaude) {
+      return await prewarmClaudeStandby(request.workDir, context)
     }
     return await prewarmAcpStandby(
       agent,

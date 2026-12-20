@@ -8,8 +8,15 @@ import {
   NATIVE_CHAT_SCRATCH_DIR_ENV
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { codexDeadPipeMcpOffArgs } from './codex-dead-pipe-mcp'
 import { codexStructuredLaunchArgs } from './codex-structured-launch-args'
 import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
+
+/** Default live reasoning summary flag placed before user args so explicit user -c overrides win. */
+export const CODEX_DEFAULT_REASONING_SUMMARY_ARGS: readonly string[] = [
+  '-c',
+  'model_reasoning_summary="auto"'
+]
 
 /** Resolve effective CODEX_HOME consistently across live launch and standby prewarm. */
 export function resolveCodexHomePath(
@@ -26,12 +33,15 @@ export function buildCodexAppServerArgs(input: {
   rawLaunchArgs: readonly string[]
 }): { userArgs: string[]; args: string[] } {
   const userArgs = codexStructuredLaunchArgs(input.rawLaunchArgs)
-  // Why: place Orca hooks-off flags before user args so an explicit user -c override still wins.
+  // Why: place Orca hooks-off, offline named-pipe MCP isolation, and default reasoning summary
+  // before user args so explicit user -c overrides always win and standby keys stay identical.
   return {
     userArgs,
     args: [
       ...input.prefixArgs,
       ...codexOrcaHooksOffArgs(input.codexHome),
+      ...codexDeadPipeMcpOffArgs(input.codexHome),
+      ...CODEX_DEFAULT_REASONING_SUMMARY_ARGS,
       ...userArgs,
       'app-server'
     ]

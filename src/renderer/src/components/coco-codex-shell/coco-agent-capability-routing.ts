@@ -3,7 +3,11 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { readHostStructuredAgentsForRuntime } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { useAppStore } from '@/store/index'
-import { getVisibleCocoAgents } from './coco-agent-catalog'
+import {
+  getVisibleCocoAgents,
+  isGeminiDesktopAgentId,
+  type CocoBuiltinAgentId
+} from './coco-agent-catalog'
 import { useCocoApiTokensStore } from './coco-api-tokens-client'
 import type { CocoAgentEntry } from './coco-codex-shell-types'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
@@ -34,7 +38,10 @@ const KNOWN_STRUCTURED_CHAT_AGENTS = new Set<TuiAgent>([
 ])
 
 /** 统一能力真源：优先采用本地运行时注册表，未加载时回退到内置 22 个原生结构化聊天代理集合。 */
-export function isStructuredChatCapableAgent(agent: TuiAgent): boolean {
+export function isStructuredChatCapableAgent(agent: CocoBuiltinAgentId | TuiAgent): boolean {
+  if (isGeminiDesktopAgentId(agent) || !isTuiAgent(agent)) {
+    return false
+  }
   const registered = readHostStructuredAgentsForRuntime('local', null)
   if (registered?.some((item) => item.agent === agent)) {
     return true
@@ -43,7 +50,7 @@ export function isStructuredChatCapableAgent(agent: TuiAgent): boolean {
 }
 
 export function resolveTuiAgentForCocoEntry(agent: CocoAgentEntry): TuiAgent | null {
-  if (agent.kind === 'web' || agent.kind === 'api') {
+  if (agent.kind === 'web' || agent.kind === 'api' || agent.kind === 'desktop') {
     return null
   }
   if (isTuiAgent(agent.id)) {

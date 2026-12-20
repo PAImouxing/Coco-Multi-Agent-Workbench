@@ -32,6 +32,9 @@ const {
   verifyPackagedWindowsAgentHook
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-windows-agent-hook.cjs')
 const {
+  verifyPackagedCocoGeminiBridge
+} = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-coco-gemini-bridge.cjs')
+const {
   createUpdateManifestReleaseInfo
 } = require('./scripts/release/publication/update-manifest-release-info.cjs')
 const {
@@ -415,6 +418,7 @@ module.exports = {
     if (context.electronPlatformName === 'win32') {
       verifyPackagedWindowsNodePty(resourcesDir, context.arch, { canExecuteTargetArch })
       verifyPackagedWindowsAgentHook(resourcesDir, context.arch)
+      verifyPackagedCocoGeminiBridge(resourcesDir)
     }
     verifySkillsCliRuntime(join(resourcesDir, 'app.asar.unpacked', 'out'), resourcesDir, {
       executeCommands: canExecuteTargetArch
@@ -484,6 +488,15 @@ module.exports = {
       {
         from: 'native/windows-agent-hook/.build/orca-agent-hook.exe',
         to: 'bin/orca-agent-hook.exe'
+      },
+      {
+        from: 'native/coco-gemini-bridge/.build',
+        to: 'bin',
+        filter: [
+          'coco-gemini-bridge.exe',
+          'Interop.UIAutomationClient.dll',
+          'coco-gemini-bridge.sha256.json'
+        ]
       },
       {
         from: 'node_modules/@agent-browser/cli-win32-x64-msvc/bin/agent-browser.exe',

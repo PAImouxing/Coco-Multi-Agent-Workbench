@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import {
+  GEMINI_DESKTOP_AGENT_ID,
   LEGACY_DEFAULT_BUILTIN_AGENT_IDS,
   buildBuiltinCocoAgentEntry,
   describeBuiltinCocoAgentProtocol,
   getVisibleCocoAgents,
+  listSupportedBuiltinCatalogAgents,
   listSupportedBuiltinTuiAgents,
   resolveCocoAgentById,
   resolveNextActiveAgentAfterRemoval,
@@ -68,6 +70,19 @@ describe('切片 2：44 内置代理目录、按需展示与老用户平滑迁�
     expect(describeBuiltinCocoAgentProtocol('claude', true)).toBe('原生 Control')
     expect(describeBuiltinCocoAgentProtocol('antigravity', true)).toBe('原生 ACP')
     expect(describeBuiltinCocoAgentProtocol('aider', false)).toBe('终端 PTY')
+  })
+
+  it('listSupportedBuiltinCatalogAgents 在 Windows 纳入 gemini-desktop 且排除旧 gemini CLI，在 macOS 两者均排除', () => {
+    const winCatalog = listSupportedBuiltinCatalogAgents('win32')
+    expect(winCatalog).toContain(GEMINI_DESKTOP_AGENT_ID)
+    expect(winCatalog).not.toContain('gemini')
+    expect(new Set(winCatalog).size).toBe(winCatalog.length)
+    expect(winCatalog.indexOf(GEMINI_DESKTOP_AGENT_ID)).toBe(winCatalog.indexOf('antigravity') + 1)
+
+    const macCatalog = listSupportedBuiltinCatalogAgents('darwin')
+    expect(macCatalog).not.toContain(GEMINI_DESKTOP_AGENT_ID)
+    expect(macCatalog).not.toContain('gemini')
+    expect(new Set(macCatalog).size).toBe(macCatalog.length)
   })
 
   it('侧栏按需展示严格不强塞未添加内置项，并正确处理禁用过滤、自定义合并与脏数据清洗', () => {

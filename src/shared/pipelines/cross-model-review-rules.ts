@@ -51,13 +51,30 @@ export function getModelEngineFamily(model: PipelineModelOption): string {
   )
 }
 
+const DESKTOP_BRIDGE_MODEL_PATTERN = /(?:desktop[-_]?bridge|gemini[-_:]?desktop)/i
+
+export function isDesktopBridgeReviewIdentifier(raw: string | undefined | null): boolean {
+  const value = (raw ?? '').trim()
+  return value.length > 0 && DESKTOP_BRIDGE_MODEL_PATTERN.test(value)
+}
+
+export function isDesktopBridgeModelOption(
+  model: Pick<PipelineModelOption, 'id' | 'label' | 'provider' | 'cliId' | 'modelName'>
+): boolean {
+  return [model.id, model.label, model.provider, model.cliId, model.modelName].some((field) =>
+    isDesktopBridgeReviewIdentifier(field)
+  )
+}
+
 export function selectCrossModelReviewer(params: {
   models: readonly PipelineModelOption[]
   authorAgentId: string
   authorModelName?: string
   preferredModelId?: string
 }): CrossModelReviewerSelection {
-  const candidates = params.models.filter((m) => m.available && m.channel !== 'web')
+  const candidates = params.models.filter(
+    (m) => m.available && m.channel !== 'web' && !isDesktopBridgeModelOption(m)
+  )
   const authorFamily =
     knownModelFamily(params.authorModelName) || normalizeReviewEngineFamily(params.authorAgentId)
   const families = new Set(candidates.map((m) => getModelEngineFamily(m)).filter(Boolean))

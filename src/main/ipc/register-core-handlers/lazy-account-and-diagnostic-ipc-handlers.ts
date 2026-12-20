@@ -52,7 +52,17 @@ const ANTIGRAVITY_ORCHESTRATOR_SETTINGS_CHANNELS = [
   'antigravityOrchestratorSettings:update'
 ] as const
 
-const GEMINI_DESKTOP_DETECT_CHANNELS = ['geminiDesktop:detectInstalled'] as const
+const GEMINI_DESKTOP_DETECT_CHANNELS = [
+  'geminiDesktop:detectInstalled',
+  'geminiDesktop:getStatus',
+  'geminiDesktop:runHealthCheck',
+  'geminiDesktop:acceptConsent',
+  'geminiDesktop:revokeConsent',
+  'geminiDesktop:issueHumanGestureToken',
+  'geminiDesktop:sendMessage',
+  'geminiDesktop:stopGeneration',
+  'geminiDesktop:cancelSessionWait'
+] as const
 
 export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimitService): void {
   registerLazyIpcHandleGroup(DIAGNOSTICS_CHANNELS, async (ipc) => {

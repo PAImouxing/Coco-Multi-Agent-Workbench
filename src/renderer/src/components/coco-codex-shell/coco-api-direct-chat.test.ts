@@ -16,6 +16,10 @@ import { useSessionDrafts } from './coco-composer-session'
 import { useCocoCodexShellStore, type CocoChatMessage } from './coco-codex-shell-store'
 import { validateSelectedModelForSend } from './coco-send-model-guard'
 import {
+  dispatchApiDirectSessionPrompt,
+  resolveApiModelReasoningEfforts
+} from './coco-api-direct-dispatch'
+import {
   buildApiDirectChatHistory,
   handleCustomApiChatStreamEvent,
   sendApiDirectPrompt,
@@ -848,5 +852,123 @@ describe('Coco API 直连流式对话与生命周期保护', () => {
       rafSpy.mockRestore()
       cafSpy.mockRestore()
     }
+  })
+
+  it('resolveApiModelReasoningEfforts 准确识别多厂商推理模型并透传 reasoningEffort 到 startChatStream', async () => {
+    expect(resolveApiModelReasoningEfforts('google', 'gemini-3-pro')).toEqual([
+      'low',
+      'medium',
+      'high'
+    ])
+    expect(resolveApiModelReasoningEfforts('google', 'gemini-2.0-flash')).toEqual([])
+    expect(resolveApiModelReasoningEfforts('anthropic', 'claude-sonnet-4-5')).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh'
+    ])
+    expect(resolveApiModelReasoningEfforts('openai', 'gpt-5')).toEqual(['low', 'medium', 'high'])
+    expect(resolveApiModelReasoningEfforts('openai', 'gpt-5-mini')).toEqual([
+      'low',
+      'medium',
+      'high'
+    ])
+    expect(resolveApiModelReasoningEfforts('openai', 'gpt-5-nano')).toEqual([
+      'low',
+      'medium',
+      'high'
+    ])
+    expect(resolveApiModelReasoningEfforts('openai', 'gpt-5.1')).toEqual(['low', 'medium', 'high'])
+    expect(resolveApiModelReasoningEfforts('openai', 'gpt-5.2')).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh'
+    ])
+    expect(resolveApiModelReasoningEfforts('openai', 'gpt-5.4')).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh'
+    ])
+    expect(resolveApiModelReasoningEfforts('openai', 'gpt-5.1-codex-max')).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh'
+    ])
+    expect(resolveApiModelReasoningEfforts('openai', 'o3-mini')).toEqual(['low', 'medium', 'high'])
+    expect(resolveApiModelReasoningEfforts('openai', 'gpt-4.1-mini')).toEqual([])
+    expect(resolveApiModelReasoningEfforts('openai-compatible', 'deepseek-r1')).toEqual([
+      'low',
+      'medium',
+      'high'
+    ])
+
+    // 1. 直接调用 sendApiDirectPrompt 透传 reasoningEffort
+    const agentId = buildApiAgentId(TOKEN_OPENAI.id)
+    seedApiSession('sess-effort-direct', agentId, 'claude-sonnet-4-5')
+    await sendApiDirectPrompt({
+      sessionId: 'sess-effort-direct',
+      agentId,
+      tokenId: TOKEN_OPENAI.id,
+      modelId: 'claude-sonnet-4-5',
+      expectedEndpointFingerprint: TOKEN_OPENAI_FP,
+      prompt: '深度分析架构',
+      reasoningEffort: 'high',
+      historyMessages: []
+    })
+    expect(mockStartChatStream.mock.calls.at(-1)?.[0]).toMatchObject({
+      model: 'claude-sonnet-4-5',
+      reasoningEffort: 'high'
+    })
+
+    // 2. 通过 dispatchApiDirectSessionPrompt 发送时，自动按当前模型支持的档位对齐（如 Google 仅到 high，xhigh 自动降为 high）
+    const googleToken: CustomApiTokenSummary = {
+      id: 'tok-google-effort',
+      name: 'Google Gemini API',
+      provider: 'google',
+      baseUrl: 'https://generativelanguage.googleapis.com',
+      models: ['gemini-2.5-pro'],
+      defaultModel: 'gemini-2.5-pro',
+      enabled: true,
+      maskedApiKey: 'mock-***-goo',
+      updatedAt: Date.now()
+    }
+    const googleAgent = buildApiCocoAgentEntry(googleToken)
+    useCocoApiTokensStore.setState({
+      tokens: [googleToken],
+      loaded: true,
+      loadStatus: 'loaded',
+      loading: false,
+      error: null
+    })
+    const googleSessionId = 'sess-google-effort'
+    useCocoCodexShellStore.setState({
+      activeAgentId: googleAgent.id,
+      activeSessionId: googleSessionId,
+      addedApiTokenIds: [googleToken.id],
+      thinkingLevel: 'xhigh',
+      selectedModelByAgent: { [googleAgent.id]: 'gemini-2.5-pro' },
+      recentSessions: [
+        {
+          id: googleSessionId,
+          title: 'Google 推理档位对齐测试',
+          agentId: googleAgent.id,
+          modelId: 'gemini-2.5-pro',
+          updatedAt: Date.now()
+        }
+      ],
+      messagesBySession: {}
+    })
+
+    const activeSess = useCocoCodexShellStore.getState().recentSessions[0] ?? null
+    dispatchApiDirectSessionPrompt(googleAgent, '请推理步骤', activeSess, () => {})
+    await Promise.resolve()
+    expect(mockStartChatStream.mock.calls.at(-1)?.[0]).toMatchObject({
+      tokenId: googleToken.id,
+      model: 'gemini-2.5-pro',
+      reasoningEffort: 'high'
+    })
   })
 })

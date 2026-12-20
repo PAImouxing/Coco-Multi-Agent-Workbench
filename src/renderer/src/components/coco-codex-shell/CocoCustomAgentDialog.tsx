@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { useAppStore } from '@/store/index'
-import { listSupportedBuiltinTuiAgents } from './coco-agent-catalog'
+import { listSupportedBuiltinCatalogAgents } from './coco-agent-catalog'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
 import { CocoAddAgentApiTab } from './CocoAddAgentApiTab'
 import { CocoAddAgentBuiltinTab } from './CocoAddAgentBuiltinTab'
@@ -27,7 +27,7 @@ export function CocoCustomAgentDialog(): React.JSX.Element | null {
   const previousFocusRef = useRef<HTMLElement | null>(null)
 
   const addableCount = useMemo(() => {
-    const supported = listSupportedBuiltinTuiAgents()
+    const supported = listSupportedBuiltinCatalogAgents()
     const addedSet = new Set(addedBuiltinAgentIds)
     const disabledSet = new Set<string>(disabledTuiAgents ?? [])
     return supported.filter((id) => !(addedSet.has(id) && !disabledSet.has(id))).length

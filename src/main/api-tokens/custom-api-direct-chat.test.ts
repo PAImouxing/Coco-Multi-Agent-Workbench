@@ -5,6 +5,7 @@ import type {
 } from '../../shared/api-tokens/custom-api-tokens'
 import type { CustomApiFetchImpl } from './custom-api-models-probe'
 import { CustomApiDirectChatService, type CustomApiChatEventSender } from './custom-api-direct-chat'
+import { buildChatRequestBody } from './custom-api-direct-chat-request'
 
 const SSE_HEADERS = { 'Content-Type': 'text/event-stream; charset=utf-8' }
 const OPENAI_FP = 'v2|openai|https://api.openai.com/v1'
@@ -753,5 +754,111 @@ describe('CustomApiDirectChatService', () => {
       requestId: 'req-broken-frame',
       text: '正常前段'
     })
+  })
+
+  it('forwards reasoningEffort for Google 2.5/3, Anthropic max_tokens, OpenAI/compatible, and parses delta.reasoning', async () => {
+    const msgs = [{ role: 'user' as const, content: '推导一下' }]
+
+    const gemini3Body = buildChatRequestBody('google', 'gemini-3-pro', msgs, undefined, 'high')
+    expect(gemini3Body.generationConfig).toEqual({
+      thinkingConfig: { includeThoughts: true, thinkingLevel: 'HIGH' }
+    })
+
+    const gemini25Body = buildChatRequestBody('google', 'gemini-2.5-pro', msgs, undefined, 'medium')
+    expect(gemini25Body.generationConfig).toEqual({
+      thinkingConfig: { includeThoughts: true, thinkingBudget: 4096 }
+    })
+
+    const anthropicBody = buildChatRequestBody(
+      'anthropic',
+      'claude-sonnet-4-5',
+      msgs,
+      undefined,
+      'xhigh'
+    )
+    expect(anthropicBody.thinking).toEqual({ type: 'enabled', budget_tokens: 16384 })
+    expect(anthropicBody.max_tokens).toBe(20480)
+
+    const gpt5Body = buildChatRequestBody('openai', 'gpt-5', msgs, undefined, 'xhigh')
+    expect(gpt5Body.reasoning_effort).toBe('high')
+
+    const gpt5MiniBody = buildChatRequestBody('openai', 'gpt-5-mini', msgs, undefined, 'xhigh')
+    expect(gpt5MiniBody.reasoning_effort).toBe('high')
+
+    const gpt5NanoBody = buildChatRequestBody('openai', 'gpt-5-nano', msgs, undefined, 'xhigh')
+    expect(gpt5NanoBody.reasoning_effort).toBe('high')
+
+    const gpt51Body = buildChatRequestBody('openai', 'gpt-5.1', msgs, undefined, 'xhigh')
+    expect(gpt51Body.reasoning_effort).toBe('high')
+
+    const gpt52Body = buildChatRequestBody('openai', 'gpt-5.2', msgs, undefined, 'xhigh')
+    expect(gpt52Body.reasoning_effort).toBe('xhigh')
+
+    const gpt54Body = buildChatRequestBody('openai', 'gpt-5.4', msgs, undefined, 'xhigh')
+    expect(gpt54Body.reasoning_effort).toBe('xhigh')
+
+    const gpt51CodexMaxBody = buildChatRequestBody(
+      'openai',
+      'gpt-5.1-codex-max',
+      msgs,
+      undefined,
+      'xhigh'
+    )
+    expect(gpt51CodexMaxBody.reasoning_effort).toBe('xhigh')
+
+    const o3Body = buildChatRequestBody('openai', 'o3-mini', msgs, undefined, 'xhigh')
+    expect(o3Body.reasoning_effort).toBe('high')
+
+    const invalidBody = buildChatRequestBody('openai', 'gpt-5', msgs, undefined, 'ultra-unknown')
+    expect(invalidBody.reasoning_effort).toBeUndefined()
+
+    // 验证 startStream 实际把 reasoningEffort 写入上游请求体，且 OpenAI 兼容流同时支持 delta.reasoning
+    const encoder = new TextEncoder()
+    let capturedBody: unknown = null
+    const stream = streamFromChunks([
+      encoder.encode('data: {"choices":[{"delta":{"reasoning":"兼容字段思考"}}]}\n\n'),
+      encoder.encode(
+        'data: {"choices":[{"delta":{"content":"最终回答"},"finish_reason":"stop"}]}\n\n'
+      ),
+      encoder.encode('data: [DONE]\n\n')
+    ])
+    const service = new CustomApiDirectChatService({
+      tokenStore: {
+        resolveById: async () =>
+          makeToken({
+            provider: 'openai-compatible',
+            baseUrl: 'https://relay.example.test/v1',
+            models: ['deepseek-r1'],
+            defaultModel: 'deepseek-r1'
+          })
+      },
+      fetchImpl: async (_url, init) => {
+        capturedBody = JSON.parse(String(init?.body ?? '{}'))
+        return new Response(stream, { status: 200, headers: SSE_HEADERS })
+      }
+    })
+    const { sender, events } = createMockSender()
+    await service.startStream(
+      {
+        requestId: 'req-compat-reasoning',
+        tokenId: 'tok-chat-1',
+        model: 'deepseek-r1',
+        expectedEndpointFingerprint: 'v2|openai-compatible|https://relay.example.test/v1',
+        messages: msgs,
+        reasoningEffort: 'high'
+      },
+      sender
+    )
+    await waitFor(() => events.some((e) => e.type === 'done'))
+    expect(capturedBody).toMatchObject({
+      model: 'deepseek-r1',
+      stream: true,
+      reasoning_effort: 'high'
+    })
+    expect(events).toEqual([
+      { type: 'reasoning', requestId: 'req-compat-reasoning', text: '兼容字段思考' },
+      { type: 'delta', requestId: 'req-compat-reasoning', text: '最终回答' },
+      { type: 'done', requestId: 'req-compat-reasoning' }
+    ])
   })
 })

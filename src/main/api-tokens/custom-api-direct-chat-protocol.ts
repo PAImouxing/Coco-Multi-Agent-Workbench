@@ -261,13 +261,20 @@ export function parseChatSseFrame(
     if (
       !isNullableString(delta.content) ||
       !isNullableString(delta.reasoning_content) ||
+      !isNullableString(delta.reasoning) ||
       !isNullableString(delta.role)
     ) {
       return MALFORMED_FRAME
     }
-    if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) {
-      cb.onReasoning(delta.reasoning_content)
-      hasContent = hasContent || delta.reasoning_content.trim().length > 0
+    const reasoningChunk =
+      typeof delta.reasoning_content === 'string' && delta.reasoning_content
+        ? delta.reasoning_content
+        : typeof delta.reasoning === 'string' && delta.reasoning
+          ? delta.reasoning
+          : ''
+    if (reasoningChunk) {
+      cb.onReasoning(reasoningChunk)
+      hasContent = hasContent || reasoningChunk.trim().length > 0
     }
     if (typeof delta.content === 'string' && delta.content) {
       cb.onDelta(delta.content)

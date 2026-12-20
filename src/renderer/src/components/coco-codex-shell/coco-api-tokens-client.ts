@@ -44,7 +44,7 @@ export function buildApiCocoAgentEntry(token: CustomApiTokenSummary): CocoAgentE
     id: buildApiAgentId(token.id),
     name: token.name,
     kind: 'api',
-    iconKind: 'custom',
+    iconKind: token.provider === 'google' ? 'gemini' : 'custom',
     badgeText: 'API',
     commandOrUrl: token.baseUrl,
     description: `${describeApiTokenProviderShortLabel(token.provider)} · API 直连`,

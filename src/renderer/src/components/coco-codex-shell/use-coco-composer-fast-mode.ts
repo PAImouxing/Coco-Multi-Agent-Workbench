@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
+import { useMemo, useRef } from 'react'
 import { useTeamAgentModelCatalog } from '@/components/team-preset/useTeamAgentModelCatalog'
 import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
 import {
@@ -13,8 +12,8 @@ import {
 import { useCocoEffectiveModelAgent } from './use-coco-composer-gemini'
 import {
   formatCocoComposerModelLabel,
-  refreshCustomApiTokenModels,
-  resolveApiAgentModelState
+  resolveApiAgentModelState,
+  resolveApiModelReasoningEfforts
 } from './coco-api-direct-dispatch'
 import {
   mapCocoPermissionToChatMode,
@@ -35,11 +34,11 @@ import {
 } from './coco-send-model-guard'
 import {
   applySelectedModelToStore,
-  runApiTokenModelRefresh,
   runComposerFastModeToggle,
   runComposerThinkingSelection,
   syncEmbeddedModelOption
 } from './coco-composer-option-sync'
+import { useCocoComposerModelRefresh } from './use-coco-composer-model-refresh'
 import type { ComposerDropdownKind } from './CocoComposerMenus'
 
 function isStillCurrentContext(agentId: string, sessionId: string | null): boolean {
@@ -59,7 +58,6 @@ export function useCocoComposerModelOptions(params: {
   const fastModeByAgent = useCocoCodexShellStore((s) => s.fastModeByAgent)
   const thinkingLevel = useCocoCodexShellStore((s) => s.thinkingLevel)
   const permissionMode = useCocoCodexShellStore((s) => s.permissionMode)
-  const [refreshingApiModels, setRefreshingApiModels] = useState(false)
   const { apiTokens, isGeminiApiChannel, effectiveAgentForModel } = useCocoEffectiveModelAgent(
     currentAgent,
     activeSession
@@ -85,40 +83,13 @@ export function useCocoComposerModelOptions(params: {
   const catalogUnavailable = currentTuiAgent
     ? (modelCatalog.unavailableByAgent[currentTuiAgent] ?? currentCatalogEntry?.unavailable ?? null)
     : null
-  const loadingModels = isApiAgent
-    ? refreshingApiModels
-    : currentTuiAgent
-      ? modelCatalog.loadingAgents.has(currentTuiAgent)
-      : false
-  const prevOpenMenuRef = useRef<ComposerDropdownKind>(null)
+  const loadingCatalogModels = currentTuiAgent
+    ? modelCatalog.loadingAgents.has(currentTuiAgent)
+    : false
   const modelSelectSeqRef = useRef(0)
   const modelTargetSeqRef = useRef(new Map<string, number>())
   const thinkingSeqRef = useRef(0)
   const fastModeSeqRef = useRef(0)
-
-  useEffect(() => {
-    const opened = openMenu === 'model' && prevOpenMenuRef.current !== 'model'
-    prevOpenMenuRef.current = openMenu
-    if (
-      opened &&
-      isStructuredAgent &&
-      currentTuiAgent &&
-      !loadingModels &&
-      (Boolean(catalogUnavailable) ||
-        !currentCatalogEntry ||
-        currentCatalogEntry.models.length === 0)
-    ) {
-      void modelCatalog.refreshAgents([currentTuiAgent], { forceRelist: false })
-    }
-  }, [
-    catalogUnavailable,
-    currentCatalogEntry,
-    currentTuiAgent,
-    isStructuredAgent,
-    loadingModels,
-    modelCatalog,
-    openMenu
-  ])
 
   const liveSnapshot = embeddedBridge?.optionSnapshot
   const rawModelId = resolveEffectiveSessionModelId({
@@ -133,6 +104,16 @@ export function useCocoComposerModelOptions(params: {
     [isApiAgent, effectiveAgentForModel, apiTokens, rawModelId]
   )
   const apiToken = apiModelState?.apiToken ?? null
+  const { refreshingApiModels, refreshModels } = useCocoComposerModelRefresh({
+    openMenu,
+    isApiAgent,
+    apiToken,
+    isStructuredAgent,
+    currentTuiAgent,
+    loadingCatalogModels,
+    refreshCatalogAgents: modelCatalog.refreshAgents
+  })
+  const loadingModels = isApiAgent ? refreshingApiModels : loadingCatalogModels
   const discoveredModels = useMemo(
     () =>
       apiModelState
@@ -166,20 +147,31 @@ export function useCocoComposerModelOptions(params: {
     [currentTuiAgent, currentModelId, currentCatalogEntry, liveSnapshot]
   )
 
-  const supportsEffort = !isApiAgent && composerCapabilities.supportsEffort
-  const effortDisabledReason = formatSessionOptionDisabledReason(
-    composerCapabilities.effortDisabledReason
+  const apiSupportedEfforts = useMemo(
+    () => (isApiAgent ? resolveApiModelReasoningEfforts(apiToken?.provider, currentModelId) : []),
+    [apiToken?.provider, currentModelId, isApiAgent]
   )
+  const supportsEffort = isApiAgent
+    ? apiSupportedEfforts.length > 0
+    : composerCapabilities.supportsEffort
+  const effortDisabledReason = isApiAgent
+    ? undefined
+    : formatSessionOptionDisabledReason(composerCapabilities.effortDisabledReason)
+  const activeSupportedEfforts = isApiAgent
+    ? apiSupportedEfforts
+    : composerCapabilities.supportedEfforts
   const effectiveEffort = supportsEffort
     ? pickSupportedEffort(
-        readLiveEffortValue(liveSnapshot, currentModelId) ?? thinkingLevel,
-        composerCapabilities.supportedEfforts,
-        composerCapabilities.defaultEffort
+        isApiAgent
+          ? thinkingLevel
+          : (readLiveEffortValue(liveSnapshot, currentModelId) ?? thinkingLevel),
+        activeSupportedEfforts,
+        isApiAgent ? 'medium' : composerCapabilities.defaultEffort
       )
     : null
   const supportedEffortOptions = useMemo(
-    () => buildUniqueEffortOptions(composerCapabilities.supportedEfforts, effectiveEffort),
-    [composerCapabilities.supportedEfforts, effectiveEffort]
+    () => buildUniqueEffortOptions(activeSupportedEfforts, effectiveEffort),
+    [activeSupportedEfforts, effectiveEffort]
   )
   const fastModeSupported = !isApiAgent && composerCapabilities.fastMode.supported
   const fastModeDisabledReason = formatSessionOptionDisabledReason(
@@ -194,26 +186,6 @@ export function useCocoComposerModelOptions(params: {
     currentModelId,
     discoveredModels
   })
-
-  const refreshModels = useCallback((): void => {
-    if (isApiAgent) {
-      runApiTokenModelRefresh({
-        apiToken,
-        refreshing: refreshingApiModels,
-        setRefreshing: setRefreshingApiModels,
-        refresh: () => (apiToken ? refreshCustomApiTokenModels(apiToken) : Promise.resolve())
-      })
-      return
-    }
-    if (!currentTuiAgent || !isStructuredAgent) {
-      return
-    }
-    void modelCatalog.refreshAgents([currentTuiAgent]).then((res) => {
-      if (!res.ok) {
-        toast.error('刷新模型目录失败，已保留当前列表')
-      }
-    })
-  }, [apiToken, currentTuiAgent, isApiAgent, isStructuredAgent, modelCatalog, refreshingApiModels])
 
   const handleTogglePermissionMode = (): void => {
     const next = permissionMode === 'approve' ? 'auto' : 'approve'
@@ -255,6 +227,12 @@ export function useCocoComposerModelOptions(params: {
   const handleSelectThinking = async (level: CocoThinkingLevel): Promise<void> => {
     const seq = ++thinkingSeqRef.current
     const [capturedAgentId, capturedSessionId] = [currentAgent.id, activeSession?.id ?? null]
+    if (isApiAgent) {
+      if (isStillCurrentContext(capturedAgentId, capturedSessionId)) {
+        useCocoCodexShellStore.getState().setThinkingLevel(level)
+      }
+      return
+    }
     await runComposerThinkingSelection({
       embeddedBridge,
       capabilities: composerCapabilities,
@@ -288,7 +266,7 @@ export function useCocoComposerModelOptions(params: {
     currentModelId,
     currentModelLabel,
     supportsEffort,
-    effortSettable: composerCapabilities.effortSettable !== false,
+    effortSettable: isApiAgent ? true : composerCapabilities.effortSettable !== false,
     effortDisabledReason,
     supportedEffortOptions,
     effectiveEffort,

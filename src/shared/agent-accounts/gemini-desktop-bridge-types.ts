@@ -1,0 +1,197 @@
+export const GEMINI_DESKTOP_BRIDGE_CONSENT_VERSION = 'v1.2.31-wave2b-send'
+
+export const GEMINI_DESKTOP_BRIDGE_COOLDOWN_MS = 2_000
+export const GEMINI_DESKTOP_BRIDGE_WINDOW_MS = 5 * 60 * 1000
+export const GEMINI_DESKTOP_BRIDGE_WINDOW_LIMIT = 6
+export const GEMINI_DESKTOP_BRIDGE_HOURLY_LIMIT = 15
+export const GEMINI_DESKTOP_BRIDGE_DAILY_LIMIT = 40
+export const GEMINI_DESKTOP_BRIDGE_MAX_WAIT_MS = 180_000
+export const GEMINI_DESKTOP_BRIDGE_MAX_CHARS = 8_000
+export const GEMINI_DESKTOP_BRIDGE_GESTURE_TTL_MS = 15_000
+
+export type GeminiDesktopHealthCheckId =
+  | 'binary_integrity'
+  | 'official_process'
+  | 'virtual_desktop'
+  | 'window_visible'
+  | 'chat_mode'
+  | 'editor_ready'
+  | 'safety_clear'
+
+export type GeminiDesktopHealthItemStatus = 'pass' | 'fail' | 'warn'
+
+export type GeminiDesktopHealthCheckItem = {
+  id: GeminiDesktopHealthCheckId
+  label: string
+  status: GeminiDesktopHealthItemStatus
+  detail: string
+  actionHint?: string
+}
+
+export type GeminiDesktopSafetyState =
+  | 'ok'
+  | 'captcha'
+  | 'auth_wall'
+  | 'rate_limited'
+  | 'confirm_card'
+
+export type GeminiDesktopCircuitReason =
+  | 'captcha'
+  | 'auth_wall'
+  | 'rate_limited'
+  | 'confirm_card'
+  | 'minimized'
+  | 'desktop_not_isolated'
+  | 'ui_changed'
+  | 'multiple_windows'
+  | 'signature_invalid'
+  | 'binary_unverified'
+  | 'unknown_send_result'
+
+export type GeminiDesktopBridgeBarState =
+  | 'unconsented'
+  | 'ready'
+  | 'busy_or_cooldown'
+  | 'tripped_or_not_ready'
+  | 'quota_exhausted'
+
+export type GeminiDesktopConsentState = {
+  accepted: boolean
+  version: string
+  acceptedAt?: number
+  revokedAt?: number
+}
+
+export type GeminiDesktopQuotaSnapshot = {
+  hourlyUsed: number
+  hourlyLimit: number
+  dailyUsed: number
+  dailyLimit: number
+  windowUsed?: number
+  windowLimit?: number
+  windowCooldownRemainingMs?: number
+  cooldownRemainingMs: number
+  nextAvailableAt?: number
+  inFlight: boolean
+}
+
+export type GeminiDesktopCircuitState = {
+  tripped: boolean
+  reasonCode?: GeminiDesktopCircuitReason
+  message?: string
+  trippedAt?: number
+}
+
+export type GeminiDesktopSessionAnchor = {
+  processInstanceId: string
+  transcriptFingerprint: string
+  boundAt: number
+}
+
+export type GeminiDesktopHealthReport = {
+  checkedAt: number
+  allPassed: boolean
+  items: GeminiDesktopHealthCheckItem[]
+  processInstanceId?: string
+  transcriptFingerprint?: string
+  safetyState: GeminiDesktopSafetyState
+  barState: GeminiDesktopBridgeBarState
+  summary: string
+  circuitReason?: GeminiDesktopCircuitReason
+}
+
+export type GeminiDesktopStatusSnapshot = {
+  platform: string
+  consent: GeminiDesktopConsentState
+  quota: GeminiDesktopQuotaSnapshot
+  circuit: GeminiDesktopCircuitState
+  lastHealth: GeminiDesktopHealthReport | null
+  barState: GeminiDesktopBridgeBarState
+  unknownSendSessionIds: string[]
+  frozenSessions?: Record<string, string>
+}
+
+export type GeminiDesktopSendErrorCode =
+  | 'consent_required'
+  | 'gesture_token_invalid'
+  | 'window_not_visible'
+  | 'invalid_text'
+  | 'text_too_long'
+  | 'single_flight_busy'
+  | 'cooldown_active'
+  | 'hourly_quota_exceeded'
+  | 'daily_quota_exceeded'
+  | 'circuit_tripped'
+  | 'health_check_failed'
+  | 'session_anchor_mismatch'
+  | 'session_discarded'
+  | 'write_verify_failed'
+  | 'not_invoked'
+  | 'unknown_send_result'
+  | 'binary_unavailable'
+
+export type GeminiDesktopSendResult =
+  | {
+      ok: true
+      requestId: string
+      sessionId: string
+      anchor: GeminiDesktopSessionAnchor
+      clearDraft: true
+      quota: GeminiDesktopQuotaSnapshot
+    }
+  | {
+      ok: false
+      code: GeminiDesktopSendErrorCode
+      message: string
+      preserveDraft: boolean
+      sessionFrozen?: boolean
+      unknownSendResult?: boolean
+      quota: GeminiDesktopQuotaSnapshot
+      health?: GeminiDesktopHealthReport
+    }
+
+export type GeminiDesktopBridgeEvent =
+  | {
+      type: 'status_changed'
+      snapshot: GeminiDesktopStatusSnapshot
+    }
+  | {
+      type: 'reply_chunk'
+      requestId: string
+      sessionId: string
+      replyText: string
+      busy: boolean
+    }
+  | {
+      type: 'completed'
+      requestId: string
+      sessionId: string
+      replyText: string
+      anchor: GeminiDesktopSessionAnchor
+    }
+  | {
+      type: 'stopped'
+      requestId: string
+      sessionId: string
+      replyText: string
+      anchor?: GeminiDesktopSessionAnchor
+    }
+  | {
+      type: 'session_frozen'
+      sessionId: string
+      reason: string
+    }
+  | {
+      type: 'send_unknown'
+      requestId: string
+      sessionId: string
+      message: string
+    }
+  | {
+      type: 'error'
+      requestId: string
+      sessionId: string
+      code: string
+      message: string
+      trippedCircuit?: boolean
+    }

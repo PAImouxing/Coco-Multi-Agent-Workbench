@@ -9,6 +9,7 @@ import { forwardSynchronousChildFailure } from '../../synchronous-child-process-
 if (process.platform === 'win32') {
   runNodeScript('config/scripts/native-build/windows/build-windows-cli-launcher.mjs')
   runNodeScript('config/scripts/native-build/windows/build-windows-agent-hook.mjs')
+  runNodeScript('config/scripts/native-build/windows/build-coco-gemini-bridge.mjs')
   process.exit(0)
 }
 

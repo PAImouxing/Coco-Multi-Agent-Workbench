@@ -1,4 +1,5 @@
 import type { CustomApiTokenSummary } from '../../../../shared/api-tokens/custom-api-tokens'
+import { GEMINI_DESKTOP_AGENT_ID } from './coco-agent-catalog'
 import { buildTokenEndpointFingerprint } from './coco-api-tokens-client'
 import type { CocoRecentSession } from './coco-codex-shell-types'
 
@@ -82,6 +83,7 @@ export type GeminiIsolationSessionLike = Pick<
   geminiChannel?: CocoGeminiChannel
   geminiAccountRef?: string
   apiEndpointFingerprint?: string
+  geminiDesktopFrozenReason?: string
 }
 
 function sessionHasHistory(
@@ -139,14 +141,31 @@ export type GeminiSessionIsolationReason =
   | 'legacy-unknown-channel'
   | 'channel-mismatch'
   | 'account-mismatch-or-unavailable'
-  | 'desktop-bridge-wave2-locked'
+  | 'desktop-bridge-consent-required'
+  | 'desktop-bridge-session-frozen'
 
 export type GeminiSessionIsolationState = {
   readonly: true
   reason: GeminiSessionIsolationReason
   activeChannel: CocoGeminiChannel
   sessionChannel?: CocoGeminiChannel
+  freezeReason?: string
 } | null
+
+function makeReadonly(
+  reason: GeminiSessionIsolationReason,
+  activeChannel: CocoGeminiChannel,
+  sessionChannel?: CocoGeminiChannel,
+  freezeReason?: string
+): NonNullable<GeminiSessionIsolationState> {
+  return {
+    readonly: true,
+    reason,
+    activeChannel,
+    ...(sessionChannel ? { sessionChannel } : {}),
+    ...(freezeReason ? { freezeReason } : {})
+  }
+}
 
 export function resolveGeminiSessionIsolation(params: {
   currentAgentId: string | null | undefined
@@ -154,102 +173,86 @@ export function resolveGeminiSessionIsolation(params: {
   activeSession: GeminiIsolationSessionLike | null
   messageCount: number
   apiTokens?: readonly CustomApiTokenSummary[]
+  desktopBridgeConsentAccepted?: boolean
 }): GeminiSessionIsolationState {
-  const { currentAgentId, activeChannel, activeSession, messageCount, apiTokens } = params
+  const {
+    currentAgentId,
+    activeChannel,
+    activeSession,
+    messageCount,
+    apiTokens,
+    desktopBridgeConsentAccepted = false
+  } = params
+
+  if (currentAgentId === GEMINI_DESKTOP_AGENT_ID) {
+    if (!desktopBridgeConsentAccepted) {
+      return makeReadonly('desktop-bridge-consent-required', 'desktop-bridge', 'desktop-bridge')
+    }
+    const freezeReason =
+      activeSession?.agentId === GEMINI_DESKTOP_AGENT_ID
+        ? activeSession.geminiDesktopFrozenReason?.trim()
+        : ''
+    if (freezeReason) {
+      return makeReadonly(
+        'desktop-bridge-session-frozen',
+        'desktop-bridge',
+        'desktop-bridge',
+        freezeReason
+      )
+    }
+    return null
+  }
 
   if (currentAgentId !== 'gemini') {
     return null
   }
-
   if (activeChannel === 'cli') {
-    return {
-      readonly: true,
-      reason: 'cli-channel-removed',
-      activeChannel: 'cli',
-      ...(activeSession?.geminiChannel ? { sessionChannel: activeSession.geminiChannel } : {})
-    }
+    return makeReadonly('cli-channel-removed', 'cli', activeSession?.geminiChannel)
   }
 
+  const isGeminiSession = Boolean(activeSession && activeSession.agentId === 'gemini')
   const hasHistory = sessionHasHistory(activeSession, messageCount)
+  const sessionChannel = isGeminiSession ? activeSession?.geminiChannel : undefined
 
   // Why: any session explicitly bound to a legacy/removed channel stays strictly readonly regardless of message count.
-  if (
-    activeSession &&
-    activeSession.agentId === 'gemini' &&
-    activeSession.geminiChannel === 'cli'
-  ) {
-    return {
-      readonly: true,
-      reason: 'cli-channel-removed',
-      activeChannel,
-      sessionChannel: 'cli'
-    }
+  if (sessionChannel === 'cli') {
+    return makeReadonly('cli-channel-removed', activeChannel, 'cli')
+  }
+  if (sessionChannel && sessionChannel !== activeChannel) {
+    return makeReadonly('channel-mismatch', activeChannel, sessionChannel)
+  }
+  if (isGeminiSession && hasHistory && !sessionChannel) {
+    return makeReadonly('legacy-unknown-channel', activeChannel)
   }
 
   if (activeChannel === 'desktop-bridge') {
-    return {
-      readonly: true,
-      reason: 'desktop-bridge-wave2-locked',
-      activeChannel,
-      ...(activeSession?.geminiChannel ? { sessionChannel: activeSession.geminiChannel } : {})
+    if (!desktopBridgeConsentAccepted) {
+      return makeReadonly('desktop-bridge-consent-required', activeChannel, sessionChannel)
     }
-  }
-
-  if (
-    activeSession &&
-    activeSession.agentId === 'gemini' &&
-    activeSession.geminiChannel &&
-    activeSession.geminiChannel !== activeChannel
-  ) {
-    return {
-      readonly: true,
-      reason: 'channel-mismatch',
-      activeChannel,
-      sessionChannel: activeSession.geminiChannel
-    }
-  }
-
-  if (activeSession && activeSession.agentId === 'gemini' && hasHistory) {
-    if (!activeSession.geminiChannel) {
-      return {
-        readonly: true,
-        reason: 'legacy-unknown-channel',
-        activeChannel
-      }
-    }
-    if (activeSession.geminiChannel !== activeChannel) {
-      return {
-        readonly: true,
-        reason: 'channel-mismatch',
+    const freezeReason = isGeminiSession ? activeSession?.geminiDesktopFrozenReason?.trim() : ''
+    if (freezeReason) {
+      return makeReadonly(
+        'desktop-bridge-session-frozen',
         activeChannel,
-        sessionChannel: activeSession.geminiChannel
-      }
+        'desktop-bridge',
+        freezeReason
+      )
     }
-    if (activeChannel === 'api') {
-      const boundTokenId = parseGeminiApiAccountTokenId(activeSession.geminiAccountRef)
-      if (!boundTokenId) {
-        return {
-          readonly: true,
-          reason: 'account-mismatch-or-unavailable',
-          activeChannel,
-          sessionChannel: 'api'
-        }
-      }
-      if (apiTokens !== undefined) {
-        const boundToken = apiTokens.find((item) => item.id === boundTokenId) ?? null
-        if (
-          !boundToken ||
-          !isOfficialGoogleGeminiToken(boundToken) ||
-          (activeSession.apiEndpointFingerprint &&
-            buildTokenEndpointFingerprint(boundToken) !== activeSession.apiEndpointFingerprint)
-        ) {
-          return {
-            readonly: true,
-            reason: 'account-mismatch-or-unavailable',
-            activeChannel,
-            sessionChannel: 'api'
-          }
-        }
+    return null
+  }
+
+  if (isGeminiSession && hasHistory && activeChannel === 'api') {
+    const boundTokenId = parseGeminiApiAccountTokenId(activeSession?.geminiAccountRef)
+    if (!boundTokenId) {
+      return makeReadonly('account-mismatch-or-unavailable', activeChannel, 'api')
+    }
+    if (apiTokens !== undefined) {
+      const boundToken = apiTokens.find((item) => item.id === boundTokenId) ?? null
+      const endpointMismatch =
+        Boolean(boundToken && activeSession?.apiEndpointFingerprint) &&
+        buildTokenEndpointFingerprint(boundToken!) !== activeSession?.apiEndpointFingerprint
+      if (!boundToken || !isOfficialGoogleGeminiToken(boundToken) || endpointMismatch) {
+        return makeReadonly('account-mismatch-or-unavailable', activeChannel, 'api')
       }
     }
   }
@@ -263,31 +266,46 @@ export function resolveGeminiRecordMessageMeta(params: {
   activeSession: CocoRecentSession | null
   existingHistoryCount: number
   apiTokens: readonly CustomApiTokenSummary[]
+  desktopBridgeConsentAccepted?: boolean
 }):
   | { blocked: true }
   | {
       blocked: false
       isGeminiApi: boolean
+      isGeminiDesktopBridge?: boolean
       geminiChannel?: CocoGeminiChannel
       geminiAccountRef?: string
       geminiApiToken: CustomApiTokenSummary | null
     } {
-  if (params.agentId !== 'gemini') {
+  const isDesktop = params.agentId === GEMINI_DESKTOP_AGENT_ID
+  if (!isDesktop && params.agentId !== 'gemini') {
     return { blocked: false, isGeminiApi: false, geminiApiToken: null }
   }
-  if (params.geminiChannel === 'cli' || params.geminiChannel === 'desktop-bridge') {
+  const activeChannel: CocoGeminiChannel = isDesktop ? 'desktop-bridge' : params.geminiChannel
+  if (activeChannel === 'cli') {
     return { blocked: true }
   }
   if (
     resolveGeminiSessionIsolation({
       currentAgentId: params.agentId,
-      activeChannel: params.geminiChannel,
+      activeChannel,
       activeSession: params.activeSession,
       messageCount: params.existingHistoryCount,
-      apiTokens: params.apiTokens
+      apiTokens: params.apiTokens,
+      desktopBridgeConsentAccepted: params.desktopBridgeConsentAccepted
     })
   ) {
     return { blocked: true }
+  }
+  if (activeChannel === 'desktop-bridge') {
+    return {
+      blocked: false,
+      isGeminiApi: false,
+      isGeminiDesktopBridge: true,
+      geminiChannel: 'desktop-bridge',
+      geminiAccountRef: 'desktop-bridge:local',
+      geminiApiToken: null
+    }
   }
   const geminiApiToken = resolveGeminiSessionApiToken({
     activeSession: params.activeSession,

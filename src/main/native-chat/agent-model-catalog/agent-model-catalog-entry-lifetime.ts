@@ -14,12 +14,19 @@ import {
   type AgentModelCatalogSource
 } from './agent-model-catalog-entry'
 
+export const AGENT_MODEL_CATALOG_MAX_AGE_MS = 24 * 60 * 60 * 1000
+
 export function agentModelCatalogEntryIsStale(
   entry: AgentModelCatalogEntry,
   due: boolean,
   now: number
 ): boolean {
-  return due || !entry.discovered || now >= (entry.seen?.relistAfter ?? Infinity)
+  return (
+    due ||
+    !entry.discovered ||
+    now - entry.fetchedAt >= AGENT_MODEL_CATALOG_MAX_AGE_MS ||
+    now >= (entry.seen?.relistAfter ?? Infinity)
+  )
 }
 
 export function recordAgentModelCatalogPartialAttempt(

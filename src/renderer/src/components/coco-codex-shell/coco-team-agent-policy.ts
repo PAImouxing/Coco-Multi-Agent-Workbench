@@ -20,9 +20,13 @@ export function resolveSupportedNativeBotAgent(
   agentOrId: CocoAgentEntry | string
 ): SupportedNativeBotAgent | null {
   if (typeof agentOrId === 'string') {
-    return toSupportedNativeBotAgent(agentOrId.trim())
+    const trimmed = agentOrId.trim()
+    if (trimmed.toLowerCase() === 'gemini-desktop') {
+      return null
+    }
+    return toSupportedNativeBotAgent(trimmed)
   }
-  if (agentOrId.kind === 'web' || agentOrId.kind === 'api') {
+  if (agentOrId.kind === 'web' || agentOrId.kind === 'api' || agentOrId.kind === 'desktop') {
     return null
   }
   const direct = toSupportedNativeBotAgent(agentOrId.id.trim())

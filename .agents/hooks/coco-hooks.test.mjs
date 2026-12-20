@@ -308,3 +308,89 @@ test('PostToolUse formats only edited repo .ts/.tsx and Stop enforces large-chan
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
 })
+
+test('Stop honors Codex 2/2 circuit breaker on matching baseCommit while still requiring check:coco', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coco-hooks-breaker-'))
+  try {
+    const srcDir = path.join(tmpDir, 'src')
+    fs.mkdirSync(srcDir, { recursive: true })
+    const highRiskFile = path.join(srcDir, 'auth-token.ts')
+    fs.writeFileSync(highRiskFile, 'export const secret = 1\n', 'utf8')
+
+    const statePath = path.join(tmpDir, '.state.json')
+    const relayStatePath = path.join(tmpDir, '.relay-state.json')
+    const ledgerPath = path.join(tmpDir, '.codex-ledger.jsonl')
+    let headCommit = 'abc1234567890'
+    const baseOpts = {
+      repoRoot: tmpDir,
+      statePath,
+      relayStatePath,
+      ledgerPath,
+      getFingerprint: () => 'fp-r2-fix',
+      getHeadCommit: () => headCommit,
+      formatFile: () => true
+    }
+
+    const writeRelay = (codexReview, baseCommit = 'abc1234567890') => {
+      fs.writeFileSync(
+        relayStatePath,
+        JSON.stringify({
+          enabled: false,
+          phase: 'escalated',
+          isolation: { mode: 'in_place', baseCommit },
+          codexReview
+        }),
+        'utf8'
+      )
+    }
+
+    // Circuit breaker active on current baseCommit: check:coco is still mandatory before Stop
+    writeRelay({ maxRounds: 2, roundsUsed: 2, status: 'circuit_breaker' })
+    handlePostToolUse(
+      { conversationId: 'conv-cb', toolCall: { name: 'edit_file', args: { Path: highRiskFile } } },
+      baseOpts
+    )
+    const missingGate = evaluateStop(
+      { conversationId: 'conv-cb', terminationReason: 'NO_TOOL_CALL' },
+      baseOpts
+    )
+    assert.equal(missingGate.decision, 'continue')
+    assert.match(missingGate.reason, /check:coco/)
+    assert.doesNotMatch(missingGate.reason, /Codex/)
+
+    // Negative: stale circuit breaker from an earlier commit (HEAD advanced) must NOT waive Codex
+    handlePostToolUse(
+      {
+        conversationId: 'conv-cb',
+        toolCall: { name: 'run_command', args: { CommandLine: 'corepack pnpm check:coco' } }
+      },
+      baseOpts
+    )
+    headCommit = 'def9876543210'
+    const staleBreakerBlocked = evaluateStop(
+      { conversationId: 'conv-cb', terminationReason: 'NO_TOOL_CALL' },
+      baseOpts
+    )
+    assert.equal(staleBreakerBlocked.decision, 'continue')
+    assert.match(staleBreakerBlocked.reason, /Codex/)
+
+    // Negative: incomplete rounds (1/2) must NOT waive Codex even if status says circuit_breaker
+    headCommit = 'abc1234567890'
+    writeRelay({ maxRounds: 2, roundsUsed: 1, status: 'circuit_breaker' })
+    const partialRoundsBlocked = evaluateStop(
+      { conversationId: 'conv-cb', terminationReason: 'NO_TOOL_CALL' },
+      baseOpts
+    )
+    assert.equal(partialRoundsBlocked.decision, 'continue')
+    assert.match(partialRoundsBlocked.reason, /Codex/)
+
+    // Valid 2/2 circuit breaker on matching HEAD + check:coco passed -> allows Stop cleanly
+    writeRelay({ maxRounds: 2, roundsUsed: 2, status: 'circuit_breaker' })
+    assert.deepEqual(
+      evaluateStop({ conversationId: 'conv-cb', terminationReason: 'NO_TOOL_CALL' }, baseOpts),
+      {}
+    )
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
