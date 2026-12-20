@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.30-2563EB?style=flat" alt="最新版本：v1.2.30" /></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.31-2563EB?style=flat" alt="最新版本：v1.2.31" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-4493F8?style=flat" alt="支持平台：Windows x64" />
   <img src="https://img.shields.io/badge/ToS-2026%20%E5%90%88%E8%A7%84-10B981?style=flat" alt="2026 合规" />
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="许可证：MIT" /></a>
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>下载 Windows 安装包（v1.2.30）</ins></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>下载 Windows 安装包（v1.2.31）</ins></a>
   &nbsp;·&nbsp;
   <a href="#主要功能">主要功能</a>
   &nbsp;·&nbsp;
