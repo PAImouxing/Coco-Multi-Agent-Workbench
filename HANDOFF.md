@@ -1,20 +1,15 @@
 # Coco 热交接卡（开局唯一必读）
 
-> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-20` | 版本：`v1.2.30`（基线 `v1.4` / `2f79207adce5`） | 状态：`#147-wave2b-r3-packaged-ready`
+> 项目：`Coco` | 路径：`D:\软件\coco` | 类目：`app-web-ui, design-media` | 更新：`2026-12-20` | 版本：`v1.2.31`（基线 `v1.4` / `11d0e575ec2`） | 状态：`#148-v1.2.31-released`
 
 ## 1. 当前状态快照
 
-- **Wave 2B R3 全流程已完成、全量门禁 13/13 全绿、Windows 安装包重打包核验通过、自动接力已关闭（等待用户拍板提交与发版）**：
-  - **R2 残余 4 项真缺陷已全部清零并补齐测谎仪回归单测**：
-    - ✅ **#1（P0）**：`executeBridgeStopGeneration` 在 `preparing` 或缺完整归属凭据时仅取消本地等待、零调用原生停止；原生 `HandleStopGeneration` 缺 `expected_process_instance_id` / `baseline_fingerprint` / `expected_prompt` 时零触碰窗口直接返回 `missing_stop_credentials`。
-    - ✅ **#3（P1）**：`IsNonChatSafetyControl` 改写为先走完完整祖先链排除 `article` 与 `ChatBodyClassHints`，禁止 `depth=0` 文本节点凭 `reCAPTCHA` 放行，仅认非聊天祖先层的真实告警/iframe 容器。
-    - ✅ **#4（P1 高危）**：`FindAllAnchorEndsDescending` 修正 .NET `LastIndexOf` 反向起搜位（首轮 `body.Length - 1`，命中 `idx > 0` 后下轮 `idx + anchor.Length - 2`），真 exe 反射实测 102 字符基线 + 短问句/回复与重叠锚点均精准命中不误判切会话。
-    - ✅ **#9（P1）**：Claude 预热链路 `prewarmClaudeStandby` → `resolveHostStructuredAgentLaunchEnvironment` → `resolveHostAgentBaseEnvironment` 透传 `{ cachedOnly: true }`，冷缓存回退 `process.env` 且零 `spawnProcess`。
-    - ✅ 同步拆分 `src/main/gemini/coco-gemini-bridge-quota.ts` 消除 `oxlint` `max-lines` 告警；重编 `coco-gemini-bridge.exe`（SHA-256 `50e83575b68fdf2af84fa0e8ee4e217e4835147cb9e23b4baece6034c92d2718`）。
-  - **门禁与打包产物核验（全部实证通过）**：
-    - `corepack pnpm check:coco` **13/13 全绿**（`files=127`, `oxfmt`/`oxlint`/`design-system`/`typecheck` 0 错/`vitest` 23 组/6 项质量门禁/`compliance`/`memory --strict`）；钩子单测 14/14 通过。
-    - 导 `vcvars64.bat` 完成 `corepack pnpm run build:win`：`dist/coco-windows-setup.exe`（`160,435,065` B，与 `dist/latest.yml` 吻合）、打包版 `resources/bin/coco-gemini-bridge.exe` SHA-256 一致且离线 `ping`/`missing_stop_credentials` 实测通过、`app.asar` 7,643 条目零泄漏。
-  - **未做动作（待用户拍板）**：未装机覆盖本机已装 Coco、未执行 `git commit` / `git push` / 升版发版（`v1.2.30` 尚未打 tag 推送）。
+- **基线与发布态**：`main` 已推进至 `v1.2.31`（功能提交 `bfa56760d61` + 发版提交 `11d0e575ec2`，已推送至 `coco` 远端并打 `v1.2.31` 标签）；`PAImouxing/Coco-Releases` 已上线正式 `v1.2.31` Release（Latest，含 `coco-windows-setup.exe` / `.blockmap` / `latest.yml`）；本机 Coco 已静默升级至 `1.2.31.0`；工作区干净、自动接力关闭。
+- **本棒（#148）已完成核验**：
+  1. **Wave 2B 全量提交与发版元数据同步**：提交 Wave 2B 全部 127 文件变更（Gemini 桌面端原生 UIA 桥接、API 直连推理深度档位、Codex 死管道 MCP 检测、Claude 预热零子进程及 R3 四项边界修复）并升版 `v1.2.31`（同步 `package.json`、`CHANGELOG.md`、中英文 README，Codex 审阅 `git diff` 放行）。
+  2. **重打 `v1.2.31` 安装包与本机静默升级**：导 `vcvars64.bat` 完成 `build:win`，核验 `dist/coco-windows-setup.exe`（`160,435,320` B）与 `latest.yml` 一致、打包版原生桥二进制帧 `ping` 与 SHA-256 均通过；仅停 `*\Programs\coco\*` 静默升级本机安装至 `1.2.31.0`（保留用户 `%APPDATA%\coco` 配置，零触碰 Orca）且安装目录原生桥 SHA-256 验真通过。
+  3. **主仓推送、正式发版与线上验真**：经当前生效代理 `127.0.0.1:10824` 推送 `coco/main` 与 `v1.2.31` 标签，发布 `PAImouxing/Coco-Releases` `v1.2.31` Release，并通过 `corepack pnpm check:coco:release` 发版后全量在线核验。
+- **待留意小事项**：本机仓库 `.git/config` 仍记录旧代理端口 `http://127.0.0.1:10809`，后续若需直连 `git push` 可按需更新为当前代理端口。
 
 ## 2. 核心红线索引（唯一真源：`AGENTS.md`，此处不复读防打架）
 
@@ -32,5 +27,5 @@
 ## 4. 下次新对话一键交接指令
 
 ```text
-请先读 D:\软件\coco\AGENTS.md 与 HANDOFF.md，首行标「已核验 HANDOFF（Coco #147-wave2b-r3-packaged-ready）」。Wave 2B R3 的 4 项残余缺陷（#1/#3/#4/#9）已全部修完并重编原生桥，check:coco 13/13 全绿，dist/coco-windows-setup.exe 已重打包核验通过，自动接力已关闭。等待用户确认：装机体验 / git commit & push / 发版（按需升版与更新 CHANGELOG）。
+请先读 D:\软件\coco\AGENTS.md 与 HANDOFF.md，首行标「已核验 HANDOFF（Coco #148-v1.2.31-released）」。遵循零附和与行业顶级 1% 客观判断，守硬红线：禁碰正式版 Orca、严禁用 Coco 向真实 AI 发对话测试、禁为凑绿灯删改测试、禁 --no-verify。v1.2.31（Wave 2B：Gemini 桌面端原生 UIA 桥接、API 直连推理深度与可靠性加固）已推送主仓、静默升级本机并正式发布至 Coco-Releases，发版后全量在线门禁通过，工作区干净。请按我的下一条新需求开展分析或执行。
 ```
