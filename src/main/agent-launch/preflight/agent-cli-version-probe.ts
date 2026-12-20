@@ -11,6 +11,7 @@ import { runProcess } from '@orca/process-host'
 import { agentCliMinimumVersion } from './agent-cli-minimum-version'
 import {
   getCachedAgentCliVersion,
+  invalidateResolvedCliTarget,
   setCachedAgentCliVersion,
   type CliBinaryFingerprint
 } from './agent-cli-version-cache'
@@ -106,6 +107,13 @@ export async function readAgentCliVersion(
     }
     fingerprint = cached.fingerprint
   }
+  const invalidateTarget = (): void =>
+    invalidateResolvedCliTarget({
+      program: launch.program,
+      prefixArgs,
+      cwd: launch.cwd,
+      env: launch.env
+    })
   let result
   try {
     result = await runProcess({
@@ -127,6 +135,7 @@ export async function readAgentCliVersion(
       killOnOutputLimit: true
     })
   } catch (error) {
+    invalidateTarget()
     const cwdAccessDenied = await cwdDenied(launch.cwd, error)
     assertStructuredAgentResolutionCurrent(operation)
     if (cwdAccessDenied) {
@@ -139,6 +148,7 @@ export async function readAgentCliVersion(
   assertStructuredAgentResolutionCurrent(operation)
   const output = `${result.stdout}\n${result.stderr}`
   if (result.timedOut || result.outputTruncated || result.code !== 0) {
+    invalidateTarget()
     const why = result.timedOut
       ? 'timed out'
       : result.outputTruncated
@@ -149,6 +159,7 @@ export async function readAgentCliVersion(
   }
   const version = parseVersion(output)
   if (version === null) {
+    invalidateTarget()
     warnRefused(input.program, 'printed no version', output)
     return { version: null }
   }

@@ -1,6 +1,59 @@
 import type { GeminiDesktopSafetyState } from '../../shared/agent-accounts/gemini-desktop-bridge-types'
 import type { CocoGeminiBridgeBinaryCheckResult } from './coco-gemini-bridge-binary'
 
+export type BridgeInteractiveCardActionWire = {
+  name: string
+  label?: string
+  kind?: string
+  index?: number
+  selected?: boolean
+}
+
+export type BridgeInteractiveCardWire = {
+  fingerprint: string
+  kind: string
+  title: string
+  body: string
+  steps?: string[]
+  high_risk?: boolean
+  allows_custom_input?: boolean
+  custom_input_placeholder?: string
+  actions: BridgeInteractiveCardActionWire[]
+}
+
+export type BridgeControlsPayload = {
+  ok: boolean
+  code?: string
+  error?: string
+  process_instance_id?: string
+  current_model?: string
+  thinking_level?: string
+  deep_research_enabled?: boolean
+  deep_research_available?: boolean
+  foreground_unchanged?: boolean
+  models?: {
+    id: string
+    label: string
+    description?: string
+    tier?: string
+    selected?: boolean
+  }[]
+  thinking_levels?: {
+    id: string
+    label: string
+    selected?: boolean
+  }[]
+}
+
+export type BridgeClickCardActionResult = {
+  ok: boolean
+  code?: string
+  error?: string
+  foreground_unchanged?: boolean
+  transcript_fingerprint?: string
+  interactive_cards?: BridgeInteractiveCardWire[]
+}
+
 export type BridgeProbePayload = {
   ok: boolean
   window_found: boolean
@@ -30,6 +83,10 @@ export type BridgeProbePayload = {
   safety_reason: string
   transcript_fingerprint: string
   detected_model?: string
+  page_view?: string
+  non_chat_page_name?: string
+  deep_research_enabled?: boolean
+  interactive_cards?: BridgeInteractiveCardWire[]
   gemini_memory_mb: number
   process_count: number
 }
@@ -83,6 +140,10 @@ export type BridgePollReplyResult = {
   text_length?: number
   prompt_observed?: boolean
   session_switched?: boolean
+  page_view?: string
+  non_chat_page_name?: string
+  deep_research_enabled?: boolean
+  interactive_cards?: BridgeInteractiveCardWire[]
 }
 
 export type BridgeStopResult = {
@@ -129,5 +190,25 @@ export type GeminiDesktopBridgeTransport = {
     expectedPrompt?: string
     baselineTail?: string
   }) => Promise<BridgeStopResult>
+  listControls?: (params?: { expectedProcessInstanceId?: string }) => Promise<BridgeControlsPayload>
+  selectModel?: (params: {
+    expectedProcessInstanceId?: string
+    modelLabel?: string
+    modelTier?: string
+    thinkingLevel?: string
+  }) => Promise<BridgeControlsPayload>
+  toggleDeepResearch?: (params: {
+    expectedProcessInstanceId?: string
+    desiredEnabled?: boolean
+  }) => Promise<BridgeControlsPayload>
+  clickCardAction?: (params: {
+    expectedProcessInstanceId: string
+    expectedCardFingerprint: string
+    buttonName: string
+    customInputText?: string
+    expectedTranscriptFingerprint?: string
+    expectedPrompt?: string
+    baselineTail?: string
+  }) => Promise<BridgeClickCardActionResult>
   dispose?: () => void
 }

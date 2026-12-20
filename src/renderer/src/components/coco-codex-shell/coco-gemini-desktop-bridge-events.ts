@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import { toast } from 'sonner'
 import type {
   GeminiDesktopBridgeEvent,
+  GeminiDesktopControlsSnapshot,
+  GeminiDesktopInteractiveCard,
   GeminiDesktopStatusSnapshot
 } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import { GEMINI_DESKTOP_AGENT_ID } from './coco-agent-catalog'
@@ -13,6 +15,12 @@ export const GEMINI_DESKTOP_FIXED_MODEL_LABEL = '跟随桌面端当前模型'
 export type GeminiDesktopBridgeClientState = {
   status: GeminiDesktopStatusSnapshot | null
   checkingHealth: boolean
+  controls: GeminiDesktopControlsSnapshot | null
+  controlsUpdatedAt: number
+  controlsProcessId: string | null
+  loadingControls: boolean
+  interactiveCardsBySession: Record<string, GeminiDesktopInteractiveCard[]>
+  interactiveCardProcessBySession: Record<string, string>
   activeStreamBySession: Record<string, CocoActiveApiStream>
   requestToSession: Record<string, string>
   resetForTests: () => void
@@ -21,16 +29,26 @@ export type GeminiDesktopBridgeClientState = {
 let unsubscribeBridgeListener: (() => void) | null = null
 export const discardedBridgeSessions = new Set<string>()
 
-export const useCocoGeminiDesktopBridgeStore = create<GeminiDesktopBridgeClientState>((set) => ({
+const INITIAL_BRIDGE_CLIENT_STATE: Omit<GeminiDesktopBridgeClientState, 'resetForTests'> = {
   status: null,
   checkingHealth: false,
+  controls: null,
+  controlsUpdatedAt: 0,
+  controlsProcessId: null,
+  loadingControls: false,
+  interactiveCardsBySession: {},
+  interactiveCardProcessBySession: {},
   activeStreamBySession: {},
-  requestToSession: {},
+  requestToSession: {}
+}
+
+export const useCocoGeminiDesktopBridgeStore = create<GeminiDesktopBridgeClientState>((set) => ({
+  ...INITIAL_BRIDGE_CLIENT_STATE,
   resetForTests: () => {
     discardedBridgeSessions.clear()
     unsubscribeBridgeListener?.()
     unsubscribeBridgeListener = null
-    set({ status: null, checkingHealth: false, activeStreamBySession: {}, requestToSession: {} })
+    set({ ...INITIAL_BRIDGE_CLIENT_STATE })
   }
 }))
 
@@ -78,7 +96,30 @@ export function syncConsentFromMainSnapshot(snapshot: GeminiDesktopStatusSnapsho
 export function applyBridgeStatusSnapshot(
   snapshot: GeminiDesktopStatusSnapshot
 ): GeminiDesktopStatusSnapshot {
-  useCocoGeminiDesktopBridgeStore.setState({ status: snapshot })
+  useCocoGeminiDesktopBridgeStore.setState((prev) => {
+    const health = snapshot.lastHealth
+    const healthCheckedAt = typeof health?.checkedAt === 'number' ? health.checkedAt : 0
+    const nextControlsProcessId = health?.processInstanceId ?? prev.controlsProcessId
+    const shouldSyncControls = Boolean(
+      prev.controls && health && healthCheckedAt > prev.controlsUpdatedAt
+    )
+    const nextControls =
+      shouldSyncControls && prev.controls && health
+        ? {
+            ...prev.controls,
+            ...(typeof health.deepResearchEnabled === 'boolean'
+              ? { deepResearchEnabled: health.deepResearchEnabled }
+              : {}),
+            ...(health.detectedModel?.trim() ? { currentModel: health.detectedModel.trim() } : {})
+          }
+        : prev.controls
+    return {
+      status: snapshot,
+      controlsProcessId: nextControlsProcessId,
+      controls: nextControls,
+      controlsUpdatedAt: shouldSyncControls ? healthCheckedAt : prev.controlsUpdatedAt
+    }
+  })
   syncConsentFromMainSnapshot(snapshot)
   if (snapshot.frozenSessions) {
     const shell = useCocoCodexShellStore.getState()
@@ -128,8 +169,42 @@ export function handleGeminiDesktopBridgeEvent(event: GeminiDesktopBridgeEvent):
     return
   }
 
+  if (event.type === 'interactive_cards') {
+    useCocoGeminiDesktopBridgeStore.setState((s) => {
+      const nextProc = { ...s.interactiveCardProcessBySession }
+      const pid = event.processInstanceId?.trim()
+      if (pid) {
+        nextProc[sessionId] = pid
+      }
+      return {
+        interactiveCardsBySession: {
+          ...s.interactiveCardsBySession,
+          [sessionId]: event.cards
+        },
+        interactiveCardProcessBySession: nextProc
+      }
+    })
+    return
+  }
+
   if (event.type === 'session_frozen') {
     clearSessionBridgeStream(sessionId)
+    useCocoGeminiDesktopBridgeStore.setState((s) => {
+      if (
+        !(sessionId in s.interactiveCardsBySession) &&
+        !(sessionId in s.interactiveCardProcessBySession)
+      ) {
+        return s
+      }
+      const nextCards = { ...s.interactiveCardsBySession }
+      delete nextCards[sessionId]
+      const nextProc = { ...s.interactiveCardProcessBySession }
+      delete nextProc[sessionId]
+      return {
+        interactiveCardsBySession: nextCards,
+        interactiveCardProcessBySession: nextProc
+      }
+    })
     shell.freezeSessionGeminiDesktop(sessionId, event.reason)
     toast.warning('检测到桌面 2 已切换对话或重启，本会话已自动冻结为只读')
     return
@@ -143,7 +218,15 @@ export function handleGeminiDesktopBridgeEvent(event: GeminiDesktopBridgeEvent):
         : createBridgeStream(event.requestId, sessionId, event.replyText)
       return {
         activeStreamBySession: { ...s.activeStreamBySession, [sessionId]: next },
-        requestToSession: { ...s.requestToSession, [event.requestId]: sessionId }
+        requestToSession: { ...s.requestToSession, [event.requestId]: sessionId },
+        ...(Array.isArray(event.interactiveCards)
+          ? {
+              interactiveCardsBySession: {
+                ...s.interactiveCardsBySession,
+                [sessionId]: event.interactiveCards
+              }
+            }
+          : {})
       }
     })
     return
@@ -158,8 +241,28 @@ export function handleGeminiDesktopBridgeEvent(event: GeminiDesktopBridgeEvent):
     })
   }
 
+  const syncTerminalCards = (pidRaw?: string, cards?: GeminiDesktopInteractiveCard[]): void => {
+    useCocoGeminiDesktopBridgeStore.setState((s) => {
+      const pid = pidRaw?.trim()
+      return {
+        ...(pid
+          ? {
+              interactiveCardProcessBySession: {
+                ...s.interactiveCardProcessBySession,
+                [sessionId]: pid
+              }
+            }
+          : {}),
+        ...(Array.isArray(cards)
+          ? { interactiveCardsBySession: { ...s.interactiveCardsBySession, [sessionId]: cards } }
+          : {})
+      }
+    })
+  }
+
   if (event.type === 'completed') {
     clearSessionBridgeStream(sessionId, event.requestId)
+    syncTerminalCards(event.anchor.processInstanceId, event.interactiveCards)
     shell.bindSessionGeminiDesktopAnchor(sessionId, event.anchor)
     shell.markSessionGeminiDesktopUnknownSend(sessionId, false)
     if (event.replyText.trim()) {
@@ -173,6 +276,7 @@ export function handleGeminiDesktopBridgeEvent(event: GeminiDesktopBridgeEvent):
     if (event.anchor) {
       shell.bindSessionGeminiDesktopAnchor(sessionId, event.anchor)
     }
+    syncTerminalCards(event.anchor?.processInstanceId, event.interactiveCards)
     const finalText = event.replyText.trim() || settled?.text.trim() || ''
     if (finalText) {
       appendBridgeMsg(finalText)

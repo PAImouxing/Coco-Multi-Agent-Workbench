@@ -19,6 +19,10 @@ export {
   CocoGeminiDesktopStatusBar,
   type CocoGeminiDesktopStatusBarProps
 } from './CocoGeminiDesktopStatusBar'
+export {
+  CocoGeminiInteractiveCards,
+  type CocoGeminiInteractiveCardsProps
+} from './CocoGeminiInteractiveCards'
 
 export type CocoGeminiSlowAndErrorBarProps = {
   channel: CocoGeminiChannel

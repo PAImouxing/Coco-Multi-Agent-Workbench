@@ -205,30 +205,36 @@ export function acpStructuredLaunchPart(
     })
     const { env, envToDelete, command, prefixArgs, spec, antigravityChatAuth, version } = invocation
     noteManagedServerUse(spec.agent, spec.managedRuntime, version)
-    const cwd = await basis.launchDirectory()
-    const visuals = spec.skillRoots || visualsByInstructions(spec) ? await basis.visuals() : null
-    const linked = await basis.linkedSkills()
+    const [cwd, visuals, linked] = await Promise.all([
+      basis.launchDirectory(),
+      spec.skillRoots || visualsByInstructions(spec) ? basis.visuals() : Promise.resolve(null),
+      basis.linkedSkills()
+    ])
     // Only a folder with skills: these agents read it once, so a later link reaches them as a list.
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
     const roots = [...(visuals ? [visuals.skill] : []), ...(linkedRoot ? [linkedRoot] : [])]
     // PATH may have changed since chat creation; a kept-only reattach never runs the program.
-    const launchVersion =
+    const [launchVersion, { userArgs, kept, fullAccess }, resume] = await Promise.all([
       invocation.kept === 'only'
-        ? { status: 'unknown' as const, version: null }
-        : await checkAcpLaunchVersion(
+        ? Promise.resolve({ status: 'unknown' as const, version: null })
+        : checkAcpLaunchVersion(
             spec,
             { command, prefixArgs, cwd, env, chat: identity.sessionId },
             roots.length > 0,
             deps.probeVersion
-          )
+          ),
+      resolveAcpLaunchUserOverrides(invocation, basis, deps.resolveLaunchArgs),
+      resolveAcpLaunchResume({
+        agent: spec.agent,
+        sessionId: identity.sessionId,
+        dialect: spec.dialect,
+        providerHandleChain: record.providerHandleChain,
+        savedSession: deps.savedSession
+      })
+    ])
     if (launchVersion.status === 'tooOld') {
       throw AgentCliInstallationError.tooOld(spec.agent, launchVersion)
     }
-    const { userArgs, kept, fullAccess } = await resolveAcpLaunchUserOverrides(
-      invocation,
-      basis,
-      deps.resolveLaunchArgs
-    )
     const inherited = deps.inheritedEnv ?? process.env
     const skill = await loadAcpSkillRoots(spec, deps, {
       sessionId: identity.sessionId,
@@ -316,13 +322,7 @@ export function acpStructuredLaunchPart(
         accountHome,
         ...(movedHome ? { launchedAccountHome: movedHome } : {}),
         ...(kept ? { kept } : {}),
-        resume: await resolveAcpLaunchResume({
-          agent: spec.agent,
-          sessionId: identity.sessionId,
-          dialect: spec.dialect,
-          providerHandleChain: record.providerHandleChain,
-          savedSession: deps.savedSession
-        })
+        resume
       },
       env: withNativeChatVisualsEnv(
         withSessionMcpToolsEnv({ ...env, ...skill?.env, ...instructions?.env }, tools),

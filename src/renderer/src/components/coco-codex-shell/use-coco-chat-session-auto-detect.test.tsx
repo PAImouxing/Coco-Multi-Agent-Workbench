@@ -111,7 +111,7 @@ afterEach(() => {
 })
 
 describe('useCocoChatSession 首启并发检测竞态防护', () => {
-  it('CLI 先返回与 Gemini 桌面端先返回，两种顺序最终自动挂入结果完全一致', async () => {
+  it('新装首次启动绝不静默挂入代理，保持勾选窗开启供用户手动确认（CLI 先回与桌面端先回行为一致）', async () => {
     // 顺序 1：CLI 先返回，Gemini 桌面端后返回
     const geminiDeferred1 = createDeferred<{ installed: boolean; platform: string }>()
     installWindowApi(() => geminiDeferred1.promise)
@@ -121,7 +121,6 @@ describe('useCocoChatSession 首启并发检测竞态防护', () => {
     act(() => {
       setNativeDetected(['codex'])
     })
-    // Gemini 仍在检测中，绝不能抢跑结束首启
     expect(useCocoCodexShellStore.getState().onboardingAgentDetectDone).toBe(false)
     expect(useCocoCodexShellStore.getState().addedBuiltinAgentIds).toEqual([])
 
@@ -137,10 +136,10 @@ describe('useCocoChatSession 首启并发检测竞态防护', () => {
       modalOpen: useCocoCodexShellStore.getState().onboardingDetectModalOpen
     }
     expect(stateCliFirst).toEqual({
-      added: ['codex', GEMINI_DESKTOP_AGENT_ID],
+      added: [],
       discovered: [],
-      done: true,
-      modalOpen: false
+      done: false,
+      modalOpen: true
     })
 
     cleanup()
@@ -170,21 +169,29 @@ describe('useCocoChatSession 首启并发检测竞态防护', () => {
     }).toEqual(stateCliFirst)
   })
 
-  it('Gemini 桌面端探测抛错或接口缺失时仍正常挂入已装 CLI，绝不死锁首启', async () => {
-    const failingDetect = createDeferred<{ installed: boolean; platform: string }>()
-    installWindowApi(() => failingDetect.promise)
+  it('Gemini 桌面端探测超时或抛错时不永久阻塞老用户增量发现，也不擅自关闭新装勾选窗', async () => {
+    const neverResolvingDetect = createDeferred<{ installed: boolean; platform: string }>()
+    resetHarnessState({
+      addedBuiltinAgentIds: ['codex'],
+      onboardingAgentDetectDone: true,
+      onboardingDetectModalOpen: false
+    })
+    installWindowApi(() => neverResolvingDetect.promise)
 
     render(<SessionProbeHarness />)
     act(() => {
-      setNativeDetected(['codex'])
+      setNativeDetected(['codex', 'claude'])
     })
+    // 超时前暂不抢跑
+    expect(useCocoCodexShellStore.getState().discoveredBuiltinAgentIds).toEqual([])
+
+    // 超过 4000ms 独立超时后自动兜底落定，老用户可看到新装的 claude
     await act(async () => {
-      failingDetect.reject(new Error('probe unavailable'))
+      vi.advanceTimersByTime(4100)
       await Promise.resolve()
     })
-
-    expect(useCocoCodexShellStore.getState().addedBuiltinAgentIds).toEqual(['codex'])
-    expect(useCocoCodexShellStore.getState().onboardingAgentDetectDone).toBe(true)
+    expect(useCocoCodexShellStore.getState().discoveredBuiltinAgentIds).toEqual(['claude'])
+    expect(useCocoCodexShellStore.getState().onboardingDetectModalOpen).toBe(false)
 
     cleanup()
     resetHarnessState()
@@ -194,8 +201,8 @@ describe('useCocoChatSession 首启并发检测竞态防护', () => {
     act(() => {
       setNativeDetected(['claude'])
     })
-    expect(useCocoCodexShellStore.getState().addedBuiltinAgentIds).toEqual(['claude'])
-    expect(useCocoCodexShellStore.getState().onboardingAgentDetectDone).toBe(true)
+    expect(useCocoCodexShellStore.getState().addedBuiltinAgentIds).toEqual([])
+    expect(useCocoCodexShellStore.getState().onboardingDetectModalOpen).toBe(true)
   })
 
   it('两路均未检测到任何工具时，保持干净 Windows 空态与引导弹窗', async () => {

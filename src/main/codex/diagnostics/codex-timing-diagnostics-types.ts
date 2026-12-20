@@ -15,6 +15,7 @@ export type CodexTimingSample = {
   sessionId?: string
   stage: CodexTimingStage
   path?: CodexConnectionPath
+  standbyMissReason?: string
   connectMs?: number
   initializeMs?: number
   threadOpenMs?: number

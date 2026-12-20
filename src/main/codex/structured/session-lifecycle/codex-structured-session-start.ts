@@ -14,10 +14,6 @@ import type {
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import { initializeCodexAppServerConnection } from '../../app-server/codex-app-server-handshake'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
-import {
-  CodexBackgroundTaskTracker,
-  codexChildWorkSink
-} from '../background-work/codex-background-task-tracker'
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
@@ -26,19 +22,11 @@ import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
 import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
 import { codexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import { restoredCodexSessionOptions } from '../catalog/codex-structured-session-options'
 import { CodexSkillReport } from '../catalog/codex-structured-skill-report'
-import { codexMessageInputOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
-import { codexAcquireCatalogAccess } from '../catalog/codex-structured-acquire-catalog'
-import {
-  CODEX_DEFAULT_SERVICE_TIER,
-  openedCodexServiceTier,
-  reportedCodexThreadOptions
-} from '../catalog/codex-structured-service-tier'
+import { openedCodexServiceTier } from '../catalog/codex-structured-service-tier'
 import { readCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
 import {
   assertCodexConnectionOpen,
-  codexSessionLifecycle,
   type CodexAcquisitionRegistry,
   type CodexAcquisitionAttempt,
   type CodexSession,
@@ -46,7 +34,11 @@ import {
   type CodexStructuredSessionAdapterDeps
 } from './codex-structured-session-state'
 import type { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
-import { finalizeCodexOpenResult } from './codex-structured-session-open-result'
+import {
+  buildOpenedCodexSession,
+  finalizeCodexOpenResult,
+  invalidateCodexStartupLaunchCaches
+} from './codex-structured-session-open-result'
 
 type CodexOpenContext = {
   input: StructuredAgentSessionAcquireInput
@@ -92,10 +84,15 @@ export async function openCodexStructuredSession(
   current()
   const openStartedAt = Date.now()
   const initStartedAt = Date.now()
-  await waitForPromiseWithSignal(
-    initializeCodexAppServerConnection(connection, null),
-    openInput.signal
-  )
+  try {
+    await waitForPromiseWithSignal(
+      initializeCodexAppServerConnection(connection, null),
+      openInput.signal
+    )
+  } catch (error) {
+    invalidateCodexStartupLaunchCaches(launch, openInput.signal)
+    throw error
+  }
   const initializeMs = Math.max(0, Date.now() - initStartedAt)
   current()
   // A read-only thread opens only with every MCP server its config has turned off.
@@ -117,16 +114,22 @@ export async function openCodexStructuredSession(
     ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
   }
   const threadOpenStartedAt = Date.now()
-  const opened = await waitForPromiseWithSignal(
-    openCodexThread(
-      connection,
-      { ...threadLaunch, commandEnv },
-      // Long rollout/MCP setup relies on the host ceiling and cancellation unless a timeout is supplied.
-      deps.requestTimeoutMs ?? null,
+  let opened: Awaited<ReturnType<typeof openCodexThread>>
+  try {
+    opened = await waitForPromiseWithSignal(
+      openCodexThread(
+        connection,
+        { ...threadLaunch, commandEnv },
+        // Long rollout/MCP setup relies on the host ceiling and cancellation unless a timeout is supplied.
+        deps.requestTimeoutMs ?? null,
+        openInput.signal
+      ),
       openInput.signal
-    ),
-    openInput.signal
-  )
+    )
+  } catch (error) {
+    invalidateCodexStartupLaunchCaches(launch, openInput.signal)
+    throw error
+  }
   const threadOpenMs = Math.max(0, Date.now() - threadOpenStartedAt)
   current()
   start.setPrimaryThreadId(opened.threadId)
@@ -216,56 +219,24 @@ export async function openCodexStructuredSession(
     openInput.signal
   )
   current()
-  const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
-  const session: CodexSession = {
-    ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
-    events: input.events,
+  const session = buildOpenedCodexSession({
+    sessionId,
+    input,
+    deps,
+    launch,
     account: start.account,
-    codexHome: launch.codexHome,
     connection,
-    ...codexSessionLifecycle(input.fence, generation),
-    threadId: opened.threadId,
-    historyMode: opened.historyMode,
-    permissions: {
-      acquiredMode: input.permissionMode ?? 'ask',
-      ...(opened.sandbox ? { acquiredSandbox: opened.sandbox } : {}),
-      launchSandboxIntact: true,
-      cwd: launch.cwd,
-      ...(launch.visuals ? { visualsFolder: launch.visuals.folder } : {})
-    },
-    // A kept turn still running is Stop's to interrupt, as when it started live.
-    activeTurnIds: new Set(
-      keptTurns.flatMap((turn) =>
-        turn.threadId === opened.threadId && turn.status === 'inProgress' ? [turn.turnId] : []
-      )
-    ),
-    abortedTurnIds: new Set(),
-    prompts: attempt.window.prompts,
-    options: restoredCodexSessionOptions(input.options),
-    reportedOptions: reportedCodexThreadOptions(opened),
-    nativeDefaults: serviceTier ? { serviceTier } : {},
-    appliedTurnOptions: {
-      ...(opened.model ? { model: opened.model } : {}),
-      ...(opened.effort ? { effort: opened.effort } : {}),
-      ...(serviceTier ? { serviceTier } : {})
-    },
-    appliedTurnInputOptions: codexMessageInputOptions(input.options ?? {}, {
-      serviceTier: CODEX_DEFAULT_SERVICE_TIER,
-      interactionMode: 'default'
-    }),
-    appliedSettings: attempt.window.appliedSettings,
-    ...(catalogAccess ? { catalogAccess } : {}),
+    attempt,
+    generation,
+    opened,
+    keptTurns,
+    serviceTier,
     dispatchEchoes: start.dispatchEchoes,
     translator,
-    backgroundTasks: new CodexBackgroundTaskTracker(
-      opened.threadId,
-      start.subagentExecutions,
-      codexChildWorkSink(sessionId, deps, input.events)
-    ),
-    forceCloseUnexpected: (reason) =>
-      start.forceCloseUnexpected(sessionId, input.fence, generation, reason),
-    ...(start.unbindReadingControl ? { unbindReadingControl: start.unbindReadingControl } : {})
-  }
+    subagentExecutions: start.subagentExecutions,
+    forceCloseUnexpected: start.forceCloseUnexpected,
+    unbindReadingControl: start.unbindReadingControl
+  })
   current()
   sessions.set(sessionId, session)
   for (const event of attempt.window.drain()) {

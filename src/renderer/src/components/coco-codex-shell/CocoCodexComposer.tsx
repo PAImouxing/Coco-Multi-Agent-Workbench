@@ -1,7 +1,7 @@
 import { useCocoChatSend } from './use-coco-chat-send'
 import type React from 'react'
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { Plus, ShieldCheck, Zap } from 'lucide-react'
+import { toast } from 'sonner'
 import { GEMINI_DESKTOP_BRIDGE_MAX_CHARS } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import { useAppStore } from '@/store/index'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -12,12 +12,9 @@ import { resolveCocoAgentQuota } from './coco-codex-quota-helper'
 import { buildComposerContextChip } from './coco-codex-context-helper'
 import { resolveAttachedFileEntry } from './coco-native-chat-launcher'
 import { useCocoComposerModelOptions } from './use-coco-composer-fast-mode'
-import { CocoComposerAttachments, CocoComposerRightControls } from './CocoComposerTray'
-import {
-  CocoComposerMetricsStrip,
-  useCocoQuotaActions,
-  type CocoQuotaPopoverTab
-} from './CocoQuotaPopoverContent'
+import { CocoComposerAttachments } from './CocoComposerTray'
+import { CocoCodexComposerFooter } from './CocoCodexComposerFooter'
+import { useCocoQuotaActions, type CocoQuotaPopoverTab } from './CocoQuotaPopoverContent'
 import { useCocoContextDiagnostics } from './use-coco-context-diagnostics'
 import {
   CocoComposerMenus,
@@ -39,10 +36,17 @@ import {
 import { isGeminiDesktopAgentId } from './coco-agent-catalog'
 import {
   CocoComposerGeminiHeaderBar,
-  CocoGeminiDesktopFixedModelBadges,
   resolveCocoComposerGeminiViewState,
   type CocoCodexComposerProps
 } from './coco-composer-gemini-view'
+import { CocoGeminiTextContextChips } from './CocoGeminiDesktopComposerControls'
+import {
+  GEMINI_TEXT_CONTEXT_ACCEPT,
+  addFilesToGeminiTextContext,
+  formatGeminiDesktopPromptWithContext,
+  useGeminiDesktopTextAttachments,
+  useGeminiDesktopTextAttachmentsStore
+} from './coco-gemini-text-context'
 
 type DropdownKind = ComposerDropdownKind
 
@@ -82,7 +86,10 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Elem
   const [slashDismissed, setSlashDismissed] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const geminiTextFileInputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const geminiTextAttachments = useGeminiDesktopTextAttachments(draftKey)
+  const removeGeminiTextAttachment = useGeminiDesktopTextAttachmentsStore((s) => s.removeAttachment)
   useCocoPendingDraftSync(draftKey, draft, setDraft)
   const matchedSlashSkills = useMemo(
     () => filterSlashSkills(installedSkills, draft, slashDismissed),
@@ -176,6 +183,31 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Elem
     streaming: props.geminiDesktopStreaming,
     cooldownSec: bridgeCooldownSec
   })
+  const bridgeComposed = useMemo(
+    () =>
+      isGeminiDesktopBridge
+        ? formatGeminiDesktopPromptWithContext(draft, geminiTextAttachments)
+        : null,
+    [draft, geminiTextAttachments, isGeminiDesktopBridge]
+  )
+  const deepResearchEnabled = Boolean(
+    props.geminiDesktopControls?.deepResearchEnabled ??
+    props.geminiDesktopStatus?.lastHealth?.deepResearchEnabled ??
+    false
+  )
+  const handleGeminiTextFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ): Promise<void> => {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    await addFilesToGeminiTextContext({
+      files,
+      draftKey,
+      draft,
+      onInfo: (message) => toast.info(message),
+      onWarn: (message) => toast.warning(message)
+    })
+  }
   if (currentAgent.kind === 'web') {
     return (
       <div className="coco-v2-msg-actions">
@@ -203,6 +235,9 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Elem
           cooldownSec={bridgeCooldownSec}
           elapsedSec={props.geminiDesktopElapsedSec}
           unknownSend={props.geminiDesktopUnknownSend}
+          interactiveCards={props.geminiDesktopInteractiveCards}
+          onClickCardAction={props.onClickGeminiDesktopCardAction}
+          onOpenOfficialApp={props.onOpenOfficialGeminiDesktop}
           onSwitchToApi={gemini.handleSwitchGeminiToApi}
           onSwitchToAntigravity={gemini.handleSwitchGeminiToAntigravity}
           onOpenRiskModal={props.onOpenGeminiDesktopRiskModal}
@@ -212,7 +247,12 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Elem
           onStopStream={props.onStopApiStream}
         />
         <div className="coco-v2-composer-card">
-          {!isPlainTextOnlyChannel ? (
+          {isGeminiDesktopBridge ? (
+            <CocoGeminiTextContextChips
+              attachments={geminiTextAttachments}
+              onRemove={(id) => removeGeminiTextAttachment(draftKey, id)}
+            />
+          ) : !isPlainTextOnlyChannel ? (
             <CocoComposerAttachments attachedFiles={attachedFiles} onRemove={removeAttachedFile} />
           ) : null}
 
@@ -265,7 +305,8 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Elem
                 e.preventDefault()
                 if (
                   !bridgeSendDisabled &&
-                  (!isGeminiDesktopBridge || draft.length <= GEMINI_DESKTOP_BRIDGE_MAX_CHARS)
+                  (!isGeminiDesktopBridge ||
+                    (bridgeComposed?.totalChars ?? draft.length) <= GEMINI_DESKTOP_BRIDGE_MAX_CHARS)
                 ) {
                   handleSend()
                 }
@@ -273,7 +314,16 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Elem
             }}
           />
 
-          {!isPlainTextOnlyChannel ? (
+          {isGeminiDesktopBridge ? (
+            <input
+              ref={geminiTextFileInputRef}
+              type="file"
+              accept={GEMINI_TEXT_CONTEXT_ACCEPT}
+              multiple
+              hidden
+              onChange={(e) => void handleGeminiTextFileChange(e)}
+            />
+          ) : !isPlainTextOnlyChannel ? (
             <input
               ref={fileInputRef}
               type="file"
@@ -289,76 +339,28 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Elem
             />
           ) : null}
 
-          <div className="coco-v2-composer-footer">
-            <div className="coco-v2-composer-left">
-              {isGeminiDesktopBridge ? (
-                <CocoGeminiDesktopFixedModelBadges
-                  detectedModel={props.geminiDesktopStatus?.lastHealth?.detectedModel}
-                  onOpenHealthModal={props.onOpenGeminiDesktopHealthModal}
-                />
-              ) : !isApiAgent ? (
-                <>
-                  <button
-                    type="button"
-                    className="coco-v2-icon-btn"
-                    title="附加本地文件真实路径"
-                    aria-label="附加文件"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <Plus size={15} />
-                  </button>
-
-                  <button
-                    type="button"
-                    className="coco-v2-select-trigger"
-                    onClick={modelOpts.handleTogglePermissionMode}
-                    title="点击切换执行审批模式（确认后执行 / 自动执行）"
-                  >
-                    {modelOpts.permissionMode === 'approve' ? (
-                      <ShieldCheck size={13} />
-                    ) : (
-                      <Zap size={13} />
-                    )}
-                    <span>{modelOpts.permissionMode === 'approve' ? '帮我批准' : '自动执行'}</span>
-                  </button>
-                </>
-              ) : null}
-            </div>
-
-            <CocoComposerRightControls
-              isWebAgent={false}
-              isGeminiDesktopBridge={isGeminiDesktopBridge}
-              desktopBridgeMaxChars={GEMINI_DESKTOP_BRIDGE_MAX_CHARS}
-              desktopBridgeSendDisabled={bridgeSendDisabled}
-              desktopBridgeSendLabel={bridgeSendTitle}
-              openMenu={openMenu}
-              currentModelLabel={modelOpts.currentModelLabel}
-              supportsEffort={modelOpts.supportsEffort}
-              thinkingLabel={modelOpts.effectiveThinkingLabel}
-              effortSettable={modelOpts.effortSettable}
-              effortDisabledReason={modelOpts.effortDisabledReason}
-              fastModeSupported={modelOpts.fastModeSupported}
-              fastModeSettable={modelOpts.fastModeSettable}
-              fastModeDisabledReason={modelOpts.fastModeDisabledReason}
-              fastModeActive={modelOpts.fastModeEnabled}
-              onToggleFastMode={modelOpts.handleToggleFastMode}
-              draft={draft}
-              embeddedBridge={embeddedBridge}
-              isApiStreaming={props.isApiStreaming || Boolean(props.geminiDesktopStreaming)}
-              onStopApiStream={props.onStopApiStream}
-              onOpenPopover={(kind, target) => openPopoverAt(kind, target)}
-              onSend={handleSend}
-            />
-          </div>
-
-          <div className="coco-orca-composer-telemetry-row">
-            <CocoComposerMetricsStrip
-              contextChip={contextChip}
-              limitLabel={quotaSnapshot.shortBarText}
-              activeOpenTab={openMenu === 'quota' ? quotaTab : null}
-              onToggleTab={(tab, target) => openPopoverAt('quota', target, tab)}
-            />
-          </div>
+          <CocoCodexComposerFooter
+            composerProps={props}
+            modelOpts={modelOpts}
+            isGeminiDesktopBridge={isGeminiDesktopBridge}
+            isApiAgent={isApiAgent}
+            deepResearchEnabled={deepResearchEnabled}
+            bridgeTextareaDisabled={bridgeTextareaDisabled}
+            bridgeSendDisabled={bridgeSendDisabled}
+            bridgeSendTitle={bridgeSendTitle}
+            bridgeTotalChars={bridgeComposed?.totalChars}
+            hasGeminiTextAttachments={geminiTextAttachments.length > 0}
+            geminiDesktopConsentAccepted={gemini.geminiDesktopBridgeConsent.accepted}
+            openMenu={openMenu}
+            draft={draft}
+            onPickGeminiTextFiles={() => geminiTextFileInputRef.current?.click()}
+            onPickLocalFiles={() => fileInputRef.current?.click()}
+            onOpenPopover={openPopoverAt}
+            onSend={handleSend}
+            contextChip={contextChip}
+            limitLabel={quotaSnapshot.shortBarText}
+            activeQuotaTab={openMenu === 'quota' ? quotaTab : null}
+          />
         </div>
       </div>
 

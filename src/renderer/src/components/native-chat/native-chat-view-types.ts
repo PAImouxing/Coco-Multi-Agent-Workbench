@@ -16,6 +16,7 @@ export type NativeChatEmbeddedBridge = {
   sendBlockedReason: string | null
   contextUsage: NativeChatContextUsageSummary | null
   optionSnapshot?: readonly SessionOptionDescriptor[]
+  dispatchedEffortByMessageId?: Readonly<Record<string, string>>
   send: (text: string) => boolean | 'queued' | Promise<boolean>
   stop: () => void
   compact: () => Promise<{ ok: boolean; error: string | null }>

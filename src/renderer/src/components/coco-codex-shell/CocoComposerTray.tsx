@@ -1,9 +1,12 @@
 import React from 'react'
 import { ArrowUp, ChevronDown, Ellipsis, Folder, Paperclip, Square, X, Zap } from 'lucide-react'
+import type { GeminiDesktopControlsSnapshot } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
+import type { GeminiDesktopSelectModelParams } from '../../../../preload/api/agent-accounts/gemini-desktop-bridge'
 import type { CocoAgentEntry } from './coco-codex-shell-store'
 import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import type { ComposerDropdownKind } from './CocoComposerMenus'
+import { CocoGeminiDesktopModelPicker } from './CocoGeminiDesktopComposerControls'
 import { getIntlLocale } from '@/i18n/i18n'
 
 export function CocoComposerTray(props: {
@@ -83,8 +86,15 @@ export function CocoComposerRightControls(props: {
   isWebAgent: boolean
   isGeminiDesktopBridge?: boolean
   desktopBridgeMaxChars?: number
+  desktopBridgeTotalChars?: number
+  desktopBridgeHasTextAttachments?: boolean
   desktopBridgeSendDisabled?: boolean
   desktopBridgeSendLabel?: string
+  geminiDesktopControls?: GeminiDesktopControlsSnapshot | null
+  geminiDesktopDetectedModel?: string | null
+  geminiDesktopLoadingControls?: boolean
+  onRefreshGeminiDesktopControls?: () => void
+  onSelectGeminiDesktopModel?: (params: GeminiDesktopSelectModelParams) => void
   openMenu: ComposerDropdownKind
   currentModelLabel: string
   supportsEffort: boolean
@@ -107,8 +117,15 @@ export function CocoComposerRightControls(props: {
     isWebAgent,
     isGeminiDesktopBridge = false,
     desktopBridgeMaxChars = 8_000,
+    desktopBridgeTotalChars,
+    desktopBridgeHasTextAttachments = false,
     desktopBridgeSendDisabled = false,
     desktopBridgeSendLabel,
+    geminiDesktopControls = null,
+    geminiDesktopDetectedModel = null,
+    geminiDesktopLoadingControls = false,
+    onRefreshGeminiDesktopControls,
+    onSelectGeminiDesktopModel,
     openMenu,
     currentModelLabel,
     supportsEffort,
@@ -128,8 +145,12 @@ export function CocoComposerRightControls(props: {
     onSend
   } = props
   const canStop = Boolean((embeddedBridge?.isWorking && embeddedBridge.canStop) || isApiStreaming)
-  const hasDraft = Boolean(draft.trim())
-  const charCount = draft.length
+  const hasDraft =
+    Boolean(draft.trim()) || (isGeminiDesktopBridge && desktopBridgeHasTextAttachments)
+  const charCount =
+    isGeminiDesktopBridge && typeof desktopBridgeTotalChars === 'number'
+      ? desktopBridgeTotalChars
+      : draft.length
   const overBridgeLimit = isGeminiDesktopBridge && charCount > desktopBridgeMaxChars
   const handleStop = (): void => {
     if (isApiStreaming) {
@@ -142,16 +163,26 @@ export function CocoComposerRightControls(props: {
   return (
     <div className="coco-v2-composer-right">
       {isGeminiDesktopBridge ? (
-        <span
-          className={
-            overBridgeLimit
-              ? 'coco-gemini-char-count coco-gemini-char-count-over'
-              : 'coco-gemini-char-count'
-          }
-          data-testid="gemini-desktop-char-count"
-        >
-          {charCount} / {desktopBridgeMaxChars.toLocaleString(getIntlLocale())}
-        </span>
+        <>
+          <span
+            className={
+              overBridgeLimit
+                ? 'coco-gemini-char-count coco-gemini-char-count-over'
+                : 'coco-gemini-char-count'
+            }
+            data-testid="gemini-desktop-char-count"
+          >
+            {charCount} / {desktopBridgeMaxChars.toLocaleString(getIntlLocale())}
+          </span>
+          <CocoGeminiDesktopModelPicker
+            controls={geminiDesktopControls}
+            detectedModel={geminiDesktopDetectedModel}
+            loadingControls={geminiDesktopLoadingControls}
+            disabled={isApiStreaming}
+            onRefreshControls={onRefreshGeminiDesktopControls}
+            onSelectModel={onSelectGeminiDesktopModel}
+          />
+        </>
       ) : null}
 
       {!isWebAgent && !isGeminiDesktopBridge ? (

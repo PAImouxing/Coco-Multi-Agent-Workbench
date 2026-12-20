@@ -127,20 +127,32 @@ export function useCocoChatSession() {
     })
     const detectGeminiDesktop =
       typeof window !== 'undefined' ? window.api?.geminiDesktop?.detectInstalled : undefined
+    let geminiDetectTimeoutId: number | null = null
     if (typeof detectGeminiDesktop === 'function') {
       setGeminiDesktopDetectState('pending')
+      let settled = false
+      const settleGeminiDesktop = (next: 'installed' | 'not-installed'): void => {
+        if (settled || cancelled) {
+          return
+        }
+        settled = true
+        if (geminiDetectTimeoutId !== null) {
+          window.clearTimeout(geminiDetectTimeoutId)
+          geminiDetectTimeoutId = null
+        }
+        setGeminiDesktopDetectState(next)
+      }
+      geminiDetectTimeoutId = window.setTimeout(() => {
+        settleGeminiDesktop('not-installed')
+      }, 4000)
       void Promise.resolve()
         .then(() => detectGeminiDesktop())
         .then((res) => {
-          if (!cancelled) {
-            setGeminiDesktopDetectState(res?.installed ? 'installed' : 'not-installed')
-          }
+          settleGeminiDesktop(res?.installed ? 'installed' : 'not-installed')
         })
         .catch(() => {
-          // 桌面端只读安装探测失败时落定未安装态，绝不阻塞首启自动挂入
-          if (!cancelled) {
-            setGeminiDesktopDetectState('not-installed')
-          }
+          // 桌面端只读安装探测失败或超时时落定未安装态，绝不阻塞后续发现逻辑
+          settleGeminiDesktop('not-installed')
         })
     } else {
       setGeminiDesktopDetectState('not-installed')
@@ -158,6 +170,9 @@ export function useCocoChatSession() {
     return () => {
       cancelled = true
       window.clearTimeout(rateLimitTimer)
+      if (geminiDetectTimeoutId !== null) {
+        window.clearTimeout(geminiDetectTimeoutId)
+      }
     }
   }, [ensureNativeDetectedAgents, fetchRateLimits, setVaultSessions])
 

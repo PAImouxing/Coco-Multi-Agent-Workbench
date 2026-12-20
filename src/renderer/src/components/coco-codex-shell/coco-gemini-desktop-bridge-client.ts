@@ -145,13 +145,21 @@ export async function sendGeminiDesktopBridgePrompt(params: {
     const effectiveId = recorded.id
     shell.bindSessionGeminiDesktopAnchor(effectiveId, res.anchor)
     shell.markSessionGeminiDesktopUnknownSend(effectiveId, false)
-    useCocoGeminiDesktopBridgeStore.setState((s) => ({
-      activeStreamBySession: {
-        ...s.activeStreamBySession,
-        [effectiveId]: createBridgeStream(res.requestId, effectiveId, '')
-      },
-      requestToSession: { ...s.requestToSession, [res.requestId]: effectiveId }
-    }))
+    useCocoGeminiDesktopBridgeStore.setState((s) => {
+      const nextProc = { ...s.interactiveCardProcessBySession }
+      const pid = res.anchor.processInstanceId?.trim()
+      if (pid) {
+        nextProc[effectiveId] = pid
+      }
+      return {
+        activeStreamBySession: {
+          ...s.activeStreamBySession,
+          [effectiveId]: createBridgeStream(res.requestId, effectiveId, '')
+        },
+        requestToSession: { ...s.requestToSession, [res.requestId]: effectiveId },
+        interactiveCardProcessBySession: nextProc
+      }
+    })
     return { ok: true, clearDraft: true, sessionId: effectiveId }
   }
 
@@ -196,5 +204,21 @@ export function stopGeminiDesktopBridgeGeneration(sessionId: string | null | und
 export function discardGeminiDesktopBridgeSession(sessionId: string): void {
   discardedBridgeSessions.add(sessionId)
   clearSessionBridgeStream(sessionId)
+  useCocoGeminiDesktopBridgeStore.setState((s) => {
+    if (
+      !(sessionId in s.interactiveCardsBySession) &&
+      !(sessionId in s.interactiveCardProcessBySession)
+    ) {
+      return s
+    }
+    const nextCards = { ...s.interactiveCardsBySession }
+    delete nextCards[sessionId]
+    const nextProc = { ...s.interactiveCardProcessBySession }
+    delete nextProc[sessionId]
+    return {
+      interactiveCardsBySession: nextCards,
+      interactiveCardProcessBySession: nextProc
+    }
+  })
   void window.api?.geminiDesktop?.cancelSessionWait(sessionId).catch(() => {})
 }

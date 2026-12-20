@@ -1,4 +1,11 @@
 import { startSpan } from '../../observability/tracer'
+import { summarizeCodexTimingSamples } from './codex-timing-summary'
+import {
+  markStructuredAgentPromptDispatched,
+  recordStructuredAgentConnectDone,
+  recordStructuredAgentFirstTextDelta,
+  recordStructuredAgentHandshakeDone
+} from '../../runtime/agent-session/diagnostics/structured-agent-timing-diagnostics'
 import type {
   CodexConnectionPath,
   CodexTimingDeltaMethod,
@@ -83,19 +90,11 @@ function emitSample(sample: CodexTimingSample): void {
   }
 }
 
-function percentile(values: readonly number[], p: number): number | null {
-  if (values.length === 0) {
-    return null
-  }
-  const sorted = [...values].sort((a, b) => a - b)
-  const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))
-  return sorted[index] ?? null
-}
-
 export function recordCodexConnectDone(input: {
   sessionId?: string
   path: CodexConnectionPath
   connectMs: number
+  standbyMissReason?: string
   now?: number
 }): void {
   try {
@@ -112,7 +111,16 @@ export function recordCodexConnectDone(input: {
       ...(input.sessionId ? { sessionId: input.sessionId } : {}),
       stage: 'connect_done',
       path: input.path,
+      ...(input.standbyMissReason ? { standbyMissReason: input.standbyMissReason } : {}),
       connectMs
+    })
+    recordStructuredAgentConnectDone({
+      agent: 'codex',
+      ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+      path: input.path,
+      connectMs,
+      ...(input.standbyMissReason ? { standbyMissReason: input.standbyMissReason } : {}),
+      now
     })
   } catch {
     // Ignore diagnostics failures.
@@ -158,6 +166,15 @@ export function recordCodexThreadReady(input: {
       keptRunning: input.keptRunning,
       ...(sinceConnectMs !== undefined ? { sinceConnectMs } : {})
     })
+    recordStructuredAgentHandshakeDone({
+      agent: 'codex',
+      sessionId: input.sessionId,
+      initializeMs: input.initializeMs,
+      sessionOpenMs: input.threadOpenMs,
+      handshakeTotalMs: input.openTotalMs,
+      resumed: input.resumed,
+      now
+    })
   } catch {
     // Ignore diagnostics failures.
   }
@@ -175,6 +192,11 @@ export function markCodexTurnDispatched(input: {
     state.firstDeltaRecordedForTurn = false
     state.firstDeltaAt = undefined
     state.pendingFirstFrame = false
+    markStructuredAgentPromptDispatched({
+      agent: 'codex',
+      sessionId: input.sessionId,
+      now: input.dispatchedAt
+    })
   } catch {
     // Ignore diagnostics failures.
   }
@@ -238,6 +260,11 @@ export function recordCodexFirstTextDelta(input: {
       ...(sinceConnectMs !== undefined ? { sinceConnectMs } : {}),
       ...(sinceThreadReadyMs !== undefined ? { sinceThreadReadyMs } : {})
     })
+    recordStructuredAgentFirstTextDelta({
+      agent: 'codex',
+      sessionId: input.sessionId,
+      now
+    })
     return true
   } catch {
     return false
@@ -274,45 +301,7 @@ export function getCodexTimingSamples(): readonly CodexTimingSample[] {
 }
 
 export function getCodexTimingSummary(): CodexTimingSummary {
-  const connectValues: number[] = []
-  const threadOpenValues: number[] = []
-  const firstDeltaValues: number[] = []
-  const byPath: Record<CodexConnectionPath, number> = {
-    relay_reattach: 0,
-    relay_spawn: 0,
-    standby_hit: 0,
-    direct_spawn: 0
-  }
-
-  for (const sample of samples) {
-    if (sample.stage === 'connect_done') {
-      if (sample.connectMs !== undefined) {
-        connectValues.push(sample.connectMs)
-      }
-      if (sample.path) {
-        byPath[sample.path] += 1
-      }
-    } else if (sample.stage === 'thread_ready') {
-      if (sample.threadOpenMs !== undefined) {
-        threadOpenValues.push(sample.threadOpenMs)
-      }
-    } else if (sample.stage === 'first_text_delta') {
-      if (sample.sinceDispatchMs !== undefined) {
-        firstDeltaValues.push(sample.sinceDispatchMs)
-      }
-    }
-  }
-
-  return {
-    count: samples.length,
-    connectMsP50: percentile(connectValues, 50),
-    connectMsP95: percentile(connectValues, 95),
-    threadOpenMsP50: percentile(threadOpenValues, 50),
-    threadOpenMsP95: percentile(threadOpenValues, 95),
-    firstDeltaMsP50: percentile(firstDeltaValues, 50),
-    firstDeltaMsP95: percentile(firstDeltaValues, 95),
-    byPath
-  }
+  return summarizeCodexTimingSamples(samples)
 }
 
 export function resetCodexTimingDiagnostics(): void {

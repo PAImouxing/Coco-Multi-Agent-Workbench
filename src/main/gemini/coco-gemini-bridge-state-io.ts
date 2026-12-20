@@ -3,12 +3,56 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type {
   GeminiDesktopBridgeEvent,
-  GeminiDesktopCircuitReason
+  GeminiDesktopCircuitReason,
+  GeminiDesktopControlsSnapshot,
+  GeminiDesktopHealthReport,
+  GeminiDesktopSessionAnchor
 } from '../../shared/agent-accounts/gemini-desktop-bridge-types'
 import { applyStoppedResultToRun } from './coco-gemini-bridge-preconditions'
 import { FALLBACK_BRIDGE_QUOTA } from './coco-gemini-bridge-quota'
-import type { ActiveBridgeRun } from './coco-gemini-bridge-reply-poller'
 import type { SendFailFn } from './coco-gemini-bridge-send-tx'
+
+export type ActiveBridgeRun = {
+  requestId: string
+  sessionId: string
+  phase: 'preparing' | 'invoking' | 'streaming'
+  abortController: AbortController
+  discarded: boolean
+  stopRequested: boolean
+  consentRevoked?: boolean
+  localStopFrozenReason?: string
+  expectedInstanceId?: string
+  baselineFingerprint?: string
+  expectedPrompt?: string
+  baselineTail?: string
+  stoppedAnchor?: GeminiDesktopSessionAnchor
+  stoppedReplyText?: string
+}
+
+export type BridgeSendMessageInput = {
+  sessionId: string
+  text: string
+  gestureToken: string
+  windowVisible: boolean
+  senderId?: number
+  expectedAnchor?: GeminiDesktopSessionAnchor | null
+}
+
+export function mergeControlsIntoHealth(
+  lastHealth: GeminiDesktopHealthReport | null,
+  controls: GeminiDesktopControlsSnapshot,
+  now: number
+): GeminiDesktopHealthReport | null {
+  if (!lastHealth) {
+    return null
+  }
+  return {
+    ...lastHealth,
+    checkedAt: Math.max(lastHealth.checkedAt + 1, now),
+    ...(controls.currentModel ? { detectedModel: controls.currentModel } : {}),
+    deepResearchEnabled: controls.deepResearchEnabled
+  }
+}
 import type { GeminiDesktopBridgeStore } from './coco-gemini-bridge-store'
 import type { BridgeStopResult, GeminiDesktopBridgeTransport } from './coco-gemini-bridge-transport'
 import {

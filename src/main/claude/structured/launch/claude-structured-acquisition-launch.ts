@@ -29,6 +29,7 @@ import {
   claudeCloseReport,
   closeClaudePublishedSessionForDeps
 } from '../lifecycle/claude-structured-session-close'
+import { recordStructuredAgentPrepareDone } from '../../../runtime/agent-session/diagnostics/structured-agent-timing-diagnostics'
 
 export type ClaudeAcquisitionLaunch = ClaudeStructuredLaunch & {
   savedOptions: Omit<ClaudeStructuredSpawnOptions, 'sdkOptions'>
@@ -47,6 +48,8 @@ export async function resolveClaudeAcquisitionLaunch(args: {
 }): Promise<ClaudeAcquisitionLaunch> {
   const { input, deps, sessions, acquisitions, exits, callbacks, previous, attempt } = args
   const sessionId = input.identity.sessionId
+  const nowFn = deps.now ?? Date.now
+  const prepareStartedAt = nowFn()
   return withAgentSessionCreatePhase('auth_settle', input.recordPhase, async () => {
     if (
       previous &&
@@ -119,6 +122,13 @@ export async function resolveClaudeAcquisitionLaunch(args: {
       saved: input.options,
       effortFlag,
       flagSettingsControl
+    })
+    const prepareDoneAt = nowFn()
+    recordStructuredAgentPrepareDone({
+      agent: 'claude',
+      sessionId,
+      prepareMs: prepareDoneAt - prepareStartedAt,
+      now: prepareDoneAt
     })
     return {
       ...launch,

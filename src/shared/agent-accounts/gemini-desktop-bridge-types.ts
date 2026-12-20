@@ -1,3 +1,10 @@
+import type {
+  GeminiDesktopInteractiveCard,
+  GeminiDesktopPageView
+} from './gemini-desktop-controls-types'
+
+export * from './gemini-desktop-controls-types'
+
 export const GEMINI_DESKTOP_BRIDGE_CONSENT_VERSION = 'v1.2.31-wave2b-send'
 
 export const GEMINI_DESKTOP_BRIDGE_COOLDOWN_MS = 2_000
@@ -42,6 +49,7 @@ export type GeminiDesktopCircuitReason =
   | 'confirm_card'
   | 'minimized'
   | 'desktop_not_isolated'
+  | 'non_chat_page'
   | 'ui_changed'
   | 'multiple_windows'
   | 'signature_invalid'
@@ -95,6 +103,10 @@ export type GeminiDesktopHealthReport = {
   processInstanceId?: string
   transcriptFingerprint?: string
   detectedModel?: string
+  pageView?: GeminiDesktopPageView
+  nonChatPageName?: string
+  deepResearchEnabled?: boolean
+  interactiveCards?: GeminiDesktopInteractiveCard[]
   safetyState: GeminiDesktopSafetyState
   barState: GeminiDesktopBridgeBarState
   summary: string
@@ -162,6 +174,7 @@ export type GeminiDesktopBridgeEvent =
       sessionId: string
       replyText: string
       busy: boolean
+      interactiveCards?: GeminiDesktopInteractiveCard[]
     }
   | {
       type: 'completed'
@@ -169,6 +182,7 @@ export type GeminiDesktopBridgeEvent =
       sessionId: string
       replyText: string
       anchor: GeminiDesktopSessionAnchor
+      interactiveCards?: GeminiDesktopInteractiveCard[]
     }
   | {
       type: 'stopped'
@@ -176,6 +190,13 @@ export type GeminiDesktopBridgeEvent =
       sessionId: string
       replyText: string
       anchor?: GeminiDesktopSessionAnchor
+      interactiveCards?: GeminiDesktopInteractiveCard[]
+    }
+  | {
+      type: 'interactive_cards'
+      sessionId: string
+      processInstanceId: string
+      cards: GeminiDesktopInteractiveCard[]
     }
   | {
       type: 'session_frozen'

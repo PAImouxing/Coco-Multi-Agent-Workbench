@@ -526,7 +526,7 @@ describe('切片 2：删除代理智能回退、禁用恢复与全端团队联�
     expect(resolveCocoAgentById('', new Map()).name).toBe('未添加代理')
   })
 
-  it('无感自动增量发现：新装自动挂入、干净 Windows 保持空态；老用户侧栏轻提示并永久记住主动移除/暂不加入', () => {
+  it('首启恢复勾选窗且老用户增量发现正常：新装保持勾选窗不静默挂入；老用户侧栏轻提示并永久记住主动移除/暂不加入', () => {
     // 1. 新装干净 Windows 未检测到任何工具 -> 保持引导弹窗不强塞
     useCocoCodexShellStore.setState({
       addedBuiltinAgentIds: [],
@@ -544,16 +544,21 @@ describe('切片 2：删除代理智能回退、禁用恢复与全端团队联�
     )
     expect(useCocoCodexShellStore.getState().onboardingDetectModalOpen).toBe(true)
 
-    // 2. 新装本机已装 codex + gemini-desktop（含旧 gemini 应被 Windows 目录过滤）-> 自动无感挂入并关弹窗
+    // 2. 新装本机已装 codex + gemini-desktop -> 不再静默挂入，保持勾选窗待用户确认
     const autoAdded = useCocoCodexShellStore
       .getState()
       .reconcileAutoDetectedAgents(['codex', 'gemini', GEMINI_DESKTOP_AGENT_ID], [], 'win32')
-    expect(autoAdded).toEqual(['codex', GEMINI_DESKTOP_AGENT_ID])
+    expect(autoAdded).toEqual([])
+    expect(useCocoCodexShellStore.getState().addedBuiltinAgentIds).toEqual([])
+    expect(useCocoCodexShellStore.getState().onboardingAgentDetectDone).toBe(false)
+    expect(useCocoCodexShellStore.getState().onboardingDetectModalOpen).toBe(true)
+
+    // 用户在勾选窗中确认添加 codex + gemini-desktop
+    useCocoCodexShellStore.getState().addBuiltinAgents(['codex', GEMINI_DESKTOP_AGENT_ID])
     expect(useCocoCodexShellStore.getState().addedBuiltinAgentIds).toEqual([
       'codex',
       GEMINI_DESKTOP_AGENT_ID
     ])
-    expect(useCocoCodexShellStore.getState().activeAgentId).toBe('codex')
     expect(useCocoCodexShellStore.getState().onboardingAgentDetectDone).toBe(true)
     expect(useCocoCodexShellStore.getState().onboardingDetectModalOpen).toBe(false)
 

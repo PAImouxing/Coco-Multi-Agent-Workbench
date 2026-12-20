@@ -14,25 +14,12 @@ import {
   type AcpStructuredLaunch
 } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
-import {
-  createAcpAgentConnection,
-  type AcpAgentConnection
-} from '../../process/acp-agent-connection'
 import { launchRelayedAcpAgent, type AcpRelayedProcess } from '../../process/acp-kept-agent'
 import { keptAcpLaunchPermission } from '../../process/acp-kept-launch-permission'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
-import { createOpenCodeAcpConnection } from '../../../opencode/acp/opencode-acp-connection'
-import { resolveCliBinaryFingerprint } from '../../../agent-launch/preflight/agent-cli-version-cache'
 import { antigravityAgyOrcaHomeRevision } from '../../../antigravity/antigravity-chat-route'
-import {
-  buildStandbyLaunchKey,
-  sharedStandbyPrewarmPool
-} from '../../../provider-process/standby-prewarm'
-import {
-  resolveIsolatedAcpStandbyEnv,
-  serializeStandbyAccountHomeKey
-} from '../../../provider-process/standby-launch-key'
 import type { StructuredAgentConnectionPath } from '../../../runtime/agent-session/diagnostics/structured-agent-timing-diagnostics'
+import { tryTakeAcpStandbyConnection } from './acp-structured-standby-take'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
 import { withAcpUrlElicitation } from '../../requests/acp-url-elicitation'
 import { acpSharedToolLaunch } from '../acp-shared-tool-launch'
@@ -78,6 +65,7 @@ export async function spawnAcpStructuredConnection(input: {
   releaseSpawnWindow: () => void
   connectStartedAt: number
   connectionPath: StructuredAgentConnectionPath
+  standbyMissReason?: string
 }> {
   const { deps, acquire, run, launch, sessionId, now, closedBeforeSpawn, slot, whenLane } = input
   const { spec } = launch
@@ -109,82 +97,20 @@ export async function spawnAcpStructuredConnection(input: {
         }
         const fullAccess = launchPermission.permission === 'full-access'
         const permissionMode = fullAccess ? 'auto' : 'ask'
-        let standbyHandle: Awaited<
-          ReturnType<typeof sharedStandbyPrewarmPool.take<AcpAgentConnection>>
-        > = null
         // Why: complete standby lookup and private temp setup BEFORE the final account check so
         // currentAcpLaunchAccount stays the last async wait before synchronous spawn/takeover.
-        const isolatedStandbyEnv =
-          deps.connect === createAcpAgentConnection || deps.connect === createOpenCodeAcpConnection
-            ? resolveIsolatedAcpStandbyEnv({
-                agent: spec.agent,
-                sharedToolProcess: Boolean(spec.sharedToolProcess),
-                env: processLaunch.env,
-                envToDelete: processLaunch.envToDelete,
-                hasAppBoundGrants: Boolean(launch.appBoundGrants),
-                hasMcpServers: Boolean(launch.mcpServers && launch.mcpServers.length > 0),
-                hasKept: Boolean(launch.kept),
-                hasRelayed: Boolean(relayed),
-                hasToolFree: Boolean(launch.toolFree),
-                hasRelease: Boolean(launch.release)
-              })
-            : null
-        let claimedLaunchAccountId: string | null = null
-        let claimedAuthRevision: number | null = null
-        const usesLaunchAccount =
-          Boolean(spec.launchAccount) && spec.launchAccount?.usedBy?.(launch) !== false
-        if (isolatedStandbyEnv) {
-          let launchAccountKey: string | undefined
-          let accountIdentityVerified = true
-          if (usesLaunchAccount && spec.launchAccount) {
-            const prepared = launch.preparedAccount
-            if (prepared && 'foreign' in prepared) {
-              accountIdentityVerified = false
-            } else {
-              claimedLaunchAccountId = prepared?.target ?? spec.launchAccount.current() ?? null
-              if (!claimedLaunchAccountId) {
-                accountIdentityVerified = false
-              } else {
-                claimedAuthRevision =
-                  spec.agent === 'antigravity' ? antigravityAgyOrcaHomeRevision() : null
-                launchAccountKey = `${claimedLaunchAccountId}:${claimedAuthRevision ?? ''}`
-              }
-            }
-          }
-          const binaryFingerprint = accountIdentityVerified
-            ? await shared.beforeSpawn(
-                resolveCliBinaryFingerprint({
-                  program: processLaunch.command,
-                  prefixArgs: processLaunch.args,
-                  cwd: processLaunch.cwd,
-                  env: processLaunch.env
-                })
-              )
-            : null
-          if (accountIdentityVerified && binaryFingerprint) {
-            const accountHomeForKey =
-              launch.accountHome ?? launch.launchedAccountHome ?? acquire.launch?.accountHome
-            const standbyKey = buildStandbyLaunchKey({
-              kind: 'acp',
-              command: processLaunch.command,
-              args: processLaunch.args,
-              cwd: processLaunch.cwd,
-              env: isolatedStandbyEnv.env,
-              envToDelete: isolatedStandbyEnv.envToDelete,
-              accountHomeKey: serializeStandbyAccountHomeKey(accountHomeForKey),
-              ...(launchAccountKey !== undefined ? { launchAccountKey } : {}),
-              permissionMode,
-              binaryFingerprint: binaryFingerprint.fingerprint
-            })
-            standbyHandle = await shared.beforeSpawn(
-              sharedStandbyPrewarmPool.take<AcpAgentConnection>(standbyKey, 'acp', acquire.signal)
-            )
-            if (standbyHandle && (standbyHandle.value.closed || standbyHandle.value.exited)) {
-              await standbyHandle.dispose().catch(() => undefined)
-              standbyHandle = null
-            }
-          }
-        }
+        const takenStandby = await tryTakeAcpStandbyConnection({
+          deps,
+          launch,
+          acquireLaunchAccountHome: acquire.launch?.accountHome,
+          signal: acquire.signal,
+          relayed,
+          permissionMode,
+          processLaunch,
+          beforeSpawn: (p) => shared.beforeSpawn(p)
+        })
+        let { standbyHandle, standbyMissReason } = takenStandby
+        const { claimedLaunchAccountId, claimedAuthRevision, usesLaunchAccount } = takenStandby
         let freshConnect = standbyHandle
           ? null
           : await shared.beforeSpawn(acpLaunchConnect(deps, launch, closedBeforeSpawn))
@@ -207,6 +133,7 @@ export async function spawnAcpStructuredConnection(input: {
           if (accountDrifted) {
             await standbyHandle.dispose().catch(() => undefined)
             standbyHandle = null
+            standbyMissReason = 'account_drifted'
             freshConnect = await shared.beforeSpawn(
               acpLaunchConnect(deps, spawning, closedBeforeSpawn)
             )
@@ -287,7 +214,8 @@ export async function spawnAcpStructuredConnection(input: {
           launchPermission,
           releaseSpawnWindow: releaseWindow,
           connectStartedAt,
-          connectionPath
+          connectionPath,
+          ...(standbyMissReason ? { standbyMissReason } : {})
         }
       } catch (error) {
         if (relayed && !relayed.reattached) {

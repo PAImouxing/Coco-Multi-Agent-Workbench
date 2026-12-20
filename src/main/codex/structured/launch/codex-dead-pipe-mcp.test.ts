@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   clearCodexDeadPipeMcpCache,
   codexDeadPipeMcpOffArgs,
+  invalidateCodexDeadPipeMcpCache,
   parseCodexMcpNamedPipesFromToml
 } from './codex-dead-pipe-mcp'
 
@@ -169,5 +170,8 @@ describe('codex-dead-pipe-mcp', () => {
         isPipeAvailable: () => false
       })
     ).toEqual(['-c', 'mcp_servers.multiline_triple_quote.enabled=false'])
+
+    // Invalidation hook resets active-pipe cache without throwing.
+    invalidateCodexDeadPipeMcpCache()
   })
 })

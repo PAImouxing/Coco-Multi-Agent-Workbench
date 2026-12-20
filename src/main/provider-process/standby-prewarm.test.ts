@@ -832,4 +832,70 @@ describe('SingleSlotStandbyPool & buildStandbyLaunchKey', () => {
     expect(agyAccountAKey).not.toBe(agyAccountBKey)
     expect(agyAccountAKey).not.toBe(agyUpgradedBinaryKey)
   })
+
+  it('reports structured miss reasons from takeWithReason (no_slot, kind_mismatch, key_mismatch, aborted, dead_handle, disposed)', async () => {
+    const pool = new SingleSlotStandbyPool()
+    expect(await pool.takeWithReason('codex:a', 'codex')).toEqual({
+      handle: null,
+      missReason: 'no_slot'
+    })
+
+    await pool.prewarm({
+      key: 'codex:a',
+      kind: 'codex',
+      agent: 'codex',
+      create: async () => ({
+        value: 'live-codex',
+        isAlive: () => true,
+        dispose: async () => undefined
+      })
+    })
+    expect(await pool.takeWithReason('codex:a', 'acp')).toEqual({
+      handle: null,
+      missReason: 'kind_mismatch'
+    })
+
+    await pool.prewarm({
+      key: 'codex:a',
+      kind: 'codex',
+      agent: 'codex',
+      create: async () => ({
+        value: 'live-codex',
+        isAlive: () => true,
+        dispose: async () => undefined
+      })
+    })
+    expect(await pool.takeWithReason('codex:b', 'codex')).toEqual({
+      handle: null,
+      missReason: 'key_mismatch'
+    })
+
+    const aborted = new AbortController()
+    aborted.abort()
+    expect(await pool.takeWithReason('codex:a', 'codex', aborted.signal)).toEqual({
+      handle: null,
+      missReason: 'aborted'
+    })
+
+    await pool.prewarm({
+      key: 'codex:dead',
+      kind: 'codex',
+      agent: 'codex',
+      create: async () => ({
+        value: 'dead-codex',
+        isAlive: () => false,
+        dispose: async () => undefined
+      })
+    })
+    expect(await pool.takeWithReason('codex:dead', 'codex')).toEqual({
+      handle: null,
+      missReason: 'dead_handle'
+    })
+
+    await pool.disposeAll()
+    expect(await pool.takeWithReason('codex:a', 'codex')).toEqual({
+      handle: null,
+      missReason: 'disposed'
+    })
+  })
 })

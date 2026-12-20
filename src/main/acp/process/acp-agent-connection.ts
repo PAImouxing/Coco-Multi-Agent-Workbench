@@ -28,6 +28,7 @@ import { redactString, redactTextTail } from '../../../shared/observability/reda
 import type { AcpSessionRuntimeOptions } from '../protocol/acp-session-runtime-options'
 import { keptAcpSession, type AcpKeptSession, type AcpRelayedProcess } from './acp-kept-session'
 import { waitForAcpChildSpawned, waitForAcpStderrDrain } from './acp-agent-connection-helpers'
+import { invalidateResolvedCliTarget } from '../../agent-launch/preflight/agent-cli-version-cache'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
 
 export type AcpSignInWatch = {
@@ -185,6 +186,12 @@ export class AcpAgentConnection extends AcpSessionRuntime {
     const { child } = managed
     this.spawned = waitForAcpChildSpawned(child)
     child.on('error', (error) => {
+      invalidateResolvedCliTarget({
+        program: launch.command,
+        prefixArgs: launch.args,
+        cwd: launch.cwd,
+        env: launch.env
+      })
       lifecycle.processError ??= error
       super.close(error)
     })

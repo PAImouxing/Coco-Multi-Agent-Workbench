@@ -80,6 +80,7 @@ export function buildCodexInheritedEnvToDelete(options?: {
   const keep = options?.keepKeys?.length ? new Set(options.keepKeys) : null
   const keys = [
     ...(options?.hasVisuals ? [] : [NATIVE_CHAT_SCRATCH_DIR_ENV]),
+    'ORCA_VISUALS_DIR',
     LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
     BOT_TOOLS_TOKEN_ENV,
     MCP_TOKEN_ENV,

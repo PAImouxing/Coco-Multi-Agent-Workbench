@@ -110,7 +110,10 @@ export function buildCocoGeminiBridge(options = {}) {
   }
 
   const repoRoot = options.repoRoot ?? resolve(import.meta.dirname, '../../../..')
-  const sourceFile = join(repoRoot, 'native', 'coco-gemini-bridge', 'CocoGeminiBridge.cs')
+  const sourceFiles = [
+    join(repoRoot, 'native', 'coco-gemini-bridge', 'CocoGeminiBridge.cs'),
+    join(repoRoot, 'native', 'coco-gemini-bridge', 'CocoGeminiBridge.ControlsAndCards.cs')
+  ]
   const buildScriptFile = join(
     repoRoot,
     'config',
@@ -122,12 +125,14 @@ export function buildCocoGeminiBridge(options = {}) {
   const outputDir = options.outputDir ?? join(repoRoot, 'native', 'coco-gemini-bridge', '.build')
   const force = Boolean(options.force)
 
-  if (!existsSync(sourceFile)) {
-    throw new Error(`Missing Coco Gemini bridge source: ${sourceFile}`)
+  for (const sourceFile of sourceFiles) {
+    if (!existsSync(sourceFile)) {
+      throw new Error(`Missing Coco Gemini bridge source: ${sourceFile}`)
+    }
   }
 
   mkdirSync(outputDir, { recursive: true })
-  const sourceFingerprint = computeSourceFingerprint([sourceFile, buildScriptFile])
+  const sourceFingerprint = computeSourceFingerprint([...sourceFiles, buildScriptFile])
   if (!force && isCachedBuildValid(outputDir, sourceFingerprint)) {
     console.log(`[coco-gemini-bridge] reusing cached build in ${outputDir}`)
     return {
@@ -162,7 +167,7 @@ export function buildCocoGeminiBridge(options = {}) {
     '/r:System.Web.Extensions.dll'
   ]
   let embeddedInterop = false
-  const linkRun = spawnSync(cscExe, [...commonArgs, `/link:${interopDllPath}`, sourceFile], {
+  const linkRun = spawnSync(cscExe, [...commonArgs, `/link:${interopDllPath}`, ...sourceFiles], {
     cwd: outputDir,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe']
@@ -171,7 +176,7 @@ export function buildCocoGeminiBridge(options = {}) {
     embeddedInterop = true
     rmSync(interopDllPath, { force: true })
   } else {
-    const refRun = spawnSync(cscExe, [...commonArgs, `/r:${interopDllPath}`, sourceFile], {
+    const refRun = spawnSync(cscExe, [...commonArgs, `/r:${interopDllPath}`, ...sourceFiles], {
       cwd: outputDir,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe']

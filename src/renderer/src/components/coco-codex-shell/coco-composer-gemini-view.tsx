@@ -1,11 +1,20 @@
 import type React from 'react'
-import { Lock } from 'lucide-react'
 import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
-import type { GeminiDesktopStatusSnapshot } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
-import { CocoGeminiDesktopStatusBar, CocoGeminiSlowAndErrorBar } from './CocoGeminiChannelControls'
+import type {
+  GeminiDesktopControlsSnapshot,
+  GeminiDesktopInteractiveCard,
+  GeminiDesktopInteractiveCardActionKind,
+  GeminiDesktopStatusSnapshot
+} from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
+import type { GeminiDesktopSelectModelParams } from '../../../../preload/api/agent-accounts/gemini-desktop-bridge'
+import {
+  CocoGeminiDesktopStatusBar,
+  CocoGeminiInteractiveCards,
+  CocoGeminiSlowAndErrorBar
+} from './CocoGeminiChannelControls'
 import type { CocoAgentEntry, CocoRecentSession } from './coco-codex-shell-store'
 import type { CocoGeminiChannel } from './coco-gemini-channels'
-import { GEMINI_DESKTOP_FIXED_MODEL_LABEL } from './use-coco-gemini-desktop-bridge'
+import type { useCocoGeminiDesktopBridge } from './use-coco-gemini-desktop-bridge'
 
 export type CocoCodexComposerProps = {
   currentAgent: CocoAgentEntry
@@ -21,6 +30,19 @@ export type CocoCodexComposerProps = {
   geminiDesktopCooldownSec?: number
   geminiDesktopElapsedSec?: number
   geminiDesktopUnknownSend?: boolean
+  geminiDesktopControls?: GeminiDesktopControlsSnapshot | null
+  geminiDesktopLoadingControls?: boolean
+  geminiDesktopInteractiveCards?: readonly GeminiDesktopInteractiveCard[]
+  onRefreshGeminiDesktopControls?: () => void
+  onSelectGeminiDesktopModel?: (params: GeminiDesktopSelectModelParams) => void
+  onToggleGeminiDesktopDeepResearch?: () => void
+  onClickGeminiDesktopCardAction?: (params: {
+    cardFingerprint: string
+    buttonName: string
+    actionKind?: GeminiDesktopInteractiveCardActionKind
+    customInputText?: string
+  }) => Promise<void>
+  onOpenOfficialGeminiDesktop?: () => void
   onOpenGeminiDesktopRiskModal?: () => void
   onOpenGeminiDesktopHealthModal?: () => void
   onRecheckGeminiDesktopHealth?: () => void
@@ -83,8 +105,8 @@ export function resolveCocoComposerGeminiViewState(params: {
       : blockedOrExhausted
         ? '桥接已熔断或未就绪，请先按上方 7 项体检指引排查后点击「重新检查」…'
         : cooldownSec > 0
-          ? '冷却中仍可继续编写下一条纯文本草稿（≤ 8,000 字），冷却结束即可手动发送…'
-          : '向 Gemini 桌面端发送消息（纯文本，Enter 发送，Shift + Enter 换行）'
+          ? '冷却中仍可继续编写草稿（≤ 8,000 字），冷却结束即可手动发送…'
+          : '向 Gemini 桌面端发送消息（Enter 发送，Shift + Enter 换行）'
     : params.isApiAgent
       ? '输入消息，Enter 发送，Shift + Enter 换行'
       : '随心输入，输入 / 唤出本机技能，Enter 发送，Shift + Enter 换行'
@@ -111,6 +133,14 @@ export function CocoComposerGeminiHeaderBar(props: {
   cooldownSec?: number
   elapsedSec?: number
   unknownSend?: boolean
+  interactiveCards?: readonly GeminiDesktopInteractiveCard[]
+  onClickCardAction?: (params: {
+    cardFingerprint: string
+    buttonName: string
+    actionKind?: GeminiDesktopInteractiveCardActionKind
+    customInputText?: string
+  }) => Promise<void>
+  onOpenOfficialApp?: () => void
   onSwitchToApi: () => void
   onSwitchToAntigravity: () => void
   onOpenRiskModal?: () => void
@@ -121,21 +151,41 @@ export function CocoComposerGeminiHeaderBar(props: {
 }): React.JSX.Element | null {
   if (props.isGeminiDesktopBridge) {
     return (
-      <CocoGeminiDesktopStatusBar
-        status={props.status ?? null}
-        consentAccepted={props.consentAccepted}
-        checkingHealth={Boolean(props.checkingHealth)}
-        isStreaming={Boolean(props.streaming)}
-        cooldownRemainingSec={props.cooldownSec ?? 0}
-        elapsedSec={props.elapsedSec ?? 0}
-        unknownSendResult={Boolean(props.unknownSend)}
-        onOpenRiskModal={() => props.onOpenRiskModal?.()}
-        onOpenHealthModal={() => props.onOpenHealthModal?.()}
-        onRecheck={() => props.onRecheckHealth?.()}
-        onRevokeConsent={() => props.onRevokeConsent?.()}
-        onStopGeneration={() => props.onStopStream?.()}
-        onSwitchToApi={props.onSwitchToApi}
-      />
+      <>
+        <CocoGeminiDesktopStatusBar
+          status={props.status ?? null}
+          consentAccepted={props.consentAccepted}
+          checkingHealth={Boolean(props.checkingHealth)}
+          isStreaming={Boolean(props.streaming)}
+          cooldownRemainingSec={props.cooldownSec ?? 0}
+          elapsedSec={props.elapsedSec ?? 0}
+          unknownSendResult={Boolean(props.unknownSend)}
+          onOpenRiskModal={() => props.onOpenRiskModal?.()}
+          onOpenHealthModal={() => props.onOpenHealthModal?.()}
+          onRecheck={() => props.onRecheckHealth?.()}
+          onRevokeConsent={() => props.onRevokeConsent?.()}
+          onStopGeneration={() => props.onStopStream?.()}
+          onSwitchToApi={props.onSwitchToApi}
+          onOpenOfficialApp={props.onOpenOfficialApp}
+        />
+        {props.consentAccepted ? (
+          <CocoGeminiInteractiveCards
+            cards={
+              props.status?.lastHealth?.pageView === 'task' ||
+              props.status?.lastHealth?.pageView === 'non_chat_page'
+                ? []
+                : (props.interactiveCards ?? [])
+            }
+            pageView={props.status?.lastHealth?.pageView}
+            safetyState={props.status?.lastHealth?.safetyState}
+            circuitReason={props.status?.circuit.reasonCode}
+            circuitMessage={props.status?.circuit.message}
+            onClickCardAction={props.onClickCardAction ?? (async () => {})}
+            onOpenOfficialApp={() => props.onOpenOfficialApp?.()}
+            onRecheck={props.onRecheckHealth}
+          />
+        ) : null}
+      </>
     )
   }
   if (props.isGeminiAgent) {
@@ -153,36 +203,72 @@ export function CocoComposerGeminiHeaderBar(props: {
   return null
 }
 
-export function CocoGeminiDesktopFixedModelBadges(props?: {
-  detectedModel?: string | null
-  onOpenHealthModal?: () => void
-}): React.JSX.Element {
-  const onOpenHealthModal = props?.onOpenHealthModal
-  const normalizedModel = props?.detectedModel?.trim() ?? ''
-  const modelLabel = normalizedModel
-    ? `桌面端 · ${normalizedModel}`
-    : GEMINI_DESKTOP_FIXED_MODEL_LABEL
-  return (
-    <>
-      <span
-        className="coco-gemini-fixed-model-tag"
-        data-testid="gemini-desktop-fixed-model"
-        title="实际模型由官方桌面端决定，Coco 绝不自动切换模式"
-      >
-        <Lock size={11} aria-hidden="true" />
-        <span>{modelLabel}</span>
-      </span>
-      <span className="coco-gemini-plain-hint">仅纯文本 · 不传附件 / 不跑工具</span>
-      {onOpenHealthModal ? (
-        <button
-          type="button"
-          className="coco-v2-pill-btn"
-          data-testid="gemini-desktop-health-entry"
-          onClick={onOpenHealthModal}
-        >
-          体检 / 授权
-        </button>
-      ) : null}
-    </>
-  )
+export function buildGeminiDesktopComposerProps(params: {
+  bridge: ReturnType<typeof useCocoGeminiDesktopBridge>
+  activeSessionId: string | null
+  unknownSend: boolean
+  onOpenRiskModal: () => void
+  onOpenHealthModal: () => void
+  onRevokeConsent: () => void
+}): Pick<
+  CocoCodexComposerProps,
+  | 'geminiDesktopStatus'
+  | 'geminiDesktopCheckingHealth'
+  | 'geminiDesktopStreaming'
+  | 'geminiDesktopCooldownSec'
+  | 'geminiDesktopElapsedSec'
+  | 'geminiDesktopUnknownSend'
+  | 'geminiDesktopControls'
+  | 'geminiDesktopLoadingControls'
+  | 'geminiDesktopInteractiveCards'
+  | 'onRefreshGeminiDesktopControls'
+  | 'onSelectGeminiDesktopModel'
+  | 'onToggleGeminiDesktopDeepResearch'
+  | 'onClickGeminiDesktopCardAction'
+  | 'onOpenOfficialGeminiDesktop'
+  | 'onOpenGeminiDesktopRiskModal'
+  | 'onOpenGeminiDesktopHealthModal'
+  | 'onRecheckGeminiDesktopHealth'
+  | 'onRevokeGeminiDesktopConsent'
+> {
+  const { bridge, activeSessionId, unknownSend } = params
+  const controlsPid = bridge.controlsProcessId ?? undefined
+  return {
+    geminiDesktopStatus: bridge.status,
+    geminiDesktopCheckingHealth: bridge.checkingHealth,
+    geminiDesktopStreaming: Boolean(bridge.activeBridgeStream),
+    geminiDesktopCooldownSec: bridge.cooldownRemainingSec,
+    geminiDesktopElapsedSec: bridge.elapsedSec,
+    geminiDesktopUnknownSend: unknownSend,
+    geminiDesktopControls: bridge.controls,
+    geminiDesktopLoadingControls: bridge.loadingControls,
+    geminiDesktopInteractiveCards: bridge.interactiveCards,
+    onRefreshGeminiDesktopControls: () => void bridge.refreshControls(controlsPid),
+    onSelectGeminiDesktopModel: (next) =>
+      void bridge.selectModel({
+        ...(controlsPid ? { expectedProcessInstanceId: controlsPid } : {}),
+        ...next
+      }),
+    onToggleGeminiDesktopDeepResearch: () =>
+      void bridge.toggleDeepResearch({
+        ...(controlsPid ? { expectedProcessInstanceId: controlsPid } : {}),
+        desiredEnabled: !(
+          bridge.controls?.deepResearchEnabled ??
+          bridge.status?.lastHealth?.deepResearchEnabled ??
+          false
+        )
+      }),
+    onClickGeminiDesktopCardAction: async (action) => {
+      await bridge.clickCardAction({
+        sessionId: activeSessionId,
+        ...action,
+        processInstanceId: bridge.interactiveCardProcessId
+      })
+    },
+    onOpenOfficialGeminiDesktop: () => void bridge.openOfficialApp(),
+    onOpenGeminiDesktopRiskModal: params.onOpenRiskModal,
+    onOpenGeminiDesktopHealthModal: params.onOpenHealthModal,
+    onRecheckGeminiDesktopHealth: () => void bridge.runHealthCheck({ clearCircuit: true }),
+    onRevokeGeminiDesktopConsent: params.onRevokeConsent
+  }
 }

@@ -83,7 +83,9 @@ export async function hostShellEnvironment(cachedOnly = false): Promise<NodeJS.P
   const env = await resolveLoginShellEnvironment({
     cachedOnly,
     refreshAfterMs: SHELL_ENVIRONMENT_TTL_MS,
-    keepCaptured: windows
+    keepCaptured: windows,
+    // Why: on Windows, cold PowerShell $PROFILE reads can block 5s; serve process + persisted PATH immediately while warming profile in background.
+    nonBlockingColdFallback: windows
   })
   if (!windows) {
     return env

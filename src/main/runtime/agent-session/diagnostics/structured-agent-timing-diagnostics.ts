@@ -91,6 +91,7 @@ export function recordStructuredAgentConnectDone(input: {
   sessionId?: string
   path: StructuredAgentConnectionPath
   connectMs: number
+  standbyMissReason?: string
   now?: number
 }): void {
   try {
@@ -112,6 +113,7 @@ export function recordStructuredAgentConnectDone(input: {
       ...(correlationId ? { correlationId } : {}),
       stage: 'connect_done',
       path: input.path,
+      ...(input.standbyMissReason ? { standbyMissReason: input.standbyMissReason } : {}),
       connectMs
     })
   } catch {

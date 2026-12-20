@@ -26,6 +26,7 @@ import {
 } from '../../../provider-process/standby-prewarm'
 import {
   hasEffectiveStandbyCredentials,
+  serializeStandbyPathKey,
   STANDBY_FORBIDDEN_CREDENTIAL_ENV_KEYS
 } from '../../../provider-process/standby-launch-key'
 import { sealSharedToolProcessChild } from '../environment/structured-session-child-env'
@@ -159,6 +160,7 @@ async function prewarmCodexStandby(
     cwd: launch.cwd,
     env: launch.env,
     envToDelete: launch.envToDelete,
+    accountHomeKey: serializeStandbyPathKey(codexHomePath),
     binaryFingerprint: binaryFingerprint.fingerprint
   })
   const started = await sharedStandbyPrewarmPool.prewarm({

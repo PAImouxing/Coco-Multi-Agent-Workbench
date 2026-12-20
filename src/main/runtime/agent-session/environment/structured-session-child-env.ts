@@ -162,5 +162,9 @@ export function sealSharedToolProcessChild(
 ): { env: Record<string, string>; envToDelete: string[] } {
   const sealed: Record<string, string> = { ...env, [ORCA_STRUCTURED_SESSION_ENV]: '1' }
   applyThisAppCli(sealed)
-  return withoutCallerIdentity(sealed, [...envToDelete, ...STRUCTURED_CHILD_ENV_TO_DELETE])
+  return withoutCallerIdentity(sealed, [
+    ...envToDelete,
+    ...STRUCTURED_CHILD_ENV_TO_DELETE,
+    'ORCA_CHAT_VISUALS_DIR'
+  ])
 }

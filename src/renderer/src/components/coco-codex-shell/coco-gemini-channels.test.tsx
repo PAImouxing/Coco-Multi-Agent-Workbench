@@ -483,9 +483,9 @@ describe('CocoGeminiChannelReadonlyBar 与 CocoGeminiDesktopStatusBar 交互守�
       />
     )
 
-    expect(screen.getByTestId('gemini-readonly-bar').textContent).toContain(
-      GEMINI_DESKTOP_RISK_CONSENT_VERSION
-    )
+    const barText = screen.getByTestId('gemini-readonly-bar').textContent ?? ''
+    expect(barText).toContain('风险知情确认')
+    expect(barText).not.toContain(GEMINI_DESKTOP_RISK_CONSENT_VERSION)
     expect(screen.queryByText('切回官方命令行')).toBeNull()
     fireEvent.click(screen.getByText('查看风险并启用'))
     fireEvent.click(screen.getByText('改用官方 API 直连'))

@@ -15,19 +15,31 @@ import {
   teardownGeminiDesktopBridgeListener,
   useCocoGeminiDesktopBridgeStore
 } from './coco-gemini-desktop-bridge-client'
+import {
+  clickGeminiDesktopCardAction,
+  openOfficialGeminiDesktopApp,
+  refreshGeminiDesktopControls,
+  selectGeminiDesktopModel,
+  toggleGeminiDesktopDeepResearch
+} from './coco-gemini-desktop-controls-client'
 
 export {
   GEMINI_DESKTOP_FIXED_MODEL_LABEL,
   acceptGeminiDesktopBridgeConsent,
+  clickGeminiDesktopCardAction,
   discardGeminiDesktopBridgeSession,
   ensureGeminiDesktopBridgeListener,
   handleGeminiDesktopBridgeEvent,
   isAnyGeminiDesktopBridgeStreaming,
+  openOfficialGeminiDesktopApp,
   refreshGeminiDesktopBridgeStatus,
+  refreshGeminiDesktopControls,
   revokeGeminiDesktopBridgeConsent,
   runGeminiDesktopBridgeHealthCheck,
+  selectGeminiDesktopModel,
   sendGeminiDesktopBridgePrompt,
   stopGeminiDesktopBridgeGeneration,
+  toggleGeminiDesktopDeepResearch,
   useCocoGeminiDesktopBridgeStore
 }
 
@@ -45,6 +57,15 @@ export function useCocoGeminiDesktopBridge(params: {
   const { enabled, activeSessionId } = params
   const status = useCocoGeminiDesktopBridgeStore((s) => s.status)
   const checkingHealth = useCocoGeminiDesktopBridgeStore((s) => s.checkingHealth)
+  const controls = useCocoGeminiDesktopBridgeStore((s) => s.controls)
+  const loadingControls = useCocoGeminiDesktopBridgeStore((s) => s.loadingControls)
+  const interactiveCardsBySession = useCocoGeminiDesktopBridgeStore(
+    (s) => s.interactiveCardsBySession
+  )
+  const interactiveCardProcessBySession = useCocoGeminiDesktopBridgeStore(
+    (s) => s.interactiveCardProcessBySession
+  )
+  const controlsProcessId = useCocoGeminiDesktopBridgeStore((s) => s.controlsProcessId)
   const activeStreamBySession = useCocoGeminiDesktopBridgeStore((s) => s.activeStreamBySession)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
@@ -87,9 +108,30 @@ export function useCocoGeminiDesktopBridge(params: {
     })
   }, [needsLiveTick, nextAvailableAt])
 
+  const pageView = status?.lastHealth?.pageView
+  const cardsBlockedByPageView = pageView === 'task' || pageView === 'non_chat_page'
+  const hasSessionCardSnapshot = Boolean(
+    activeSessionId && interactiveCardsBySession[activeSessionId] !== undefined
+  )
+  const activeInteractiveCards = cardsBlockedByPageView
+    ? []
+    : hasSessionCardSnapshot && activeSessionId
+      ? interactiveCardsBySession[activeSessionId]
+      : (status?.lastHealth?.interactiveCards ?? [])
+  const resolvedInteractiveCardProcessId = hasSessionCardSnapshot
+    ? activeSessionId
+      ? (interactiveCardProcessBySession[activeSessionId] ?? null)
+      : null
+    : (status?.lastHealth?.processInstanceId ?? null)
+
   return {
     status,
     checkingHealth,
+    controls,
+    loadingControls,
+    controlsProcessId: controlsProcessId ?? status?.lastHealth?.processInstanceId ?? null,
+    interactiveCards: activeInteractiveCards,
+    interactiveCardProcessId: resolvedInteractiveCardProcessId,
     activeBridgeStream,
     cooldownRemainingSec: Math.max(0, Math.ceil(cooldownRemainingMs / 1000)),
     elapsedSec: activeBridgeStream
@@ -99,6 +141,11 @@ export function useCocoGeminiDesktopBridge(params: {
     runHealthCheck: runGeminiDesktopBridgeHealthCheck,
     acceptConsent: acceptGeminiDesktopBridgeConsent,
     revokeConsent: revokeGeminiDesktopBridgeConsent,
-    stopGeneration: stopGeminiDesktopBridgeGeneration
+    stopGeneration: stopGeminiDesktopBridgeGeneration,
+    refreshControls: refreshGeminiDesktopControls,
+    selectModel: selectGeminiDesktopModel,
+    toggleDeepResearch: toggleGeminiDesktopDeepResearch,
+    clickCardAction: clickGeminiDesktopCardAction,
+    openOfficialApp: openOfficialGeminiDesktopApp
   }
 }

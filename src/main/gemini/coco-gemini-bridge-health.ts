@@ -5,30 +5,30 @@ import type {
   GeminiDesktopHealthReport,
   GeminiDesktopQuotaSnapshot
 } from '../../shared/agent-accounts/gemini-desktop-bridge-types'
-import type { CocoGeminiBridgeBinaryCheckResult } from './coco-gemini-bridge-binary'
+import {
+  buildBinaryFailedHealthReport,
+  buildProbeErrorHealthReport
+} from './coco-gemini-bridge-health-fallbacks'
 import {
   deriveGeminiBridgeBarState,
   mapSafetyToCircuitReason
 } from './coco-gemini-bridge-preconditions'
+import {
+  buildChatAndEditorHealthItems,
+  normalizeBridgePageView,
+  normalizeWireInteractiveCards
+} from './coco-gemini-bridge-wire-normalize'
 import type { GeminiDesktopBridgeStore } from './coco-gemini-bridge-store'
 import type {
   BridgeProbePayload,
   GeminiDesktopBridgeTransport
 } from './coco-gemini-bridge-transport'
 
-export { deriveGeminiBridgeBarState, mapSafetyToCircuitReason }
-
-const PENDING_ITEM_META: readonly (readonly [GeminiDesktopHealthCheckItem['id'], string])[] = [
-  ['official_process', '官方 Gemini 桌面端与 Google LLC 签名'],
-  ['virtual_desktop', '双重虚拟桌面防抢焦隔离'],
-  ['window_visible', '窗口未最小化'],
-  ['chat_mode', '仅限对话模式（Chat Mode）'],
-  ['editor_ready', '输入框空闲且为空'],
-  ['safety_clear', '无验证码 / 确认卡 / 异常熔断']
-]
-
-function makePendingItems(detail: string): GeminiDesktopHealthCheckItem[] {
-  return PENDING_ITEM_META.map(([id, label]) => ({ id, label, status: 'warn', detail }))
+export {
+  buildBinaryFailedHealthReport,
+  buildProbeErrorHealthReport,
+  deriveGeminiBridgeBarState,
+  mapSafetyToCircuitReason
 }
 
 const MAX_DETECTED_MODEL_LENGTH = 64
@@ -43,69 +43,6 @@ function normalizeDetectedModel(value: unknown): string | undefined {
     return undefined
   }
   return trimmed.slice(0, MAX_DETECTED_MODEL_LENGTH)
-}
-
-export function buildBinaryFailedHealthReport(params: {
-  now: number
-  binaryCheck: Extract<CocoGeminiBridgeBinaryCheckResult, { ok: false }>
-  consentAccepted: boolean
-  quota: GeminiDesktopQuotaSnapshot
-  circuit: GeminiDesktopCircuitState
-}): GeminiDesktopHealthReport {
-  const { now, binaryCheck, consentAccepted, quota, circuit } = params
-  const items: GeminiDesktopHealthCheckItem[] = [
-    {
-      id: 'binary_integrity',
-      label: '原生小组件与完整性校验',
-      status: 'fail',
-      detail: binaryCheck.message,
-      actionHint: binaryCheck.guidance
-    },
-    ...makePendingItems('等待小组件校验通过后检测')
-  ]
-  const draft: GeminiDesktopHealthReport = {
-    checkedAt: now,
-    allPassed: false,
-    items,
-    safetyState: 'ok',
-    barState: 'tripped_or_not_ready',
-    summary: binaryCheck.message,
-    circuitReason: 'binary_unverified'
-  }
-  return {
-    ...draft,
-    barState: deriveGeminiBridgeBarState({ consentAccepted, quota, circuit, lastHealth: draft })
-  }
-}
-
-export function buildProbeErrorHealthReport(
-  now: number,
-  message: string
-): GeminiDesktopHealthReport {
-  return {
-    checkedAt: now,
-    allPassed: false,
-    items: [
-      {
-        id: 'binary_integrity',
-        label: '原生小组件与完整性校验',
-        status: 'pass',
-        detail: 'SHA-256 校验通过'
-      },
-      {
-        id: 'official_process',
-        label: '官方 Gemini 桌面端与 Google LLC 签名',
-        status: 'fail',
-        detail: `探测失败：${message}`,
-        actionHint: '请确认官方 Gemini 桌面端正常运行，然后点击「重新检查」。'
-      },
-      ...makePendingItems('未完成检测').slice(1)
-    ],
-    safetyState: 'ok',
-    barState: 'tripped_or_not_ready',
-    summary: `桌面端探测失败：${message}`,
-    circuitReason: 'ui_changed'
-  }
 }
 
 function makeHealthItem(
@@ -137,7 +74,15 @@ export function evaluateProbeHealthReport(params: {
   const virtualDesktopOk =
     probe.window_found && !probe.multiple_windows && probe.isolated_other_desktop
   const windowVisibleOk = probe.window_found && !probe.multiple_windows && !probe.minimized
-  const chatModeOk = windowVisibleOk && probe.in_chat_mode
+  const pageView = normalizeBridgePageView(probe.page_view)
+  const nonChatPageName =
+    typeof probe.non_chat_page_name === 'string' ? probe.non_chat_page_name.trim() : ''
+  const isNonChatPage =
+    pageView === 'non_chat_page' && !probe.editor_found && probe.safety_state === 'ok'
+  const chatModeOk = windowVisibleOk && probe.in_chat_mode && pageView !== 'task'
+  const interactiveCards = chatModeOk
+    ? normalizeWireInteractiveCards(probe.interactive_cards, probe.safety_state)
+    : []
   const editorReadyOk = windowVisibleOk && probe.editor_found && !probe.busy && probe.editor_empty
   const probeSafetyOk = probe.safety_state === 'ok' && !probe.has_confirm_card
   const safetyClearOk = probeSafetyOk && !circuit.tripped
@@ -180,28 +125,15 @@ export function evaluateProbeHealthReport(params: {
       windowVisibleOk ? '窗口处于非最小化可见态' : 'Gemini 窗口已最小化，系统无法无障碍读取',
       '请在桌面 2 还原 Gemini 窗口（勿最小化）。'
     ),
-    makeHealthItem(
-      'chat_mode',
-      '仅限对话模式（Chat Mode）',
+    ...buildChatAndEditorHealthItems({
       chatModeOk,
-      chatModeOk
-        ? '当前为对话模式（Chat Mode）'
-        : '当前不在对话模式（Coco 严禁自动切换模式或触碰任务模式）',
-      '请手动在桌面 2 将 Gemini 切回「对话」模式。'
-    ),
-    makeHealthItem(
-      'editor_ready',
-      '输入框空闲且为空',
+      isNonChatPage,
+      nonChatPageName,
       editorReadyOk,
-      !probe.editor_found
-        ? '未找到聊天输入框（可能未登录或界面改版）'
-        : probe.busy
-          ? 'Gemini 桌面端正在生成回答，当前忙碌'
-          : !probe.editor_empty
-            ? '桌面端输入框内已有未发内容，为防误拼接已拦截'
-            : '输入框空闲且为空，可安全写入',
-      '请等待桌面端回复结束并清空其输入框后再试。'
-    ),
+      editorFound: probe.editor_found,
+      busy: probe.busy,
+      editorEmpty: probe.editor_empty
+    }),
     makeHealthItem(
       'safety_clear',
       '无验证码 / 确认卡 / 异常熔断',
@@ -229,9 +161,11 @@ export function evaluateProbeHealthReport(params: {
             ? 'desktop_not_isolated'
             : probe.minimized
               ? 'minimized'
-              : !probe.in_chat_mode || !probe.editor_found
-                ? 'ui_changed'
-                : undefined
+              : isNonChatPage
+                ? 'non_chat_page'
+                : !probe.in_chat_mode || !probe.editor_found
+                  ? 'ui_changed'
+                  : undefined
   const detectedModel = normalizeDetectedModel(probe.detected_model)
   const draft: GeminiDesktopHealthReport = {
     checkedAt: now,
@@ -242,6 +176,12 @@ export function evaluateProbeHealthReport(params: {
       ? { transcriptFingerprint: probe.transcript_fingerprint }
       : {}),
     ...(detectedModel ? { detectedModel } : {}),
+    ...(pageView ? { pageView } : {}),
+    ...(nonChatPageName ? { nonChatPageName } : {}),
+    ...(typeof probe.deep_research_enabled === 'boolean'
+      ? { deepResearchEnabled: probe.deep_research_enabled }
+      : {}),
+    ...(interactiveCards.length > 0 ? { interactiveCards } : {}),
     safetyState: probe.safety_state,
     barState: 'ready',
     summary: allPassed

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { summarizeContextUsage } from '../../../../shared/native-chat/native-chat-context-usage-summary'
 import {
   isTextBlock,
@@ -8,6 +8,20 @@ import type { StructuredAgentContextUsage } from '../../../../shared/agent-sessi
 import type { AgentSessionConversationCommand } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { StructuredAgentSessionCommandOutcome } from '../../../../shared/agent-session/view/structured-agent-session-composer'
 import type { SessionOptionDescriptor } from '../../../../shared/native-chat/input/native-chat-session-options'
+import {
+  EMPTY_DISPATCHED_EFFORT_MAP,
+  extractDispatchedEffortFromOptions,
+  extractReportedEffortFromOptions
+} from './messages/actions/native-chat-dispatched-effort-context'
+
+function isPromiseBoolean(value: boolean | 'queued' | Promise<boolean>): value is Promise<boolean> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'then' in value &&
+    typeof value.then === 'function'
+  )
+}
 import type { NativeChatEmbeddedHostOptions } from './native-chat-view-types'
 
 function extractMessageText(message: NativeChatMessage): string {
@@ -63,6 +77,30 @@ export function useNativeChatEmbeddedBridge(
   const onTurnEnded = props.embeddedHost?.onTurnEnded
   const messagesRef = useRef<readonly NativeChatMessage[]>(controller.messages ?? [])
   messagesRef.current = controller.messages ?? []
+  const optionSnapshotRef = useRef(controller.optionSnapshot)
+  optionSnapshotRef.current = controller.optionSnapshot
+  const sessionIdRef = useRef(props.sessionId)
+  const knownAssistantIdsRef = useRef<Set<string>>(
+    new Set((controller.messages ?? []).filter((m) => m.role === 'assistant').map((m) => m.id))
+  )
+  const pendingSentEffortsRef = useRef<string[]>([])
+  const activeTurnEffortRef = useRef<string | null>(null)
+  const [effortBySession, setEffortBySession] = useState<Record<string, Record<string, string>>>({})
+  const dispatchedEffortByMessageId =
+    effortBySession[props.sessionId] ?? EMPTY_DISPATCHED_EFFORT_MAP
+
+  useEffect(() => {
+    if (sessionIdRef.current === props.sessionId) {
+      return
+    }
+    sessionIdRef.current = props.sessionId
+    knownAssistantIdsRef.current = new Set(
+      (messagesRef.current ?? []).filter((m) => m.role === 'assistant').map((m) => m.id)
+    )
+    pendingSentEffortsRef.current = []
+    activeTurnEffortRef.current = null
+  }, [props.sessionId])
+
   const getPrecedingUserPrompt = useCallback(
     (messageId: string) => findPrecedingUserPrompt(messagesRef.current, messageId),
     []
@@ -72,9 +110,44 @@ export function useNativeChatEmbeddedBridge(
   useEffect(() => {
     const wasWorking = wasWorkingRef.current
     wasWorkingRef.current = controller.isWorking
+    if (controller.isWorking && (!wasWorking || activeTurnEffortRef.current === null)) {
+      const queuedEffort = pendingSentEffortsRef.current.shift()
+      activeTurnEffortRef.current =
+        queuedEffort ?? extractReportedEffortFromOptions(optionSnapshotRef.current)
+    }
+
+    const newBindings: [string, string][] = []
+    for (const item of messagesRef.current) {
+      if (item.role !== 'assistant' || knownAssistantIdsRef.current.has(item.id)) {
+        continue
+      }
+      knownAssistantIdsRef.current.add(item.id)
+      const boundEffort =
+        activeTurnEffortRef.current ?? pendingSentEffortsRef.current.shift() ?? null
+      if (boundEffort) {
+        newBindings.push([item.id, boundEffort])
+      }
+    }
+    if (newBindings.length > 0) {
+      const sid = props.sessionId
+      setEffortBySession((prev) => {
+        const curSession = prev[sid] ?? {}
+        let changed = false
+        const nextSession = { ...curSession }
+        for (const [id, effort] of newBindings) {
+          if (!(id in nextSession)) {
+            nextSession[id] = effort
+            changed = true
+          }
+        }
+        return changed ? { ...prev, [sid]: nextSession } : prev
+      })
+    }
+
     if (!wasWorking || controller.isWorking) {
       return
     }
+    activeTurnEffortRef.current = null
     // Always fire onTurnEnded even for tool-only, cancelled, failed, or textless turns.
     onTurnEnded?.()
     if (!onAssistantTurnCompleted) {
@@ -93,12 +166,51 @@ export function useNativeChatEmbeddedBridge(
       userPrompt: findPrecedingUserPrompt(messagesRef.current, latestAssistant.id),
       authorModel: latestAssistant.model
     })
-  }, [controller.isWorking, controller.messages, onAssistantTurnCompleted, onTurnEnded])
+  }, [
+    controller.isWorking,
+    controller.messages,
+    onAssistantTurnCompleted,
+    onTurnEnded,
+    props.sessionId
+  ])
   const contextUsage = useMemo(
     () => (controller.contextUsage ? summarizeContextUsage(controller.contextUsage) : null),
     [controller.contextUsage]
   )
-  const sendText = useCallback((text: string) => transport.send(text, []), [transport])
+  const sendText = useCallback(
+    (text: string) => {
+      const capturedEffort = extractDispatchedEffortFromOptions(optionSnapshotRef.current)
+      const outcome = transport.send(text, [])
+      if (capturedEffort) {
+        if (isPromiseBoolean(outcome)) {
+          pendingSentEffortsRef.current.push(capturedEffort)
+          return outcome.then(
+            (accepted) => {
+              if (!accepted) {
+                const idx = pendingSentEffortsRef.current.lastIndexOf(capturedEffort)
+                if (idx !== -1) {
+                  pendingSentEffortsRef.current.splice(idx, 1)
+                }
+              }
+              return accepted
+            },
+            (err) => {
+              const idx = pendingSentEffortsRef.current.lastIndexOf(capturedEffort)
+              if (idx !== -1) {
+                pendingSentEffortsRef.current.splice(idx, 1)
+              }
+              throw err
+            }
+          )
+        }
+        if (outcome) {
+          pendingSentEffortsRef.current.push(capturedEffort)
+        }
+      }
+      return outcome
+    },
+    [transport]
+  )
   const canCompact = Boolean(
     transport.conversationCommands?.includes('compact') &&
     !controller.isWorking &&
@@ -123,6 +235,7 @@ export function useNativeChatEmbeddedBridge(
       sendBlockedReason: transport.sendBlockedReason ?? null,
       contextUsage,
       optionSnapshot: controller.optionSnapshot,
+      dispatchedEffortByMessageId,
       send: sendText,
       stop: () => onStop?.(),
       compact,
@@ -135,6 +248,7 @@ export function useNativeChatEmbeddedBridge(
     props.sessionId,
     controller.isWorking,
     controller.optionSnapshot,
+    dispatchedEffortByMessageId,
     controller.setStructuredOption,
     onStop,
     canSend,

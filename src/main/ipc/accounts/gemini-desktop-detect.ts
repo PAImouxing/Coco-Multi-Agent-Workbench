@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   GeminiDesktopBridgeEvent,
@@ -52,6 +52,22 @@ export function registerGeminiDesktopDetectHandlers(
   engineFactory: () => GeminiDesktopBridgeEngine = getSharedGeminiDesktopBridgeEngine
 ): void {
   ipc.handle('geminiDesktop:detectInstalled', () => detectWindowsGeminiDesktopInstalled())
+
+  ipc.handle('geminiDesktop:openOfficialApp', async () => {
+    const probe = await detectWindowsGeminiDesktopInstalled()
+    if (!probe.installed || !probe.detectedPath) {
+      return {
+        ok: false,
+        message: '未检测到本机官方 Gemini 桌面端，请先从开始菜单启动或切到桌面 2 打开。'
+      }
+    }
+    try {
+      const err = await shell.openPath(probe.detectedPath)
+      return err ? { ok: false, message: `无法打开官方 Gemini 桌面端：${err}` } : { ok: true }
+    } catch {
+      return { ok: false, message: '打开官方 Gemini 桌面端失败，请手动从开始菜单或桌面 2 打开。' }
+    }
+  })
 
   ipc.handle('geminiDesktop:getStatus', () => engineFactory().getStatus())
 
@@ -113,5 +129,59 @@ export function registerGeminiDesktopDetectHandlers(
     const sessionId =
       isPlainRecord(rawParams) && typeof rawParams.sessionId === 'string' ? rawParams.sessionId : ''
     return engineFactory().cancelSessionWait(sessionId)
+  })
+
+  ipc.handle('geminiDesktop:listControls', (_event, rawParams: unknown) => {
+    const expectedProcessInstanceId =
+      isPlainRecord(rawParams) && typeof rawParams.expectedProcessInstanceId === 'string'
+        ? rawParams.expectedProcessInstanceId
+        : undefined
+    return engineFactory().listControls(expectedProcessInstanceId)
+  })
+
+  ipc.handle('geminiDesktop:selectModel', (_event, rawParams: unknown) => {
+    const record = isPlainRecord(rawParams) ? rawParams : {}
+    return engineFactory().selectModel({
+      ...(typeof record.expectedProcessInstanceId === 'string'
+        ? { expectedProcessInstanceId: record.expectedProcessInstanceId }
+        : {}),
+      ...(typeof record.modelLabel === 'string' ? { modelLabel: record.modelLabel } : {}),
+      ...(typeof record.modelTier === 'string' ? { modelTier: record.modelTier } : {}),
+      ...(typeof record.thinkingLevel === 'string' ? { thinkingLevel: record.thinkingLevel } : {})
+    })
+  })
+
+  ipc.handle('geminiDesktop:toggleDeepResearch', (_event, rawParams: unknown) => {
+    const record = isPlainRecord(rawParams) ? rawParams : {}
+    return engineFactory().toggleDeepResearch({
+      ...(typeof record.expectedProcessInstanceId === 'string'
+        ? { expectedProcessInstanceId: record.expectedProcessInstanceId }
+        : {}),
+      ...(typeof record.desiredEnabled === 'boolean'
+        ? { desiredEnabled: record.desiredEnabled }
+        : {})
+    })
+  })
+
+  ipc.handle('geminiDesktop:clickCardAction', (event, rawParams: unknown) => {
+    const record = isPlainRecord(rawParams) ? rawParams : {}
+    const sessionId =
+      typeof record.sessionId === 'string' && record.sessionId.trim()
+        ? record.sessionId.trim()
+        : undefined
+    return engineFactory().clickCardAction({
+      expectedProcessInstanceId:
+        typeof record.expectedProcessInstanceId === 'string'
+          ? record.expectedProcessInstanceId
+          : '',
+      expectedCardFingerprint:
+        typeof record.expectedCardFingerprint === 'string' ? record.expectedCardFingerprint : '',
+      buttonName: typeof record.buttonName === 'string' ? record.buttonName : '',
+      ...(sessionId ? { sessionId } : {}),
+      ...(typeof record.customInputText === 'string'
+        ? { customInputText: record.customInputText }
+        : {}),
+      windowVisible: isSenderWindowVisible(event)
+    })
   })
 }

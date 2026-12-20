@@ -1,11 +1,7 @@
 import type React from 'react'
 import { Lock } from 'lucide-react'
 import type { CocoAttachedFile } from './coco-codex-shell-types'
-import {
-  GEMINI_DESKTOP_RISK_CONSENT_VERSION,
-  getGeminiChannelMeta,
-  type GeminiSessionIsolationState
-} from './coco-gemini-channels'
+import { getGeminiChannelMeta, type GeminiSessionIsolationState } from './coco-gemini-channels'
 
 export type CocoGeminiChannelReadonlyBarProps = {
   isolation: NonNullable<GeminiSessionIsolationState>
@@ -180,7 +176,7 @@ export function CocoGeminiChannelReadonlyBar(
   }
 
   return wrap(
-    `启用 Gemini 桌面端桥接需先完成新版风险知情确认（协议 ${GEMINI_DESKTOP_RISK_CONSENT_VERSION}）；若您已撤销授权，原会话历史与草稿已完整只读保留，官方 API 不受影响。`,
+    '启用 Gemini 桌面端桥接需先完成风险知情确认；若您已撤销授权，原会话历史与草稿已完整只读保留，官方 API 不受影响。',
     <>
       <button type="button" className="coco-v2-btn-primary" onClick={onOpenRiskModal}>
         查看风险并启用

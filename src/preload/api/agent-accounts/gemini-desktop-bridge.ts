@@ -1,10 +1,13 @@
 import { ipcRenderer } from 'electron'
-import type {
-  GeminiDesktopBridgeEvent,
-  GeminiDesktopHealthReport,
-  GeminiDesktopSendResult,
-  GeminiDesktopSessionAnchor,
-  GeminiDesktopStatusSnapshot
+import {
+  isForbiddenGeminiCardActionName,
+  type GeminiDesktopBridgeEvent,
+  type GeminiDesktopCardActionResult,
+  type GeminiDesktopControlActionResult,
+  type GeminiDesktopHealthReport,
+  type GeminiDesktopSendResult,
+  type GeminiDesktopSessionAnchor,
+  type GeminiDesktopStatusSnapshot
 } from '../../../shared/agent-accounts/gemini-desktop-bridge-types'
 
 export type GeminiDesktopInstallProbeResult = {
@@ -19,8 +22,29 @@ export type GeminiDesktopSendParams = {
   expectedAnchor?: GeminiDesktopSessionAnchor | null
 }
 
+export type GeminiDesktopSelectModelParams = {
+  expectedProcessInstanceId?: string
+  modelLabel?: string
+  modelTier?: string
+  thinkingLevel?: string
+}
+
+export type GeminiDesktopToggleDeepResearchParams = {
+  expectedProcessInstanceId?: string
+  desiredEnabled?: boolean
+}
+
+export type GeminiDesktopClickCardActionParams = {
+  expectedProcessInstanceId: string
+  expectedCardFingerprint: string
+  buttonName: string
+  sessionId?: string
+  customInputText?: string
+}
+
 export type GeminiDesktopApi = {
   detectInstalled: () => Promise<GeminiDesktopInstallProbeResult>
+  openOfficialApp?: () => Promise<{ ok: boolean; message?: string }>
   getStatus: () => Promise<GeminiDesktopStatusSnapshot>
   runHealthCheck: (options?: { clearCircuit?: boolean }) => Promise<GeminiDesktopHealthReport>
   acceptConsent: () => Promise<GeminiDesktopStatusSnapshot>
@@ -28,6 +52,16 @@ export type GeminiDesktopApi = {
   sendMessage: (params: GeminiDesktopSendParams) => Promise<GeminiDesktopSendResult>
   stopGeneration: (sessionId: string) => Promise<{ ok: boolean; stopped: boolean }>
   cancelSessionWait: (sessionId: string) => Promise<{ ok: true; cancelledActiveRun: boolean }>
+  listControls: (params?: {
+    expectedProcessInstanceId?: string
+  }) => Promise<GeminiDesktopControlActionResult>
+  selectModel: (params: GeminiDesktopSelectModelParams) => Promise<GeminiDesktopControlActionResult>
+  toggleDeepResearch: (
+    params?: GeminiDesktopToggleDeepResearchParams
+  ) => Promise<GeminiDesktopControlActionResult>
+  clickCardAction: (
+    params: GeminiDesktopClickCardActionParams
+  ) => Promise<GeminiDesktopCardActionResult>
   onBridgeEvent: (listener: (event: GeminiDesktopBridgeEvent) => void) => () => void
 }
 
@@ -43,56 +77,68 @@ async function computeSha256Hex(text: string): Promise<string> {
 let lastTrustedGestureSeq = 0
 let consumedGestureSeq = 0
 let lastTrustedGestureAt = 0
+let lastTrustedCardClickSeq = 0
+let consumedCardClickSeq = 0
+let lastTrustedCardClickAt = 0
 let gestureListenersInstalled = false
 
 function isRecordObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-function isExplicitSendButtonTarget(target: unknown): boolean {
+function hasTargetButtonClass(target: unknown, className: string, excludeClass?: string): boolean {
   if (!isRecordObject(target) || typeof target.closest !== 'function') {
     return false
   }
   const btn: unknown = target.closest('button')
-  if (!isRecordObject(btn)) {
+  if (!isRecordObject(btn) || !isRecordObject(btn.classList)) {
     return false
   }
-  const classList = btn.classList
-  const hasClass = (cls: string): boolean =>
-    isRecordObject(classList) &&
-    typeof classList.contains === 'function' &&
-    Boolean(classList.contains(cls))
-  if (hasClass('coco-v2-send-btn-stop')) {
+  const cl = btn.classList
+  if (typeof cl.contains !== 'function') {
     return false
   }
-  return hasClass('coco-v2-send-btn')
+  if (excludeClass && Boolean(cl.contains(excludeClass))) {
+    return false
+  }
+  return Boolean(cl.contains(className))
+}
+
+function isExplicitSendButtonTarget(target: unknown): boolean {
+  return hasTargetButtonClass(target, 'coco-v2-send-btn', 'coco-v2-send-btn-stop')
 }
 
 function isExplicitSendKeyEvent(event: Event): boolean {
-  if (!('key' in event) || event.key !== 'Enter') {
-    return false
-  }
   if (
+    !('key' in event) ||
+    event.key !== 'Enter' ||
     ('shiftKey' in event && Boolean(event.shiftKey)) ||
     ('isComposing' in event && Boolean(event.isComposing))
   ) {
     return false
   }
   const target: unknown = event.target
-  if (!isRecordObject(target)) {
+  if (!isRecordObject(target) || !isRecordObject(target.classList)) {
     return false
   }
-  const classList = target.classList
-  const hasComposerClass =
-    isRecordObject(classList) &&
-    typeof classList.contains === 'function' &&
-    Boolean(classList.contains('coco-v2-composer-textarea'))
-  return hasComposerClass
+  return (
+    typeof target.classList.contains === 'function' &&
+    Boolean(target.classList.contains('coco-v2-composer-textarea'))
+  )
+}
+
+function isExplicitCardActionButtonTarget(target: unknown): boolean {
+  return hasTargetButtonClass(target, 'coco-v2-gemini-card-action-btn')
 }
 
 function recordTrustedSendGesture(): void {
   lastTrustedGestureSeq += 1
   lastTrustedGestureAt = Date.now()
+}
+
+function recordTrustedCardClickGesture(): void {
+  lastTrustedCardClickSeq += 1
+  lastTrustedCardClickAt = Date.now()
 }
 
 function ensureTrustedGestureListeners(): void {
@@ -105,8 +151,14 @@ function ensureTrustedGestureListeners(): void {
   }
   gestureListenersInstalled = true
   const onClick = (event: Event): void => {
-    if (event.isTrusted && isExplicitSendButtonTarget(event.target)) {
+    if (!event.isTrusted) {
+      return
+    }
+    if (isExplicitSendButtonTarget(event.target)) {
       recordTrustedSendGesture()
+    }
+    if (isExplicitCardActionButtonTarget(event.target)) {
+      recordTrustedCardClickGesture()
     }
   }
   const onKeyDown = (event: Event): void => {
@@ -139,8 +191,26 @@ function consumeFreshHumanSendGesture(): boolean {
   return true
 }
 
+function consumeFreshHumanCardClickGesture(): boolean {
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+    return false
+  }
+  if (lastTrustedCardClickSeq <= consumedCardClickSeq || lastTrustedCardClickAt <= 0) {
+    return false
+  }
+  if (Date.now() - lastTrustedCardClickAt > TRUSTED_GESTURE_WINDOW_MS) {
+    consumedCardClickSeq = lastTrustedCardClickSeq
+    lastTrustedCardClickAt = 0
+    return false
+  }
+  consumedCardClickSeq = lastTrustedCardClickSeq
+  lastTrustedCardClickAt = 0
+  return true
+}
+
 export const geminiDesktopApi: GeminiDesktopApi = {
   detectInstalled: () => ipcRenderer.invoke('geminiDesktop:detectInstalled'),
+  openOfficialApp: () => ipcRenderer.invoke('geminiDesktop:openOfficialApp'),
   getStatus: () => ipcRenderer.invoke('geminiDesktop:getStatus'),
   runHealthCheck: (options) =>
     ipcRenderer.invoke('geminiDesktop:runHealthCheck', {
@@ -191,6 +261,28 @@ export const geminiDesktopApi: GeminiDesktopApi = {
   stopGeneration: (sessionId) => ipcRenderer.invoke('geminiDesktop:stopGeneration', { sessionId }),
   cancelSessionWait: (sessionId) =>
     ipcRenderer.invoke('geminiDesktop:cancelSessionWait', { sessionId }),
+  listControls: (params) => ipcRenderer.invoke('geminiDesktop:listControls', params ?? {}),
+  selectModel: (params) => ipcRenderer.invoke('geminiDesktop:selectModel', params),
+  toggleDeepResearch: (params) =>
+    ipcRenderer.invoke('geminiDesktop:toggleDeepResearch', params ?? {}),
+  clickCardAction: async (params) => {
+    ensureTrustedGestureListeners()
+    if (!consumeFreshHumanCardClickGesture()) {
+      return {
+        ok: false,
+        code: 'gesture_token_invalid',
+        message: '仅允许在可见窗口内由用户亲自点击镜面卡片按钮触发操作。'
+      }
+    }
+    if (isForbiddenGeminiCardActionName(params.buttonName)) {
+      return {
+        ok: false,
+        code: 'forbidden_action',
+        message: '禁止通过桥接点击「始终允许 / 记住选择」类持久授权按钮。'
+      }
+    }
+    return await ipcRenderer.invoke('geminiDesktop:clickCardAction', params)
+  },
   onBridgeEvent: (listener) => {
     const handler = (
       _event: Electron.IpcRendererEvent,

@@ -305,4 +305,56 @@ describe('agent-cli-version-cache', () => {
     })
     expect(afterDelete).toBeNull()
   })
+
+  it('invalidates cached resolved target immediately when readAgentCliVersion fails, times out, or returns non-zero (#11)', async () => {
+    const dirA = join(root, 'bin-a')
+    const dirB = join(root, 'bin-b')
+    await mkdir(dirA, { recursive: true })
+    await mkdir(dirB, { recursive: true })
+    const exeName = process.platform === 'win32' ? 'retry-cli.exe' : 'retry-cli'
+    const cliA = join(dirA, exeName)
+    const cliB = join(dirB, exeName)
+    await writeFile(cliA, 'v1-broken', 'utf8')
+    await writeFile(cliB, 'v2-healthy', 'utf8')
+    if (process.platform !== 'win32') {
+      await chmod(cliA, 0o755)
+      await chmod(cliB, 0o755)
+    }
+
+    const env = { PATH: `${dirA}${process.platform === 'win32' ? ';' : ':'}${dirB}` }
+    const cachedFirst = await resolveCliBinaryFingerprint({ program: 'retry-cli', env })
+    expect(cachedFirst?.resolvedTargets[0]).toBe(cliA)
+
+    // Probe fails (non-zero exit) -> must invalidate cached target so next probe re-resolves PATH
+    runProcessMock.mockResolvedValueOnce({
+      stdout: '',
+      stderr: 'broken shim',
+      code: 1,
+      signal: null,
+      timedOut: false,
+      outputTruncated: false
+    })
+    expect(await readAgentCliVersion({ program: 'retry-cli', env })).toEqual({ version: null })
+
+    await rm(cliA)
+    runProcessMock.mockResolvedValueOnce(okProcessResult('2.5.0\n'))
+    expect(await readAgentCliVersion({ program: 'retry-cli', env })).toEqual({ version: '2.5.0' })
+
+    const resolvedAfterFallback = await resolveCliBinaryFingerprint({ program: 'retry-cli', env })
+    expect(resolvedAfterFallback?.resolvedTargets[0]).toBe(cliB)
+
+    // Timeout failure also invalidates resolved target without poisoning cache
+    clearAgentCliVersionCache()
+    runProcessMock.mockResolvedValueOnce({
+      stdout: '',
+      stderr: '',
+      code: null,
+      signal: 'SIGTERM',
+      timedOut: true,
+      outputTruncated: false
+    })
+    expect(await readAgentCliVersion({ program: 'retry-cli', env })).toEqual({ version: null })
+    runProcessMock.mockResolvedValueOnce(okProcessResult('2.6.0\n'))
+    expect(await readAgentCliVersion({ program: 'retry-cli', env })).toEqual({ version: '2.6.0' })
+  })
 })

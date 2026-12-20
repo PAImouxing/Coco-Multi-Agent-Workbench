@@ -43,6 +43,7 @@ import {
   keptClaudeAgentRelay,
   noteKeptClaudeAgentReplaced
 } from '../../relay/claude-kept-agent-connection'
+import { markStructuredAgentPromptDispatched } from '../../../runtime/agent-session/diagnostics/structured-agent-timing-diagnostics'
 import {
   admitStructuredAgentSessionInput,
   StructuredAgentSessionInputNotAdmitted,
@@ -205,6 +206,10 @@ export async function dispatchClaudeTurn(
     await (authorize
       ? session.connection.send(message, authorize)
       : session.connection.send(message))
+    markStructuredAgentPromptDispatched({
+      agent: 'claude',
+      sessionId: input.sessionId ?? session.providerSessionId
+    })
   } catch (error) {
     const replay = pending.replay
     if (!replay) {

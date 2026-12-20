@@ -261,18 +261,9 @@ export function createCocoShellAgentActions(
         state.removedBuiltinAgentIds.length === 0
 
       if (isFreshUnconfigured) {
-        if (candidates.length === 0) {
-          return []
-        }
-        set({
-          addedBuiltinAgentIds: candidates,
-          activeAgentId: candidates[0] ?? '',
-          onboardingAgentDetectDone: true,
-          onboardingDetectModalOpen: false,
-          discoveredBuiltinAgentIds: []
-        })
-        persistSnapshot(get())
-        return candidates
+        // Why: v1.2.33 restores the first-launch detection checklist modal so fresh installs
+        // always let the user review and confirm detected agents instead of silently mutating the sidebar.
+        return []
       }
 
       const unchanged =

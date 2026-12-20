@@ -1,10 +1,7 @@
 import type React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { ShieldAlert, X } from 'lucide-react'
-import {
-  GEMINI_DESKTOP_BRIDGE_CONSENT_VERSION,
-  type GeminiDesktopHealthReport
-} from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
+import type { GeminiDesktopHealthReport } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import { CocoGeminiDesktopHealthCard } from './CocoGeminiDesktopHealthCard'
 
 export type GeminiDesktopInstallStatus = {
@@ -16,37 +13,30 @@ export type GeminiDesktopInstallStatus = {
 async function probeGeminiDesktopInstalled(
   detectDesktopInstalled?: () => Promise<GeminiDesktopInstallStatus>
 ): Promise<GeminiDesktopInstallStatus> {
-  const fallbackPlatform =
-    typeof navigator !== 'undefined' && typeof navigator.platform === 'string' && navigator.platform
-      ? navigator.platform
-      : 'unknown'
-  const fallback: GeminiDesktopInstallStatus = {
-    installed: false,
-    platform: fallbackPlatform
-  }
+  const platform =
+    typeof navigator !== 'undefined' && navigator.platform ? navigator.platform : 'unknown'
   try {
     const detector =
       detectDesktopInstalled ??
       (typeof window !== 'undefined' ? window.api?.geminiDesktop?.detectInstalled : undefined)
-    if (typeof detector !== 'function') {
-      return fallback
+    const result = typeof detector === 'function' ? await detector() : null
+    if (!result || typeof result !== 'object') {
+      return { installed: false, platform }
     }
-    const result = await detector()
-    if (typeof result !== 'object' || result === null) {
-      return fallback
-    }
+    const detectedPath =
+      typeof result.detectedPath === 'string' && result.detectedPath.trim()
+        ? result.detectedPath.trim()
+        : undefined
     return {
       installed: Boolean(result.installed),
-      ...(typeof result.detectedPath === 'string' && result.detectedPath.trim().length > 0
-        ? { detectedPath: result.detectedPath.trim() }
-        : {}),
+      ...(detectedPath ? { detectedPath } : {}),
       platform:
-        typeof result.platform === 'string' && result.platform.trim().length > 0
+        typeof result.platform === 'string' && result.platform.trim()
           ? result.platform.trim()
-          : fallbackPlatform
+          : platform
     }
   } catch {
-    return fallback
+    return { installed: false, platform }
   }
 }
 
@@ -68,11 +58,11 @@ export type CocoGeminiDesktopRiskModalProps = {
 const DESKTOP_BRIDGE_BOUNDARIES: readonly { title: string; desc: string }[] = [
   {
     title: '仅限低频人工纯文本聊天',
-    desc: '严禁定时任务、跨模型自动评审、批处理或并发；不传附件、不改文件、不自动切换桌面端模式。'
+    desc: '严禁定时任务、跨模型自动评审、批处理或并发；不传图片或二进制附件。'
   },
   {
     title: '自限护栏（跨重启保留）',
-    desc: '全应用单飞 · 2 秒防连点 · 每 5 分钟 6 次 / 每小时 15 次 / 每日 40 次后台低频护栏 · 上限 8,000 字 · 零自动重试。'
+    desc: '全应用单飞 · 2 秒防连点 · 每 5 分钟 6 次 / 每小时 15 次 / 每日 40 次 · 上限 8,000 字 · 零自动重试。'
   },
   {
     title: '桌面 2 防抢焦与防串台',
@@ -80,7 +70,7 @@ const DESKTOP_BRIDGE_BOUNDARIES: readonly { title: string; desc: string }[] = [
   },
   {
     title: '一次确认免打扰 · 随时撤销',
-    desc: '主进程持久化协议版本，日常免每条弹窗；随时可撤销授权，撤销后旧历史与草稿转只读。'
+    desc: '主进程持久化授权状态，日常免每条弹窗；随时可撤销授权，撤销后旧历史与草稿转只读。'
   }
 ] as const
 
@@ -155,15 +145,13 @@ function CocoGeminiDesktopRiskModalContent(
   }, [detectDesktopInstalled, triggerHealthCheck])
 
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
         onClose()
       }
     }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown)
-    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
 
   const effectiveReport = localReport ?? healthReport
@@ -196,7 +184,6 @@ function CocoGeminiDesktopRiskModalContent(
                   ? 'Gemini 桌面端桥接 · 7 项实时体检'
                   : '启用 Gemini 桌面端桥接（实验性 · 低频人工）'}
               </span>
-              <span className="coco-gemini-ver-pill">{GEMINI_DESKTOP_BRIDGE_CONSENT_VERSION}</span>
             </h2>
             <p className="coco-v2-modal-desc">
               {isHealthMode
@@ -313,17 +300,6 @@ export function CocoGeminiDesktopRiskModal(
   if (!props.open) {
     return null
   }
-  return (
-    <CocoGeminiDesktopRiskModalContent
-      mode={props.mode}
-      initialChecked={props.initialChecked}
-      healthReport={props.healthReport}
-      checkingHealth={props.checkingHealth}
-      detectDesktopInstalled={props.detectDesktopInstalled}
-      onRunHealthCheck={props.onRunHealthCheck}
-      onRevokeConsent={props.onRevokeConsent}
-      onClose={props.onClose}
-      onConfirmRisk={props.onConfirmRisk}
-    />
-  )
+  const { open: _open, ...rest } = props
+  return <CocoGeminiDesktopRiskModalContent {...rest} />
 }

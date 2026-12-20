@@ -25,7 +25,7 @@ using UIAutomationClient;
 ///   - Dual virtual desktop check: IVirtualDesktopManager.IsWindowOnCurrentVirtualDesktop == false AND DWMWA_CLOAKED != 0.
 ///   - Real process executable verification + WinVerifyTrust Authenticode check for Google LLC.
 /// </summary>
-internal static class CocoGeminiBridge
+internal static partial class CocoGeminiBridge
 {
     private const int ProtocolVersion = 1;
     private const int MaxRequestBytes = 65536;
@@ -321,6 +321,10 @@ internal static class CocoGeminiBridge
         public int TextLength;
         public bool PromptObserved;
         public bool SessionSwitched;
+        public string PageView = "unknown";
+        public string NonChatPageName = "";
+        public bool DeepResearchEnabled;
+        public List<InteractiveCardInfo> InteractiveCards = new List<InteractiveCardInfo>();
     }
 
     private sealed class SignatureCacheEntry
@@ -620,6 +624,44 @@ internal static class CocoGeminiBridge
             string expectedPrompt = GetDictString(req, "expected_prompt");
             string baselineTail = GetDictString(req, "baseline_tail");
             return HandleStopGeneration(expectedInstance, baselineFingerprint, expectedPrompt, baselineTail);
+        }
+        if (action == "list_controls")
+        {
+            string expectedInstance = GetDictString(req, "expected_process_instance_id");
+            return HandleListControls(expectedInstance);
+        }
+        if (action == "select_model")
+        {
+            string expectedInstance = GetDictString(req, "expected_process_instance_id");
+            string modelLabel = GetDictString(req, "model_label");
+            string modelTier = GetDictString(req, "model_tier");
+            string thinkingLevel = GetDictString(req, "thinking_level");
+            return HandleSelectModel(expectedInstance, modelLabel, modelTier, thinkingLevel);
+        }
+        if (action == "toggle_deep_research")
+        {
+            string expectedInstance = GetDictString(req, "expected_process_instance_id");
+            bool hasDesired;
+            bool desired = GetDictBool(req, "desired_enabled", out hasDesired);
+            return HandleToggleDeepResearch(expectedInstance, hasDesired, desired);
+        }
+        if (action == "click_card_action")
+        {
+            string expectedInstance = GetDictString(req, "expected_process_instance_id");
+            string expectedCardFingerprint = GetDictString(req, "expected_card_fingerprint");
+            string buttonName = GetDictString(req, "button_name");
+            string customInputText = GetDictString(req, "custom_input_text");
+            string expectedTranscriptFingerprint = GetDictString(req, "expected_transcript_fingerprint");
+            string expectedPrompt = GetDictString(req, "expected_prompt");
+            string baselineTail = GetDictString(req, "baseline_tail");
+            return HandleClickCardAction(
+                expectedInstance,
+                expectedCardFingerprint,
+                buttonName,
+                customInputText,
+                expectedTranscriptFingerprint,
+                expectedPrompt,
+                baselineTail);
         }
         return BuildSimpleErrorJson("unknown_action", "Unsupported action: " + action);
     }
@@ -1200,6 +1242,8 @@ internal static class CocoGeminiBridge
         bool sendBtnEnabled = false;
         List<string> confirmButtons = new List<string>();
         HashSet<string> seenConfirm = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<IUIAutomationElement> allButtons = new List<IUIAutomationElement>();
+        List<IUIAutomationElement> allEdits = new List<IUIAutomationElement>();
         List<IUIAutomationElement> textNodes = new List<IUIAutomationElement>();
 
         if (nodes != null)
@@ -1211,6 +1255,7 @@ internal static class CocoGeminiBridge
                 int ctrlType = SafeCachedControlType(el);
                 if (ctrlType == UIA_ControlTypeIds.UIA_EditControlTypeId)
                 {
+                    allEdits.Add(el);
                     if (edit == null && IsGeminiEditorElement(SafeCachedClass(el), SafeCachedName(el)))
                     {
                         edit = el;
@@ -1218,6 +1263,7 @@ internal static class CocoGeminiBridge
                 }
                 else if (ctrlType == UIA_ControlTypeIds.UIA_ButtonControlTypeId)
                 {
+                    allButtons.Add(el);
                     string nm = SafeCachedName(el).Trim();
                     if (string.IsNullOrEmpty(nm)) continue;
 
@@ -1316,6 +1362,8 @@ internal static class CocoGeminiBridge
         DetectSafetyState(visibleText, nonChatSafetyText, snap.EditorFound, hasConfirm, out safetyState, out safetyReason);
         snap.SafetyState = safetyState;
         snap.SafetyReason = safetyReason;
+
+        PopulatePageViewAndCards(uia, root, snap, allButtons, allEdits, textNodes, visibleText, nonChatSafetyText);
 
         return snap;
     }
@@ -1568,9 +1616,16 @@ internal static class CocoGeminiBridge
             return BuildInvokeFailureJson("editor_content_mismatch", "not_invoked", "Editor content changed immediately before click.", GetForegroundWindow() == fgBefore);
         }
 
-        // Strict single-click send: zero automatic retries.
-        inv.Invoke();
-        try { PostMessage(win.Hwnd, WM_NULL, IntPtr.Zero, IntPtr.Zero); } catch { }
+        // Strict single-click send under pure foreground lock (fail-closed): zero automatic retries.
+        bool sendLockAcquired = TryWithForegroundLock(delegate
+        {
+            inv.Invoke();
+            try { PostMessage(win.Hwnd, WM_NULL, IntPtr.Zero, IntPtr.Zero); } catch { }
+        });
+        if (!sendLockAcquired)
+        {
+            return BuildInvokeFailureJson("foreground_lock_failed", "not_invoked", "Unable to acquire foreground window lock; aborted send to prevent focus stealing.", GetForegroundWindow() == fgBefore);
+        }
 
         bool confirmed = false;
         IUIAutomationElement trackedEditor = snap.Editor;
@@ -1802,6 +1857,10 @@ internal static class CocoGeminiBridge
             + "\"reply_text\":" + JsonStr(snap.ReplyText) + ","
             + "\"prompt_observed\":" + JsonBool(snap.PromptObserved) + ","
             + "\"session_switched\":" + JsonBool(snap.SessionSwitched) + ","
+            + "\"page_view\":" + JsonStr(snap.PageView ?? "unknown") + ","
+            + "\"non_chat_page_name\":" + JsonStr(snap.NonChatPageName ?? "") + ","
+            + "\"deep_research_enabled\":" + JsonBool(snap.DeepResearchEnabled) + ","
+            + "\"interactive_cards\":" + BuildInteractiveCardsJson(snap.InteractiveCards) + ","
             + "\"text_length\":" + snap.TextLength.ToString(CultureInfo.InvariantCulture)
             + "}";
     }
@@ -1861,7 +1920,10 @@ internal static class CocoGeminiBridge
             IUIAutomationInvokePattern inv = (IUIAutomationInvokePattern)stopBtn.GetCurrentPattern(UIA_PatternIds.UIA_InvokePatternId);
             if (inv != null)
             {
-                inv.Invoke();
+                if (!TryWithForegroundLock(delegate { inv.Invoke(); }))
+                {
+                    return BuildSimpleErrorJson("foreground_lock_failed", "Unable to acquire foreground window lock; aborted stop action to prevent focus stealing.");
+                }
             }
             for (int i = 0; i < 30; i++)
             {
@@ -1985,6 +2047,10 @@ internal static class CocoGeminiBridge
         sb.Append("\"safety_reason\":").Append(JsonStr(snap != null ? snap.SafetyReason : "")).Append(",");
         sb.Append("\"transcript_fingerprint\":").Append(JsonStr(snap != null ? snap.TranscriptFingerprint : "")).Append(",");
         sb.Append("\"detected_model\":").Append(JsonStr(snap != null ? snap.DetectedModel : "")).Append(",");
+        sb.Append("\"page_view\":").Append(JsonStr(snap != null ? (snap.PageView ?? "unknown") : "unknown")).Append(",");
+        sb.Append("\"non_chat_page_name\":").Append(JsonStr(snap != null ? (snap.NonChatPageName ?? "") : "")).Append(",");
+        sb.Append("\"deep_research_enabled\":").Append(JsonBool(snap != null && snap.DeepResearchEnabled)).Append(",");
+        sb.Append("\"interactive_cards\":").Append(BuildInteractiveCardsJson(snap != null ? snap.InteractiveCards : null)).Append(",");
         sb.AppendFormat(CultureInfo.InvariantCulture, "\"gemini_memory_mb\":{0:0.0},", win.TotalMemoryMb);
         sb.Append("\"process_count\":").Append(win.ProcessCount.ToString(CultureInfo.InvariantCulture));
         sb.Append("}");

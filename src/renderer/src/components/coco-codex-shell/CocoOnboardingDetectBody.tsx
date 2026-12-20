@@ -43,6 +43,7 @@ export function CocoOnboardingDetectBody(props: {
   initialScanning: boolean
   scanning: boolean
   detectionFailed: boolean
+  partialDetectWarning?: string | null
   isZeroCli: boolean
   installedRows: readonly OnboardingCatalogRow[]
   uninstalledRows: readonly OnboardingCatalogRow[]
@@ -57,6 +58,7 @@ export function CocoOnboardingDetectBody(props: {
     initialScanning,
     scanning,
     detectionFailed,
+    partialDetectWarning,
     isZeroCli,
     installedRows,
     uninstalledRows,
@@ -69,16 +71,19 @@ export function CocoOnboardingDetectBody(props: {
 
   const visibleUninstalled = showMore ? uninstalledRows : uninstalledRows.slice(0, 2)
   const hiddenUninstalledCount = Math.max(0, uninstalledRows.length - visibleUninstalled.length)
-  const scanBarTone = scanning ? 'off' : detectionFailed || isZeroCli ? 'warn' : 'ok'
-  const scanBarText = scanning
-    ? '正在扫描本机 PATH 与官方安装目录…'
-    : detectionFailed
-      ? installedRows.length > 0
-        ? `重新检测失败，以下保留上次检测到的 ${installedRows.length} 个结果`
-        : '本机代理检测未完成，请点击「重新检测」重试'
-      : isZeroCli
-        ? `已扫描 ${totalSupported} 个内置代理 · 检测到 0 个已安装`
-        : `已扫描 ${totalSupported} 个内置代理 · 检测到 ${installedRows.length} 个已安装`
+  const scanBarTone =
+    detectionFailed || Boolean(partialDetectWarning) || isZeroCli ? 'warn' : scanning ? 'off' : 'ok'
+  const scanBarText = partialDetectWarning
+    ? partialDetectWarning
+    : scanning
+      ? '正在扫描本机 PATH 与官方安装目录…'
+      : detectionFailed
+        ? installedRows.length > 0
+          ? `重新检测失败，以下保留上次检测到的 ${installedRows.length} 个结果`
+          : '本机代理检测未完成，请点击「重新检测」重试'
+        : isZeroCli
+          ? `已扫描 ${totalSupported} 个内置代理 · 检测到 0 个已安装`
+          : `已扫描 ${totalSupported} 个内置代理 · 检测到 ${installedRows.length} 个已安装`
 
   return (
     <div className="coco-onboard-body">
@@ -119,7 +124,7 @@ export function CocoOnboardingDetectBody(props: {
             <div className="coco-onboard-empty-title">本机暂未检测到已安装的 AI 命令行工具</div>
             <div className="coco-onboard-empty-desc">
               这在全新 Windows 很常见。你可以直接前往配置官方或中转站 API 令牌开始使用，或稍后安装
-              Codex / Claude Code / Gemini CLI 后再点击检测一键添加。
+              Codex / Claude Code / Gemini 桌面端后再点击检测一键添加。
             </div>
           </div>
           {uninstalledRows.length > 0 ? (

@@ -1,12 +1,14 @@
 import {
   clearResolvedCliTargetsCache,
   evictOldestIfFull,
+  invalidateResolvedCliTarget,
   resolveCliBinaryFingerprint,
   type CliBinaryFingerprint,
   type ResolveCliBinaryFingerprintInput
 } from './agent-cli-path-cache'
 
 export {
+  invalidateResolvedCliTarget,
   resolveCliBinaryFingerprint,
   type CliBinaryFingerprint,
   type ResolveCliBinaryFingerprintInput

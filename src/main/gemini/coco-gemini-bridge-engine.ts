@@ -8,10 +8,8 @@ import {
   type GeminiDesktopSessionAnchor,
   type GeminiDesktopStatusSnapshot
 } from '../../shared/agent-accounts/gemini-desktop-bridge-types'
-import {
-  deriveGeminiBridgeBarState,
-  executeGeminiBridgeHealthCheck
-} from './coco-gemini-bridge-health'
+import * as bridgeControls from './coco-gemini-bridge-controls'
+import { executeGeminiBridgeHealthCheck } from './coco-gemini-bridge-health'
 import {
   HumanGestureTokenStore,
   checkLockedSendPreconditions,
@@ -22,6 +20,7 @@ import { executeThreePhaseBridgeSend } from './coco-gemini-bridge-send-tx'
 import {
   createBridgeSendFailFn,
   executeBridgeStopGeneration,
+  type BridgeSendMessageInput,
   type GeminiDesktopBridgeEngineOptions
 } from './coco-gemini-bridge-state-io'
 import { GeminiDesktopBridgeStore } from './coco-gemini-bridge-store'
@@ -44,9 +43,11 @@ export class GeminiDesktopBridgeEngine {
   private readonly gestureTokens = new HumanGestureTokenStore()
   private readonly sessionAnchors = new Map<string, GeminiDesktopSessionAnchor>()
   private readonly discardedSessions = new Set<string>()
+  private readonly controls: bridgeControls.BridgeControlsController
   private lastHealth: GeminiDesktopHealthReport | null = null
   private activeRun: ActiveBridgeRun | null = null
   private sendLockHeld = false
+  private controlLockHeld = false
 
   constructor(options: GeminiDesktopBridgeEngineOptions) {
     this.platform = options.platform ?? process.platform
@@ -58,6 +59,25 @@ export class GeminiDesktopBridgeEngine {
     if (options.onEvent) {
       this.listeners.add(options.onEvent)
     }
+    this.controls = bridgeControls.createBridgeControlsController({
+      store: this.store,
+      transport: this.transport,
+      now: this.now,
+      getState: () => ({
+        sendLockHeld: this.sendLockHeld,
+        controlLockHeld: this.controlLockHeld,
+        activeRun: this.activeRun,
+        lastHealth: this.lastHealth
+      }),
+      setControlLockHeld: (held) => {
+        this.controlLockHeld = held
+      },
+      getSessionAnchor: (id) => this.sessionAnchors.get(id) ?? null,
+      onHealthUpdated: async (nextHealth) => {
+        this.lastHealth = nextHealth
+        await this.emitStatusChanged().catch(() => undefined)
+      }
+    })
   }
 
   subscribe(listener: (event: GeminiDesktopBridgeEvent) => void): () => void {
@@ -81,33 +101,20 @@ export class GeminiDesktopBridgeEngine {
     return snapshot
   }
 
-  private isInFlight(): boolean {
-    return this.sendLockHeld || this.activeRun !== null
-  }
+  private isInFlight = (): boolean =>
+    this.sendLockHeld || this.controlLockHeld || this.activeRun !== null
 
-  async getStatus(): Promise<GeminiDesktopStatusSnapshot> {
-    const now = this.now()
-    const activeRequestId = this.activeRun?.requestId
-    const state = await this.store.load(now, { activeRequestId })
-    const quota = await this.store.getQuotaSnapshot(now, this.isInFlight(), { activeRequestId })
-    return {
+  getStatus = (): Promise<GeminiDesktopStatusSnapshot> =>
+    bridgeControls.buildGeminiBridgeStatusSnapshot({
       platform: this.platform,
-      consent: state.consent,
-      quota,
-      circuit: state.circuit,
-      lastHealth: this.lastHealth,
-      barState: deriveGeminiBridgeBarState({
-        consentAccepted: state.consent.accepted,
-        quota,
-        circuit: state.circuit,
-        lastHealth: this.lastHealth
-      }),
-      unknownSendSessionIds: [...state.unknownSendSessionIds],
-      frozenSessions: { ...state.frozenSessions }
-    }
-  }
+      store: this.store,
+      now: this.now(),
+      inFlight: this.isInFlight(),
+      activeRequestId: this.activeRun?.requestId,
+      lastHealth: this.lastHealth
+    })
 
-  async acceptConsent(): Promise<GeminiDesktopStatusSnapshot> {
+  acceptConsent = async (): Promise<GeminiDesktopStatusSnapshot> => {
     await this.store.acceptConsent(this.now(), this.activeRun?.requestId)
     return await this.emitStatusChanged()
   }
@@ -129,13 +136,11 @@ export class GeminiDesktopBridgeEngine {
     return this.gestureTokens.issue({ ...params, now: this.now() })
   }
 
-  setSessionAnchor(sessionId: string, anchor: GeminiDesktopSessionAnchor): void {
+  setSessionAnchor = (sessionId: string, anchor: GeminiDesktopSessionAnchor): void => {
     this.sessionAnchors.set(sessionId, anchor)
   }
-
-  getSessionAnchor(sessionId: string): GeminiDesktopSessionAnchor | undefined {
-    return this.sessionAnchors.get(sessionId)
-  }
+  getSessionAnchor = (sessionId: string): GeminiDesktopSessionAnchor | undefined =>
+    this.sessionAnchors.get(sessionId)
 
   async runHealthCheck(options?: { clearCircuit?: boolean }): Promise<GeminiDesktopHealthReport> {
     this.lastHealth = await executeGeminiBridgeHealthCheck({
@@ -167,14 +172,7 @@ export class GeminiDesktopBridgeEngine {
     }
   }
 
-  async sendMessage(params: {
-    sessionId: string
-    text: string
-    gestureToken: string
-    windowVisible: boolean
-    senderId?: number
-    expectedAnchor?: GeminiDesktopSessionAnchor | null
-  }): Promise<GeminiDesktopSendResult> {
+  async sendMessage(params: BridgeSendMessageInput): Promise<GeminiDesktopSendResult> {
     const now = this.now()
     const fail = createBridgeSendFailFn({
       store: this.store,
@@ -198,7 +196,6 @@ export class GeminiDesktopBridgeEngine {
         '检测到另一个 Coco 窗口正在使用桌面端桥接（全应用跨实例单飞互斥），请稍后再试。'
       )
     }
-
     this.sendLockHeld = true
     let handedOff = false
     const run: ActiveBridgeRun = {
@@ -210,7 +207,6 @@ export class GeminiDesktopBridgeEngine {
       stopRequested: false
     }
     this.activeRun = run
-
     const opts = { activeRequestId: run.requestId }
     const isDiscarded = (): boolean => run.discarded || this.discardedSessions.has(sessionId)
     const failDiscarded = () =>
@@ -307,6 +303,13 @@ export class GeminiDesktopBridgeEngine {
     }
     return { ok: true, cancelledActiveRun: matched }
   }
+
+  listControls = (id?: string) => this.controls.listControls(id)
+  selectModel = (p: bridgeControls.BridgeSelectModelInput) => this.controls.selectModel(p)
+  toggleDeepResearch = (p: bridgeControls.BridgeToggleDeepResearchInput) =>
+    this.controls.toggleDeepResearch(p)
+  clickCardAction = (p: bridgeControls.BridgeClickCardActionInput) =>
+    this.controls.clickCardAction(p)
 
   dispose(): void {
     if (this.activeRun) {

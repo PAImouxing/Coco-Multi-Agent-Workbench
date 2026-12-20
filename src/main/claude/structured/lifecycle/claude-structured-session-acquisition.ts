@@ -7,7 +7,6 @@ import { claudeFrameSendFacts } from '../turns/claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import * as proof from '../startup/claude-structured-init-proof'
-import { claudeConfigDirEnvPatch } from '../launch/claude-config-dir-pin'
 import { claudeProcessIdentity } from './claude-structured-owner-identity'
 import { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
 import { adoptClaudeStructuredSpawnOptions } from '../launch/claude-structured-spawn-options'
@@ -28,6 +27,13 @@ import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
 import * as ui from './claude-structured-plugin-ui-recovery'
 import { observeClaudeRootInit } from '../permissions/claude-permission-mode-ladder'
+import {
+  buildClaudeOpenChatLaunchSpec,
+  invalidateClaudeLaunchedCliTarget,
+  observeClaudeRootMessageTiming,
+  recordClaudeDirectConnectTiming,
+  type ClaudeLaunchedTarget
+} from './claude-structured-timing-observer'
 
 export async function acquireClaudeSession({
   input,
@@ -48,7 +54,7 @@ export async function acquireClaudeSession({
   let liveSession: sessionState.ClaudeSession | null = null
   let firstRootInit: sessionState.ClaudeSession['firstRootInit']
   let observedLeafUuid: string | null = null,
-    launched: { providerSessionId: string; resumesTranscript: boolean } | null = null
+    launched: ClaudeLaunchedTarget | null = null
   // Preserve the CLI diagnostic when SDK cleanup reports a generic error.
   let childEnded: Error | null = null
   const initProof = proof.createClaudeInitProof()
@@ -91,6 +97,9 @@ export async function acquireClaudeSession({
     }
     if (handlePluginUi(message)) {
       return
+    }
+    if (isRootClaudeFrame(message)) {
+      observeClaudeRootMessageTiming(sessionId, message, deps.now?.() ?? Date.now())
     }
     if (message.type === 'system' && message.subtype === 'init' && isRootClaudeFrame(message)) {
       firstRootInit ??= {
@@ -187,40 +196,28 @@ export async function acquireClaudeSession({
     naming?.launch(launch)
     attempt.launch = launch
     observedLeafUuid = launch.resumeLeafUuid
+    const nowFn = deps.now ?? Date.now
+    const connectStartedAt = nowFn()
     const openChat = claudeChatConnectionOpener(sessionId, deps.openConnection, launch)
     const connection = await withAgentSessionCreatePhase('spawn', input.recordPhase, () =>
-      openChat(
-        {
-          pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
-          prefixArgs: launch.prefixArgs,
-          options: launch.options,
-          cwd: launch.cwd,
-          env: {
-            ...launch.env,
-            // The saved account directory must override a conflicting environment overlay.
-            ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env })
-          },
-          ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
-        },
-        {
-          onMessage,
-          ...permissions.handlers,
-          onFault: childFailed,
-          onExit: permissions.closeThen((error, exit) => {
-            if (exit?.expected) {
-              naming?.failed()
-              callbacks.finishClose(sessionId, attempt)
-              return
-            }
-            childFailed(...startupExit.claudeStartupExit(error, attempt, input.events))
-            if (exits.get(sessionId)?.connection === attempt.connection) {
-              callbacks.finishClose(sessionId, attempt)
-            } else {
-              callbacks.handleExit(sessionId, attempt, error)
-            }
-          })
-        }
-      )
+      openChat(buildClaudeOpenChatLaunchSpec(launch), {
+        onMessage,
+        ...permissions.handlers,
+        onFault: childFailed,
+        onExit: permissions.closeThen((error, exit) => {
+          if (exit?.expected) {
+            naming?.failed()
+            callbacks.finishClose(sessionId, attempt)
+            return
+          }
+          childFailed(...startupExit.claudeStartupExit(error, attempt, input.events))
+          if (exits.get(sessionId)?.connection === attempt.connection) {
+            callbacks.finishClose(sessionId, attempt)
+          } else {
+            callbacks.handleExit(sessionId, attempt, error)
+          }
+        })
+      })
     )
     attempt.connection = connection
     naming?.attach(connection)
@@ -233,6 +230,7 @@ export async function acquireClaudeSession({
     )
     acquisitions.assertCurrent(sessionId, attempt)
     await connection.spawned
+    recordClaudeDirectConnectTiming(sessionId, connectStartedAt, nowFn())
     if (connection.pid === undefined) {
       // Await the spawn diagnostic instead of reporting only a missing PID.
       await initProof.promise
@@ -292,6 +290,7 @@ export async function acquireClaudeSession({
     })
     return acquisition
   } catch (error) {
+    invalidateClaudeLaunchedCliTarget(launched)
     attempt.delivery.dispose()
     unbindReadingControl?.()
     throw await resolveClaudeAcquisitionError({

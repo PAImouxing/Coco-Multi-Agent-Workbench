@@ -48,6 +48,7 @@ import {
   nothingExchangedOn,
   type SavedProviderTurnReads
 } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
+import { recordStructuredAgentPrepareDone } from '../../../runtime/agent-session/diagnostics/structured-agent-timing-diagnostics'
 
 export type CodexStructuredLaunchPartDeps = {
   resolveLaunchArgs: () => Promise<string[]> | string[]
@@ -144,6 +145,7 @@ export function codexStructuredLaunchPart(
   deps: CodexStructuredLaunchPartDeps
 ): StructuredAgentLaunchPartResolver<CodexStructuredLaunch> {
   return async (basis) => {
+    const prepareStartedAt = Date.now()
     const { record } = basis
     const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome)
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
@@ -231,6 +233,13 @@ export function codexStructuredLaunchPart(
               codexBotToolsThreadConfig(tools, await readCodexStdioToolNames(codexHome))
           )
         : null
+    const prepareDoneAt = Date.now()
+    recordStructuredAgentPrepareDone({
+      agent: 'codex',
+      sessionId: record.sessionId,
+      prepareMs: prepareDoneAt - prepareStartedAt,
+      now: prepareDoneAt
+    })
     return {
       launch: {
         command,

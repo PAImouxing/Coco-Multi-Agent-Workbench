@@ -4,6 +4,7 @@ import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-c
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { CocoChatMessagesList } from './CocoChatMessagesList'
 import { CocoCodexComposer } from './CocoCodexComposer'
+import { buildGeminiDesktopComposerProps } from './coco-composer-gemini-view'
 import { CocoEmbeddedNativeChat, type findStructuredTabById } from './CocoEmbeddedNativeChat'
 import {
   CocoApiSessionReadonlyBar,
@@ -235,9 +236,7 @@ export function CocoShellChatStage(props: {
         if (!isGeminiDesktopAgent) {
           await restoreBuiltinAgentsToSidebar([GEMINI_DESKTOP_AGENT_ID], { activateFirst: true })
         }
-        toast.success(
-          `已记录风险确认（协议 ${GEMINI_DESKTOP_RISK_CONSENT_VERSION}），桌面端桥接已启用`
-        )
+        toast.success('已记录风险确认，桌面端桥接已启用')
       })
       .catch(() => {
         toast.error('持久化桌面端桥接授权失败，请重试')
@@ -338,18 +337,14 @@ export function CocoShellChatStage(props: {
               embeddedBridge={activeBridge}
               isApiStreaming={Boolean(activeApiStream)}
               geminiErrorText={latestGeminiError}
-              geminiDesktopStatus={geminiDesktopBridge.status}
-              geminiDesktopCheckingHealth={geminiDesktopBridge.checkingHealth}
-              geminiDesktopStreaming={Boolean(geminiDesktopBridge.activeBridgeStream)}
-              geminiDesktopCooldownSec={geminiDesktopBridge.cooldownRemainingSec}
-              geminiDesktopElapsedSec={geminiDesktopBridge.elapsedSec}
-              geminiDesktopUnknownSend={isUnknownSendSession}
-              onOpenGeminiDesktopRiskModal={() => setGeminiRiskModalMode('risk')}
-              onOpenGeminiDesktopHealthModal={() => setGeminiRiskModalMode('health')}
-              onRecheckGeminiDesktopHealth={() =>
-                void geminiDesktopBridge.runHealthCheck({ clearCircuit: true })
-              }
-              onRevokeGeminiDesktopConsent={handleRevokeGeminiDesktopConsent}
+              {...buildGeminiDesktopComposerProps({
+                bridge: geminiDesktopBridge,
+                activeSessionId,
+                unknownSend: isUnknownSendSession,
+                onOpenRiskModal: () => setGeminiRiskModalMode('risk'),
+                onOpenHealthModal: () => setGeminiRiskModalMode('health'),
+                onRevokeConsent: handleRevokeGeminiDesktopConsent
+              })}
               onStopApiStream={handleStopComposerStream}
               onOpenTerminal={() => execution.handleOpenTerminal(true)}
               onOpenDiff={execution.handleToggleDiff}

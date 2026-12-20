@@ -107,7 +107,8 @@ export async function acquireAcpStructuredSession(input: {
     launchPermission,
     releaseSpawnWindow,
     connectStartedAt,
-    connectionPath
+    connectionPath,
+    standbyMissReason
   } = await spawnAcpStructuredConnection({
     deps,
     acquire,
@@ -228,6 +229,7 @@ export async function acquireAcpStructuredSession(input: {
     sessionId,
     path: connectionPath,
     connectMs: connectDoneAt - connectStartedAt,
+    ...(standbyMissReason ? { standbyMissReason } : {}),
     now: connectDoneAt
   })
   await identity.onSpawned(pid)

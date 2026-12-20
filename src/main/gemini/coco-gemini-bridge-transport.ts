@@ -12,6 +12,8 @@ import {
   type BridgeSpawnImpl
 } from './coco-gemini-bridge-session'
 import type {
+  BridgeClickCardActionResult,
+  BridgeControlsPayload,
   BridgeInvokeSendOnceResult,
   BridgePollReplyResult,
   BridgePrepareWriteResult,
@@ -21,6 +23,8 @@ import type {
 } from './coco-gemini-bridge-transport-types'
 
 export type {
+  BridgeClickCardActionResult,
+  BridgeControlsPayload,
   BridgeInvokeSendOnceResult,
   BridgePollReplyResult,
   BridgePrepareWriteResult,
@@ -202,101 +206,107 @@ export class NativeGeminiDesktopBridgeTransport implements GeminiDesktopBridgeTr
     return await this.invokeFrame<TResponse>(req, timeoutMs)
   }
 
-  async probe(): Promise<BridgeProbePayload> {
-    return await this.invokeAction<BridgeProbePayload>('probe', {}, 12_000)
-  }
-
-  async prepareAndWrite(params: {
-    text: string
-    expectedProcessInstanceId?: string
-    expectedTranscriptFingerprint?: string
-  }): Promise<BridgePrepareWriteResult> {
-    return await this.invokeAction<BridgePrepareWriteResult>(
+  probe = () => this.invokeAction<BridgeProbePayload>('probe', {}, 12_000)
+  prepareAndWrite: GeminiDesktopBridgeTransport['prepareAndWrite'] = (p) =>
+    this.invokeAction<BridgePrepareWriteResult>(
       'prepare_and_write',
       {
-        text: params.text,
-        expected_process_instance_id: params.expectedProcessInstanceId,
-        expected_transcript_fingerprint: params.expectedTranscriptFingerprint
+        text: p.text,
+        expected_process_instance_id: p.expectedProcessInstanceId,
+        expected_transcript_fingerprint: p.expectedTranscriptFingerprint
       },
       15_000
     )
-  }
-
-  async invokeSendOnce(params: {
-    expectedProcessInstanceId: string
-    expectedTranscriptFingerprint: string
-    expectedTextDigest: string
-  }): Promise<BridgeInvokeSendOnceResult> {
-    return await this.invokeAction<BridgeInvokeSendOnceResult>(
+  invokeSendOnce: GeminiDesktopBridgeTransport['invokeSendOnce'] = (p) =>
+    this.invokeAction<BridgeInvokeSendOnceResult>(
       'invoke_send_once',
       {
-        expected_process_instance_id: params.expectedProcessInstanceId,
-        expected_transcript_fingerprint: params.expectedTranscriptFingerprint,
-        expected_text_digest: params.expectedTextDigest
+        expected_process_instance_id: p.expectedProcessInstanceId,
+        expected_transcript_fingerprint: p.expectedTranscriptFingerprint,
+        expected_text_digest: p.expectedTextDigest
       },
       12_000
     )
-  }
-
-  async clearEditor(params: {
-    expectedProcessInstanceId: string
-    expectedTranscriptFingerprint: string
-    expectedTextDigest: string
-  }): Promise<{ ok: boolean }> {
-    return await this.invokeAction<{ ok: boolean }>(
+  clearEditor: GeminiDesktopBridgeTransport['clearEditor'] = (p) =>
+    this.invokeAction<{ ok: boolean }>(
       'clear_editor',
       {
-        expected_process_instance_id: params.expectedProcessInstanceId,
-        expected_transcript_fingerprint: params.expectedTranscriptFingerprint,
-        expected_text_digest: params.expectedTextDigest
+        expected_process_instance_id: p.expectedProcessInstanceId,
+        expected_transcript_fingerprint: p.expectedTranscriptFingerprint,
+        expected_text_digest: p.expectedTextDigest
       },
       8_000
     )
-  }
-
-  async pollReply(params?: {
-    expectedProcessInstanceId?: string
-    baselineFingerprint?: string
-    expectedPrompt?: string
-    baselineTail?: string
-    waitMs?: number
-    lastReplyLen?: number
-  }): Promise<BridgePollReplyResult> {
-    return await this.invokeAction<BridgePollReplyResult>(
+  pollReply: GeminiDesktopBridgeTransport['pollReply'] = (p) =>
+    this.invokeAction<BridgePollReplyResult>(
       'poll_reply',
       {
-        expected_process_instance_id: params?.expectedProcessInstanceId,
-        baseline_fingerprint: params?.baselineFingerprint,
-        expected_prompt: params?.expectedPrompt,
-        baseline_tail: params?.baselineTail,
+        expected_process_instance_id: p?.expectedProcessInstanceId,
+        baseline_fingerprint: p?.baselineFingerprint,
+        expected_prompt: p?.expectedPrompt,
+        baseline_tail: p?.baselineTail,
         wait_ms:
-          typeof params?.waitMs === 'number' && Number.isFinite(params.waitMs)
-            ? Math.trunc(params.waitMs)
+          typeof p?.waitMs === 'number' && Number.isFinite(p.waitMs)
+            ? Math.trunc(p.waitMs)
             : undefined,
         last_reply_len:
-          typeof params?.lastReplyLen === 'number' && Number.isFinite(params.lastReplyLen)
-            ? Math.trunc(params.lastReplyLen)
+          typeof p?.lastReplyLen === 'number' && Number.isFinite(p.lastReplyLen)
+            ? Math.trunc(p.lastReplyLen)
             : undefined
       },
       10_000
     )
-  }
-
-  async stopGeneration(params?: {
-    expectedProcessInstanceId?: string
-    baselineFingerprint?: string
-    expectedPrompt?: string
-    baselineTail?: string
-  }): Promise<BridgeStopResult> {
-    return await this.invokeAction<BridgeStopResult>(
+  stopGeneration: GeminiDesktopBridgeTransport['stopGeneration'] = (p) =>
+    this.invokeAction<BridgeStopResult>(
       'stop_generation',
       {
-        expected_process_instance_id: params?.expectedProcessInstanceId,
-        baseline_fingerprint: params?.baselineFingerprint,
-        expected_prompt: params?.expectedPrompt,
-        baseline_tail: params?.baselineTail
+        expected_process_instance_id: p?.expectedProcessInstanceId,
+        baseline_fingerprint: p?.baselineFingerprint,
+        expected_prompt: p?.expectedPrompt,
+        baseline_tail: p?.baselineTail
       },
       10_000
     )
-  }
+  listControls: NonNullable<GeminiDesktopBridgeTransport['listControls']> = (p) =>
+    this.invokeAction<BridgeControlsPayload>(
+      'list_controls',
+      { expected_process_instance_id: p?.expectedProcessInstanceId },
+      10_000
+    )
+  selectModel: NonNullable<GeminiDesktopBridgeTransport['selectModel']> = (p) =>
+    this.invokeAction<BridgeControlsPayload>(
+      'select_model',
+      {
+        expected_process_instance_id: p.expectedProcessInstanceId,
+        model_label: p.modelLabel,
+        model_tier: p.modelTier,
+        thinking_level: p.thinkingLevel
+      },
+      12_000
+    )
+  toggleDeepResearch: NonNullable<GeminiDesktopBridgeTransport['toggleDeepResearch']> = (p) =>
+    this.invokeAction<BridgeControlsPayload>(
+      'toggle_deep_research',
+      {
+        expected_process_instance_id: p.expectedProcessInstanceId,
+        ...(typeof p.desiredEnabled === 'boolean' ? { desired_enabled: p.desiredEnabled } : {})
+      },
+      12_000
+    )
+  clickCardAction: NonNullable<GeminiDesktopBridgeTransport['clickCardAction']> = (p) =>
+    this.invokeAction<BridgeClickCardActionResult>(
+      'click_card_action',
+      {
+        expected_process_instance_id: p.expectedProcessInstanceId,
+        expected_card_fingerprint: p.expectedCardFingerprint,
+        button_name: p.buttonName,
+        custom_input_text: p.customInputText,
+        ...(p.expectedTranscriptFingerprint
+          ? { expected_transcript_fingerprint: p.expectedTranscriptFingerprint }
+          : {}),
+        ...(p.expectedPrompt ? { expected_prompt: p.expectedPrompt } : {}),
+        ...(p.baselineTail ? { baseline_tail: p.baselineTail } : {})
+      },
+      10_000
+    )
 }

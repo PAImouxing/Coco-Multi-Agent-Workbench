@@ -23,10 +23,8 @@ import {
 } from './use-coco-gemini-desktop-bridge'
 import { CocoGeminiDesktopRiskModal, CocoGeminiDesktopStatusBar } from './CocoGeminiChannelControls'
 import { CocoComposerRightControls } from './CocoComposerTray'
-import {
-  CocoGeminiDesktopFixedModelBadges,
-  resolveCocoComposerGeminiViewState
-} from './coco-composer-gemini-view'
+import { resolveCocoComposerGeminiViewState } from './coco-composer-gemini-view'
+import { CocoGeminiDesktopFooterBar } from './CocoGeminiDesktopComposerControls'
 import { buildCocoAutomationCreateInput } from './coco-automations-helper'
 import { toPipelineCustomAgentHints } from './coco-bot-team-helper'
 import { resolveSupportedNativeBotAgent } from './coco-team-agent-policy'
@@ -646,7 +644,7 @@ describe('Wave 2B UI 状态条、7 项体检弹窗与控件隔离', () => {
     expect(onRevokeConsent).toHaveBeenCalledTimes(1)
   })
 
-  it('桌面端桥接隐藏不适用控件并固定「跟随桌面端当前模型」，超 8000 字禁用发送按钮', () => {
+  it('桌面端桥接隐藏不适用控件并展示真实桌面端模型入口，超 8000 字禁用发送按钮', () => {
     const view = resolveCocoComposerGeminiViewState({
       isGeminiAgent: true,
       geminiChannel: 'desktop-bridge',
@@ -660,12 +658,12 @@ describe('Wave 2B UI 状态条、7 项体检弹窗与控件隔离', () => {
 
     render(
       <div>
-        <CocoGeminiDesktopFixedModelBadges />
         <CocoComposerRightControls
           isWebAgent={false}
           isGeminiDesktopBridge={true}
           desktopBridgeMaxChars={GEMINI_DESKTOP_BRIDGE_MAX_CHARS}
           desktopBridgeSendDisabled={false}
+          geminiDesktopDetectedModel="Neon"
           openMenu={null}
           currentModelLabel="gemini-2.5-pro"
           supportsEffort={true}
@@ -682,9 +680,7 @@ describe('Wave 2B UI 状态条、7 项体检弹窗与控件隔离', () => {
         />
       </div>
     )
-    expect(screen.getByTestId('gemini-desktop-fixed-model').textContent).toContain(
-      GEMINI_DESKTOP_FIXED_MODEL_LABEL
-    )
+    expect(screen.getByTestId('gemini-desktop-model-trigger').textContent).toContain('Neon')
     expect(screen.queryByText('gemini-2.5-pro')).toBeNull()
     expect(screen.queryByTitle('选择推理强度')).toBeNull()
     expect(screen.getByTestId('gemini-desktop-char-count').textContent).toContain(
@@ -779,29 +775,28 @@ describe('Wave 2B 全链路防绕过：定时任务与跨模型评审硬拦截',
     expect(sendSpy).not.toHaveBeenCalled()
   })
 
-  it('独立 gemini-desktop 代理在底部徽章展示紧凑「体检 / 授权」入口并触发回调', () => {
+  it('独立 gemini-desktop 代理在底部轻字条展示「连接体检」入口并触发回调，无吵闹旧标签', () => {
     const onOpenHealthModal = vi.fn()
     const { rerender } = render(
-      <CocoGeminiDesktopFixedModelBadges onOpenHealthModal={onOpenHealthModal} />
+      <CocoGeminiDesktopFooterBar
+        status={buildStatusSnapshot({ barState: 'ready' })}
+        consentAccepted={true}
+        onOpenHealthModal={onOpenHealthModal}
+      />
     )
     const healthBtn = screen.getByTestId('gemini-desktop-health-entry')
-    expect(healthBtn.textContent).toContain('体检 / 授权')
+    expect(healthBtn.textContent).toContain('连接体检')
     fireEvent.click(healthBtn)
     expect(onOpenHealthModal).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/仅纯文本/)).toBeNull()
 
-    rerender(<CocoGeminiDesktopFixedModelBadges detectedModel="Neon" />)
+    rerender(
+      <CocoGeminiDesktopFooterBar
+        status={buildStatusSnapshot({ barState: 'ready' })}
+        consentAccepted={true}
+      />
+    )
     expect(screen.queryByTestId('gemini-desktop-health-entry')).toBeNull()
-    expect(screen.getByTestId('gemini-desktop-fixed-model').textContent).toContain('桌面端 · Neon')
-
-    rerender(<CocoGeminiDesktopFixedModelBadges detectedModel="   " />)
-    expect(screen.getByTestId('gemini-desktop-fixed-model').textContent).toContain(
-      GEMINI_DESKTOP_FIXED_MODEL_LABEL
-    )
-
-    rerender(<CocoGeminiDesktopFixedModelBadges />)
-    expect(screen.getByTestId('gemini-desktop-fixed-model').textContent).toContain(
-      GEMINI_DESKTOP_FIXED_MODEL_LABEL
-    )
   })
 
   it('toPipelineCustomAgentHints 与 resolveSupportedNativeBotAgent 彻底排除 gemini-desktop，禁止混入多代理协作与流水线', () => {

@@ -57,3 +57,50 @@ it.skipIf(process.platform === 'win32')('a cached read builds no probe env', asy
   expect(spawner).toHaveBeenCalledTimes(1)
   expect(vi.mocked(withLaunchPath)).toHaveBeenCalledTimes(1)
 })
+
+it('returns fallback immediately on cold cache when nonBlockingColdFallback is true while warming in background', async () => {
+  let resolveSpawn!: (env: NodeJS.ProcessEnv | null) => void
+  const spawner = vi.fn(
+    () =>
+      new Promise<NodeJS.ProcessEnv | null>((resolve) => {
+        resolveSpawn = resolve
+      })
+  )
+  const shellOverride = `fake-nonblocking-shell-${Date.now()}`
+  const baseEnv: NodeJS.ProcessEnv = { PATH: 'C:\\Base', ONLY_BASE: '1' }
+
+  // Cold read must not block on the pending PowerShell/profile probe.
+  const cold = await captureLoginShellEnvironment({
+    shellOverride,
+    env: baseEnv,
+    spawner,
+    nonBlockingColdFallback: true
+  })
+  expect(cold.status).toBe('fallback')
+  expect(cold.env.ONLY_BASE).toBe('1')
+  expect(spawner).toHaveBeenCalledTimes(1)
+
+  // Explicit startedAfter retry must still wait for the capture.
+  const waitingRetry = captureLoginShellEnvironment({
+    shellOverride,
+    env: baseEnv,
+    spawner,
+    startedAfter: Date.now() - 1000,
+    nonBlockingColdFallback: true
+  })
+  resolveSpawn({ PATH: 'C:\\Profile;C:\\Base', PROFILE_LOADED: 'yes' })
+  const warmed = await waitingRetry
+  expect(warmed.status).toBe('captured')
+  expect(warmed.env.PROFILE_LOADED).toBe('yes')
+
+  // Subsequent non-blocking reads immediately serve the warmed profile snapshot.
+  const cached = await captureLoginShellEnvironment({
+    shellOverride,
+    env: baseEnv,
+    spawner,
+    nonBlockingColdFallback: true
+  })
+  expect(cached.status).toBe('captured')
+  expect(cached.env.PROFILE_LOADED).toBe('yes')
+  expect(spawner).toHaveBeenCalledTimes(1)
+})

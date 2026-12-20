@@ -3,7 +3,16 @@ import { PassThrough } from 'node:stream'
 import type { ChildProcess } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
-import { buildStandbyLaunchKey } from '../../provider-process/standby-launch-key'
+import {
+  buildStandbyLaunchKey,
+  resolveIsolatedCodexStandbyEnv,
+  serializeStandbyPathKey,
+  STANDBY_FORBIDDEN_CREDENTIAL_ENV_KEYS
+} from '../../provider-process/standby-launch-key'
+import {
+  getStructuredAgentTimingSamples,
+  resetStructuredAgentTimingDiagnostics
+} from '../../runtime/agent-session/diagnostics/structured-agent-timing-diagnostics'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
 import {
   sealSharedToolProcessChild,
@@ -11,6 +20,8 @@ import {
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { spawnCodexAppServerConnection } from '../app-server/codex-app-server-connection'
+import { tryTakeStandbyCodexConnection } from '../app-server/codex-app-server-standby'
+import { finalizeCodexConnectionLaunch } from '../app-server/codex-app-server-connection-timing'
 import {
   buildCodexAppServerArgs,
   buildCodexBaseLaunchEnv,
@@ -398,5 +409,238 @@ describe('codex app-server direct_spawn P0 boundary & timing metadata', () => {
     } finally {
       await connection.close()
     }
+  })
+
+  it('matches real prewarmCodexStandby sealing (with STANDBY_FORBIDDEN_CREDENTIAL_ENV_KEYS) against live launch with and without visuals, and strictly rejects credentials/casing/Linux', async () => {
+    const command = 'C:\\Users\\demo\\AppData\\Roaming\\npm\\codex.cmd'
+    const cwd = 'C:\\Users\\demo\\project-a'
+    const accountHomePath = 'C:\\Users\\demo\\.codex-main'
+    const baseEnvironment = {
+      PATH: 'C:\\Windows\\System32;C:\\Users\\demo\\AppData\\Roaming\\npm',
+      SYSTEMROOT: 'C:\\Windows'
+    }
+    const codexHome = resolveCodexHomePath(accountHomePath, baseEnvironment)
+    const { args } = await buildCodexAppServerArgs({
+      prefixArgs: [],
+      codexHome,
+      rawLaunchArgs: []
+    })
+    const prewarmSealed = sealSharedToolProcessChild(
+      buildCodexBaseLaunchEnv({ environment: baseEnvironment, accountHomePath }),
+      [
+        ...buildCodexInheritedEnvToDelete({ hasVisuals: false }),
+        ...STANDBY_FORBIDDEN_CREDENTIAL_ENV_KEYS
+      ]
+    )
+    const prewarmKey = buildStandbyLaunchKey(
+      {
+        kind: 'codex',
+        command,
+        args,
+        cwd,
+        env: prewarmSealed.env,
+        envToDelete: prewarmSealed.envToDelete,
+        accountHomeKey: serializeStandbyPathKey(codexHome, 'win32')
+      },
+      'win32'
+    )
+
+    for (const hasVisuals of [false, true]) {
+      const liveBase = buildCodexBaseLaunchEnv({ environment: baseEnvironment, accountHomePath })
+      const liveEnv = hasVisuals
+        ? { ...liveBase, [NATIVE_CHAT_SCRATCH_DIR_ENV]: 'C:\\Users\\demo\\scratch\\chat-99' }
+        : liveBase
+      const liveSealed = await sealStructuredSessionChildAsync({
+        sessionId: 'session-live-1',
+        spawnToken: 'spawn-token-live-1',
+        env: liveEnv,
+        inheritedEnvToDelete: [
+          ...STRUCTURED_CHILD_ENV_TO_DELETE,
+          ...buildCodexInheritedEnvToDelete({ hasVisuals, keepKeys: [] })
+        ]
+      })
+      const isolated = resolveIsolatedCodexStandbyEnv({
+        platform: 'win32',
+        baseEnv: {},
+        env: liveSealed.env,
+        envToDelete: liveSealed.envToDelete
+      })
+      expect(isolated).not.toBeNull()
+      const liveKey = buildStandbyLaunchKey(
+        {
+          kind: 'codex',
+          command,
+          args,
+          cwd,
+          env: isolated!.env,
+          envToDelete: isolated!.envToDelete,
+          accountHomeKey: serializeStandbyPathKey(
+            resolveCodexHomePath(undefined, isolated!.env),
+            'win32'
+          )
+        },
+        'win32'
+      )
+      expect(liveKey).toBe(prewarmKey)
+    }
+
+    // Lie-detector: cross-account and cross-project must NEVER match.
+    expect(
+      buildStandbyLaunchKey(
+        {
+          kind: 'codex',
+          command,
+          args,
+          cwd,
+          env: prewarmSealed.env,
+          envToDelete: prewarmSealed.envToDelete,
+          accountHomeKey: serializeStandbyPathKey('C:\\Users\\demo\\.codex-alt', 'win32')
+        },
+        'win32'
+      )
+    ).not.toBe(prewarmKey)
+
+    // Lie-detector: Linux must always refuse Codex standby reuse (spawn-token /proc readback).
+    expect(
+      resolveIsolatedCodexStandbyEnv({
+        platform: 'linux',
+        baseEnv: {},
+        env: prewarmSealed.env,
+        envToDelete: prewarmSealed.envToDelete
+      })
+    ).toBeNull()
+
+    // Lie-detector: any non-delegable credential or case variant must be rejected.
+    for (const forbiddenKey of [
+      'ORCA_TERMINAL_HANDLE',
+      'ORCA_AGENT_SESSION_TOOL_TOKEN',
+      'ORCA_AGENT_LAUNCH_TOKEN',
+      'ORCA_BOT_TOOLS_TOKEN',
+      'ORCA_MCP_TOKEN',
+      'ORCA_VISUALS_DIR',
+      'ORCA_CHAT_VISUALS_DIR',
+      'orca_mcp_token',
+      'Orca_Visuals_Dir'
+    ]) {
+      expect(
+        resolveIsolatedCodexStandbyEnv({
+          platform: 'win32',
+          baseEnv: {},
+          env: { ...prewarmSealed.env, [forbiddenKey]: 'secret-value' },
+          envToDelete: prewarmSealed.envToDelete
+        })
+      ).toBeNull()
+    }
+  })
+
+  it('mirrors Codex connect/handshake/dispatch/first-delta timing samples with standbyMissReason into unified structured-agent timing diagnostics', () => {
+    resetStructuredAgentTimingDiagnostics()
+    recordCodexConnectDone({
+      sessionId: 'codex-mirror-1',
+      path: 'direct_spawn',
+      connectMs: 42,
+      standbyMissReason: 'no_slot',
+      now: 1000
+    })
+    recordCodexThreadReady({
+      sessionId: 'codex-mirror-1',
+      initializeMs: 18,
+      threadOpenMs: 25,
+      openTotalMs: 43,
+      resumed: false,
+      keptRunning: false,
+      now: 1043
+    })
+    markCodexTurnDispatched({
+      sessionId: 'codex-mirror-1',
+      via: 'start',
+      dispatchedAt: 1050
+    })
+    recordCodexFirstTextDelta({
+      sessionId: 'codex-mirror-1',
+      deltaMethod: 'item/agentMessage/delta',
+      now: 1120
+    })
+
+    const unified = getStructuredAgentTimingSamples().filter((s) => s.agent === 'codex')
+    expect(unified.map((s) => s.stage)).toEqual([
+      'connect_done',
+      'handshake_done',
+      'prompt_dispatched',
+      'first_text_delta'
+    ])
+    expect(unified[0]?.standbyMissReason).toBe('no_slot')
+    expect(unified[3]?.sinceDispatchMs).toBe(70)
+  })
+
+  it('keeps standbyMissReason isolated per concurrent Codex connection without module-level cross-talk (#13)', async () => {
+    resetCodexTimingDiagnostics()
+    resetStructuredAgentTimingDiagnostics()
+
+    const reasonsA: string[] = []
+    const reasonsB: string[] = []
+    await Promise.all([
+      tryTakeStandbyCodexConnection(
+        {
+          command: 'codex',
+          args: ['app-server'],
+          cwd: 'C:\\Users\\demo\\project-a',
+          env: { PATH: 'C:\\Windows\\System32' },
+          envToDelete: []
+        },
+        {},
+        { allowStandby: false, onStandbyMiss: (r) => reasonsA.push(r) }
+      ),
+      tryTakeStandbyCodexConnection(
+        {
+          command: 'codex',
+          args: ['app-server'],
+          cwd: '',
+          env: { PATH: 'C:\\Windows\\System32' },
+          envToDelete: []
+        },
+        {},
+        { allowStandby: true, onStandbyMiss: (r) => reasonsB.push(r) }
+      )
+    ])
+
+    expect(reasonsA).toEqual(['disabled'])
+    expect(reasonsB).toEqual(['invalid_cwd'])
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: offline unit test double checking finalizeCodexConnectionLaunch timing metadata only
+    const fakeConn = {
+      closed: false
+    } as never
+    finalizeCodexConnectionLaunch({
+      relayed: false,
+      reattached: false,
+      initialize: false,
+      connectStartedAt: Date.now() - 10,
+      sessionId: 'sess-a',
+      standbyMissReason: reasonsA[0],
+      setTiming: () => undefined,
+      connection: fakeConn,
+      getPid: () => 101,
+      setHandlers: () => undefined
+    })
+    finalizeCodexConnectionLaunch({
+      relayed: false,
+      reattached: false,
+      initialize: false,
+      connectStartedAt: Date.now() - 20,
+      sessionId: 'sess-b',
+      standbyMissReason: reasonsB[0],
+      setTiming: () => undefined,
+      connection: fakeConn,
+      getPid: () => 102,
+      setHandlers: () => undefined
+    })
+
+    const connectSamples = getCodexTimingSamples().filter((s) => s.stage === 'connect_done')
+    expect(connectSamples).toHaveLength(2)
+    expect(connectSamples.find((s) => s.sessionId === 'sess-a')?.standbyMissReason).toBe('disabled')
+    expect(connectSamples.find((s) => s.sessionId === 'sess-b')?.standbyMissReason).toBe(
+      'invalid_cwd'
+    )
   })
 })

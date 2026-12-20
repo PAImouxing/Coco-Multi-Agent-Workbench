@@ -126,12 +126,40 @@ export function recordCodexStandbyHit(params: {
   })
 }
 
+export async function attemptCodexStandbyTake<
+  T extends { readonly connection: CodexAppServerConnection }
+>(params: {
+  eligible: boolean
+  sessionId?: string
+  connectStartedAt: number
+  onStandbyMiss?: (reason: string) => void
+  take: (onStandbyMiss: (reason: string) => void) => Promise<T | null>
+}): Promise<{ taken: T | null; standbyMissReason?: string }> {
+  if (!params.eligible) {
+    return { taken: null }
+  }
+  let standbyMissReason: string | undefined
+  const taken = await params.take((reason) => {
+    standbyMissReason = reason
+    params.onStandbyMiss?.(reason)
+  })
+  if (taken) {
+    recordCodexStandbyHit({
+      sessionId: params.sessionId,
+      connectDurationMs: taken.connection.connectDurationMs,
+      connectStartedAt: params.connectStartedAt
+    })
+  }
+  return { taken, ...(standbyMissReason ? { standbyMissReason } : {}) }
+}
+
 export function finalizeCodexConnectionLaunch(params: {
   relayed: boolean
   reattached: boolean
   initialize: boolean
   connectStartedAt: number
   sessionId?: string
+  standbyMissReason?: string
   setTiming: (next: CodexConnectionTimingSlot) => void
   connection: CodexAppServerConnection
   getPid: () => number | undefined
@@ -145,10 +173,12 @@ export function finalizeCodexConnectionLaunch(params: {
   const connectDurationMs = Math.max(0, Date.now() - params.connectStartedAt)
   params.setTiming({ launchPath, connectDurationMs })
   if (!params.initialize) {
+    const standbyMissReason = params.standbyMissReason ?? (params.relayed ? 'relayed' : undefined)
     recordCodexConnectDone({
       ...(params.sessionId ? { sessionId: params.sessionId } : {}),
       path: launchPath,
-      connectMs: connectDurationMs
+      connectMs: connectDurationMs,
+      ...(standbyMissReason ? { standbyMissReason } : {})
     })
   }
   const adoptHandlers = async (

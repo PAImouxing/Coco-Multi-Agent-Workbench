@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import { useAppStore } from '@/store/index'
@@ -676,5 +676,165 @@ describe('CocoOnboardingDetectModal 与交互反例测试', () => {
 
     fireEvent.click(screen.getByTestId('coco-discover-dismiss'))
     expect(onDismiss).toHaveBeenCalledWith(['claude'])
+  })
+
+  it('迟到异步结果绝不覆盖用户手动取消勾选，且 CLI 探测失败时仍展示部分成功检出的 Gemini 桌面端', async () => {
+    const prevApi = 'api' in window ? window.api : undefined
+    const prevUa = navigator.userAgent
+    let resolveLateGemini!: (value: { installed: boolean }) => void
+    const lateGeminiPromise = new Promise<{ installed: boolean }>((resolve) => {
+      resolveLateGemini = resolve
+    })
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+    })
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: Object.assign({}, prevApi && typeof prevApi === 'object' ? prevApi : {}, {
+        geminiDesktop: {
+          detectInstalled: vi.fn().mockImplementation(() => lateGeminiPromise)
+        }
+      })
+    })
+    mockDetectedState.detectedIds = ['codex']
+    mockDetectedState.isLoading = false
+    mockDetectedState.detectionFailed = false
+
+    try {
+      render(<CocoOnboardingDetectModal />)
+
+      // 用户主动取消勾选已检出的 codex
+      const codexCheckbox = screen.getByRole('checkbox', { name: /Codex/ })
+      expect(codexCheckbox.getAttribute('aria-checked')).toBe('true')
+      fireEvent.click(codexCheckbox)
+      expect(codexCheckbox.getAttribute('aria-checked')).toBe('false')
+
+      // Gemini 桌面端探测晚返回：新增勾上 Gemini 桌面端，但绝不把用户刚取消的 Codex 重新勾回
+      resolveLateGemini({ installed: true })
+      await waitFor(() => {
+        expect(screen.getByTestId(`icon-${GEMINI_DESKTOP_AGENT_ID}`)).toBeTruthy()
+        expect(screen.getByRole('button', { name: '添加所选代理（1）' })).toBeTruthy()
+      })
+      expect(screen.getByRole('checkbox', { name: /Codex/ }).getAttribute('aria-checked')).toBe(
+        'false'
+      )
+    } finally {
+      cleanup()
+    }
+
+    // 场景 2：CLI 探测失败但 Gemini 桌面端探测成功 -> 部分成功兜底展示 Gemini 桌面端 + 提示命令行失败
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: Object.assign({}, prevApi && typeof prevApi === 'object' ? prevApi : {}, {
+        geminiDesktop: {
+          detectInstalled: vi.fn().mockResolvedValue({ installed: true })
+        }
+      })
+    })
+    mockDetectedState.detectedIds = null
+    mockDetectedState.isLoading = false
+    mockDetectedState.detectionFailed = true
+
+    try {
+      render(<CocoOnboardingDetectModal />)
+      await waitFor(() => {
+        expect(screen.getByTestId(`icon-${GEMINI_DESKTOP_AGENT_ID}`)).toBeTruthy()
+        expect(screen.getByText(/命令行工具检测失败/)).toBeTruthy()
+      })
+    } finally {
+      Object.defineProperty(window, 'api', { configurable: true, value: prevApi })
+      Object.defineProperty(navigator, 'userAgent', { configurable: true, value: prevUa })
+    }
+  })
+
+  it('R1 回归 #10：CLI 卡住但 Gemini 先成功立即可提交；CLI 先空返回而 Gemini 仍在扫描不误报 0 安装；CLI 6s 独立超时脱离扫描态', async () => {
+    const prevApi = 'api' in window ? window.api : undefined
+    const prevUa = navigator.userAgent
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+    })
+
+    // 场景 A：CLI 永远 loading，但 Gemini 桌面端先返回已安装 -> 立即可勾选并提交，不被 CLI 卡死
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: Object.assign({}, prevApi && typeof prevApi === 'object' ? prevApi : {}, {
+        geminiDesktop: {
+          detectInstalled: vi.fn().mockResolvedValue({ installed: true })
+        }
+      })
+    })
+    mockDetectedState.detectedIds = null
+    mockDetectedState.isLoading = true
+    mockDetectedState.detectionFailed = false
+
+    try {
+      render(<CocoOnboardingDetectModal />)
+      await waitFor(() => {
+        expect(screen.getByTestId(`icon-${GEMINI_DESKTOP_AGENT_ID}`)).toBeTruthy()
+        const submitBtn = screen.getByRole('button', { name: '添加所选代理（1）' })
+        expect(submitBtn.hasAttribute('disabled')).toBe(false)
+      })
+    } finally {
+      cleanup()
+    }
+
+    // 场景 B：CLI 先空返回（[]），而 Gemini 仍在 pending -> 绝不提前误报「本机暂未检测到」或「检测到 0 个」
+    let resolvePendingGemini!: (value: { installed: boolean }) => void
+    const pendingGemini = new Promise<{ installed: boolean }>((resolve) => {
+      resolvePendingGemini = resolve
+    })
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: Object.assign({}, prevApi && typeof prevApi === 'object' ? prevApi : {}, {
+        geminiDesktop: {
+          detectInstalled: vi.fn().mockImplementation(() => pendingGemini)
+        }
+      })
+    })
+    mockDetectedState.detectedIds = []
+    mockDetectedState.isLoading = false
+    mockDetectedState.detectionFailed = false
+
+    try {
+      render(<CocoOnboardingDetectModal />)
+      expect(screen.queryByText(/检测到 0 个已安装/)).toBeNull()
+      expect(screen.queryByText('本机暂未检测到已安装的 AI 命令行工具')).toBeNull()
+      expect(screen.getByRole('button', { name: '扫描中…' }).hasAttribute('disabled')).toBe(true)
+
+      resolvePendingGemini({ installed: true })
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: '添加所选代理（1）' })).toBeTruthy()
+      })
+    } finally {
+      cleanup()
+    }
+
+    // 场景 C：CLI 探测超过 6s 独立超时且无 Gemini 桌面端 -> 脱离扫描态并展示失败可重试
+    vi.useFakeTimers()
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: Object.assign({}, prevApi && typeof prevApi === 'object' ? prevApi : {}, {
+        geminiDesktop: undefined
+      })
+    })
+    mockDetectedState.detectedIds = null
+    mockDetectedState.isLoading = true
+    mockDetectedState.detectionFailed = false
+
+    try {
+      render(<CocoOnboardingDetectModal />)
+      expect(screen.getByRole('button', { name: '扫描中…' }).hasAttribute('disabled')).toBe(true)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6_100)
+      })
+      expect(screen.getByText('本机代理检测失败')).toBeTruthy()
+      expect(screen.getAllByRole('button', { name: '重新检测' }).length).toBeGreaterThanOrEqual(1)
+    } finally {
+      vi.useRealTimers()
+      Object.defineProperty(window, 'api', { configurable: true, value: prevApi })
+      Object.defineProperty(navigator, 'userAgent', { configurable: true, value: prevUa })
+    }
   })
 })

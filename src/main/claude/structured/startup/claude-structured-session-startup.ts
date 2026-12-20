@@ -45,6 +45,7 @@ import type {
   ClaudeAuthDiagnostic,
   ClaudeStructuredSessionEvent
 } from '../lifecycle/claude-structured-session-event'
+import { recordStructuredAgentHandshakeDone } from '../../../runtime/agent-session/diagnostics/structured-agent-timing-diagnostics'
 
 export type ClaudeOpenFacts = Pick<StructuredAgentSessionProviderOpenResult, 'reportedOptions'>
 
@@ -75,6 +76,7 @@ export async function readClaudeStartupFacts(input: {
   requestTimeoutMs: number | undefined
   emit: (event: ClaudeStructuredSessionEvent) => void
 }): Promise<ClaudeInitializeFacts> {
+  const handshakeStartedAt = Date.now()
   const control = input.connection.initializationResult().then((result) => {
     const authError = claudeInitializationAuthError(result, input.account)
     if (authError) {
@@ -122,6 +124,17 @@ export async function readClaudeStartupFacts(input: {
     type: 'options',
     sessionId: input.sessionId,
     models: readClaudeModels(initialization)
+  })
+  const handshakeDoneAt = Date.now()
+  const initializeMs = Math.max(0, handshakeDoneAt - handshakeStartedAt)
+  recordStructuredAgentHandshakeDone({
+    agent: 'claude',
+    sessionId: input.sessionId,
+    initializeMs,
+    sessionOpenMs: 0,
+    handshakeTotalMs: initializeMs,
+    resumed: input.resumesTranscript,
+    now: handshakeDoneAt
   })
   return {
     init: input.initProof.seen(),

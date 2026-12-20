@@ -11,7 +11,7 @@ export {
   type CodexMcpNamedPipeEntry
 } from './codex-dead-pipe-mcp-toml'
 
-const ACTIVE_PIPES_TTL_MS = 5_000
+const ACTIVE_PIPES_TTL_MS = 15_000
 const WINDOWS_PIPE_DIR = '\\\\.\\pipe\\'
 const BARE_TOML_KEY_RE = /^[A-Za-z0-9_-]+$/
 
@@ -135,6 +135,11 @@ export async function codexDeadPipeMcpOffArgs(
     }
   }
   return args
+}
+
+/** Invalidates the cached Windows active-pipe snapshot immediately (e.g., on connection/startup failure). */
+export function invalidateCodexDeadPipeMcpCache(): void {
+  cachedActivePipes = null
 }
 
 /** Clears in-memory active pipe & config.toml parse caches (used by tests). */

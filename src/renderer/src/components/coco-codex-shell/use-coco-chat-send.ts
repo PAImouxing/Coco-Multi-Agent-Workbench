@@ -6,7 +6,7 @@ import {
   isAgentModelCatalogLoading
 } from '@/components/team-preset/useTeamAgentModelCatalog'
 import { useAppStore } from '@/store/index'
-import { checkChatBinding, useSessionDraft } from './coco-composer-session'
+import { useSessionDraft } from './coco-composer-session'
 import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
 import {
   DEFAULT_MODEL_SENTINEL,
@@ -25,13 +25,20 @@ import {
   resolveEffectiveSessionModelId,
   validateSelectedModelForSend
 } from './coco-send-model-guard'
-import { findStructuredTabById } from './CocoEmbeddedNativeChat'
+import {
+  syncEmbeddedBridgeModelBeforeSend,
+  validateCocoChatSendState
+} from './coco-chat-send-validation'
 import {
   checkGeminiPreSendGuard,
   resolveSendApiToken,
   triggerCrossReviewBaseline
 } from './use-coco-composer-gemini'
 import { executeGeminiDesktopBridgeSend } from './coco-composer-gemini-dispatch'
+import {
+  clearGeminiDesktopDraftAttachments,
+  resolveGeminiDesktopDraftPayload
+} from './coco-gemini-text-context'
 import { reportStructuredAgentSendClicked } from '@/lib/agent-session/structured-agent-timing-client'
 
 export {
@@ -77,7 +84,7 @@ export function useCocoChatSend(
   }, [embeddedBridge])
   const handleSend = async (): Promise<void> => {
     const clean = draft.trim()
-    if (!clean || currentAgent.kind === 'web') {
+    if (currentAgent.kind === 'web') {
       return
     }
     const geminiGuard = checkGeminiPreSendGuard({
@@ -89,7 +96,24 @@ export function useCocoChatSend(
       return
     }
     if (geminiGuard.isGeminiDesktopBridge) {
-      await executeGeminiDesktopBridgeSend({ sessionId, text: clean, begin, finish })
+      const text = resolveGeminiDesktopDraftPayload(draftKey, draft)
+      if (!text) {
+        return
+      }
+      await executeGeminiDesktopBridgeSend({
+        sessionId,
+        text,
+        begin,
+        finish: (clearDraft) => {
+          finish(clearDraft)
+          if (clearDraft) {
+            clearGeminiDesktopDraftAttachments(draftKey)
+          }
+        }
+      })
+      return
+    }
+    if (!clean) {
       return
     }
     const { geminiApiToken, isGeminiApi } = geminiGuard
@@ -103,53 +127,21 @@ export function useCocoChatSend(
       openModal('add-repo')
       return
     }
-    const validate = () => {
-      const store = useCocoCodexShellStore.getState()
-      const app = useAppStore.getState()
-      if (
-        store.activeSessionId !== sessionId ||
-        store.activeAgentId !== currentAgent.id ||
-        (!isApiDirect && app.activeWorktreeId !== worktreeId) ||
-        store.activeSection !== 'chat'
-      ) {
-        return '对话已变化，未发送'
-      }
-      const session = store.recentSessions.find((item) => item.id === sessionId)
-      if (isApiDirect) {
-        if (sessionId && (!session || session.agentId !== currentAgent.id)) {
-          return '对话已变化，未发送'
-        }
-        return null
-      }
-      const tab = findStructuredTabById(
-        worktreeId ? { [worktreeId]: app.unifiedTabsByWorktree[worktreeId] } : {},
-        session?.nativeTabId
-      )
-      if (
-        embeddedBridge &&
-        (!tab ||
-          tab.entityId !== embeddedBridge.sessionId ||
-          latestBridge.current?.sessionId !== embeddedBridge.sessionId)
-      ) {
-        return '原会话已变化'
-      }
-      return checkChatBinding({
-        session,
+    const validate = () =>
+      validateCocoChatSendState({
         sessionId,
         agentId: currentAgent.id,
         worktreeId,
-        tabAgent: tab?.agentSessionAgent,
-        expectedAgent: currentTuiAgent,
-        bridgeTab: embeddedBridge?.tabId,
-        web: false
+        isApiDirect,
+        currentTuiAgent,
+        embeddedBridge,
+        latestBridge: latestBridge.current
       })
-    }
     const blocked = validate()
     if (blocked) {
       toast.info(blocked)
       return
     }
-
     const shellSnapshot = useCocoCodexShellStore.getState()
     const activeSessionSnapshot = shellSnapshot.recentSessions.find((item) => item.id === sessionId)
     const lockedModelId = resolveEffectiveSessionModelId({
@@ -158,7 +150,6 @@ export function useCocoChatSend(
       selectedModelByAgent: shellSnapshot.selectedModelByAgent,
       liveOptionSnapshot: latestBridge.current?.optionSnapshot
     })
-    // Why: only backfill legacy sessions lacking `modelId` from confirmed (reported/applied) live reports, never default/dispatched/global fallback.
     const confirmedLiveModel = readConfirmedLiveModelId(latestBridge.current?.optionSnapshot)
     if (activeSessionSnapshot && !activeSessionSnapshot.modelId && confirmedLiveModel) {
       shellSnapshot.setSessionModel(activeSessionSnapshot.id, confirmedLiveModel, {
@@ -192,7 +183,6 @@ export function useCocoChatSend(
       toast.error(modelCheck.reason)
       return
     }
-
     if (!begin()) {
       return
     }
@@ -211,37 +201,18 @@ export function useCocoChatSend(
       let targetSessionId: string | null = null
       if (!isApiDirect && embeddedBridge && sessionId) {
         if (modelCheck.syncModelId) {
-          const synced = await latestBridge.current?.setOption('model', modelCheck.syncModelId)
-          if (!synced) {
-            toast.error(`未能锁定所选模型“${modelCheck.syncModelId}”，已取消发送并保留草稿`)
+          const syncedOk = await syncEmbeddedBridgeModelBeforeSend({
+            syncModelId: modelCheck.syncModelId,
+            verifyAfterSync: modelCheck.verifyAfterSync,
+            agentName: currentAgent.name,
+            dispatchMode,
+            cachedCatalog,
+            cachedUnavailable,
+            latestBridgeRef: latestBridge,
+            validate
+          })
+          if (!syncedOk) {
             return
-          }
-          if (validate()) {
-            toast.info('对话已变化，未发送')
-            return
-          }
-          if (modelCheck.verifyAfterSync) {
-            // Allow one microtask for bridge snapshot propagation after setOption resolves.
-            await Promise.resolve()
-            const postSync = validateSelectedModelForSend({
-              agentName: currentAgent.name,
-              dispatchMode,
-              selectedModelId: modelCheck.syncModelId,
-              catalog: cachedCatalog,
-              catalogLoading: false,
-              catalogUnavailable: cachedUnavailable,
-              liveOptionSnapshot: latestBridge.current?.optionSnapshot,
-              hasActiveBridge: true,
-              phase: 'post-sync'
-            })
-            if (!postSync.ok || postSync.syncModelId) {
-              toast.error(
-                !postSync.ok
-                  ? postSync.reason
-                  : `未能确认当前会话已锁定模型“${modelCheck.syncModelId}”，已取消发送并保留草稿`
-              )
-              return
-            }
           }
         }
         if (
@@ -283,7 +254,6 @@ export function useCocoChatSend(
         onExecuteAgentPrompt(currentAgent, fullPrompt, session)
         accepted = true
       }
-      // 仅开启跨模型复核护栏（smart-guard / auto-repair）且非纯文本 API 直连时在后台异步采集 Git 基线
       if (!isApiDirect && guardMode !== 'manual' && targetSessionId) {
         triggerCrossReviewBaseline({
           workDir: props.workDir,

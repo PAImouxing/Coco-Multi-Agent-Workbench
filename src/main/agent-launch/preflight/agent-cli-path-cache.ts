@@ -16,7 +16,7 @@ import {
 } from './agent-cli-shim-targets'
 
 const MAX_CACHE_ENTRIES = 256
-const RESOLVED_TARGETS_TTL_MS = 5_000
+const RESOLVED_TARGETS_TTL_MS = 60_000
 
 export type CliBinaryFingerprint = {
   commandKey: string
@@ -240,6 +240,26 @@ export async function resolveCliBinaryFingerprint(
     expiresAt: Date.now() + RESOLVED_TARGETS_TTL_MS
   })
   return result
+}
+
+export function invalidateResolvedCliTarget(input?: ResolveCliBinaryFingerprintInput): void {
+  if (!input) {
+    resolvedTargetsCache.clear()
+    return
+  }
+  const platform = input.platform ?? process.platform
+  const env = input.env ?? process.env
+  const baseCwd = input.cwd ?? process.cwd()
+  const prefixArgs = input.prefixArgs ?? []
+  const pathEnv = env.PATH ?? env.Path ?? ''
+  const resolutionKey = makeResolutionCacheKey({
+    platform,
+    cwd: baseCwd,
+    program: input.program.trim(),
+    prefixArgs,
+    pathEnv
+  })
+  resolvedTargetsCache.delete(resolutionKey)
 }
 
 export function clearResolvedCliTargetsCache(): void {

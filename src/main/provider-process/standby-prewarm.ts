@@ -1,41 +1,26 @@
 import type { StandbyKind } from './standby-launch-key'
+import type {
+  ActiveStandbySlot,
+  StandbyHandle,
+  StandbyPoolSnapshot,
+  StandbyTakeMissReason,
+  StandbyTakeResult
+} from './standby-prewarm-types'
 
 export {
   buildStandbyLaunchKey,
   type StandbyKind,
   type StandbyLaunchSignatureInput
 } from './standby-launch-key'
+export type {
+  StandbyHandle,
+  StandbyPoolSnapshot,
+  StandbyTakeMissReason,
+  StandbyTakeResult
+} from './standby-prewarm-types'
 
 export const DEFAULT_STANDBY_IDLE_TTL_MS = 60_000
 export const DEFAULT_STANDBY_FAILURE_COOLDOWN_MS = 60_000
-
-export type StandbyHandle<T> = {
-  readonly value: T
-  isAlive: () => boolean
-  dispose: () => Promise<void>
-}
-
-export type StandbyPoolSnapshot = {
-  hasSlot: boolean
-  key: string | null
-  kind: StandbyKind | null
-  agent: string | null
-  settled: boolean
-}
-
-type ActiveStandbySlot = {
-  key: string
-  kind: StandbyKind
-  agent: string
-  createdAt: number
-  settled: boolean
-  failed: boolean
-  handle: StandbyHandle<unknown> | null
-  disposePromise: Promise<void> | null
-  abort: AbortController
-  timer: ReturnType<typeof setTimeout> | null
-  ready: Promise<StandbyHandle<unknown> | null>
-}
 
 /**
  * Single-slot, zero-token standby pool shared by Codex App-Server and ACP agents.
@@ -161,25 +146,33 @@ export class SingleSlotStandbyPool {
   }
 
   /**
-   * One-shot ownership transfer: moves the matching slot synchronously into `inFlightTakes`
-   * so caller cancellation and shutdown (`disposeAll`) share one idempotent dispose lifecycle.
+   * One-shot ownership transfer with structured miss diagnostics: moves the matching slot
+   * synchronously into `inFlightTakes` so caller cancellation and shutdown share one dispose path.
    */
-  async take<T>(
+  async takeWithReason<T>(
     key: string,
     kind: StandbyKind,
     signal?: AbortSignal
-  ): Promise<StandbyHandle<T> | null> {
-    if (this.disposed || signal?.aborted) {
-      return null
+  ): Promise<StandbyTakeResult<T>> {
+    if (this.disposed) {
+      return { handle: null, missReason: 'disposed' }
+    }
+    if (signal?.aborted) {
+      return { handle: null, missReason: 'aborted' }
     }
     const current = this.slot
     if (!current) {
-      return null
+      return { handle: null, missReason: 'no_slot' }
     }
-    if (current.kind !== kind || current.key !== key) {
+    if (current.kind !== kind) {
       this.slot = null
       void this.retireSlot(current)
-      return null
+      return { handle: null, missReason: 'kind_mismatch' }
+    }
+    if (current.key !== key) {
+      this.slot = null
+      void this.retireSlot(current)
+      return { handle: null, missReason: 'key_mismatch' }
     }
     this.slot = null
     if (current.timer) {
@@ -213,11 +206,24 @@ export class SingleSlotStandbyPool {
       !handle.isAlive()
     ) {
       await this.disposeSlotHandleOnce(current, handle)
-      return null
+      const missReason: StandbyTakeMissReason = this.disposed
+        ? 'disposed'
+        : signal?.aborted || current.abort.signal.aborted
+          ? 'aborted'
+          : 'dead_handle'
+      return { handle: null, missReason }
     }
     current.handle = null
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callers partition standby handles by distinct kind + key signature
-    return handle as StandbyHandle<T>
+    return { handle: handle as StandbyHandle<T> }
+  }
+
+  async take<T>(
+    key: string,
+    kind: StandbyKind,
+    signal?: AbortSignal
+  ): Promise<StandbyHandle<T> | null> {
+    return (await this.takeWithReason<T>(key, kind, signal)).handle
   }
 
   async clear(_reason?: string): Promise<void> {

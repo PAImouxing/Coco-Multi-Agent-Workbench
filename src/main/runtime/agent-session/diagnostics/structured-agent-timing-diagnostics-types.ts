@@ -22,6 +22,7 @@ export type StructuredAgentTimingSample = {
   correlationId?: string
   stage: StructuredAgentTimingStage
   path?: StructuredAgentConnectionPath
+  standbyMissReason?: string
   prepareMs?: number
   connectMs?: number
   initializeMs?: number

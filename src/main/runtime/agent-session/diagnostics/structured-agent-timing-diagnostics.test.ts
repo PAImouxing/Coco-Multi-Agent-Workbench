@@ -537,4 +537,48 @@ describe('structured-agent timing diagnostics', () => {
     expect(nextToken).toMatch(/^t-[a-f0-9]{12}$/)
     expect(nextToken).not.toBe(sanitized)
   })
+
+  it('records Claude staged timing chain (connect_done -> prompt_dispatched -> first_text_delta -> turn_completed) (#13)', () => {
+    recordStructuredAgentConnectDone({
+      agent: 'claude',
+      sessionId: 'claude-sess-1',
+      path: 'direct_spawn',
+      connectMs: 64,
+      now: 1000
+    })
+    markStructuredAgentPromptDispatched({
+      agent: 'claude',
+      sessionId: 'claude-sess-1',
+      now: 1050
+    })
+    expect(
+      recordStructuredAgentFirstTextDelta({
+        agent: 'claude',
+        sessionId: 'claude-sess-1',
+        now: 1210
+      })
+    ).toBe(true)
+    recordStructuredAgentTurnCompleted({
+      agent: 'claude',
+      sessionId: 'claude-sess-1',
+      cancelled: false,
+      now: 1550
+    })
+
+    const claudeSamples = getStructuredAgentTimingSamples('claude')
+    expect(claudeSamples.map((s) => s.stage)).toEqual([
+      'connect_done',
+      'prompt_dispatched',
+      'first_text_delta',
+      'turn_completed'
+    ])
+    expect(claudeSamples[0]).toMatchObject({ path: 'direct_spawn', connectMs: 64 })
+    expect(claudeSamples[2]).toMatchObject({ sinceDispatchMs: 160, sinceConnectMs: 210 })
+    expect(claudeSamples[3]).toMatchObject({ totalMs: 500, cancelled: false })
+
+    const summary = getStructuredAgentTimingSummary('claude')
+    expect(summary.connectMsP50).toBe(64)
+    expect(summary.firstDeltaMsP50).toBe(160)
+    expect(summary.byPath.direct_spawn).toBe(1)
+  })
 })

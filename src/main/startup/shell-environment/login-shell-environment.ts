@@ -190,6 +190,8 @@ export type ResolveLoginShellEnvironmentOptions = {
   refreshAfterMs?: number
   /** A captured env is kept for good; only a fallback is rerun after `refreshAfterMs`. */
   keepCaptured?: boolean
+  /** On cold cache, kick off capture in the background and return process fallback immediately instead of blocking. */
+  nonBlockingColdFallback?: boolean
   shellOverride?: string | null
   env?: NodeJS.ProcessEnv
   /** Per-shell probe budget; defaults to 5 s. */
@@ -266,6 +268,12 @@ export function captureLoginShellEnvironment(
     return last && entry.lastStartedAt > options.startedAfter ? Promise.resolve(last) : run()
   }
   if (!last) {
+    if (options.nonBlockingColdFallback) {
+      if (!running) {
+        void run()
+      }
+      return Promise.resolve(fellBack)
+    }
     return running?.capture ?? run()
   }
   const stale =

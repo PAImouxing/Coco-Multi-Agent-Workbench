@@ -11,6 +11,8 @@ export function NativeChatAgentControls({
   timestamp,
   onScrollToTop,
   action,
+  metaLabel,
+  metaTitle,
   className
 }: {
   markdown: string
@@ -18,6 +20,9 @@ export function NativeChatAgentControls({
   onScrollToTop: () => void
   /** A row action of its own, drawn beside Copy (Fork). */
   action?: React.ReactNode
+  /** Optional subtle client-dispatched metadata note shown beside the timestamp. */
+  metaLabel?: string | null
+  metaTitle?: string
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -51,6 +56,15 @@ export function NativeChatAgentControls({
         </TooltipContent>
       </Tooltip>
       <NativeChatMessageTimestamp timestamp={timestamp} />
+      {metaLabel ? (
+        <span
+          className="ml-1 text-2xs text-chat-foreground-faint"
+          title={metaTitle}
+          data-dispatched-effort-badge="true"
+        >
+          · {metaLabel}
+        </span>
+      ) : null}
     </div>
   )
 }

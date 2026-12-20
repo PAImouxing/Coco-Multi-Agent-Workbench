@@ -27,8 +27,8 @@ import {
   type CodexAppServerRelayAs
 } from './codex-app-server-relay'
 import {
+  attemptCodexStandbyTake,
   finalizeCodexConnectionLaunch,
-  recordCodexStandbyHit,
   resolveCodexPreRequestOutcome,
   safeWriteCodexLine,
   sendCodexPendingRequest,
@@ -56,16 +56,16 @@ async function connectCodexAppServerWithAdopt(
   const relayed = relayAs
     ? await openRelayedCodexAppServer(launch, relayAs, () => requestFloor)
     : null
-  if (!relayed && !initialize && spawnImpl === spawnProcess) {
-    const taken = await tryTakeStandbyCodexConnection(launch, handlers, standbyOptions)
-    if (taken) {
-      recordCodexStandbyHit({
-        sessionId: relayAs?.chatKey,
-        connectDurationMs: taken.connection.connectDurationMs,
-        connectStartedAt
-      })
-      return taken
-    }
+  const { taken, standbyMissReason } = await attemptCodexStandbyTake({
+    eligible: !relayed && !initialize && spawnImpl === spawnProcess,
+    sessionId: relayAs?.chatKey,
+    connectStartedAt,
+    onStandbyMiss: standbyOptions?.onStandbyMiss,
+    take: (onStandbyMiss) =>
+      tryTakeStandbyCodexConnection(launch, handlers, { ...standbyOptions, onStandbyMiss })
+  })
+  if (taken) {
+    return taken
   }
   const managed =
     relayed?.managed ??
@@ -260,6 +260,7 @@ async function connectCodexAppServerWithAdopt(
     child,
     connection,
     initialize,
+    launch,
     onSpawned: (pid) => activeHandlers.onSpawned?.(pid),
     close,
     buildExitError
@@ -270,6 +271,7 @@ async function connectCodexAppServerWithAdopt(
     initialize,
     connectStartedAt,
     sessionId: relayAs?.chatKey,
+    ...(standbyMissReason ? { standbyMissReason } : {}),
     setTiming: (next) => {
       connectionTiming = next
     },
@@ -292,33 +294,33 @@ export const spawnCodexAppServerConnection = async (
   handlers: CodexAppServerConnectionHandlers = {},
   spawnImpl: ProviderProcessSpawner = spawnProcess,
   standbyOptions?: CodexStandbyTakeOptions
-): Promise<CodexAppServerConnection> => {
-  const res = await connectCodexAppServerWithAdopt(
-    launch,
-    handlers,
-    spawnImpl,
-    false,
-    undefined,
-    standbyOptions
-  )
-  return res.connection
-}
+): Promise<CodexAppServerConnection> =>
+  (
+    await connectCodexAppServerWithAdopt(
+      launch,
+      handlers,
+      spawnImpl,
+      false,
+      undefined,
+      standbyOptions
+    )
+  ).connection
 
 export function spawnRelayedCodexAppServerConnection(
   relayAs: CodexAppServerRelayAs,
   standbyOptions?: CodexStandbyTakeOptions
 ): typeof spawnCodexAppServerConnection {
-  return async (launch, handlers = {}) => {
-    const res = await connectCodexAppServerWithAdopt(
-      launch,
-      handlers,
-      spawnProcess,
-      false,
-      relayAs,
-      standbyOptions
-    )
-    return res.connection
-  }
+  return async (launch, handlers = {}) =>
+    (
+      await connectCodexAppServerWithAdopt(
+        launch,
+        handlers,
+        spawnProcess,
+        false,
+        relayAs,
+        standbyOptions
+      )
+    ).connection
 }
 
 export const openCodexAppServerConnection = async (

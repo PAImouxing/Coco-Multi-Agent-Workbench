@@ -45,6 +45,7 @@ function makeTrustedEvent(type: 'click' | 'keydown', props: Record<string, unkno
 describe('P0#4 预加载人工手势令牌防绕过与原子消费测试', () => {
   afterEach(() => {
     invokeMock.mockReset()
+    vi.restoreAllMocks()
     vi.resetModules()
   })
 
@@ -143,5 +144,59 @@ describe('P0#4 预加载人工手势令牌防绕过与原子消费测试', () =>
     Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
     const hiddenRes = await geminiDesktopApi.sendMessage({ sessionId: 's-1', text: 'hidden' })
     expect(hiddenRes.ok).toBe(false)
+  })
+
+  it('clickCardAction 仅放行可见窗口内真实点击镜面卡片按钮，且拦截持久授权词与并发重放', async () => {
+    const handlers: Record<string, (ev: Event) => void> = {}
+    const origAdd = window.addEventListener.bind(window)
+    vi.spyOn(window, 'addEventListener').mockImplementation((type, listener, opts) => {
+      if ((type === 'click' || type === 'keydown') && typeof listener === 'function') {
+        handlers[type] = listener
+      }
+      return origAdd(type, listener, opts)
+    })
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    invokeMock.mockResolvedValue({ ok: true, foregroundUnchanged: true })
+
+    const { geminiDesktopApi } = await import('./gemini-desktop-bridge')
+
+    // 无真实卡片按钮点击必拒
+    const unclicked = await geminiDesktopApi.clickCardAction({
+      expectedProcessInstanceId: '1:1',
+      expectedCardFingerprint: 'fp-card',
+      buttonName: 'Start research'
+    })
+    expect(unclicked.ok).toBe(false)
+    expect(invokeMock).not.toHaveBeenCalled()
+
+    // 真实点击卡片按钮但名称为 Always allow 仍必拒
+    const cardBtn = document.createElement('button')
+    cardBtn.className = 'coco-v2-gemini-card-action-btn'
+    handlers.click(makeTrustedEvent('click', { target: cardBtn }))
+    const forbidden = await geminiDesktopApi.clickCardAction({
+      expectedProcessInstanceId: '1:1',
+      expectedCardFingerprint: 'fp-card',
+      buttonName: 'Always allow'
+    })
+    expect(forbidden.ok).toBe(false)
+    expect(invokeMock).not.toHaveBeenCalled()
+
+    // 真实点击一次卡片按钮并发两次仅放行一次
+    handlers.click(makeTrustedEvent('click', { target: cardBtn }))
+    const [okRes, replayRes] = await Promise.all([
+      geminiDesktopApi.clickCardAction({
+        expectedProcessInstanceId: '1:1',
+        expectedCardFingerprint: 'fp-card',
+        buttonName: 'Start research'
+      }),
+      geminiDesktopApi.clickCardAction({
+        expectedProcessInstanceId: '1:1',
+        expectedCardFingerprint: 'fp-card',
+        buttonName: 'Start research'
+      })
+    ])
+    expect(okRes.ok).toBe(true)
+    expect(replayRes.ok).toBe(false)
+    expect(invokeMock).toHaveBeenCalledTimes(1)
   })
 })

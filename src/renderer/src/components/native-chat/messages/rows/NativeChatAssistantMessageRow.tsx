@@ -2,6 +2,11 @@ import { useContext } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { NativeChatCrossModelReviewContext } from '../actions/native-chat-cross-review-context'
+import {
+  formatDispatchedEffortBadge,
+  NativeChatDispatchedEffortContext,
+  resolveDispatchedEffortForMessage
+} from '../actions/native-chat-dispatched-effort-context'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { cn } from '@/lib/class-names'
 import { quietBotAnswer } from '../../../../../../shared/bot-quiet-result'
@@ -81,6 +86,9 @@ export function NativeChatAssistantMessageRow({
   // a turn they belong to its holder, which may draw only images when folding hid its words.
   // A subagent's sheet is read-only history: its rows offer no turn actions.
   const inSheet = useContext(NativeChatInSubagentSheet)
+  const dispatchedEffortMap = useContext(NativeChatDispatchedEffortContext)
+  const dispatchedEffort = resolveDispatchedEffortForMessage(dispatchedEffortMap, message.id)
+  const dispatchedEffortBadge = !isSystem ? formatDispatchedEffortBadge(dispatchedEffort) : null
   const showControls =
     !isSystem &&
     !inSheet &&
@@ -137,6 +145,12 @@ export function NativeChatAssistantMessageRow({
           markdown={words}
           timestamp={message.timestamp}
           onScrollToTop={scrollToTop}
+          metaLabel={dispatchedEffortBadge}
+          metaTitle={
+            dispatchedEffortBadge
+              ? '客户端实际下发给 Codex 的推理档位（不篡改模型回复，不注入系统提示词）'
+              : undefined
+          }
           action={
             <NativeChatAssistantExtraActions
               messageId={message.id}

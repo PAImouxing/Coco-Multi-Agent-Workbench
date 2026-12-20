@@ -1,14 +1,18 @@
 import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
-import { resolveCliBinaryFingerprint } from '../../agent-launch/preflight/agent-cli-version-cache'
+import {
+  invalidateResolvedCliTarget,
+  resolveCliBinaryFingerprint
+} from '../../agent-launch/preflight/agent-cli-version-cache'
 import {
   buildStandbyLaunchKey,
   sharedStandbyPrewarmPool
 } from '../../provider-process/standby-prewarm'
 import {
-  BOT_TOOLS_TOKEN_ENV,
-  MCP_TOKEN_ENV,
-  ORCA_AGENT_SESSION_TOOL_TOKEN_ENV
-} from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+  resolveIsolatedCodexStandbyEnv,
+  serializeStandbyPathKey
+} from '../../provider-process/standby-launch-key'
+import { resolveCodexHomePath } from '../structured/launch/codex-structured-launch-spec'
+import { invalidateCodexDeadPipeMcpCache } from '../structured/launch/codex-dead-pipe-mcp'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import type {
@@ -141,6 +145,7 @@ export async function finishCodexConnectionStartup(input: {
   child: ManagedProviderProcess['child']
   connection: CodexAppServerConnection
   initialize: boolean
+  launch?: ProviderProcessLaunch
   onSpawned?: (pid: number) => void | Promise<void>
   close: () => Promise<boolean>
   buildExitError: (cause?: Error) => Error
@@ -159,6 +164,15 @@ export async function finishCodexConnectionStartup(input: {
     }
     return false
   } catch (error) {
+    invalidateCodexDeadPipeMcpCache()
+    if (input.launch) {
+      invalidateResolvedCliTarget({
+        program: input.launch.command,
+        prefixArgs: input.launch.args,
+        cwd: input.launch.cwd,
+        env: input.launch.env
+      })
+    }
     if ((await input.close()) !== true) {
       throw new CodexAppServerHandshakeExitUnprovenError(input.connection, error)
     }
@@ -173,6 +187,7 @@ export async function finishCodexConnectionStartup(input: {
 export type CodexStandbyTakeOptions = {
   signal?: AbortSignal
   allowStandby?: boolean
+  onStandbyMiss?: (reason: string) => void
 }
 
 export async function tryTakeStandbyCodexConnection(
@@ -180,13 +195,17 @@ export async function tryTakeStandbyCodexConnection(
   handlers: CodexAppServerConnectionHandlers,
   options?: CodexStandbyTakeOptions
 ): Promise<StandbyCodexAppServerConnection | null> {
+  const reportMiss = (reason: string) => {
+    options?.onStandbyMiss?.(reason)
+  }
   if (options?.allowStandby === false) {
+    reportMiss('disabled')
     return null
   }
   if (options?.signal?.aborted) {
     throw new Error('codex app-server connection aborted before spawn')
   }
-  const taken = await takeStandbyCodexConnection(launch, handlers, options?.signal)
+  const taken = await takeStandbyCodexConnection(launch, handlers, options?.signal, reportMiss)
   if (taken) {
     return taken
   }
@@ -199,46 +218,58 @@ export async function tryTakeStandbyCodexConnection(
 export async function takeStandbyCodexConnection(
   launch: ProviderProcessLaunch,
   handlers: CodexAppServerConnectionHandlers,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onStandbyMiss?: (reason: string) => void
 ): Promise<StandbyCodexAppServerConnection | null> {
-  if (
-    signal?.aborted ||
-    typeof launch.cwd !== 'string' ||
-    launch.cwd.length === 0 ||
-    launch.env?.ORCA_TERMINAL_HANDLE ||
-    launch.env?.[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV] ||
-    launch.env?.[BOT_TOOLS_TOKEN_ENV] ||
-    launch.env?.[MCP_TOKEN_ENV]
-  ) {
+  if (signal?.aborted) {
+    onStandbyMiss?.('aborted')
+    return null
+  }
+  if (typeof launch.cwd !== 'string' || launch.cwd.length === 0) {
+    onStandbyMiss?.('invalid_cwd')
+    return null
+  }
+  const isolated = resolveIsolatedCodexStandbyEnv({
+    env: launch.env,
+    envToDelete: launch.envToDelete
+  })
+  if (!isolated) {
+    onStandbyMiss?.('isolation_rejected')
     return null
   }
   const binaryFingerprint = await resolveCliBinaryFingerprint({
     program: launch.command,
     prefixArgs: launch.args,
     cwd: launch.cwd,
-    env: launch.env
+    env: isolated.env
   })
   if (!binaryFingerprint || signal?.aborted) {
+    onStandbyMiss?.(signal?.aborted ? 'aborted' : 'unverified_binary')
     return null
   }
+  const codexHomePath = resolveCodexHomePath(undefined, isolated.env)
   const key = buildStandbyLaunchKey({
     kind: 'codex',
     command: launch.command,
     args: launch.args,
     cwd: launch.cwd,
-    env: launch.env,
-    envToDelete: launch.envToDelete,
+    env: isolated.env,
+    envToDelete: isolated.envToDelete,
+    accountHomeKey: serializeStandbyPathKey(codexHomePath),
     binaryFingerprint: binaryFingerprint.fingerprint
   })
-  const standby = await sharedStandbyPrewarmPool.take<StandbyCodexAppServerConnection>(
+  const taken = await sharedStandbyPrewarmPool.takeWithReason<StandbyCodexAppServerConnection>(
     key,
     'codex',
     signal
   )
-  if (!standby) {
+  if (!taken.handle) {
+    onStandbyMiss?.(taken.missReason)
     return null
   }
+  const standby = taken.handle
   if (signal?.aborted) {
+    onStandbyMiss?.('aborted')
     await standby.dispose().catch(() => undefined)
     return null
   }
@@ -249,11 +280,13 @@ export async function takeStandbyCodexConnection(
       connectDurationMs: Math.max(0, Date.now() - adoptStartedAt)
     })
     if (signal?.aborted) {
+      onStandbyMiss?.('aborted')
       await standby.dispose().catch(() => undefined)
       return null
     }
     return { connection: adopted, adoptHandlers: standby.value.adoptHandlers }
   } catch {
+    onStandbyMiss?.('adopt_failed')
     await standby.dispose().catch(() => undefined)
     return null
   }

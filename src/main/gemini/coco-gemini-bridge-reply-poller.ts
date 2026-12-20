@@ -4,26 +4,12 @@ import type {
   GeminiDesktopSessionAnchor
 } from '../../shared/agent-accounts/gemini-desktop-bridge-types'
 import { mapSafetyToCircuitReason } from './coco-gemini-bridge-health'
-import { markUnknownSafe, waitAbortable } from './coco-gemini-bridge-state-io'
+import { syncPolledInteractiveCards } from './coco-gemini-bridge-wire-normalize'
+import { markUnknownSafe, waitAbortable, type ActiveBridgeRun } from './coco-gemini-bridge-state-io'
 import type { GeminiDesktopBridgeStore } from './coco-gemini-bridge-store'
 import type { GeminiDesktopBridgeTransport } from './coco-gemini-bridge-transport'
 
-export type ActiveBridgeRun = {
-  requestId: string
-  sessionId: string
-  phase: 'preparing' | 'invoking' | 'streaming'
-  abortController: AbortController
-  discarded: boolean
-  stopRequested: boolean
-  consentRevoked?: boolean
-  localStopFrozenReason?: string
-  expectedInstanceId?: string
-  baselineFingerprint?: string
-  expectedPrompt?: string
-  baselineTail?: string
-  stoppedAnchor?: GeminiDesktopSessionAnchor
-  stoppedReplyText?: string
-}
+export type { ActiveBridgeRun }
 
 export async function runBridgeReplyPollLoop(params: {
   run: ActiveBridgeRun
@@ -46,6 +32,7 @@ export async function runBridgeReplyPollLoop(params: {
 
   const startedAt = now()
   let lastReplyText = ''
+  let lastCardKey = ''
   let lastTrustedAnchor: GeminiDesktopSessionAnchor | null = null
   let sawBusy = false
   let stableIdlePolls = 0
@@ -139,24 +126,6 @@ export async function runBridgeReplyPollLoop(params: {
         break
       }
 
-      const safetyReason = poll.safety_state ? mapSafetyToCircuitReason(poll.safety_state) : null
-      if (safetyReason || poll.has_confirm_card) {
-        const tripReason = safetyReason ?? 'confirm_card'
-        const msg =
-          poll.safety_reason || '检测到验证码、登录墙、限流或权限确认卡，已立即熔断（结果未知）。'
-        await markUnknownSafe(store, run, msg, now(), tripReason)
-        clearWalOnRelease = false
-        terminalEvent = {
-          type: 'error',
-          requestId: run.requestId,
-          sessionId: run.sessionId,
-          code: tripReason,
-          message: msg,
-          trippedCircuit: true
-        }
-        break
-      }
-
       const fingerprintChanged =
         Boolean(poll.transcript_fingerprint) && poll.transcript_fingerprint !== baselineFingerprint
       const instanceChanged =
@@ -166,6 +135,7 @@ export async function runBridgeReplyPollLoop(params: {
         poll.session_switched === true ||
         (poll.prompt_observed === false && fingerprintChanged && !busy)
 
+      // Verify process/session ownership BEFORE emitting interactive cards so foreign sessions can never leak cards.
       if (instanceChanged || switchedInSameProcess) {
         const reason = instanceChanged
           ? '生成期间检测到 Gemini 桌面端进程已重启，已冻结本会话为只读。'
@@ -180,6 +150,44 @@ export async function runBridgeReplyPollLoop(params: {
           store.setMemoryEmergencyLock('unknown_send_result', reason, run.sessionId, now())
         }
         await markUnknownSafe(store, run, reason, now())
+        break
+      }
+
+      const makeTrippedError = (
+        code: GeminiDesktopCircuitReason,
+        message: string
+      ): GeminiDesktopBridgeEvent => ({
+        type: 'error',
+        requestId: run.requestId,
+        sessionId: run.sessionId,
+        code,
+        message,
+        trippedCircuit: true
+      })
+
+      const safetyReason = poll.safety_state ? mapSafetyToCircuitReason(poll.safety_state) : null
+      if (safetyReason) {
+        const msg = poll.safety_reason || '检测到验证码、登录墙或限流拦截，已立即熔断（结果未知）。'
+        await markUnknownSafe(store, run, msg, now(), safetyReason)
+        clearWalOnRelease = false
+        terminalEvent = makeTrippedError(safetyReason, msg)
+        break
+      }
+
+      const synced = syncPolledInteractiveCards(
+        poll,
+        lastCardKey,
+        run.sessionId,
+        expectedInstanceId,
+        emit
+      )
+      lastCardKey = synced.nextKey
+
+      if (poll.has_confirm_card) {
+        const msg = poll.safety_reason || '检测到权限确认卡，已暂停等待并交由用户人工确认。'
+        await markUnknownSafe(store, run, msg, now(), 'confirm_card')
+        clearWalOnRelease = false
+        terminalEvent = makeTrippedError('confirm_card', msg)
         break
       }
 
@@ -206,7 +214,8 @@ export async function runBridgeReplyPollLoop(params: {
           requestId: run.requestId,
           sessionId: run.sessionId,
           replyText,
-          busy
+          busy,
+          ...(synced.cards.length > 0 ? { interactiveCards: synced.cards } : {})
         })
       }
 

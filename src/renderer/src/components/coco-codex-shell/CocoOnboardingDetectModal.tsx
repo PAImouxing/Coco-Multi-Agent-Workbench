@@ -6,57 +6,21 @@ import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetec
 import { prewarmVisibleAgentCatalogs } from '@/components/team-preset/team-agent-model-catalog-store'
 import { useAppStore } from '@/store/index'
 import { isStructuredChatCapableAgent } from './coco-agent-capability-routing'
-import {
-  GEMINI_DESKTOP_AGENT_ID,
-  buildBuiltinCocoAgentEntry,
-  describeBuiltinCocoAgentProtocol,
-  listSupportedBuiltinCatalogAgents,
-  type CocoBuiltinAgentId
-} from './coco-agent-catalog'
+import { GEMINI_DESKTOP_AGENT_ID, listSupportedBuiltinCatalogAgents } from './coco-agent-catalog'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
 import { restoreBuiltinAgentsToSidebar } from './CocoEmptyAgentStage'
-import { CocoOnboardingDetectBody, type OnboardingCatalogRow } from './CocoOnboardingDetectBody'
+import { CocoOnboardingDetectBody } from './CocoOnboardingDetectBody'
+import {
+  CLI_DETECT_TIMEOUT_MS,
+  buildOnboardingCatalogRows,
+  hasGeminiDesktopDetector,
+  probeGeminiDesktopInstalled,
+  racePromiseWithTimeout,
+  type GeminiDesktopProbeStatus
+} from './coco-onboarding-detect-probe'
+import { FOCUSABLE_SELECTOR, useCocoModalFocusTrap } from './use-coco-modal-focus-trap'
 
-const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-
-export function buildOnboardingCatalogRows(params: {
-  supportedIds: readonly CocoBuiltinAgentId[]
-  detectedIds: readonly string[] | null
-  addedBuiltinAgentIds: readonly string[]
-  disabledTuiAgents?: readonly string[] | null
-}): {
-  installedRows: OnboardingCatalogRow[]
-  uninstalledRows: OnboardingCatalogRow[]
-} {
-  const installedSet = new Set<string>(params.detectedIds ?? [])
-  const addedSet = new Set<string>(params.addedBuiltinAgentIds)
-  const disabledSet = new Set<string>(params.disabledTuiAgents ?? [])
-  const installedRows: OnboardingCatalogRow[] = []
-  const uninstalledRows: OnboardingCatalogRow[] = []
-
-  for (const id of params.supportedIds) {
-    const entry = buildBuiltinCocoAgentEntry(id)
-    const alreadyAdded = addedSet.has(id)
-    const disabled = disabledSet.has(id)
-    const row: OnboardingCatalogRow = {
-      id,
-      entry,
-      protocol: describeBuiltinCocoAgentProtocol(id, isStructuredChatCapableAgent(id)),
-      installed: installedSet.has(id),
-      alreadyAdded,
-      disabled,
-      alreadyVisible: alreadyAdded && !disabled
-    }
-    if (row.installed) {
-      installedRows.push(row)
-    } else {
-      uninstalledRows.push(row)
-    }
-  }
-
-  return { installedRows, uninstalledRows }
-}
+export { buildOnboardingCatalogRows }
 
 export function CocoOnboardingDetectModal(): React.JSX.Element | null {
   const open = useCocoCodexShellStore((s) => s.onboardingDetectModalOpen)
@@ -72,39 +36,51 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
     'all'
   )
 
-  const [geminiDesktopInstalled, setGeminiDesktopInstalled] = useState(false)
-  const probeGeminiDesktopInstalled = useCallback(async (): Promise<boolean> => {
-    const detect =
-      typeof window !== 'undefined' ? window.api?.geminiDesktop?.detectInstalled : undefined
-    if (typeof detect !== 'function') {
-      return false
-    }
-    try {
-      const result = await detect()
-      return Boolean(result?.installed)
-    } catch {
-      return false
-    }
-  }, [])
+  const [geminiDesktopStatus, setGeminiDesktopStatus] = useState<GeminiDesktopProbeStatus>(() =>
+    hasGeminiDesktopDetector() ? 'idle' : 'not-installed'
+  )
+  const [cliTimedOut, setCliTimedOut] = useState(false)
+  const [rescanningCli, setRescanningCli] = useState(false)
+  const rescanRunIdRef = useRef(0)
+  const geminiDesktopInstalled = geminiDesktopStatus === 'installed'
 
   useEffect(() => {
     if (!open) {
       return
     }
+    if (!hasGeminiDesktopDetector()) {
+      setGeminiDesktopStatus('not-installed')
+      return
+    }
     let cancelled = false
-    void probeGeminiDesktopInstalled().then((installed) => {
+    setGeminiDesktopStatus('pending')
+    void probeGeminiDesktopInstalled().then((status) => {
       if (!cancelled) {
-        setGeminiDesktopInstalled(installed)
+        setGeminiDesktopStatus(status)
       }
     })
     return () => {
       cancelled = true
     }
-  }, [open, probeGeminiDesktopInstalled])
+  }, [open])
+
+  const cliRawPending = isLoading || isRefreshing || detectedIds === null
+  useEffect(() => {
+    if (!open || !cliRawPending || detectionFailed) {
+      setCliTimedOut(false)
+      return
+    }
+    const timer = window.setTimeout(() => {
+      setCliTimedOut(true)
+    }, CLI_DETECT_TIMEOUT_MS)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [open, cliRawPending, detectionFailed])
 
   const effectiveDetectedIds = useMemo<readonly string[] | null>(() => {
     if (detectedIds === null) {
-      return null
+      return geminiDesktopInstalled ? [GEMINI_DESKTOP_AGENT_ID] : null
     }
     const baseIds: readonly string[] = detectedIds
     if (!geminiDesktopInstalled || baseIds.includes(GEMINI_DESKTOP_AGENT_ID)) {
@@ -129,6 +105,7 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
   const [showMore, setShowMore] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const seenInstalledRef = useRef<Set<string>>(new Set())
+  const userUncheckedRef = useRef<Set<string>>(new Set())
   const wasOpenRef = useRef(false)
   const modalRef = useRef<HTMLDivElement | null>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
@@ -136,6 +113,7 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       seenInstalledRef.current = new Set()
+      userUncheckedRef.current = new Set()
       setSelectedIds([])
       setShowMore(false)
       setSubmitting(false)
@@ -163,7 +141,12 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
       installedRows.filter((row) => !row.alreadyVisible).map((row) => row.id)
     )
     const newlyInstalled = installedRows
-      .filter((row) => !row.alreadyVisible && !seenInstalledRef.current.has(row.id))
+      .filter(
+        (row) =>
+          !row.alreadyVisible &&
+          !seenInstalledRef.current.has(row.id) &&
+          !userUncheckedRef.current.has(row.id)
+      )
       .map((row) => row.id)
 
     for (const row of installedRows) {
@@ -198,76 +181,100 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
     }
   }, [onboardingDone, setOnboardingDetectModalOpen])
 
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        handleDismiss()
-        return
-      }
-      if (event.key !== 'Tab' || !modalRef.current) {
-        return
-      }
-      const focusables = Array.from(
-        modalRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-      )
-      if (focusables.length === 0) {
-        event.preventDefault()
-        modalRef.current.focus()
-        return
-      }
-      const first = focusables[0]
-      const last = focusables.at(-1) ?? first
-      const active = document.activeElement
-      if (event.shiftKey) {
-        if (active === first || !modalRef.current.contains(active)) {
-          event.preventDefault()
-          last.focus()
-        }
-      } else if (active === last || !modalRef.current.contains(active)) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, handleDismiss])
+  useCocoModalFocusTrap(open, modalRef, handleDismiss)
 
   if (!open) {
     return null
   }
 
-  const initialScanning = detectedIds === null
-  const scanning = isLoading || isRefreshing || detectedIds === null
-  const isZeroCli = !scanning && !detectionFailed && installedRows.length === 0
+  const cliFailed = detectionFailed || cliTimedOut
+  const cliPending = !cliFailed && (cliRawPending || rescanningCli)
+  const geminiPending =
+    hasGeminiDesktopDetector() &&
+    (geminiDesktopStatus === 'idle' || geminiDesktopStatus === 'pending')
+  const geminiFailed = geminiDesktopStatus === 'failed'
+  const cliSettled = !cliPending
+  const geminiSettled = !geminiPending
+  const anyPending = cliPending || geminiPending
+  const initialScanning = installedRows.length === 0 && anyPending
+  const scanning = anyPending
+  const partialDetectWarning: string | null =
+    cliFailed && geminiDesktopInstalled
+      ? detectionFailed
+        ? '命令行工具检测失败，以下仅展示已检测到的 Gemini 桌面端（可稍后重试命令行检测）'
+        : '命令行工具检测超时，以下仅展示已检测到的 Gemini 桌面端（可稍后重试命令行检测）'
+      : cliSettled && !cliFailed && geminiFailed
+        ? 'Gemini 桌面端安装状态检测超时或失败，不影响下方命令行代理勾选'
+        : cliPending && geminiDesktopInstalled
+          ? '已检测到 Gemini 桌面端，可直接勾选添加；命令行代理仍在后台检测中…'
+          : geminiPending && installedRows.length > 0
+            ? '已检测到命令行代理，可直接勾选添加；Gemini 桌面端仍在后台检测中…'
+            : null
+  const effectiveDetectionFailed = cliFailed && !geminiDesktopInstalled && geminiSettled
+  const isZeroCli =
+    cliSettled && geminiSettled && !effectiveDetectionFailed && installedRows.length === 0
   const selectableInstalledRows = installedRows.filter((row) => !row.alreadyVisible)
   const selectedSet = new Set(selectedIds)
 
   const handleToggleRow = (id: string): void => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    )
+    const currentlySelected = selectedIds.includes(id)
+    if (currentlySelected) {
+      userUncheckedRef.current.add(id)
+      setSelectedIds((prev) => prev.filter((item) => item !== id))
+      return
+    }
+    userUncheckedRef.current.delete(id)
+    setSelectedIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
   }
 
   const handleRescan = (): void => {
-    if (scanning) {
+    if (cliPending && geminiPending) {
       return
     }
-    void Promise.all([refresh(), probeGeminiDesktopInstalled()]).then(([ids, desktopInstalled]) => {
-      setGeminiDesktopInstalled(desktopInstalled)
-      const outcome = useAppStore.getState().readLocalAgentInventory?.(undefined, true)
-      if (outcome?.state === 'failed') {
-        toast.error('重新检测本机代理失败，请检查系统环境后重试')
+    const runId = ++rescanRunIdRef.current
+    setCliTimedOut(false)
+    setRescanningCli(true)
+    const hasDetector = hasGeminiDesktopDetector()
+    setGeminiDesktopStatus(hasDetector ? 'pending' : 'not-installed')
+
+    const emptyIds: readonly string[] = []
+    const cliPromise = racePromiseWithTimeout(refresh(), CLI_DETECT_TIMEOUT_MS).then(
+      (outcome): { ids: readonly string[]; failed: boolean } => {
+        if (rescanRunIdRef.current !== runId) {
+          return { ids: emptyIds, failed: false }
+        }
+        setRescanningCli(false)
+        if (outcome.timedOut || 'failed' in outcome) {
+          setCliTimedOut(true)
+          return { ids: emptyIds, failed: true }
+        }
+        const invOutcome = useAppStore.getState().readLocalAgentInventory?.(undefined, true)
+        return { ids: outcome.value, failed: invOutcome?.state === 'failed' }
+      }
+    )
+
+    const geminiPromise = hasDetector
+      ? probeGeminiDesktopInstalled().then((desktopStatus) => {
+          if (rescanRunIdRef.current === runId) {
+            setGeminiDesktopStatus(desktopStatus)
+          }
+          return desktopStatus
+        })
+      : Promise.resolve<'not-installed'>('not-installed')
+
+    void Promise.all([cliPromise, geminiPromise]).then(([cliRes, desktopStatus]) => {
+      if (rescanRunIdRef.current !== runId) {
         return
       }
-      const baseIds: readonly string[] = ids
+      const desktopInstalled = desktopStatus === 'installed'
+      if (cliRes.failed && !desktopInstalled) {
+        toast.error('重新检测本机代理失败或超时，请检查系统环境后重试')
+        return
+      }
       const mergedIds =
-        desktopInstalled && !baseIds.includes(GEMINI_DESKTOP_AGENT_ID)
-          ? [...baseIds, GEMINI_DESKTOP_AGENT_ID]
-          : baseIds
+        desktopInstalled && !cliRes.ids.includes(GEMINI_DESKTOP_AGENT_ID)
+          ? [...cliRes.ids, GEMINI_DESKTOP_AGENT_ID]
+          : cliRes.ids
       const supportedSet = new Set<string>(supportedIds)
       const count = mergedIds.filter((id) => supportedSet.has(id)).length
       if (count === 0) {
@@ -352,7 +359,8 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
           totalSupported={supportedIds.length}
           initialScanning={initialScanning}
           scanning={scanning}
-          detectionFailed={detectionFailed}
+          detectionFailed={effectiveDetectionFailed}
+          partialDetectWarning={partialDetectWarning}
           isZeroCli={isZeroCli}
           installedRows={installedRows}
           uninstalledRows={uninstalledRows}
@@ -371,21 +379,25 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
             <button type="button" className="coco-v2-btn-secondary" onClick={handleDismiss}>
               稍后设置
             </button>
-            {scanning ? (
+            {initialScanning ? (
               <button type="button" className="coco-v2-btn-primary" disabled>
                 扫描中…
               </button>
-            ) : detectionFailed && installedRows.length === 0 ? (
+            ) : effectiveDetectionFailed && installedRows.length === 0 ? (
               <button type="button" className="coco-v2-btn-primary" onClick={handleRescan}>
                 重新检测
               </button>
-            ) : isZeroCli || selectableInstalledRows.length === 0 ? (
+            ) : isZeroCli || (selectableInstalledRows.length === 0 && !anyPending) ? (
               <button
                 type="button"
                 className="coco-v2-btn-primary"
                 onClick={isZeroCli ? handleGoApiTokens : () => setOnboardingDetectModalOpen(false)}
               >
                 {isZeroCli ? '配置 API 令牌' : '完成'}
+              </button>
+            ) : selectableInstalledRows.length === 0 ? (
+              <button type="button" className="coco-v2-btn-primary" disabled>
+                扫描中…
               </button>
             ) : (
               <button
