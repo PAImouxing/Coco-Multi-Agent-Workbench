@@ -9,7 +9,7 @@
   - 升版提交 `b835974bc79`：`release(coco): v1.2.34`（同步 `package.json`、`CHANGELOG.md`、`README.md`、`docs/readme/README.zh-CN.md`），标签 `v1.2.34` 已推送至 `PAImouxing/Coco-Multi-Agent-Workbench`。
 - **打包、本机升级与线上发布**：
   - Windows 正式安装包 `coco-windows-setup.exe`（`160,469,235` B）、`.blockmap`（`167,618` B）、`latest.yml`（`378` B）大小与 SHA-512 一致，原生桥 SHA-256（`7b2153819b09...`）与离线二进制帧 `ping` 通过，`app.asar` 7,643 条目零泄漏。
-  - 本机已静默升级至 `1.2.34.0`（保留 `%APPDATA%\Coco`，零碰正式版 Orca）并通过装后版本与原生桥验真。
+  - 本机已清空旧数据并静默重置净装至 `1.2.34.0`（清理 `%LOCALAPPDATA%\Programs\Coco`、`%LOCALAPPDATA%\coco-updater` 与 `%APPDATA%\Coco`，零碰正式版 Orca）并通过装后版本与原生桥验真；该「发版默认重置净装」规则已固化写入 `AGENTS.md`。
   - `PAImouxing/Coco-Releases` `v1.2.34` 正式版（`latest`）已发布并核验三件套完整，发版后在线门禁 `check:coco:release` 通过。
 
 ## 2. 已知环境提示（开新任务时注意）
