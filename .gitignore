@@ -130,10 +130,17 @@ playwright-report/
 
 # Agent skills are installed per machine.
 /.claude/skills/
-/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/coco-*/
+!/.agents/skills/coco-*/**
 /.agents/hooks/.state.json
 /.agents/hooks/.relay-state.json
+/.agents/hooks/.relay-state.json.corrupt-*
 /.agents/hooks/.codex-ledger.jsonl
+/.agents/hooks/.gate-receipt.json
+/.agents/hooks/.gate-receipt.*.tmp
+/.agents/hooks/.codex-review-receipt.json
+/.agents/hooks/.codex-review-receipt.*.tmp
 /skills-lock.json
 
 # Generated Clawpatch state includes machine-local paths and review records.
@@ -172,8 +179,15 @@ ci-shards/
 # Coco 隔离开发态用户数据目录（防误提交与打包泄漏）
 .coco-dev-profile/
 
+# 忽略本地项目记忆目录（防误提交进仓库）
+.project-memory/
+
 # GeminiDesk 本地研发任务交接临时目录（防误提交进仓库）
 .gemini-task/
 
-# Codex 本机适配规则目录（仅本机研发使用，防误提交进公开仓）
-.codex/
+# Codex 本机适配规则目录（仅放行共享安全钩子入库，其余私人配置仍忽略）
+.codex/*
+!.codex/hooks.json
+!.codex/hooks/
+.codex/hooks/*
+!.codex/hooks/coco-codex-hook.mjs

@@ -16,6 +16,7 @@ const withOnline = flags.has('--online')
 const showHelp = flags.has('--help')
 
 const abs = (rel) => path.join(REPO_ROOT, rel)
+const IS_INTERNAL_DEV_REPO = existsSync(abs('.agents/hooks')) || existsSync(abs('AGENTS.md'))
 
 function readText(rel) {
   try {
@@ -97,6 +98,7 @@ const checks = [
   {
     id: 'handoff.size',
     severity: 'fail',
+    enabled: IS_INTERNAL_DEV_REPO,
     run() {
       if (!existsSync(abs('HANDOFF.md'))) {
         return { ok: false, detail: 'HANDOFF.md 缺失' }
@@ -117,7 +119,7 @@ const checks = [
       if (top !== version) {
         issues.push(`CHANGELOG 顶部 ${top ?? '未找到'} ≠ package.json ${version}`)
       }
-      if (!readText('HANDOFF.md')?.includes(`v${version}`)) {
+      if (IS_INTERNAL_DEV_REPO && !readText('HANDOFF.md')?.includes(`v${version}`)) {
         issues.push(`HANDOFF 未提及 v${version}`)
       }
       const escapedVersion = version.replaceAll('.', '\\.')
@@ -153,6 +155,7 @@ const checks = [
   {
     id: 'handoff.commit',
     severity: 'warn',
+    enabled: IS_INTERNAL_DEV_REPO,
     run() {
       const head = gitOut(['rev-parse', 'HEAD']) ?? ''
       const recorded = readText('HANDOFF.md')?.match(/[0-9a-f]{7,40}/)?.[0]
@@ -200,6 +203,7 @@ const checks = [
   {
     id: 'dev.launch-env',
     severity: 'fail',
+    enabled: IS_INTERNAL_DEV_REPO,
     run() {
       const bat = readText('启动Coco.bat')
       if (bat === null) {
@@ -217,12 +221,36 @@ const checks = [
   },
   {
     id: 'orca.isolation',
-    severity: 'warn',
+    severity: 'fail',
     run() {
-      const surfaces = ['package.json', '启动Coco.bat', 'config/electron-builder.config.cjs']
+      const surfaces = new Set([
+        'package.json',
+        '启动Coco.bat',
+        'config/electron-builder.config.cjs'
+      ])
+      const scanExt = new Set(['.mjs', '.cjs', '.js', '.ts', '.ps1', '.bat', '.sh', '.json'])
+      for (const dir of ['.agents/hooks', 'config/scripts']) {
+        const fullDir = abs(dir)
+        if (!existsSync(fullDir)) {
+          continue
+        }
+        walkFiles(fullDir, (file) => {
+          const rel = path.relative(REPO_ROOT, file).replaceAll('\\', '/')
+          if (
+            rel === 'config/scripts/compliance/coco-compliance-check.mjs' ||
+            /\.test\.[^/]+$/i.test(rel) ||
+            !scanExt.has(path.extname(rel).toLowerCase())
+          ) {
+            return
+          }
+          surfaces.add(rel)
+        })
+      }
       const destructive =
         /(remove-item|stop-process|copy-item|move-item|set-content|taskkill|rm\s+-rf|del\s+)/i
       const orcaPath = /(programs[\\/]+orca|%appdata%[\\/]+orca|appdata[\\/]+orca)/i
+      const commentLine = /^\s*(?:\/\/|\*|#)/
+      const regexConstLine = /^\s*(?:export\s+)?const\s+\w+\s*=\s*\//
       const hits = []
       for (const rel of surfaces) {
         const text = readText(rel)
@@ -230,8 +258,12 @@ const checks = [
           continue
         }
         for (const line of text.split(/\r?\n/)) {
+          if (commentLine.test(line) || regexConstLine.test(line)) {
+            continue
+          }
           if (destructive.test(line) && orcaPath.test(line)) {
             hits.push(rel)
+            break
           }
         }
       }
@@ -278,12 +310,34 @@ const checks = [
     id: 'secrets.changed',
     severity: 'fail',
     run() {
-      const status = gitRaw(['status', '--porcelain=v1', '-uall']) ?? ''
-      const entries = status
-        .split(/\r?\n/)
-        .filter(Boolean)
-        .map((line) => line.slice(3).trim().replace(/^"|"$/g, '').split(' -> ').pop())
-        .filter(Boolean)
+      const status = gitRaw([
+        '-c',
+        'core.quotePath=false',
+        'status',
+        '--porcelain=v1',
+        '-z',
+        '-uall'
+      ])
+      if (status === null) {
+        return { ok: false, detail: '无法读取 git 状态（Fail-Closed）' }
+      }
+      const tokens = status.split('\0')
+      const entries = []
+      for (let i = 0; i < tokens.length; i += 1) {
+        const token = tokens[i]
+        if (!token || token.length < 4) {
+          continue
+        }
+        const code = token.slice(0, 2)
+        const target = token.slice(3)
+        if (code[0] === 'R' || code[0] === 'C') {
+          i += 1
+        }
+        if (code.includes('D') || !target) {
+          continue
+        }
+        entries.push(target)
+      }
       const files = []
       for (const rel of entries) {
         const full = abs(rel)
@@ -339,6 +393,7 @@ const checks = [
   {
     id: 'stash.sentinel',
     severity: 'warn',
+    enabled: IS_INTERNAL_DEV_REPO,
     run() {
       const stash = gitOut(['stash', 'list']) ?? ''
       const kept = stash.includes('dynamic-wallpaper')

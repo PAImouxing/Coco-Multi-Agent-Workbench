@@ -599,6 +599,13 @@ export function main(
   const existingAssertionMatcher = createExistingTypeAssertionMatcher(baseSources)
 
   let failures = 0
+  const report = (label, items) => {
+    for (const diagnostic of items) {
+      printDiagnostic(diagnostic, root)
+    }
+    failures += items.length
+    console.log(`${label}: ${items.length} new finding(s) across ${files.length} changed file(s).`)
+  }
   for (const scan of OXLINT_SCANS) {
     const diagnostics = runOxlintScan(root, scan, files).filter(
       (diagnostic) =>
@@ -614,34 +621,16 @@ export function main(
           existingAssertionMatcher
         )
     )
-    for (const diagnostic of diagnostics) {
-      printDiagnostic(diagnostic, root)
-    }
-    failures += diagnostics.length
-    console.log(
-      `${scan.label}: ${diagnostics.length} new finding(s) across ${files.length} changed file(s).`
+    report(scan.label, diagnostics)
+  }
+
+  report(
+    'ast-grep',
+    runAstGrepScan(root, files).filter((diagnostic) =>
+      diagnosticTouchesAddedLines(diagnostic, rangesByFile, root, baseBlocks, movedCodeMatcher)
     )
-  }
-
-  const astGrepFindings = runAstGrepScan(root, files).filter((diagnostic) =>
-    diagnosticTouchesAddedLines(diagnostic, rangesByFile, root, baseBlocks, movedCodeMatcher)
   )
-  for (const diagnostic of astGrepFindings) {
-    printDiagnostic(diagnostic, root)
-  }
-  failures += astGrepFindings.length
-  console.log(
-    `ast-grep: ${astGrepFindings.length} new finding(s) across ${files.length} changed file(s).`
-  )
-
-  const missingSafety = findCastingDirectivesMissingSafety(root, rangesByFile)
-  for (const diagnostic of missingSafety) {
-    printDiagnostic(diagnostic, root)
-  }
-  failures += missingSafety.length
-  console.log(
-    `casting SAFETY: rationale: ${missingSafety.length} new finding(s) across ${files.length} changed file(s).`
-  )
+  report('casting SAFETY: rationale', findCastingDirectivesMissingSafety(root, rangesByFile))
 
   if (failures > 0) {
     console.error(

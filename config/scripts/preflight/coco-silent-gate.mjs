@@ -1,221 +1,97 @@
 #!/usr/bin/env node
 // Serial silent preflight gate for Coco: emits a compact 1-line summary per check and error-only snippets on failure.
-import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { resolveOxcCliInvocation } from '../tool-invocation/oxc-cli-invocation.mjs'
+import {
+  COCO_CURATED_GUARDS,
+  computeFallbackRepoFingerprint,
+  discoverRiskMappedTests,
+  isInternalDevRepo,
+  loadComputeRepoFingerprint,
+  parseGateArgs,
+  planTypecheckProjects,
+  requiresComplianceForRisk,
+  resolveReceiptMode,
+  shouldRunCuratedGuard
+} from './coco-gate-risk-map.mjs'
 
-const DEFAULT_MAX_ERR_LINES = 25
-const FORMATTABLE_EXT = /\.(?:[cm]?[jt]sx?|json|css|md)$/i
+export {
+  COCO_CURATED_GUARDS,
+  isInternalDevRepo,
+  parseGateArgs,
+  planTypecheckProjects,
+  resolveReceiptMode,
+  shouldRunCuratedGuard
+}
+
+const GUARD_CONCURRENCY = 3
+const FORMATTABLE_EXT = /\.(?:[cm]?[jt]sx?|json|css|mdx?|ya?ml)$/i
 const LINTABLE_EXT = /\.[cm]?[jt]sx?$/i
-const TS_EXT = /\.[cm]?tsx?$/i
 const TEST_FILE_PATTERN = /\.test\.[cm]?[jt]sx?$/i
 const ANSI_PATTERN = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, 'g')
-
-// Curated Coco engineering guards kept from the repo's static checks; intentionally excludes
-// upstream Orca branding/CI/mobile/legacy-baseline noise (localization, test-file-runners, etc.).
-export const COCO_CURATED_GUARDS = [
-  {
-    name: 'changed-quality',
-    script: 'config/scripts/preflight/changed-checks/check-changed-code-quality.mjs',
-    requiresChangedFiles: true
-  },
-  {
-    name: 'main-sync-fs',
-    script:
-      'config/scripts/static-analysis/ratchets/runtime-lifecycle/check-main-sync-fs-ratchet.mjs'
-  },
-  {
-    name: 'main-sync-spawn',
-    script: 'config/scripts/static-analysis/process-boundaries/check-main-sync-spawn-ratchet.mjs'
-  },
-  {
-    name: 'process-host',
-    script: 'config/scripts/static-analysis/process-boundaries/check-process-host-imports.mjs'
-  },
-  {
-    name: 'recurring-timer',
-    script:
-      'config/scripts/static-analysis/ratchets/runtime-lifecycle/check-recurring-timer-ratchet.mjs'
-  },
-  {
-    name: 'workspace-read',
-    script:
-      'config/scripts/static-analysis/ratchets/renderer-state/check-workspace-record-read-ratchet.mjs'
-  }
-]
-
-export function parseGateArgs(argv) {
-  const files = []
-  const tests = []
-  let typecheck = 'auto'
-  let full = false
-  let compliance = false
-  let online = false
-  let guards = false
-  let guardsExplicit = false
-  let memory = true
-  let maxErrLines = DEFAULT_MAX_ERR_LINES
-
-  for (const arg of argv) {
-    if (arg === '--') {
-      continue
-    }
-    if (arg === '--full') {
-      full = true
-      compliance = true
-      if (!guardsExplicit) {
-        guards = true
-      }
-    } else if (arg === '--compliance') {
-      compliance = true
-    } else if (arg === '--online') {
-      compliance = true
-      online = true
-    } else if (arg === '--guards') {
-      guards = true
-      guardsExplicit = true
-    } else if (arg === '--no-guards') {
-      guards = false
-      guardsExplicit = true
-    } else if (arg === '--no-memory') {
-      memory = false
-    } else if (arg.startsWith('--files=')) {
-      for (const item of arg.slice('--files='.length).split(',')) {
-        const trimmed = item.trim()
-        if (trimmed) {
-          files.push(trimmed)
-        }
-      }
-    } else if (arg.startsWith('--tests=')) {
-      for (const item of arg.slice('--tests='.length).split(',')) {
-        const trimmed = item.trim()
-        if (trimmed) {
-          tests.push(trimmed)
-        }
-      }
-    } else if (arg.startsWith('--typecheck=')) {
-      const mode = arg.slice('--typecheck='.length).trim().toLowerCase()
-      if (!['auto', 'node', 'web', 'all', 'none'].includes(mode)) {
-        throw new Error(`Invalid --typecheck mode "${mode}". Use auto|node|web|all|none.`)
-      }
-      typecheck = mode
-    } else if (arg.startsWith('--max-err-lines=')) {
-      const parsed = Number.parseInt(arg.slice('--max-err-lines='.length), 10)
-      if (!Number.isFinite(parsed) || parsed < 5 || parsed > 200) {
-        throw new Error(`Invalid --max-err-lines value "${arg}". Expected integer 5..200.`)
-      }
-      maxErrLines = parsed
-    } else if (arg.startsWith('--')) {
-      throw new Error(
-        `Unknown option "${arg}". Supported: --full, --compliance, --online, --guards, --no-guards, --no-memory, --files=..., --tests=..., --typecheck=auto|node|web|all|none, --max-err-lines=N.`
-      )
-    } else if (arg.trim()) {
-      files.push(arg.trim())
-    }
-  }
-
-  return { files, tests, typecheck, full, compliance, online, guards, memory, maxErrLines }
-}
 
 function normalizeRel(filePath, root) {
   const resolved = path.isAbsolute(filePath) ? path.relative(root, filePath) : filePath
   return resolved.replaceAll('\\', '/').replace(/^\.\//, '')
 }
 
-export function collectGitChangedFiles(root) {
+export function collectGitChanges(root) {
   // Use -z with -c core.quotePath=false so non-ASCII Windows paths are never escaped or split.
-  const result = spawnSync('git', ['-c', 'core.quotePath=false', 'status', '--porcelain', '-z'], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 16 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'pipe']
-  })
-  if (result.status !== 0) {
-    return []
+  const result = spawnSync(
+    'git',
+    ['-c', 'core.quotePath=false', 'status', '--porcelain=v1', '-z', '-uall'],
+    { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }
+  )
+  if (result.error || result.status !== 0) {
+    const detail = (result.error?.message || result.stderr || '').trim() || 'unknown error'
+    throw new Error(`git status failed (exit ${result.status ?? 'unknown'}): ${detail}`)
   }
-
   const entries = (result.stdout || '').split('\0')
-  const changed = []
-  const seen = new Set()
-
+  const existingSet = new Set()
+  const deletedSet = new Set()
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i]
     if (!entry || entry.length < 4) {
       continue
     }
     const status = entry.slice(0, 2)
-    const target = entry.slice(3)
     // Rename/copy porcelain -z records emit the original path as the next NUL token.
     if (status[0] === 'R' || status[0] === 'C') {
+      const origPath = entries[i + 1] || ''
       i += 1
+      const origRel = status[0] === 'R' && origPath ? normalizeRel(origPath, root) : ''
+      if (origRel) {
+        deletedSet.add(origRel)
+      }
     }
-    if (status.includes('D')) {
+    const rel = normalizeRel(entry.slice(3), root)
+    if (!rel) {
       continue
     }
-    const rel = normalizeRel(target, root)
-    if (!rel || seen.has(rel)) {
-      continue
+    if (status.includes('D') || !existsSync(path.join(root, rel))) {
+      deletedSet.add(rel)
+    } else {
+      existingSet.add(rel)
     }
-    if (!existsSync(path.join(root, rel))) {
-      continue
-    }
-    seen.add(rel)
-    changed.push(rel)
   }
-
-  return changed
+  return {
+    existing: [...existingSet],
+    deleted: [...deletedSet],
+    all: [...new Set([...existingSet, ...deletedSet])]
+  }
 }
 
-export function planTypecheckProjects(mode, changedFiles) {
-  if (mode === 'none') {
-    return []
-  }
-  if (mode === 'all') {
-    return ['ALL']
-  }
-  if (mode === 'node') {
-    return ['config/tsconfig.node.json']
-  }
-  if (mode === 'web') {
-    return ['config/tsconfig.tc.web.json']
-  }
-
-  let needsNode = false
-  let needsWeb = false
-
-  for (const file of changedFiles) {
-    if (!TS_EXT.test(file)) {
-      continue
-    }
-    if (file.startsWith('src/renderer/')) {
-      needsWeb = true
-    } else if (file.startsWith('src/main/') || file.startsWith('src/preload/')) {
-      needsNode = true
-    } else if (file.startsWith('src/shared/')) {
-      needsNode = true
-      needsWeb = true
-    }
-  }
-
-  if (needsNode && needsWeb) {
-    return ['ALL']
-  }
-  if (needsNode) {
-    return ['config/tsconfig.node.json']
-  }
-  if (needsWeb) {
-    return ['config/tsconfig.tc.web.json']
-  }
-  return []
+export function collectGitChangedFiles(root) {
+  return collectGitChanges(root).existing
 }
 
 export function discoverSiblingTests(changedFiles, root, explicitTests) {
   const targets = []
   const seen = new Set()
-
   const addIfPresent = (candidate) => {
     const rel = normalizeRel(candidate, root)
     // `.agents/hooks/*.test.mjs` uses `node --test`, not Vitest's include roots.
@@ -227,11 +103,9 @@ export function discoverSiblingTests(changedFiles, root, explicitTests) {
       targets.push(rel)
     }
   }
-
   for (const explicit of explicitTests) {
     addIfPresent(explicit)
   }
-
   for (const file of changedFiles) {
     if (TEST_FILE_PATTERN.test(file)) {
       addIfPresent(file)
@@ -241,32 +115,25 @@ export function discoverSiblingTests(changedFiles, root, explicitTests) {
     if (!match) {
       continue
     }
-    const base = match[1]
-    addIfPresent(`${base}.test.ts`)
-    addIfPresent(`${base}.test.tsx`)
-    addIfPresent(`${base}.test.mjs`)
+    for (const ext of ['ts', 'tsx', 'mjs']) {
+      addIfPresent(`${match[1]}.test.${ext}`)
+    }
   }
-
+  for (const riskTest of discoverRiskMappedTests(changedFiles, root)) {
+    addIfPresent(riskTest)
+  }
   return targets
 }
 
 export function extractFailureSnippet(rawOutput, maxLines) {
-  const cleaned = String(rawOutput || '').replace(ANSI_PATTERN, '')
-  const rawLines = cleaned.split(/\r?\n/)
-  const kept = []
-
-  for (const line of rawLines) {
-    const trimmedEnd = line.trimEnd()
-    if (!trimmedEnd.trim()) {
-      continue
-    }
-    kept.push(trimmedEnd)
-  }
-
+  const kept = String(rawOutput || '')
+    .replace(ANSI_PATTERN, '')
+    .split(/\r?\n/)
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim())
   if (kept.length <= maxLines) {
     return kept.join('\n')
   }
-
   const omitted = kept.length - maxLines
   return `${kept.slice(0, maxLines).join('\n')}\n... (${omitted} more lines omitted; rerun single check for full log)`
 }
@@ -282,245 +149,409 @@ function runSubprocess(command, args, cwd) {
   const elapsedSec = ((performance.now() - startedAt) / 1000).toFixed(1)
   const combined = [result.stdout || '', result.stderr || ''].filter(Boolean).join('\n')
   const ok = result.status === 0 && !result.error
-  const errorText = result.error ? `${result.error.message}\n${combined}` : combined
-  return { ok, elapsedSec, output: errorText }
+  return {
+    ok,
+    elapsedSec,
+    output: result.error ? `${result.error.message}\n${combined}` : combined
+  }
+}
+
+function runSubprocessAsync(command, args, cwd, extraEnv) {
+  return new Promise((resolve) => {
+    const startedAt = performance.now()
+    const env = extraEnv ? { ...process.env, ...extraEnv } : process.env
+    const child = spawn(command, args, {
+      cwd,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true
+    })
+    const out = []
+    const err = []
+    let settled = false
+    const finish = (ok, errPrefix = '') => {
+      if (settled) {
+        return
+      }
+      settled = true
+      const elapsedSec = ((performance.now() - startedAt) / 1000).toFixed(1)
+      const combined = [Buffer.concat(out).toString('utf8'), Buffer.concat(err).toString('utf8')]
+        .filter(Boolean)
+        .join('\n')
+      resolve({ ok, elapsedSec, output: errPrefix ? `${errPrefix}\n${combined}` : combined })
+    }
+    child.stdout?.on('data', (chunk) => out.push(chunk))
+    child.stderr?.on('data', (chunk) => err.push(chunk))
+    child.on('error', (error) => finish(false, error.message))
+    child.on('close', (code) => finish(code === 0))
+  })
 }
 
 export function formatGateReport(mode, fileCount, totalElapsedSec, stepResults, maxErrLines) {
-  const failedSteps = []
-  for (const step of stepResults) {
-    if (step.status === 'FAIL') {
-      failedSteps.push(step)
-    }
-  }
+  const failedSteps = stepResults.filter((step) => step.status === 'FAIL')
   const overall = failedSteps.length === 0 ? 'PASS' : 'FAIL'
   const lines = [
     `[COCO-GATE] mode=${mode} | files=${fileCount} | elapsed=${totalElapsedSec}s | status=${overall}`
   ]
-
   for (const step of stepResults) {
-    const badge = step.status.padEnd(4)
-    const name = step.name.padEnd(14)
-    lines.push(`  ${badge}  ${name} (${step.detail})`)
+    lines.push(`  ${step.status.padEnd(4)}  ${step.name.padEnd(14)} (${step.detail})`)
   }
-
   for (const failed of failedSteps) {
-    lines.push('')
-    lines.push(`--- FAIL: ${failed.name} (<= ${maxErrLines} lines) ---`)
+    lines.push('', `--- FAIL: ${failed.name} (<= ${maxErrLines} lines) ---`)
     lines.push(extractFailureSnippet(failed.output, maxErrLines) || '(no output captured)')
   }
-
   return lines.join('\n')
 }
 
-function resolveRepoRoot() {
-  return path.resolve(import.meta.dirname, '..', '..', '..')
+export function resolveMemoryScriptPath(root) {
+  const local = path.join(root, '.project-memory', 'compact-memory.mjs')
+  if (existsSync(local)) {
+    return local
+  }
+  const result = spawnSync('git', ['rev-parse', '--git-common-dir'], {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+  const commonDir = !result.error && result.status === 0 ? (result.stdout || '').trim() : ''
+  if (!commonDir) {
+    return null
+  }
+  const mainRoot = path.dirname(path.resolve(root, commonDir))
+  const mainScript = path.join(mainRoot, '.project-memory', 'compact-memory.mjs')
+  return existsSync(mainScript) ? mainScript : null
 }
 
-function resolveVitestCli(root) {
-  return resolveOxcCliInvocation('vitest', 'vitest', root)
+export function writeGateReceipt(root, payload) {
+  const dir = path.join(root, '.agents', 'hooks')
+  const fp =
+    payload.repoFingerprint !== undefined
+      ? payload.repoFingerprint
+      : computeFallbackRepoFingerprint(root)
+  const passed = Boolean(fp) && Boolean(payload.passed)
+  const receipt = {
+    schemaVersion: 1,
+    workDir: path.resolve(root),
+    mode: payload.mode,
+    repoFingerprint: fp || null,
+    exitCode: passed ? 0 : payload.exitCode || 1,
+    passed,
+    totalElapsedSec: payload.totalElapsedSec ?? null,
+    steps: (payload.steps || []).map(({ name, status, elapsedSec = '0.0' }) => ({
+      name,
+      status,
+      elapsedSec
+    })),
+    createdAt: new Date().toISOString()
+  }
+  mkdirSync(dir, { recursive: true })
+  const tmpPath = path.join(dir, `.gate-receipt.${process.pid}.${Date.now()}.tmp`)
+  writeFileSync(tmpPath, `${JSON.stringify(receipt, null, 2)}\n`, 'utf8')
+  renameSync(tmpPath, path.join(dir, '.gate-receipt.json'))
+  return receipt
 }
 
-function runGate(argv) {
-  const root = resolveRepoRoot()
-  const options = parseGateArgs(argv)
-  const startedAt = performance.now()
+function toStep(name, run, detail) {
+  return {
+    name,
+    status: run.ok ? 'PASS' : 'FAIL',
+    elapsedSec: run.elapsedSec,
+    detail,
+    output: run.output
+  }
+}
 
-  const rawFiles =
-    options.files.length > 0
-      ? options.files.map((item) => normalizeRel(item, root))
-      : collectGitChangedFiles(root)
-  const changedFiles = []
-  for (const file of rawFiles) {
-    if (existsSync(path.join(root, file))) {
-      changedFiles.push(file)
+async function runCuratedGuards(root, allChangedFiles, options) {
+  const guardResults = Array.from({ length: COCO_CURATED_GUARDS.length })
+  const toRun = []
+  COCO_CURATED_GUARDS.forEach((guard, index) => {
+    const decision = shouldRunCuratedGuard(guard, allChangedFiles, options.allGuards)
+    if (!decision.run) {
+      guardResults[index] = {
+        name: guard.name,
+        status: 'SKIP',
+        elapsedSec: '0.0',
+        detail: decision.reason
+      }
+    } else {
+      toRun.push({ index, guard })
+    }
+  })
+  let cursor = 0
+  const worker = async () => {
+    while (cursor < toRun.length) {
+      const { index, guard } = toRun[cursor]
+      cursor += 1
+      const scriptPath = path.join(root, ...guard.script.split('/'))
+      const run = await runSubprocessAsync(process.execPath, [scriptPath], root)
+      guardResults[index] = toStep(guard.name, run, `${run.elapsedSec}s`)
     }
   }
+  await Promise.all(
+    Array.from({ length: Math.min(GUARD_CONCURRENCY, toRun.length) }, () => worker())
+  )
+  return guardResults
+}
 
-  const formattable = []
-  const lintable = []
-  const rendererLintable = []
-  for (const file of changedFiles) {
-    if (FORMATTABLE_EXT.test(file)) {
-      formattable.push(file)
-    }
-    if (LINTABLE_EXT.test(file)) {
-      lintable.push(file)
-      if (file.startsWith('src/renderer/')) {
-        rendererLintable.push(file)
-      }
-    }
+async function runGate(argv) {
+  const root = path.resolve(import.meta.dirname, '..', '..', '..')
+  const options = parseGateArgs(argv)
+  const startedAt = performance.now()
+  let existingFiles
+  let allChangedFiles
+  if (options.files.length > 0) {
+    allChangedFiles = [
+      ...new Set(options.files.map((item) => normalizeRel(item, root)).filter(Boolean))
+    ]
+    existingFiles = allChangedFiles.filter((file) => existsSync(path.join(root, file)))
+  } else {
+    const gitChanges = collectGitChanges(root)
+    existingFiles = gitChanges.existing
+    allChangedFiles = gitChanges.all
+  }
+
+  // Capture repo fingerprint before any step runs to detect concurrent edits during the gate.
+  const computeRepoFp = await loadComputeRepoFingerprint(root)
+  const startFp = computeRepoFp(root)
+
+  if (!options.harness && !options.compliance && requiresComplianceForRisk(allChangedFiles)) {
+    options.compliance = true
   }
 
   const results = []
-
-  // 1. oxfmt --check
-  if (formattable.length === 0) {
-    results.push({ name: 'oxfmt', status: 'SKIP', detail: 'no formattable files' })
-  } else {
-    const oxfmt = resolveOxcCliInvocation('oxfmt', 'oxfmt', root)
-    const run = runSubprocess(oxfmt.command, [...oxfmt.prefixArgs, '--check', ...formattable], root)
-    results.push({
-      name: 'oxfmt',
-      status: run.ok ? 'PASS' : 'FAIL',
-      detail: `${run.elapsedSec}s, ${formattable.length} files`,
-      output: run.output
-    })
+  const skip = (name, detail) => results.push({ name, status: 'SKIP', elapsedSec: '0.0', detail })
+  const record = (name, run, detail) => results.push(toStep(name, run, detail))
+  const runOxc = (bin, args) => {
+    const cli = resolveOxcCliInvocation(bin, bin, root)
+    return runSubprocess(cli.command, [...cli.prefixArgs, ...args], root)
+  }
+  const runVitest = (targets) => {
+    if (targets.length === 0) {
+      skip('vitest', 'no matching unit tests')
+      return
+    }
+    const vitestArgs = ['run', '--maxWorkers=1', '-c', 'config/vitest.config.ts', ...targets]
+    const run = runOxc('vitest', vitestArgs)
+    record('vitest', run, `${run.elapsedSec}s, ${targets.length} targets`)
+  }
+  const runHookTests = () => {
+    const hooksDir = path.join(root, '.agents', 'hooks')
+    const hookTests = existsSync(hooksDir)
+      ? readdirSync(hooksDir)
+          .filter((name) => name.endsWith('.test.mjs'))
+          .sort()
+          .map((name) => path.join(hooksDir, name))
+      : []
+    if (hookTests.length === 0) {
+      skip('hook-tests', 'no hook test files')
+      return
+    }
+    const run = runSubprocess(process.execPath, ['--test', ...hookTests], root)
+    record('hook-tests', run, `${run.elapsedSec}s, ${hookTests.length} files`)
   }
 
-  // 2. oxlint
-  if (lintable.length === 0) {
-    results.push({ name: 'oxlint', status: 'SKIP', detail: 'no js/ts files' })
+  if (options.harness) {
+    runHookTests()
+    runVitest(['config/scripts/preflight/coco-silent-gate.test.mjs'])
   } else {
-    const oxlint = resolveOxcCliInvocation('oxlint', 'oxlint', root)
-    const run = runSubprocess(oxlint.command, [...oxlint.prefixArgs, ...lintable], root)
-    results.push({
-      name: 'oxlint',
-      status: run.ok ? 'PASS' : 'FAIL',
-      detail: `${run.elapsedSec}s, ${lintable.length} files`,
-      output: run.output
-    })
-  }
-
-  // 3. design-system lint (renderer changes only)
-  if (rendererLintable.length === 0) {
-    results.push({ name: 'design-system', status: 'SKIP', detail: 'no renderer js/ts changed' })
-  } else {
-    const oxlint = resolveOxcCliInvocation('oxlint', 'oxlint', root)
-    const run = runSubprocess(
-      oxlint.command,
-      [...oxlint.prefixArgs, '-c', 'config/oxlint-design-system.json', ...rendererLintable],
-      root
-    )
-    results.push({
-      name: 'design-system',
-      status: run.ok ? 'PASS' : 'FAIL',
-      detail: `${run.elapsedSec}s, ${rendererLintable.length} files`,
-      output: run.output
-    })
-  }
-
-  // 4. typecheck (single-target in iteration, full when both ends touched or --typecheck=all)
-  const tcProjects = planTypecheckProjects(options.typecheck, changedFiles)
-  if (tcProjects.length === 0) {
-    results.push({
-      name: 'typecheck',
-      status: 'SKIP',
-      detail: `mode=${options.typecheck}, no ts scope`
-    })
-  } else {
-    const tcScript = path.join(
-      root,
-      'config',
-      'scripts',
-      'typecheck',
-      'project-execution',
-      'run-typecheck-projects-in-parallel.mjs'
-    )
-    const tcArgs = tcProjects[0] === 'ALL' ? [tcScript] : [tcScript, `--project=${tcProjects[0]}`]
-    const run = runSubprocess(process.execPath, tcArgs, root)
-    results.push({
-      name: 'typecheck',
-      status: run.ok ? 'PASS' : 'FAIL',
-      detail: `${run.elapsedSec}s, ${tcProjects[0] === 'ALL' ? 'all projects' : path.basename(tcProjects[0])}`,
-      output: run.output
-    })
-  }
-
-  // 5. targeted vitest (--maxWorkers=1 to avoid host overload)
-  const testTargets = discoverSiblingTests(changedFiles, root, options.tests)
-  if (testTargets.length === 0) {
-    results.push({ name: 'vitest', status: 'SKIP', detail: 'no matching unit tests' })
-  } else {
-    const vitest = resolveVitestCli(root)
-    const run = runSubprocess(
-      vitest.command,
-      [
-        ...vitest.prefixArgs,
-        'run',
-        '--maxWorkers=1',
-        '-c',
-        'config/vitest.config.ts',
-        ...testTargets
-      ],
-      root
-    )
-    results.push({
-      name: 'vitest',
-      status: run.ok ? 'PASS' : 'FAIL',
-      detail: `${run.elapsedSec}s, ${testTargets.length} targets`,
-      output: run.output
-    })
-  }
-
-  // 6. curated Coco engineering guards (enabled with --guards or --full; skips Orca noise checks)
-  if (!options.guards) {
-    results.push({ name: 'coco-guards', status: 'SKIP', detail: 'pass --guards or --full' })
-  } else {
-    for (const guard of COCO_CURATED_GUARDS) {
-      if (guard.requiresChangedFiles && changedFiles.length === 0) {
-        results.push({ name: guard.name, status: 'SKIP', detail: 'no changed files' })
+    const formattable = []
+    const lintable = []
+    const rendererLintable = []
+    for (const file of existingFiles) {
+      if (file.startsWith('cloud/')) {
         continue
       }
-      const scriptPath = path.join(root, ...guard.script.split('/'))
-      const run = runSubprocess(process.execPath, [scriptPath], root)
-      results.push({
-        name: guard.name,
-        status: run.ok ? 'PASS' : 'FAIL',
-        detail: `${run.elapsedSec}s`,
-        output: run.output
-      })
+      if (FORMATTABLE_EXT.test(file)) {
+        formattable.push(file)
+      }
+      if (LINTABLE_EXT.test(file)) {
+        lintable.push(file)
+        if (file.startsWith('src/renderer/')) {
+          rendererLintable.push(file)
+        }
+      }
+    }
+
+    // 1. oxfmt --check
+    if (formattable.length === 0) {
+      skip('oxfmt', 'no formattable files')
+    } else {
+      const run = runOxc('oxfmt', ['--check', '--no-error-on-unmatched-pattern', ...formattable])
+      record('oxfmt', run, `${run.elapsedSec}s, ${formattable.length} files`)
+    }
+
+    // 2. oxlint (+ JS plugins aligned with lint-staged)
+    if (lintable.length === 0) {
+      skip('oxlint', 'no js/ts files')
+      skip('oxlint-js', 'no js/ts files')
+    } else {
+      const run = runOxc('oxlint', ['--no-error-on-unmatched-pattern', ...lintable])
+      record('oxlint', run, `${run.elapsedSec}s, ${lintable.length} files`)
+      if (run.ok) {
+        const jsArgs = [
+          '--config',
+          'config/oxlint-js-plugins.json',
+          '--no-error-on-unmatched-pattern'
+        ]
+        const jsRun = runOxc('oxlint', [...jsArgs, ...lintable])
+        record('oxlint-js', jsRun, `${jsRun.elapsedSec}s, ${lintable.length} files`)
+      } else {
+        skip('oxlint-js', 'skipped after oxlint failure')
+      }
+    }
+
+    // 3. design-system lint (renderer changes only)
+    if (rendererLintable.length === 0) {
+      skip('design-system', 'no renderer js/ts changed')
+    } else {
+      const dsArgs = ['-c', 'config/oxlint-design-system.json', '--no-error-on-unmatched-pattern']
+      const run = runOxc('oxlint', [...dsArgs, ...rendererLintable])
+      record('design-system', run, `${run.elapsedSec}s, ${rendererLintable.length} files`)
+    }
+
+    // 4. typecheck (single-target in iteration, full when both ends touched or --typecheck=all)
+    const tcProjects = planTypecheckProjects(options.typecheck, allChangedFiles)
+    if (tcProjects.length === 0) {
+      skip('typecheck', `mode=${options.typecheck}, no ts scope`)
+    } else {
+      const tcStarted = performance.now()
+      const tcRuns = []
+      const labels = []
+      const hasAll = tcProjects.includes('ALL')
+      const specificProjects = hasAll ? [] : tcProjects.filter((p) => p !== 'E2E')
+      if (hasAll || specificProjects.length > 0) {
+        const tcScript = path.join(
+          root,
+          'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
+        )
+        const tcArgs = hasAll
+          ? [tcScript]
+          : [tcScript, ...specificProjects.map((p) => `--project=${p}`)]
+        tcRuns.push(runSubprocess(process.execPath, tcArgs, root))
+        labels.push(
+          hasAll ? 'all projects' : specificProjects.map((p) => path.basename(p)).join('+')
+        )
+      }
+      if (tcProjects.includes('E2E')) {
+        const e2eScript = path.join(
+          root,
+          'config/scripts/typecheck/e2e-admission/run-e2e-typecheck.mjs'
+        )
+        tcRuns.push(runSubprocess(process.execPath, [e2eScript], root))
+        labels.push('e2e')
+      }
+      const elapsedSec = ((performance.now() - tcStarted) / 1000).toFixed(1)
+      const combined = {
+        ok: tcRuns.every((r) => r.ok),
+        elapsedSec,
+        output: tcRuns
+          .map((r) => r.output)
+          .filter(Boolean)
+          .join('\n')
+      }
+      record('typecheck', combined, `${elapsedSec}s, ${labels.join('+')}`)
+    }
+
+    // 5. targeted vitest (--maxWorkers=1 to avoid host overload)
+    runVitest(discoverSiblingTests(allChangedFiles, root, options.tests))
+
+    // 6. hook tests (node --test on .agents/hooks/*.test.mjs)
+    if (options.full || allChangedFiles.some((file) => file.startsWith('.agents/hooks/'))) {
+      runHookTests()
+    } else {
+      skip('hook-tests', 'no .agents/hooks changes')
+    }
+
+    // 7. curated Coco engineering guards (scoped by changed paths, bounded concurrency)
+    if (!options.guards) {
+      skip('coco-guards', 'pass --guards or --full')
+    } else {
+      results.push(...(await runCuratedGuards(root, allChangedFiles, options)))
     }
   }
 
-  // 7. compliance check (enabled with --compliance, --online, or --full)
+  // 8. compliance check (enabled with --compliance, --online, --full, --harness, or risk map)
   if (!options.compliance) {
-    results.push({ name: 'compliance', status: 'SKIP', detail: 'pass --compliance or --full' })
+    skip('compliance', 'pass --compliance or --full')
   } else {
-    const compScript = path.join(
-      root,
-      'config',
-      'scripts',
-      'compliance',
-      'coco-compliance-check.mjs'
-    )
-    const compArgs = options.online ? [compScript, '--online'] : [compScript]
+    const compScript = path.join(root, 'config/scripts/compliance/coco-compliance-check.mjs')
+    const useOnline = options.online && !options.harness
+    const compArgs = useOnline ? [compScript, '--online'] : [compScript]
     const run = runSubprocess(process.execPath, compArgs, root)
-    results.push({
-      name: 'compliance',
-      status: run.ok ? 'PASS' : 'FAIL',
-      detail: `${run.elapsedSec}s, ${options.online ? 'online' : 'offline'}`,
-      output: run.output
-    })
+    record('compliance', run, `${run.elapsedSec}s, ${useOnline ? 'online' : 'offline'}`)
   }
 
-  // 8. strict memory budget & link hygiene
+  // 9. strict memory budget & link hygiene (worktree-aware via git-common-dir)
   if (!options.memory) {
-    results.push({ name: 'memory', status: 'SKIP', detail: '--no-memory' })
+    skip('memory', '--no-memory')
   } else {
-    const memScript = path.join(root, '.project-memory', 'compact-memory.mjs')
-    const run = runSubprocess(process.execPath, [memScript, '--check', '--strict'], root)
+    const memScript = resolveMemoryScriptPath(root)
+    if (!memScript) {
+      if (isInternalDevRepo(root)) {
+        const msg = 'compact-memory.mjs not found'
+        results.push({
+          name: 'memory',
+          status: 'FAIL',
+          elapsedSec: '0.0',
+          detail: msg,
+          output: msg
+        })
+      } else {
+        skip('memory', 'public repo (no internal memory)')
+      }
+    } else {
+      const run = runSubprocess(
+        process.execPath,
+        [memScript, '--check', '--strict', '--root', root],
+        root
+      )
+      record('memory', run, `${run.elapsedSec}s, strict`)
+    }
+  }
+
+  const endFp = computeRepoFp(root)
+  if (!startFp || !endFp || startFp !== endFp) {
+    const detail = !startFp || !endFp ? 'fingerprint unavailable' : 'repo changed during gate run'
     results.push({
-      name: 'memory',
-      status: run.ok ? 'PASS' : 'FAIL',
-      detail: `${run.elapsedSec}s, strict`,
-      output: run.output
+      name: 'fingerprint',
+      status: 'FAIL',
+      elapsedSec: '0.0',
+      detail,
+      output: `${detail} (start=${startFp || 'null'}, end=${endFp || 'null'})`
     })
   }
 
   const totalElapsedSec = ((performance.now() - startedAt) / 1000).toFixed(1)
-  const modeLabel = options.full ? 'full' : options.files.length > 0 ? 'explicit' : 'changed'
+  const gitAllFiles = options.files.length > 0 ? collectGitChanges(root).all : allChangedFiles
+  const receiptMode = resolveReceiptMode(options, allChangedFiles, gitAllFiles)
   const report = formatGateReport(
-    modeLabel,
-    changedFiles.length,
+    receiptMode,
+    allChangedFiles.length,
     totalElapsedSec,
     results,
     options.maxErrLines
   )
   process.stdout.write(`${report}\n`)
-
   const hasFailure = results.some((step) => step.status === 'FAIL')
-  process.exitCode = hasFailure ? 1 : 0
+  const exitCode = hasFailure ? 1 : 0
+  if (isInternalDevRepo(root)) {
+    if (!existsSync(path.join(root, '.agents', 'hooks'))) {
+      throw new Error(
+        'Internal dev repo is missing required .agents/hooks directory for gate receipt'
+      )
+    }
+    const receipt = writeGateReceipt(root, {
+      mode: receiptMode,
+      repoFingerprint: endFp || null,
+      passed: !hasFailure,
+      exitCode,
+      totalElapsedSec,
+      steps: results
+    })
+    process.exitCode = receipt.passed ? 0 : exitCode || 1
+  } else {
+    process.exitCode = exitCode
+  }
 }
 
 const isMainModule =
@@ -528,11 +559,11 @@ const isMainModule =
 
 if (isMainModule) {
   try {
-    runGate(process.argv.slice(2))
+    await runGate(process.argv.slice(2))
   } catch (error) {
     process.stderr.write(
       `[COCO-GATE] ERROR: ${error instanceof Error ? error.message : String(error)}\n`
     )
-    process.exitCode = 2
+    process.exitCode = 1
   }
 }

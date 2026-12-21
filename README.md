@@ -71,6 +71,11 @@ Installers and auto-update metadata (`latest.yml`) are hosted at [PAImouxing/Coc
 
 1. Download `coco-windows-setup.exe` from the [Latest Release](https://github.com/PAImouxing/Coco-Releases/releases/latest).
 2. Run the installer directly, or pass `/S` for a silent upgrade.
+3. To silently install or cleanly reinstall to a custom directory, pass `/D=` as the final argument without quotes (per NSIS convention); future auto-updates will continue using the recorded `InstallLocation` registry directory:
+
+```powershell
+coco-windows-setup.exe /S /D=D:\软件\Coco
+```
 
 Default paths on Windows:
 
@@ -80,7 +85,7 @@ Default paths on Windows:
 | User data          | `%APPDATA%\coco`                        |
 | Default workspaces | `%USERPROFILE%\coco\workspaces`         |
 
-Coco uses its own app ID (`com.coco.desktop`) and directories so it does not collide with an existing Orca installation.
+Coco uses its own app ID (`com.coco.desktop`) and directories, so installing, uninstalling, or reinstalling Coco does not affect an existing Orca installation.
 
 ## Development
 
@@ -96,21 +101,17 @@ Coco uses its own app ID (`com.coco.desktop`) and directories so it does not col
 # Install dependencies
 corepack pnpm install
 
-# Fast gate on changed files (format, lint, design-system, typecheck, vitest)
-corepack pnpm gate:coco
+# Start the app in development mode
+corepack pnpm run dev
 
-# Full verification gate (all 13 checks including guards, compliance, memory)
-corepack pnpm check:coco
+# Run TypeScript type checks
+corepack pnpm run typecheck
+
+# Run linter checks
+corepack pnpm run lint
 
 # Build Windows installer (run after loading vcvars64.bat)
 corepack pnpm run build:win
-```
-
-When launching development builds, keep dev state isolated from your installed app:
-
-```powershell
-$env:ORCA_BACKGROUND_LAUNCH = "1"
-# Always pass --user-data-dir=".coco-dev-profile"
 ```
 
 ### Repository Structure

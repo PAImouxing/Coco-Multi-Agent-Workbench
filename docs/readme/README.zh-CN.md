@@ -71,6 +71,11 @@ Coco 遵循 2026 年主流厂商服务条款要求：
 
 1. 从 [最新发布页](https://github.com/PAImouxing/Coco-Releases/releases/latest) 下载 `coco-windows-setup.exe`。
 2. 双击安装，或使用 `/S` 参数静默覆盖升级。
+3. 如需静默安装或纯净重装到自定义目录，按 NSIS 约定将 `/D=` 放在参数末尾且路径不加引号；后续自动更新会自动延续注册表 `InstallLocation` 记录的目录：
+
+```powershell
+coco-windows-setup.exe /S /D=D:\软件\Coco
+```
 
 Windows 默认路径：
 
@@ -80,7 +85,7 @@ Windows 默认路径：
 | 用户数据   | `%APPDATA%\coco`                        |
 | 默认工作区 | `%USERPROFILE%\coco\workspaces`         |
 
-Coco 使用独立应用标识（`com.coco.desktop`）和数据目录，与正式版 Orca 互不干扰。
+Coco 使用独立应用标识（`com.coco.desktop`）和数据目录，安装、卸载或重装均不影响正式版 Orca。
 
 ## 本地开发
 
@@ -96,21 +101,17 @@ Coco 使用独立应用标识（`com.coco.desktop`）和数据目录，与正式
 # 安装依赖
 corepack pnpm install
 
-# 变更文件快速门禁（格式、Lint、设计规范、类型检查、单测）
-corepack pnpm gate:coco
+# 启动开发模式
+corepack pnpm run dev
 
-# 完整 13 项独立门禁（含守护脚本、合规校验、记忆校验）
-corepack pnpm check:coco
+# 运行 TypeScript 类型检查
+corepack pnpm run typecheck
+
+# 运行代码规范检查
+corepack pnpm run lint
 
 # 打包 Windows 安装包（需先加载 vcvars64.bat）
 corepack pnpm run build:win
-```
-
-启动开发态时请隔离用户数据目录，避免影响本机已安装的正式版：
-
-```powershell
-$env:ORCA_BACKGROUND_LAUNCH = "1"
-# 启动参数务必带上 --user-data-dir=".coco-dev-profile"
 ```
 
 ### 目录结构

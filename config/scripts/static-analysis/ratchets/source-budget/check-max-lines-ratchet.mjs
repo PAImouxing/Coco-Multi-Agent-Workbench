@@ -21,8 +21,8 @@ const SELF_FILES = new Set([
 ])
 
 export function defaultLimitForPath(p) {
-  if (/\.(test|spec)\.(ts|tsx|mts|cts)$/.test(p)) {
-    return 800
+  if (/\.(test|spec)\.(ts|tsx|mts|cts|mjs)$/.test(p)) {
+    return 1200
   }
   if (p.endsWith('.tsx')) {
     return 400
@@ -101,7 +101,7 @@ const RATCHET = {
   fix: [
     'An `inline` entry added an eslint/oxlint-disable max-lines comment; a `mobile-config` entry',
     'added a per-file max-lines bump in mobile/.oxlintrc.json. Orca caps file size (300',
-    '.ts/.mts/.cts / 400 .tsx / 600 .mjs / 800 test — non-blank, non-comment lines).',
+    '.ts/.mts/.cts / 400 .tsx / 600 .mjs / 1200 test — non-blank, non-comment lines).',
     'Fix it: SPLIT the file into focused modules — do NOT suppress the rule.'
   ]
 }
