@@ -7841,7 +7841,134 @@
 }
 
 .coco-orch-modal {
-  width: min(520px, calc(100vw - 32px));
+  width: min(560px, calc(100vw - 32px));
+}
+
+.coco-orch-catalog-bar {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #f4f4f5;
+  font-size: 11.5px;
+  color: #52525b;
+}
+
+.coco-orch-catalog-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coco-orch-catalog-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
+  color: #18181b;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.coco-orch-catalog-refresh:hover:not(:disabled) {
+  background: #fafafa;
+}
+
+.coco-orch-catalog-refresh:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.coco-orch-modal-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.coco-orch-modal-row-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.coco-orch-field-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f4f4f5;
+  color: #71717a;
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.coco-orch-reset-btn {
+  border: 0;
+  background: transparent;
+  color: #52525b;
+  font-size: 11.5px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.coco-orch-reset-btn:hover:not(:disabled) {
+  background: #f4f4f5;
+  color: #18181b;
+}
+
+.coco-orch-select[data-incompatible='true'] {
+  border-color: #dc2626;
+  background: #fef2f2;
+}
+
+.coco-orch-inline-warn {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 11.5px;
+}
+
+.coco-orch-inline-warn-blocking {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.coco-orch-modal-conflict {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #fdba74;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 12px;
+}
+
+.coco-orch-modal-conflict-title {
+  font-weight: 600;
+}
+
+.coco-orch-modal-conflict-list {
+  margin: 6px 0 8px 16px;
+  padding: 0;
+}
+
+.coco-orch-modal-conflict-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .coco-orch-modal-head {
@@ -8437,6 +8564,44 @@
   padding: 6px 2px;
 }
 
+.coco-gemini-health-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.coco-gemini-health-summary-text {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #52525b;
+  flex: 1 1 220px;
+}
+
+.coco-gemini-health-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid #e4e4e7;
+  border-radius: 6px;
+  background: #fafafa;
+  color: #3f3f46;
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.coco-gemini-health-toggle-btn:hover {
+  background: #f4f4f5;
+  color: #18181b;
+}
+
+.coco-gemini-health-card .coco-gemini-health-grid {
+  margin-top: 8px;
+}
+
 .coco-gemini-bridge-row {
   display: flex;
   align-items: center;
@@ -8636,6 +8801,57 @@
   color: #1d4ed8;
   background: #eff6ff;
   border-color: #bfdbfe;
+}
+
+.coco-gemini-mode-switcher {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid #e4e4e7;
+  background: #f4f4f5;
+  gap: 2px;
+}
+
+.coco-gemini-mode-btn {
+  border: none;
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: transparent;
+  color: #52525b;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.coco-gemini-mode-btn:hover:not(:disabled) {
+  color: #18181b;
+}
+
+.coco-gemini-mode-btn[data-active='true'] {
+  background: #ffffff;
+  color: #18181b;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(24, 24, 27, 0.08);
+}
+
+.coco-gemini-mode-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.coco-gemini-model-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  font-size: 12px;
+  color: #71717a;
 }
 
 .coco-gemini-official-link {

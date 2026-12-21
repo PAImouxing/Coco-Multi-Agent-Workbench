@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
   GEMINI_DESKTOP_FIXED_MODEL_LABEL,
@@ -20,6 +20,7 @@ import {
   openOfficialGeminiDesktopApp,
   refreshGeminiDesktopControls,
   selectGeminiDesktopModel,
+  setGeminiDesktopMode,
   toggleGeminiDesktopDeepResearch
 } from './coco-gemini-desktop-controls-client'
 
@@ -38,6 +39,7 @@ export {
   runGeminiDesktopBridgeHealthCheck,
   selectGeminiDesktopModel,
   sendGeminiDesktopBridgePrompt,
+  setGeminiDesktopMode,
   stopGeminiDesktopBridgeGeneration,
   toggleGeminiDesktopDeepResearch,
   useCocoGeminiDesktopBridgeStore
@@ -68,6 +70,7 @@ export function useCocoGeminiDesktopBridge(params: {
   const controlsProcessId = useCocoGeminiDesktopBridgeStore((s) => s.controlsProcessId)
   const activeStreamBySession = useCocoGeminiDesktopBridgeStore((s) => s.activeStreamBySession)
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const autoControlsFetchedInstanceRef = useRef<string | null>(null)
 
   useEffect(() => {
     // Keep the bridge IPC listener alive across top-level view switches (e.g. Health Center)
@@ -76,10 +79,37 @@ export function useCocoGeminiDesktopBridge(params: {
   }, [])
 
   useEffect(() => {
-    if (enabled) {
-      void refreshGeminiDesktopBridgeStatus()
+    if (!enabled) {
+      autoControlsFetchedInstanceRef.current = null
+      return
     }
+    void refreshGeminiDesktopBridgeStatus()
   }, [enabled])
+
+  useEffect(() => {
+    const healthPid = status?.lastHealth?.processInstanceId?.trim() || ''
+    const fetchKey = healthPid || '__default__'
+    if (!enabled || autoControlsFetchedInstanceRef.current === fetchKey || loadingControls) {
+      return
+    }
+    const controlsMatchInstance =
+      Boolean(controls && controls.models.length > 0) &&
+      (!healthPid || controls?.processInstanceId?.trim() === healthPid)
+    if (controlsMatchInstance) {
+      autoControlsFetchedInstanceRef.current = fetchKey
+      return
+    }
+    if (status?.consent.accepted) {
+      autoControlsFetchedInstanceRef.current = fetchKey
+      void refreshGeminiDesktopControls(healthPid || undefined)
+    }
+  }, [
+    enabled,
+    status?.consent.accepted,
+    status?.lastHealth?.processInstanceId,
+    controls,
+    loadingControls
+  ])
 
   const activeBridgeStream = activeSessionId
     ? (activeStreamBySession[activeSessionId] ?? null)
@@ -109,7 +139,7 @@ export function useCocoGeminiDesktopBridge(params: {
   }, [needsLiveTick, nextAvailableAt])
 
   const pageView = status?.lastHealth?.pageView
-  const cardsBlockedByPageView = pageView === 'task' || pageView === 'non_chat_page'
+  const cardsBlockedByPageView = pageView === 'non_chat_page'
   const hasSessionCardSnapshot = Boolean(
     activeSessionId && interactiveCardsBySession[activeSessionId] !== undefined
   )
@@ -144,6 +174,7 @@ export function useCocoGeminiDesktopBridge(params: {
     stopGeneration: stopGeminiDesktopBridgeGeneration,
     refreshControls: refreshGeminiDesktopControls,
     selectModel: selectGeminiDesktopModel,
+    setMode: setGeminiDesktopMode,
     toggleDeepResearch: toggleGeminiDesktopDeepResearch,
     clickCardAction: clickGeminiDesktopCardAction,
     openOfficialApp: openOfficialGeminiDesktopApp

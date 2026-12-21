@@ -19,6 +19,7 @@ export function summarizeCodexTimingSamples(
   const connectValues: number[] = []
   const threadOpenValues: number[] = []
   const firstDeltaValues: number[] = []
+  const firstPaintValues: number[] = []
   const byPath: Record<CodexConnectionPath, number> = {
     relay_reattach: 0,
     relay_spawn: 0,
@@ -42,6 +43,11 @@ export function summarizeCodexTimingSamples(
       if (sample.sinceDispatchMs !== undefined) {
         firstDeltaValues.push(sample.sinceDispatchMs)
       }
+    } else if (sample.stage === 'first_paint') {
+      const value = sample.sinceClickMs ?? sample.sinceDispatchMs
+      if (value !== undefined) {
+        firstPaintValues.push(value)
+      }
     }
   }
 
@@ -53,6 +59,8 @@ export function summarizeCodexTimingSamples(
     threadOpenMsP95: percentile(threadOpenValues, 95),
     firstDeltaMsP50: percentile(firstDeltaValues, 50),
     firstDeltaMsP95: percentile(firstDeltaValues, 95),
+    firstPaintMsP50: percentile(firstPaintValues, 50),
+    firstPaintMsP95: percentile(firstPaintValues, 95),
     byPath
   }
 }

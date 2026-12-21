@@ -1,6 +1,6 @@
 import { useCocoChatSend } from './use-coco-chat-send'
-import type React from 'react'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { boostCocoStandbyPrewarm } from './use-coco-standby-prewarm'
+import { type ChangeEvent, type JSX, useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { GEMINI_DESKTOP_BRIDGE_MAX_CHARS } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import { useAppStore } from '@/store/index'
@@ -48,11 +48,15 @@ import {
   useGeminiDesktopTextAttachmentsStore
 } from './coco-gemini-text-context'
 
-type DropdownKind = ComposerDropdownKind
-
-export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Element {
-  const { currentAgent, worktreeId, embeddedBridge = null } = props
-  const { onOpenTerminal, onOpenDiff, onOpenPreview } = props
+export function CocoCodexComposer(props: CocoCodexComposerProps): JSX.Element {
+  const {
+    currentAgent,
+    worktreeId,
+    embeddedBridge = null,
+    onOpenTerminal,
+    onOpenDiff,
+    onOpenPreview
+  } = props
   const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const [orchestratorSettingsOpen, setOrchestratorSettingsOpen] = useState(false)
 
@@ -78,7 +82,7 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Elem
   const { draftKey } = gemini
   const { draft, setDraft, attachedFiles, addAttachedFile, removeAttachedFile } =
     useSessionDraft(draftKey)
-  const [openMenu, setOpenMenu] = useState<DropdownKind>(null)
+  const [openMenu, setOpenMenu] = useState<ComposerDropdownKind>(null)
   const [quotaTab, setQuotaTab] = useState<CocoQuotaPopoverTab>('quota')
   const [menuPos, setMenuPos] = useState<{ left: number; bottom: number }>({ left: 0, bottom: 0 })
   const installedSkills = useInstalledSlashSkills()
@@ -139,7 +143,7 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Elem
   } = useCocoQuotaActions(currentAgent.id)
 
   const openPopoverAt = (
-    kind: Exclude<DropdownKind, null>,
+    kind: Exclude<ComposerDropdownKind, null>,
     target: HTMLElement,
     nextQuotaTab?: CocoQuotaPopoverTab
   ): void => {
@@ -192,11 +196,13 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Elem
   )
   const deepResearchEnabled = Boolean(
     props.geminiDesktopControls?.deepResearchEnabled ??
-    props.geminiDesktopStatus?.lastHealth?.deepResearchEnabled ??
-    false
+    props.geminiDesktopStatus?.lastHealth?.deepResearchEnabled
   )
+  const geminiDesktopUiMode =
+    props.geminiDesktopControls?.uiMode ??
+    (props.geminiDesktopStatus?.lastHealth?.pageView === 'task' ? 'task' : 'chat')
   const handleGeminiTextFileChange = async (
-    event: React.ChangeEvent<HTMLInputElement>
+    event: ChangeEvent<HTMLInputElement>
   ): Promise<void> => {
     const files = Array.from(event.target.files ?? [])
     event.target.value = ''
@@ -223,28 +229,15 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Elem
     <div className="coco-v2-composer-dock">
       <div className="coco-v2-composer-wrap">
         <CocoComposerGeminiHeaderBar
+          composerProps={props}
           isGeminiAgent={gemini.isGeminiAgent}
           isGeminiDesktopBridge={isGeminiDesktopBridge}
           geminiChannel={gemini.geminiChannel}
           geminiErrorText={gemini.geminiErrorText}
           hasGeminiApiToken={Boolean(gemini.activeGeminiApiToken)}
           consentAccepted={gemini.geminiDesktopBridgeConsent.accepted}
-          status={props.geminiDesktopStatus}
-          checkingHealth={props.geminiDesktopCheckingHealth}
-          streaming={props.geminiDesktopStreaming}
           cooldownSec={bridgeCooldownSec}
-          elapsedSec={props.geminiDesktopElapsedSec}
-          unknownSend={props.geminiDesktopUnknownSend}
-          interactiveCards={props.geminiDesktopInteractiveCards}
-          onClickCardAction={props.onClickGeminiDesktopCardAction}
-          onOpenOfficialApp={props.onOpenOfficialGeminiDesktop}
-          onSwitchToApi={gemini.handleSwitchGeminiToApi}
-          onSwitchToAntigravity={gemini.handleSwitchGeminiToAntigravity}
-          onOpenRiskModal={props.onOpenGeminiDesktopRiskModal}
-          onOpenHealthModal={props.onOpenGeminiDesktopHealthModal}
-          onRecheckHealth={props.onRecheckGeminiDesktopHealth}
-          onRevokeConsent={props.onRevokeGeminiDesktopConsent}
-          onStopStream={props.onStopApiStream}
+          onOpenApiTokenSettings={gemini.handleOpenGeminiApiTokenSettings}
         />
         <div className="coco-v2-composer-card">
           {isGeminiDesktopBridge ? (
@@ -276,7 +269,9 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Elem
             disabled={bridgeTextareaDisabled}
             placeholder={textareaPlaceholder}
             value={draft}
+            onFocus={boostCocoStandbyPrewarm}
             onChange={(e) => {
+              boostCocoStandbyPrewarm()
               setDraft(e.target.value)
               setSlashDismissed(false)
               setSlashIndex(0)
@@ -344,6 +339,7 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Elem
             modelOpts={modelOpts}
             isGeminiDesktopBridge={isGeminiDesktopBridge}
             isApiAgent={isApiAgent}
+            geminiDesktopUiMode={geminiDesktopUiMode}
             deepResearchEnabled={deepResearchEnabled}
             bridgeTextareaDisabled={bridgeTextareaDisabled}
             bridgeSendDisabled={bridgeSendDisabled}
@@ -390,7 +386,7 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): React.JSX.Elem
         fastModeDisabledReason={modelOpts.fastModeDisabledReason}
         fastModeEnabled={modelOpts.fastModeEnabled}
         onToggleFastMode={modelOpts.handleToggleFastMode}
-        onClose={() => setOpenMenu(null)}
+        onClose={closeMenu}
         onSelectWorktree={setActiveWorktree}
         onOpenAddRepo={() => openModal('add-repo')}
         onOpenCreateWorktree={() => openModal('create-worktree')}

@@ -58,7 +58,14 @@ function attemptKey(targetKey: string, entry: BundledSkillPlanEntry): string | n
 }
 
 function warnAboutEdits(title: string, description: string): void {
-  toast.warning(title, { description, duration: Number.POSITIVE_INFINITY })
+  toast.warning(title, {
+    description,
+    duration: Number.POSITIVE_INFINITY,
+    cancel: {
+      label: translate('notifications.common.gotIt', '知道了'),
+      onClick: () => {}
+    }
+  })
 }
 
 /**

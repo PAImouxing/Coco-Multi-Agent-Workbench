@@ -6,7 +6,8 @@ import type {
   GeminiDesktopCircuitReason,
   GeminiDesktopControlsSnapshot,
   GeminiDesktopHealthReport,
-  GeminiDesktopSessionAnchor
+  GeminiDesktopSessionAnchor,
+  GeminiDesktopUiMode
 } from '../../shared/agent-accounts/gemini-desktop-bridge-types'
 import { applyStoppedResultToRun } from './coco-gemini-bridge-preconditions'
 import { FALLBACK_BRIDGE_QUOTA } from './coco-gemini-bridge-quota'
@@ -36,6 +37,7 @@ export type BridgeSendMessageInput = {
   windowVisible: boolean
   senderId?: number
   expectedAnchor?: GeminiDesktopSessionAnchor | null
+  expectedUiMode?: GeminiDesktopUiMode
 }
 
 export function mergeControlsIntoHealth(
@@ -50,6 +52,11 @@ export function mergeControlsIntoHealth(
     ...lastHealth,
     checkedAt: Math.max(lastHealth.checkedAt + 1, now),
     ...(controls.currentModel ? { detectedModel: controls.currentModel } : {}),
+    ...(controls.pageView
+      ? { pageView: controls.pageView }
+      : controls.uiMode
+        ? { pageView: controls.uiMode }
+        : {}),
     deepResearchEnabled: controls.deepResearchEnabled
   }
 }

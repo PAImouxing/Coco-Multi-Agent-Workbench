@@ -426,4 +426,122 @@ describe('Antigravity orchestrator sparse settings read/write', () => {
       }
     })
   })
+
+  it('avoids disk writes for no-op patches and deletes only explicitly null-reset keys', async () => {
+    const cleanHome = tempDir('agy-orch-noop-clean-')
+    const noopClean = await updateAntigravityOrchestratorSettings(cleanHome, {
+      plannerModel: null
+    })
+    expect(noopClean.exists).toBe(false)
+    expect(noopClean.orchestrator).toEqual({})
+
+    const home = tempDir('agy-orch-reset-')
+    const initialBody = `${JSON.stringify(
+      {
+        toolPermission: 'always-proceed',
+        orchestrator: {
+          enabled: true,
+          plannerModel: 'gemini-helium',
+          plannerEffort: 'xhigh',
+          customKeep: 'untouched'
+        }
+      },
+      null,
+      2
+    )}\n`
+    const file = writeSettings(home, initialBody)
+
+    // Same-value write leaves file untouched
+    const sameRes = await updateAntigravityOrchestratorSettings(home, {
+      plannerModel: 'gemini-helium'
+    })
+    expect(sameRes.orchestrator.plannerModel).toBe('gemini-helium')
+    expect(readFileSync(file, 'utf8')).toBe(initialBody)
+
+    // Explicit null deletes only plannerEffort while preserving every other key
+    const resetRes = await updateAntigravityOrchestratorSettings(home, {
+      plannerEffort: null
+    })
+    expect(resetRes.orchestrator).toEqual({
+      enabled: true,
+      plannerModel: 'gemini-helium'
+    })
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      toolPermission: 'always-proceed',
+      orchestrator: {
+        enabled: true,
+        plannerModel: 'gemini-helium',
+        customKeep: 'untouched'
+      }
+    })
+  })
+
+  it('detects external concurrent edits on the same field without overwriting while merging disjoint fields', async () => {
+    const home = tempDir('agy-orch-conflict-')
+    writeSettings(
+      home,
+      JSON.stringify({
+        theme: 'light',
+        orchestrator: {
+          plannerModel: 'gemini-4-neon',
+          executorModel: 'gemini-4-hydrogen'
+        }
+      })
+    )
+    const baseSnapshot = await readAntigravityOrchestratorSettings(home)
+
+    // External tool updates executorModel on disk while modal is open
+    writeSettings(
+      home,
+      JSON.stringify({
+        theme: 'light',
+        orchestrator: {
+          plannerModel: 'gemini-4-neon',
+          executorModel: 'claude-sonnet-5-5'
+        }
+      })
+    )
+
+    // Disjoint edit on plannerModel merges cleanly without losing external executorModel
+    const merged = await updateAntigravityOrchestratorSettings(
+      home,
+      { plannerModel: 'gemini-helium' },
+      { base: baseSnapshot.orchestrator }
+    )
+    expect(merged.conflicts).toBeUndefined()
+    expect(merged.orchestrator).toEqual({
+      plannerModel: 'gemini-helium',
+      executorModel: 'claude-sonnet-5-5'
+    })
+
+    // Conflicting edit on executorModel rejects and preserves disk value
+    const conflict = await updateAntigravityOrchestratorSettings(
+      home,
+      { executorModel: 'gemini-4-carbon' },
+      { base: baseSnapshot.orchestrator }
+    )
+    expect(conflict.conflicts).toEqual([
+      {
+        field: 'executorModel',
+        baseValue: 'gemini-4-hydrogen',
+        diskValue: 'claude-sonnet-5-5',
+        attemptedValue: 'gemini-4-carbon'
+      }
+    ])
+    expect(JSON.parse(readFileSync(antigravityCliSettingsPath(home), 'utf8')).orchestrator).toEqual(
+      {
+        plannerModel: 'gemini-helium',
+        executorModel: 'claude-sonnet-5-5'
+      }
+    )
+
+    // Explicit force override succeeds
+    const forced = await updateAntigravityOrchestratorSettings(
+      home,
+      { executorModel: 'gemini-4-carbon' },
+      { base: baseSnapshot.orchestrator, force: true }
+    )
+    expect(forced.conflicts).toBeUndefined()
+    expect(forced.orchestrator.executorModel).toBe('gemini-4-carbon')
+  })
 })

@@ -1,10 +1,25 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { collectDetectedCocoAgents } from './coco-codex-shell-types'
 
+const IDLE_FALLBACK_DELAY_MS = 120
+const IDLE_CALLBACK_TIMEOUT_MS = 220
+
+type PrewarmBoostListener = () => void
+
+const boostListeners = new Set<PrewarmBoostListener>()
+
+/** Immediately promotes a scheduled idle standby prewarm (e.g. on composer focus or first keystroke). */
+export function boostCocoStandbyPrewarm(): void {
+  for (const listener of boostListeners) {
+    listener()
+  }
+}
+
 /**
- * Idle 400ms zero-token standby prewarm hook shared by homepage chat and multi-model team rooms.
- * Why: keeps at most one pre-initialized child alive; does not clear when leaving welcome state due to send.
+ * Low-priority zero-token standby prewarm hook shared by homepage chat and multi-model team rooms.
+ * Why: schedules prewarm as soon as agent + workDir settle (via idle callback / short timer) and
+ * promotes it immediately on composer focus/typing while keeping at most one warmed child alive.
  */
 export function useCocoStandbyPrewarm(params: {
   enabled: boolean
@@ -20,6 +35,7 @@ export function useCocoStandbyPrewarm(params: {
     () => collectDetectedCocoAgents(detectedAgentIds, localDetectedAgentIdsByContext),
     [detectedAgentIds, localDetectedAgentIdsByContext]
   )
+  const triggeredKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
     const prewarmApi = window.api.pipelines?.prewarmStandby
@@ -31,16 +47,57 @@ export function useCocoStandbyPrewarm(params: {
     const cleanDir = workDir.trim()
     const installed = Boolean(cleanAgent && detectedAgents[cleanAgent] === true)
     if (!enabled || !cleanAgent || !cleanDir || !installed) {
+      triggeredKeyRef.current = null
       if (clearWhenDisabled) {
         void clearApi?.('ineligible')
       }
       return
     }
-    const timer = window.setTimeout(() => {
+    const targetKey = `${cleanAgent}\0${cleanDir}\0${permissionMode}`
+    let fired = false
+    let timerId: number | null = null
+    let idleId: number | null = null
+
+    const cancelScheduled = (): void => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId)
+        timerId = null
+      }
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId)
+        idleId = null
+      }
+    }
+
+    const triggerNow = (): void => {
+      if (fired || triggeredKeyRef.current === targetKey) {
+        return
+      }
+      fired = true
+      triggeredKeyRef.current = targetKey
+      cancelScheduled()
       void prewarmApi({ agent: cleanAgent, workDir: cleanDir, permissionMode })
-    }, 400)
+    }
+
+    boostListeners.add(triggerNow)
+    if (typeof window.requestIdleCallback === 'function') {
+      idleId = window.requestIdleCallback(
+        () => {
+          idleId = null
+          triggerNow()
+        },
+        { timeout: IDLE_CALLBACK_TIMEOUT_MS }
+      )
+    } else {
+      timerId = window.setTimeout(() => {
+        timerId = null
+        triggerNow()
+      }, IDLE_FALLBACK_DELAY_MS)
+    }
+
     return () => {
-      window.clearTimeout(timer)
+      boostListeners.delete(triggerNow)
+      cancelScheduled()
     }
   }, [agentId, clearWhenDisabled, detectedAgents, enabled, permissionMode, workDir])
 }

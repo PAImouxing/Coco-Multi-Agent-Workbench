@@ -103,7 +103,7 @@ export function CocoGeminiInteractiveCards(
   const [busyKey, setBusyKey] = useState<string | null>(null)
 
   const safetyWallKind = resolveSafetyWallKind(safetyState, circuitReason)
-  const cardsBlockedByPageView = pageView === 'task' || pageView === 'non_chat_page'
+  const cardsBlockedByPageView = pageView === 'non_chat_page'
   const sanitizedCards = useMemo(
     () =>
       cardsBlockedByPageView

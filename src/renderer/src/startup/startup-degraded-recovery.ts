@@ -52,6 +52,10 @@ function announceDegradedStartup(): void {
       onClick: () => {
         void window.api.app.relaunch()
       }
+    },
+    cancel: {
+      label: translate('notifications.common.handleLater', '稍后处理'),
+      onClick: () => {}
     }
   })
 }

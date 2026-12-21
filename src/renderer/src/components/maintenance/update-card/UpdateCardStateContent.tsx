@@ -22,7 +22,6 @@ export function UpdateCardStateContent({
   errorCard,
   linuxPackageRecovery,
   isLocalBuild,
-  hasStartedDownload,
   prefersReducedMotion,
   mediaFailed,
   mediaLoaded,
@@ -31,7 +30,8 @@ export function UpdateCardStateContent({
   onUpdate,
   onInstallRetry,
   onDismiss,
-  onCollapse
+  onIgnoreVersion,
+  canDismissError = true
 }: {
   status: UpdateStatus
   changelog: ChangelogData | null
@@ -41,7 +41,6 @@ export function UpdateCardStateContent({
     diagnostic: string
   } | null
   isLocalBuild: boolean
-  hasStartedDownload: boolean
   prefersReducedMotion: boolean
   mediaFailed: boolean
   mediaLoaded: boolean
@@ -50,7 +49,8 @@ export function UpdateCardStateContent({
   onUpdate: () => void
   onInstallRetry: () => void
   onDismiss: () => void
-  onCollapse: () => void
+  onIgnoreVersion: () => void
+  canDismissError?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (status.state === 'checking') {
@@ -89,12 +89,14 @@ export function UpdateCardStateContent({
             ? undefined
             : getReleaseNotesUrlForVersion(linuxPackageRecovery.recovery.version)
         }
-        onClose={onCollapse}
+        onClose={onDismiss}
       />
     )
   }
   if (errorCard) {
-    return <UpdateErrorCardContent {...errorCard} onClose={onCollapse} />
+    return (
+      <UpdateErrorCardContent {...errorCard} canDismiss={canDismissError} onClose={onDismiss} />
+    )
   }
   if (status.state === 'downloaded') {
     if (status.installing) {
@@ -125,17 +127,13 @@ export function UpdateCardStateContent({
         />
       )
     }
-    return hasStartedDownload && !status.automaticDownload && !status.requiredByTeam ? (
-      <div className="p-4">
-        <p className="text-sm">{t('auto.components.UpdateCard.09a55c39b5', 'Installing...')}</p>
-      </div>
-    ) : (
+    return (
       <UpdateReadyToInstallContent
         version={status.version}
         requiredByTeam={status.requiredByTeam}
         requiredByOrca={status.requiredByOrca}
         onRestart={onInstallRetry}
-        onClose={onCollapse}
+        onClose={onDismiss}
       />
     )
   }
@@ -150,7 +148,6 @@ export function UpdateCardStateContent({
         mediaLoaded={mediaLoaded}
         onMediaError={onMediaError}
         onMediaLoad={onMediaLoad}
-        onCollapse={onCollapse}
         showReleaseNotes={!isLocalBuild}
       />
     )
@@ -171,8 +168,8 @@ export function UpdateCardStateContent({
       onMediaError={onMediaError}
       onMediaLoad={onMediaLoad}
       onUpdate={onUpdate}
-      onCollapse={onCollapse}
-      onClose={onDismiss}
+      onRemindLater={onDismiss}
+      onIgnoreVersion={onIgnoreVersion}
       externallyManaged={status.externallyManaged}
     />
   ) : (
@@ -180,8 +177,8 @@ export function UpdateCardStateContent({
       version={status.version}
       releaseUrl={releaseUrl}
       onUpdate={onUpdate}
-      onCollapse={onCollapse}
-      onClose={onDismiss}
+      onRemindLater={onDismiss}
+      onIgnoreVersion={onIgnoreVersion}
       externallyManaged={status.externallyManaged}
     />
   )

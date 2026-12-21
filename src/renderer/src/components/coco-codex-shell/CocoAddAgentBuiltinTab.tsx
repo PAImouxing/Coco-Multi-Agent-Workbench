@@ -15,6 +15,7 @@ import {
 import { CocoAgentIcon } from './CocoAgentIcons'
 import { useCocoCodexShellStore, type CocoAgentEntry } from './coco-codex-shell-store'
 import { restoreBuiltinAgentsToSidebar } from './CocoEmptyAgentStage'
+import { hydrateGeminiDesktopEnvironment } from './coco-gemini-desktop-remediation'
 
 type BuiltinRow = {
   id: CocoBuiltinAgentId
@@ -163,6 +164,10 @@ export function CocoAddAgentBuiltinTab(props: { onClose: () => void }): React.JS
             ? `已恢复「${row.entry.name}」到侧边栏`
             : `已添加「${row.entry.name}」到侧边栏`
         )
+        if (row.id === GEMINI_DESKTOP_AGENT_ID) {
+          void hydrateGeminiDesktopEnvironment()
+          props.onClose()
+        }
       }
     } finally {
       setAddingId(null)

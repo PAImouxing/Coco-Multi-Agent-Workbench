@@ -27,13 +27,14 @@ import {
   type CodexAppServerRelayAs
 } from './codex-app-server-relay'
 import {
-  attemptCodexStandbyTake,
   finalizeCodexConnectionLaunch,
   resolveCodexPreRequestOutcome,
+  resolveRelayedOrStandbyCodexConnection,
   safeWriteCodexLine,
   sendCodexPendingRequest,
   type CodexConnectionTimingSlot
 } from './codex-app-server-connection-timing'
+import { providerRelayFrontPinned } from '../../provider-relay/provider-relay-front-pins'
 
 // Structured chat needs a persistent transport for approvals and streamed turns.
 export type CodexAppServerLaunch = ProviderProcessLaunch
@@ -53,15 +54,17 @@ async function connectCodexAppServerWithAdopt(
   const connectStartedAt = Date.now()
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let requestFloor = Number.POSITIVE_INFINITY
-  const relayed = relayAs
-    ? await openRelayedCodexAppServer(launch, relayAs, () => requestFloor)
-    : null
-  const { taken, standbyMissReason } = await attemptCodexStandbyTake({
-    eligible: !relayed && !initialize && spawnImpl === spawnProcess,
-    sessionId: relayAs?.chatKey,
+  const { relayed, taken, standbyMissReason } = await resolveRelayedOrStandbyCodexConnection({
+    relayAs,
+    initialize,
+    isDefaultSpawn: spawnImpl === spawnProcess,
+    allowStandby: standbyOptions?.allowStandby !== false,
+    frontPinned: relayAs ? providerRelayFrontPinned(relayAs.chatKey) : false,
     connectStartedAt,
     onStandbyMiss: standbyOptions?.onStandbyMiss,
-    take: (onStandbyMiss) =>
+    openRelayed: (nextRelayAs) =>
+      openRelayedCodexAppServer(launch, nextRelayAs, () => requestFloor),
+    takeStandby: (onStandbyMiss) =>
       tryTakeStandbyCodexConnection(launch, handlers, { ...standbyOptions, onStandbyMiss })
   })
   if (taken) {
@@ -133,9 +136,7 @@ async function connectCodexAppServerWithAdopt(
     }
   }
 
-  child.on('error', (error) => {
-    handleUnexpectedEnd(error)
-  })
+  child.on('error', (error) => handleUnexpectedEnd(error))
   managed.onExit(() => handleUnexpectedEnd())
   child.stdin.on('error', (error) => {
     // Broken pipes invalidate the transport; during close, fail calls without claiming root exit.
@@ -289,43 +290,39 @@ export const openStandbyCodexAppServerConnection = (
 ): Promise<StandbyCodexAppServerConnection> =>
   connectCodexAppServerWithAdopt(launch, {}, spawnImpl, true)
 
-export const spawnCodexAppServerConnection = async (
+export const spawnCodexAppServerConnection = (
   launch: CodexAppServerLaunch,
   handlers: CodexAppServerConnectionHandlers = {},
   spawnImpl: ProviderProcessSpawner = spawnProcess,
   standbyOptions?: CodexStandbyTakeOptions
 ): Promise<CodexAppServerConnection> =>
-  (
-    await connectCodexAppServerWithAdopt(
-      launch,
-      handlers,
-      spawnImpl,
-      false,
-      undefined,
-      standbyOptions
-    )
-  ).connection
+  connectCodexAppServerWithAdopt(
+    launch,
+    handlers,
+    spawnImpl,
+    false,
+    undefined,
+    standbyOptions
+  ).then((res) => res.connection)
 
 export function spawnRelayedCodexAppServerConnection(
   relayAs: CodexAppServerRelayAs,
   standbyOptions?: CodexStandbyTakeOptions
 ): typeof spawnCodexAppServerConnection {
-  return async (launch, handlers = {}) =>
-    (
-      await connectCodexAppServerWithAdopt(
-        launch,
-        handlers,
-        spawnProcess,
-        false,
-        relayAs,
-        standbyOptions
-      )
-    ).connection
+  return (launch, handlers = {}) =>
+    connectCodexAppServerWithAdopt(
+      launch,
+      handlers,
+      spawnProcess,
+      false,
+      relayAs,
+      standbyOptions
+    ).then((res) => res.connection)
 }
 
-export const openCodexAppServerConnection = async (
+export const openCodexAppServerConnection = (
   launch: CodexAppServerLaunch,
   handlers: CodexAppServerConnectionHandlers = {},
   spawnImpl: ProviderProcessSpawner = spawnProcess
 ): Promise<CodexAppServerConnection> =>
-  (await connectCodexAppServerWithAdopt(launch, handlers, spawnImpl, true)).connection
+  connectCodexAppServerWithAdopt(launch, handlers, spawnImpl, true).then((res) => res.connection)

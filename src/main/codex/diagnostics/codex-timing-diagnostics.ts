@@ -1,5 +1,15 @@
-import { startSpan } from '../../observability/tracer'
 import { summarizeCodexTimingSamples } from './codex-timing-summary'
+import {
+  claimPendingCodexClick,
+  clearPendingCodexClick,
+  codexSessionTimingStates as sessionStates,
+  codexTimingSamples as samples,
+  emitCodexTimingSample as emitSample,
+  getOrCreateCodexSessionState as getOrCreateSessionState,
+  recordCodexFirstPaint,
+  recordCodexSendClicked,
+  sanitizeCodexMs as sanitizeMs
+} from './codex-timing-state'
 import {
   markStructuredAgentPromptDispatched,
   recordStructuredAgentConnectDone,
@@ -13,6 +23,7 @@ import type {
   CodexTimingSummary
 } from './codex-timing-diagnostics-types'
 
+export { recordCodexFirstPaint, recordCodexSendClicked }
 export type {
   CodexConnectionPath,
   CodexTimingDeltaMethod,
@@ -20,75 +31,6 @@ export type {
   CodexTimingStage,
   CodexTimingSummary
 } from './codex-timing-diagnostics-types'
-
-type SessionTimingState = {
-  path?: CodexConnectionPath
-  connectDoneAt?: number
-  connectMs?: number
-  threadReadyAt?: number
-  turnDispatchedAt?: number
-  turnVia?: 'start' | 'steer'
-  firstDeltaRecordedForTurn: boolean
-  firstDeltaAt?: number
-  pendingFirstFrame: boolean
-}
-
-const MAX_SAMPLES = 100
-const MAX_TRACKED_SESSIONS = 200
-
-const samples: CodexTimingSample[] = []
-const sessionStates = new Map<string, SessionTimingState>()
-
-function sanitizeMs(value: number): number {
-  if (!Number.isFinite(value) || value <= 0) {
-    return 0
-  }
-  return value
-}
-
-function getOrCreateSessionState(sessionId: string): SessionTimingState {
-  let state = sessionStates.get(sessionId)
-  if (!state) {
-    // Why: bound per-session state map so long-lived desktop processes never leak memory.
-    if (sessionStates.size >= MAX_TRACKED_SESSIONS) {
-      const oldestKey = sessionStates.keys().next().value
-      if (oldestKey !== undefined) {
-        sessionStates.delete(oldestKey)
-      }
-    }
-    state = {
-      firstDeltaRecordedForTurn: false,
-      pendingFirstFrame: false
-    }
-    sessionStates.set(sessionId, state)
-  }
-  return state
-}
-
-function emitSample(sample: CodexTimingSample): void {
-  try {
-    if (samples.length >= MAX_SAMPLES) {
-      samples.shift()
-    }
-    samples.push(sample)
-
-    const attributes: Record<string, string | number | boolean> = {}
-    for (const [key, value] of Object.entries(sample)) {
-      if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-        attributes[key] = value
-      }
-    }
-
-    const span = startSpan(`codex.timing.${sample.stage}`, { attributes })
-    span.end()
-
-    if (process.env.COCO_CODEX_TIMING_DEBUG === '1') {
-      console.info('[codex-timing]', JSON.stringify(sample))
-    }
-  } catch {
-    // Diagnostics must never interfere with session startup or streaming.
-  }
-}
 
 export function recordCodexConnectDone(input: {
   sessionId?: string
@@ -100,19 +42,28 @@ export function recordCodexConnectDone(input: {
   try {
     const now = input.now ?? Date.now()
     const connectMs = sanitizeMs(input.connectMs)
+    let sinceClickMs: number | undefined
+    let correlationId: string | undefined
     if (input.sessionId) {
       const state = getOrCreateSessionState(input.sessionId)
+      claimPendingCodexClick(state, now)
       state.path = input.path
       state.connectDoneAt = now
       state.connectMs = connectMs
+      correlationId = state.correlationId
+      if (state.clickAt !== undefined) {
+        sinceClickMs = sanitizeMs(now - state.clickAt)
+      }
     }
     emitSample({
       timestamp: now,
       ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+      ...(correlationId ? { correlationId } : {}),
       stage: 'connect_done',
       path: input.path,
       ...(input.standbyMissReason ? { standbyMissReason: input.standbyMissReason } : {}),
-      connectMs
+      connectMs,
+      ...(sinceClickMs !== undefined ? { sinceClickMs } : {})
     })
     recordStructuredAgentConnectDone({
       agent: 'codex',
@@ -141,6 +92,7 @@ export function recordCodexThreadReady(input: {
   try {
     const now = input.now ?? Date.now()
     const state = getOrCreateSessionState(input.sessionId)
+    claimPendingCodexClick(state, now)
     const resolvedPath = input.path ?? state.path
     const resolvedConnectMs =
       input.connectMs !== undefined ? sanitizeMs(input.connectMs) : state.connectMs
@@ -153,9 +105,11 @@ export function recordCodexThreadReady(input: {
     state.threadReadyAt = now
     const sinceConnectMs =
       state.connectDoneAt !== undefined ? sanitizeMs(now - state.connectDoneAt) : undefined
+    const sinceClickMs = state.clickAt !== undefined ? sanitizeMs(now - state.clickAt) : undefined
     emitSample({
       timestamp: now,
       sessionId: input.sessionId,
+      ...(state.correlationId ? { correlationId: state.correlationId } : {}),
       stage: 'thread_ready',
       ...(resolvedPath ? { path: resolvedPath } : {}),
       ...(resolvedConnectMs !== undefined ? { connectMs: resolvedConnectMs } : {}),
@@ -164,6 +118,7 @@ export function recordCodexThreadReady(input: {
       openTotalMs: sanitizeMs(input.openTotalMs),
       resumed: input.resumed,
       keptRunning: input.keptRunning,
+      ...(sinceClickMs !== undefined ? { sinceClickMs } : {}),
       ...(sinceConnectMs !== undefined ? { sinceConnectMs } : {})
     })
     recordStructuredAgentHandshakeDone({
@@ -187,11 +142,13 @@ export function markCodexTurnDispatched(input: {
 }): void {
   try {
     const state = getOrCreateSessionState(input.sessionId)
+    claimPendingCodexClick(state, input.dispatchedAt)
     state.turnDispatchedAt = input.dispatchedAt
     state.turnVia = input.via
     state.firstDeltaRecordedForTurn = false
     state.firstDeltaAt = undefined
     state.pendingFirstFrame = false
+    state.firstPaintRecordedForTurn = false
     markStructuredAgentPromptDispatched({
       agent: 'codex',
       sessionId: input.sessionId,
@@ -216,13 +173,16 @@ export function recordCodexTurnAck(input: {
     if (state.turnDispatchedAt === undefined) {
       state.turnDispatchedAt = now - dispatchMs
     }
+    const sinceClickMs = state.clickAt !== undefined ? sanitizeMs(now - state.clickAt) : undefined
     emitSample({
       timestamp: now,
       sessionId: input.sessionId,
+      ...(state.correlationId ? { correlationId: state.correlationId } : {}),
       stage: 'turn_dispatched',
       ...(state.path ? { path: state.path } : {}),
       via: input.via,
-      dispatchMs
+      dispatchMs,
+      ...(sinceClickMs !== undefined ? { sinceClickMs } : {})
     })
   } catch {
     // Ignore diagnostics failures.
@@ -243,6 +203,7 @@ export function recordCodexFirstTextDelta(input: {
     state.firstDeltaRecordedForTurn = true
     state.firstDeltaAt = now
     state.pendingFirstFrame = true
+    const sinceClickMs = state.clickAt !== undefined ? sanitizeMs(now - state.clickAt) : undefined
     const sinceDispatchMs =
       state.turnDispatchedAt !== undefined ? sanitizeMs(now - state.turnDispatchedAt) : undefined
     const sinceConnectMs =
@@ -252,10 +213,12 @@ export function recordCodexFirstTextDelta(input: {
     emitSample({
       timestamp: now,
       sessionId: input.sessionId,
+      ...(state.correlationId ? { correlationId: state.correlationId } : {}),
       stage: 'first_text_delta',
       ...(state.path ? { path: state.path } : {}),
       ...(state.turnVia ? { via: state.turnVia } : {}),
       deltaMethod: input.deltaMethod,
+      ...(sinceClickMs !== undefined ? { sinceClickMs } : {}),
       ...(sinceDispatchMs !== undefined ? { sinceDispatchMs } : {}),
       ...(sinceConnectMs !== undefined ? { sinceConnectMs } : {}),
       ...(sinceThreadReadyMs !== undefined ? { sinceThreadReadyMs } : {})
@@ -280,15 +243,18 @@ export function recordCodexFirstFramePublished(input: { sessionId: string; now?:
     state.pendingFirstFrame = false
     const now = input.now ?? Date.now()
     const publishMs = state.firstDeltaAt !== undefined ? sanitizeMs(now - state.firstDeltaAt) : 0
+    const sinceClickMs = state.clickAt !== undefined ? sanitizeMs(now - state.clickAt) : undefined
     const sinceDispatchMs =
       state.turnDispatchedAt !== undefined ? sanitizeMs(now - state.turnDispatchedAt) : undefined
     emitSample({
       timestamp: now,
       sessionId: input.sessionId,
+      ...(state.correlationId ? { correlationId: state.correlationId } : {}),
       stage: 'first_frame_published',
       ...(state.path ? { path: state.path } : {}),
       ...(state.turnVia ? { via: state.turnVia } : {}),
       publishMs,
+      ...(sinceClickMs !== undefined ? { sinceClickMs } : {}),
       ...(sinceDispatchMs !== undefined ? { sinceDispatchMs } : {})
     })
   } catch {
@@ -307,4 +273,5 @@ export function getCodexTimingSummary(): CodexTimingSummary {
 export function resetCodexTimingDiagnostics(): void {
   samples.length = 0
   sessionStates.clear()
+  clearPendingCodexClick()
 }

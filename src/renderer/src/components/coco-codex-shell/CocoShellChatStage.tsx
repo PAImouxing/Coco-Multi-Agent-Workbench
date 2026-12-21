@@ -13,14 +13,12 @@ import {
   resolveApiSessionReadonlyReason,
   restoreBuiltinAgentsToSidebar
 } from './CocoEmptyAgentStage'
-import { buildApiAgentId, useCocoApiTokensStore } from './coco-api-tokens-client'
+import { useCocoApiTokensStore } from './coco-api-tokens-client'
 import { CocoFirstRun, type useFirstRun } from './CocoFirstRun'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
 import {
   GEMINI_DESKTOP_AGENT_ID,
-  GEMINI_DESKTOP_RISK_CONSENT_VERSION,
   buildCocoComposerDraftKey,
-  findActiveGeminiApiToken,
   resolveGeminiComposerAccountRef,
   resolveGeminiSessionApiToken,
   resolveGeminiSessionIsolation,
@@ -89,24 +87,28 @@ export function CocoShellChatStage(props: {
   const apiTokens = useCocoApiTokensStore((s) => s.tokens)
   const geminiChannel = useCocoCodexShellStore((s) => s.geminiChannel)
   const geminiDesktopBridgeConsent = useCocoCodexShellStore((s) => s.geminiDesktopBridgeConsent)
-  const setGeminiDesktopBridgeConsent = useCocoCodexShellStore(
-    (s) => s.setGeminiDesktopBridgeConsent
-  )
   const createSession = useCocoCodexShellStore((s) => s.createSession)
-  const addBuiltinAgents = useCocoCodexShellStore((s) => s.addBuiltinAgents)
-  const addApiTokenAgent = useCocoCodexShellStore((s) => s.addApiTokenAgent)
-  const setActiveAgentId = useCocoCodexShellStore((s) => s.setActiveAgentId)
   const [geminiRiskModalMode, setGeminiRiskModalMode] = useState<'risk' | 'health' | null>(null)
+  const [autoRiskDismissedAgentKey, setAutoRiskDismissedAgentKey] = useState<string | null>(null)
   const isGeminiDesktopAgent =
     currentAgent?.id === GEMINI_DESKTOP_AGENT_ID || currentAgent?.kind === 'desktop'
   const isLegacyGeminiDesktopBridge =
     currentAgent?.id === 'gemini' && geminiChannel === 'desktop-bridge'
   const geminiDesktopBridge = useCocoGeminiDesktopBridge({
-    enabled: isGeminiDesktopAgent || isLegacyGeminiDesktopBridge || currentAgent?.id === 'gemini',
+    enabled: isGeminiDesktopAgent || isLegacyGeminiDesktopBridge,
     activeSessionId
   })
   const desktopBridgeConsentAccepted =
     geminiDesktopBridge.status?.consent.accepted ?? geminiDesktopBridgeConsent.accepted
+
+  const currentAgentKey = currentAgent?.id ?? null
+  const mainConsent = geminiDesktopBridge.status?.consent
+  const shouldAutoShowRiskModal =
+    isGeminiDesktopAgent &&
+    Boolean(mainConsent && !mainConsent.accepted) &&
+    autoRiskDismissedAgentKey !== currentAgentKey
+  const effectiveGeminiRiskModalMode =
+    geminiRiskModalMode ?? (shouldAutoShowRiskModal ? 'risk' : null)
 
   const apiReadonlyState = resolveApiSessionReadonlyReason({
     currentAgent,
@@ -174,23 +176,6 @@ export function CocoShellChatStage(props: {
       }),
     [activeSession, activeSessionId, activeWorktreeId, allSessionDrafts, geminiIsolation]
   )
-  const handleSwitchGeminiToApi = (): void => {
-    const officialToken = findActiveGeminiApiToken(apiTokens)
-    if (officialToken) {
-      const apiAgentId = buildApiAgentId(officialToken.id)
-      addApiTokenAgent(officialToken.id, {
-        activate: true,
-        defaultModel: officialToken.defaultModel
-      })
-      setActiveAgentId(apiAgentId)
-      return
-    }
-    onOpenApiTokenSettings()
-  }
-  const handleSwitchGeminiToAntigravity = (): void => {
-    addBuiltinAgents(['antigravity'], { activateFirst: true })
-    setActiveAgentId('antigravity')
-  }
   const handleCopyLegacyDraft = (): void => {
     if (!legacyGeminiDraft || legacyGeminiDraft.text.length === 0) {
       return
@@ -225,18 +210,19 @@ export function CocoShellChatStage(props: {
     void geminiDesktopBridge
       .acceptConsent()
       .then(async (snapshot) => {
-        if (!snapshot) {
-          setGeminiDesktopBridgeConsent({
-            accepted: true,
-            acceptedAt: Date.now(),
-            version: GEMINI_DESKTOP_RISK_CONSENT_VERSION
-          })
+        if (!snapshot?.consent.accepted) {
+          toast.error('主进程未确认持久化授权状态，请稍后重试')
+          return
         }
         setGeminiRiskModalMode(null)
-        if (!isGeminiDesktopAgent) {
+        if (!isGeminiDesktopAgent && isLegacyGeminiDesktopBridge) {
           await restoreBuiltinAgentsToSidebar([GEMINI_DESKTOP_AGENT_ID], { activateFirst: true })
         }
         toast.success('已记录风险确认，桌面端桥接已启用')
+        const report = await geminiDesktopBridge.runHealthCheck({ clearCircuit: true })
+        await geminiDesktopBridge.refreshControls(
+          report?.processInstanceId ?? snapshot.lastHealth?.processInstanceId
+        )
       })
       .catch(() => {
         toast.error('持久化桌面端桥接授权失败，请重试')
@@ -246,14 +232,12 @@ export function CocoShellChatStage(props: {
     void geminiDesktopBridge
       .revokeConsent()
       .then((snapshot) => {
-        if (!snapshot) {
-          setGeminiDesktopBridgeConsent({
-            accepted: false,
-            version: GEMINI_DESKTOP_RISK_CONSENT_VERSION
-          })
+        if (!snapshot || snapshot.consent.accepted) {
+          toast.error('主进程未确认撤销授权结果，请稍后重试')
+          return
         }
         setGeminiRiskModalMode(null)
-        toast.info('已撤销桌面端桥接授权：旧会话与草稿已转只读保留，官方 API 不受影响')
+        toast.info('已撤销桌面端桥接授权：原会话历史与草稿已转只读保留')
       })
       .catch(() => {
         toast.error('撤销桌面端桥接授权失败，请重试')
@@ -320,10 +304,9 @@ export function CocoShellChatStage(props: {
                   branch: activeContext.branchName || undefined
                 })
               }}
-              onSwitchToApi={handleSwitchGeminiToApi}
-              onSwitchToAntigravity={handleSwitchGeminiToAntigravity}
               onOpenRiskModal={() => setGeminiRiskModalMode('risk')}
               onOpenApiTokenSettings={onOpenApiTokenSettings}
+              onOpenAddAgent={onOpenDetectModal}
               onCopyLegacyDraft={handleCopyLegacyDraft}
             />
           ) : currentAgent ? (
@@ -370,14 +353,20 @@ export function CocoShellChatStage(props: {
         </>
       )}
       <CocoGeminiDesktopRiskModal
-        open={geminiRiskModalMode !== null}
-        mode={geminiRiskModalMode ?? 'risk'}
+        open={effectiveGeminiRiskModalMode !== null}
+        mode={effectiveGeminiRiskModalMode ?? 'risk'}
         initialChecked={desktopBridgeConsentAccepted}
         healthReport={geminiDesktopBridge.status?.lastHealth ?? null}
         checkingHealth={geminiDesktopBridge.checkingHealth}
         onRunHealthCheck={geminiDesktopBridge.runHealthCheck}
+        onOpenOfficialApp={() => void geminiDesktopBridge.openOfficialApp()}
         onRevokeConsent={handleRevokeGeminiDesktopConsent}
-        onClose={() => setGeminiRiskModalMode(null)}
+        onClose={() => {
+          setGeminiRiskModalMode(null)
+          if (shouldAutoShowRiskModal && currentAgentKey) {
+            setAutoRiskDismissedAgentKey(currentAgentKey)
+          }
+        }}
         onConfirmRisk={handleConfirmGeminiDesktopRisk}
       />
     </div>

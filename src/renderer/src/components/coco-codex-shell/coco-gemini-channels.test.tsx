@@ -361,7 +361,6 @@ describe('coco-gemini-channels Wave 2A 通道重构、老配置只读迁移与�
           sessionChannel: 'api'
         }}
         onCreateNewSession={vi.fn()}
-        onSwitchToApi={vi.fn()}
         onOpenRiskModal={vi.fn()}
         onOpenApiTokenSettings={vi.fn()}
       />
@@ -401,11 +400,9 @@ describe('coco-gemini-channels Wave 2A 通道重构、老配置只读迁移与�
   })
 })
 
-describe('CocoGeminiSlowAndErrorBar 官方 API 引导与真实报错直显', () => {
-  it('直显真实报错文本且不丢失原始原因，并支持一键切 Antigravity 与了解桌面端桥接', () => {
-    const onSwitchToApi = vi.fn()
-    const onSwitchToAntigravity = vi.fn()
-    const onOpenDesktopRiskModal = vi.fn()
+describe('CocoGeminiSlowAndErrorBar 官方 API 引导与真实报错直显（无跨渠道导流）', () => {
+  it('直显真实报错文本且不丢失原始原因，仅提供本渠道 API 配置入口，不展示跨渠道按钮', () => {
+    const onOpenApiTokenSettings = vi.fn()
     const rawError = '403 PERMISSION_DENIED: API key not valid for requested model'
 
     render(
@@ -413,9 +410,7 @@ describe('CocoGeminiSlowAndErrorBar 官方 API 引导与真实报错直显', () 
         channel="api"
         errorText={rawError}
         hasGeminiApiToken={true}
-        onSwitchToApi={onSwitchToApi}
-        onSwitchToAntigravity={onSwitchToAntigravity}
-        onOpenDesktopRiskModal={onOpenDesktopRiskModal}
+        onOpenApiTokenSettings={onOpenApiTokenSettings}
       />
     )
 
@@ -423,44 +418,35 @@ describe('CocoGeminiSlowAndErrorBar 官方 API 引导与真实报错直显', () 
     expect(errorBar.textContent).toContain(rawError)
 
     fireEvent.click(screen.getByText('检查 API 配置'))
-    fireEvent.click(screen.getByText('切到 Antigravity'))
-    fireEvent.click(screen.getByText('桌面端桥接'))
-
-    expect(onSwitchToApi).toHaveBeenCalledTimes(1)
-    expect(onSwitchToAntigravity).toHaveBeenCalledTimes(1)
-    expect(onOpenDesktopRiskModal).toHaveBeenCalledTimes(1)
+    expect(onOpenApiTokenSettings).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('切到 Antigravity')).toBeNull()
+    expect(screen.queryByText('桌面端桥接')).toBeNull()
   })
 
-  it('官方 API 通道未配置令牌时展示极简配置提示与 Antigravity / 桌面端规划入口（绝不锁输入框）', () => {
-    const onSwitchToApi = vi.fn()
-    const onSwitchToAntigravity = vi.fn()
-    const onOpenDesktopRiskModal = vi.fn()
+  it('官方 API 通道未配置令牌时仅展示本渠道配置提示与按钮（绝不锁输入框，不跨渠道导流）', () => {
+    const onOpenApiTokenSettings = vi.fn()
 
     render(
       <CocoGeminiSlowAndErrorBar
         channel="api"
         errorText={null}
         hasGeminiApiToken={false}
-        onSwitchToApi={onSwitchToApi}
-        onSwitchToAntigravity={onSwitchToAntigravity}
-        onOpenDesktopRiskModal={onOpenDesktopRiskModal}
+        onOpenApiTokenSettings={onOpenApiTokenSettings}
       />
     )
 
-    expect(screen.getByTestId('gemini-api-missing-notice').textContent).toContain(
-      '官方 API 直连已就绪'
-    )
+    const noticeText = screen.getByTestId('gemini-api-missing-notice').textContent ?? ''
+    expect(noticeText).toContain('官方 API 直连已就绪')
+    expect(noticeText).not.toContain('Antigravity')
     fireEvent.click(screen.getByText('配置 API 令牌'))
-    fireEvent.click(screen.getByText('改用 Antigravity'))
-    fireEvent.click(screen.getByText('切换到桌面端桥接'))
-    expect(onSwitchToApi).toHaveBeenCalledTimes(1)
-    expect(onSwitchToAntigravity).toHaveBeenCalledTimes(1)
-    expect(onOpenDesktopRiskModal).toHaveBeenCalledTimes(1)
+    expect(onOpenApiTokenSettings).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('改用 Antigravity')).toBeNull()
+    expect(screen.queryByText('切换到桌面端桥接')).toBeNull()
   })
 })
 
 describe('CocoGeminiChannelReadonlyBar 与 CocoGeminiDesktopStatusBar 交互守卫', () => {
-  it('桌面端桥接未授权只读条展示版本号、无切回官方命令行按钮并正确触发三大操作回调', () => {
+  it('桌面端桥接未授权只读条仅展示本渠道风险启用入口，无跨渠道导流按钮或文案', () => {
     const isolation = resolveGeminiSessionIsolation({
       currentAgentId: 'gemini',
       activeChannel: 'desktop-bridge',
@@ -471,14 +457,10 @@ describe('CocoGeminiChannelReadonlyBar 与 CocoGeminiDesktopStatusBar 交互守�
     expect(isolation?.reason).toBe('desktop-bridge-consent-required')
 
     const onOpenRiskModal = vi.fn()
-    const onSwitchToApi = vi.fn()
-    const onSwitchToAntigravity = vi.fn()
     render(
       <CocoGeminiChannelReadonlyBar
         isolation={isolation!}
         onCreateNewSession={vi.fn()}
-        onSwitchToApi={onSwitchToApi}
-        onSwitchToAntigravity={onSwitchToAntigravity}
         onOpenRiskModal={onOpenRiskModal}
       />
     )
@@ -486,19 +468,17 @@ describe('CocoGeminiChannelReadonlyBar 与 CocoGeminiDesktopStatusBar 交互守�
     const barText = screen.getByTestId('gemini-readonly-bar').textContent ?? ''
     expect(barText).toContain('风险知情确认')
     expect(barText).not.toContain(GEMINI_DESKTOP_RISK_CONSENT_VERSION)
+    expect(barText).not.toContain('官方 API')
     expect(screen.queryByText('切回官方命令行')).toBeNull()
+    expect(screen.queryByText('改用官方 API 直连')).toBeNull()
+    expect(screen.queryByText('改用 Antigravity')).toBeNull()
     fireEvent.click(screen.getByText('查看风险并启用'))
-    fireEvent.click(screen.getByText('改用官方 API 直连'))
-    fireEvent.click(screen.getByText('改用 Antigravity'))
 
     expect(onOpenRiskModal).toHaveBeenCalledTimes(1)
-    expect(onSwitchToApi).toHaveBeenCalledTimes(1)
-    expect(onSwitchToAntigravity).toHaveBeenCalledTimes(1)
   })
 
-  it('旧 CLI 会话只读条完整展示未发草稿、提供复制与新开官方 API 对话且无切回 CLI 按钮', () => {
-    const onSwitchToApi = vi.fn()
-    const onSwitchToAntigravity = vi.fn()
+  it('旧 CLI 会话只读条完整展示未发草稿、提供复制与管理代理入口且无跨渠道强切按钮', () => {
+    const onOpenAddAgent = vi.fn()
     const onCopyLegacyDraft = vi.fn()
 
     render(
@@ -511,26 +491,25 @@ describe('CocoGeminiChannelReadonlyBar 与 CocoGeminiDesktopStatusBar 交互守�
         }}
         legacyDraftText="请帮我继续核对安装包排除项"
         onCreateNewSession={vi.fn()}
-        onSwitchToApi={onSwitchToApi}
-        onSwitchToAntigravity={onSwitchToAntigravity}
         onOpenRiskModal={vi.fn()}
+        onOpenAddAgent={onOpenAddAgent}
         onCopyLegacyDraft={onCopyLegacyDraft}
       />
     )
 
-    expect(screen.getByTestId('gemini-readonly-bar').textContent).toContain('绝不静默切付费 API')
+    expect(screen.getByTestId('gemini-readonly-bar').textContent).toContain('绝不静默切换其他渠道')
     expect(screen.getByTestId('gemini-legacy-draft').textContent).toContain(
       '请帮我继续核对安装包排除项'
     )
     expect(screen.queryByText('切回官方命令行')).toBeNull()
+    expect(screen.queryByText('用官方 API 新建对话')).toBeNull()
+    expect(screen.queryByText('改用 Antigravity')).toBeNull()
 
-    fireEvent.click(screen.getByText('用官方 API 新建对话'))
+    fireEvent.click(screen.getByText('管理代理'))
     fireEvent.click(screen.getByText('复制未发草稿'))
-    fireEvent.click(screen.getByText('改用 Antigravity'))
 
-    expect(onSwitchToApi).toHaveBeenCalledTimes(1)
+    expect(onOpenAddAgent).toHaveBeenCalledTimes(1)
     expect(onCopyLegacyDraft).toHaveBeenCalledTimes(1)
-    expect(onSwitchToAntigravity).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -824,7 +803,6 @@ describe('useCocoCodexShellStore Gemini 老配置只读迁移与防静默回退�
         isolation={isolation!}
         legacyDraft={recovered}
         onCreateNewSession={vi.fn()}
-        onSwitchToApi={vi.fn()}
         onOpenRiskModal={vi.fn()}
       />
     )
@@ -1003,8 +981,7 @@ describe('useCocoCodexShellStore Gemini 老配置只读迁移与防静默回退�
       onOpenHealthModal: vi.fn(),
       onRecheck: vi.fn(),
       onRevokeConsent: vi.fn(),
-      onStopGeneration: vi.fn(),
-      onSwitchToApi: vi.fn()
+      onStopGeneration: vi.fn()
     }
 
     // 1. 已授权 + 正常就绪态 -> 返回 null（无顶部常驻绿条）

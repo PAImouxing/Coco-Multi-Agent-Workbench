@@ -113,11 +113,25 @@ function makeMockTransport(
     toggleDeepResearch: vi.fn(async (p) => ({
       ok: true,
       process_instance_id: '1234:999',
+      ui_mode: 'chat',
+      page_view: 'chat',
       current_model: 'Auto',
       deep_research_enabled: p.desiredEnabled ?? true,
       deep_research_available: true,
       foreground_unchanged: true,
       models: [],
+      thinking_levels: []
+    })),
+    setMode: vi.fn(async (p) => ({
+      ok: true,
+      process_instance_id: '1234:999',
+      ui_mode: p.mode,
+      page_view: p.mode,
+      current_model: 'Deeper analysis (Neon)',
+      deep_research_enabled: false,
+      deep_research_available: true,
+      foreground_unchanged: true,
+      models: [{ id: 'neon', label: 'Deeper analysis (Neon)', tier: 'neon', selected: true }],
       thinking_levels: []
     })),
     clickCardAction: vi.fn(async () => ({
@@ -498,5 +512,79 @@ describe('Stage 3A Gemini 桌面端纯净双锁控件与 4 类镜面卡片协议
     expect(events.length).toBeGreaterThan(0)
     expect(events.at(-1)).toBe(false)
     expect((await engine.getStatus()).quota.inFlight).toBe(false)
+  })
+
+  it('Stage 1B 回归：支持对话/工作模式切换 setMode、工作模式下放通控件与卡片、单飞忙碌期锁定切换', async () => {
+    let releaseSetMode!: () => void
+    const setModeGate = new Promise<void>((resolve) => {
+      releaseSetMode = resolve
+    })
+    const transport = makeMockTransport({
+      probe: vi.fn(async () =>
+        makeBaseProbe({
+          in_chat_mode: false,
+          is_task_mode: true,
+          chat_button_state: 'off',
+          task_button_state: 'on',
+          page_view: 'task'
+        })
+      ),
+      setMode: vi.fn(async (p) => {
+        await setModeGate
+        return {
+          ok: true,
+          process_instance_id: '1234:999',
+          ui_mode: p.mode,
+          page_view: p.mode,
+          current_model: 'Deeper analysis (Neon)',
+          deep_research_enabled: false,
+          deep_research_available: true,
+          foreground_unchanged: true,
+          models: [{ id: 'neon', label: 'Deeper analysis (Neon)', tier: 'neon', selected: true }],
+          thinking_levels: []
+        }
+      })
+    })
+    const engine = new GeminiDesktopBridgeEngine({
+      userDataDir: makeTempDir(),
+      platform: 'win32',
+      transport
+    })
+    await engine.acceptConsent()
+    const health = await engine.runHealthCheck()
+    expect(health.allPassed).toBe(true)
+    expect(health.pageView).toBe('task')
+
+    // 工作模式下控件查询与镜面卡片点击应正常放通
+    const controlsInTask = await engine.listControls('1234:999')
+    expect(controlsInTask.ok).toBe(true)
+    const cardRes = await engine.clickCardAction({
+      expectedProcessInstanceId: '1234:999',
+      expectedCardFingerprint: 'card-fp-task',
+      buttonName: 'Allow once',
+      windowVisible: true
+    })
+    expect(cardRes.ok).toBe(true)
+
+    // 切模式持锁期间并发切换与发送应一律返回 single_flight_busy
+    const switchPromise = engine.setMode({ expectedProcessInstanceId: '1234:999', mode: 'chat' })
+    const concurrentSwitch = await engine.setMode({
+      expectedProcessInstanceId: '1234:999',
+      mode: 'task'
+    })
+    expect(concurrentSwitch.ok).toBe(false)
+    if (!concurrentSwitch.ok) {
+      expect(concurrentSwitch.code).toBe('single_flight_busy')
+    }
+
+    releaseSetMode()
+    const switched = await switchPromise
+    expect(switched.ok).toBe(true)
+    if (switched.ok) {
+      expect(switched.controls.uiMode).toBe('chat')
+      expect(switched.controls.pageView).toBe('chat')
+    }
+    const statusAfter = await engine.getStatus()
+    expect(statusAfter.lastHealth?.pageView).toBe('chat')
   })
 })

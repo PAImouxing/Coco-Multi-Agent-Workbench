@@ -146,10 +146,7 @@ function App(): React.JSX.Element {
             <PluginUpdateReviewHost />
           </>
         )}
-        {createPortal(
-          <Toaster closeButton toastOptions={{ className: 'font-sans text-sm' }} />,
-          document.body
-        )}
+        {createPortal(<Toaster toastOptions={{ className: 'font-sans text-sm' }} />, document.body)}
       </TooltipProvider>
       {!managedAuthBlocked && (
         <>

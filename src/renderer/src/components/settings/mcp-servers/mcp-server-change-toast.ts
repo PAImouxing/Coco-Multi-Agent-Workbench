@@ -106,14 +106,25 @@ export async function showMcpStaleTerminalsToast(
             defaultValue_one: '{{count}} agent terminal on {{host}} uses an older MCP setup'
           }
         )
+  let dismissed = false
+  const handleDismiss = (): void => {
+    if (dismissed) {
+      return
+    }
+    dismissed = true
+    onDismiss?.()
+  }
   toast(title, {
     id: mcpStaleTerminalsToastId(target),
     description: staleTerminalsRestartLine(count, stale.restartable, busy),
     // Their tools stay broken until they restart, so the offer waits to be seen.
     duration: Infinity,
-    closeButton: true,
     action: undefined,
-    ...(onDismiss ? { onDismiss } : {}),
+    cancel: {
+      label: translate('notifications.common.remindLater', '稍后提醒'),
+      onClick: handleDismiss
+    },
+    ...(onDismiss ? { onDismiss: handleDismiss } : {}),
     ...restartAction(target, stale.restartable, busy)
   })
   return 'shown'

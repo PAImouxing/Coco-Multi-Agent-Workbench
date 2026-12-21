@@ -19,10 +19,13 @@ export function isUpdateCardVisible({
   collapsed?: boolean
 }): boolean {
   const isUserInitiated = 'userInitiated' in status && Boolean(status.userInitiated)
-  if (status.state === 'downloaded' && status.requiredByTeam) {
+  if (
+    status.state === 'downloaded' &&
+    (status.requiredByTeam || status.requiredByOrca || status.teamRestart)
+  ) {
     return status.teamRestart?.phase !== 'snoozed'
   }
-  if (status.state === 'error' && status.requiredByTeam) {
+  if (status.state === 'error' && (status.requiredByTeam || status.requiredByOrca)) {
     return true
   }
 

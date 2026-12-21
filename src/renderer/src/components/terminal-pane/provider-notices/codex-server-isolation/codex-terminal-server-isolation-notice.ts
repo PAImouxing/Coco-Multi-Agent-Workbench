@@ -56,6 +56,10 @@ function showCodexTerminalServerIsolationNotice(): void {
             sectionId: CODEX_TERMINAL_SERVER_ISOLATION_SETTINGS_TARGET_ID
           })
         }
+      },
+      cancel: {
+        label: translate('notifications.common.gotIt', '知道了'),
+        onClick: () => {}
       }
     }
   )

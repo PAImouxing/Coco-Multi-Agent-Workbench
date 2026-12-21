@@ -1,3 +1,13 @@
+import type {
+  BridgeClickCardActionResult,
+  BridgeControlsPayload,
+  BridgeInvokeSendOnceResult,
+  BridgePollReplyResult,
+  BridgePrepareWriteResult,
+  BridgeProbePayload,
+  BridgeStopResult,
+  GeminiDesktopBridgeTransport
+} from './coco-gemini-bridge-transport-types'
 import { spawnProcess } from '@orca/process-host'
 import {
   verifyCocoGeminiBridgeBinary,
@@ -11,17 +21,6 @@ import {
   type ActiveBridgeChild,
   type BridgeSpawnImpl
 } from './coco-gemini-bridge-session'
-import type {
-  BridgeClickCardActionResult,
-  BridgeControlsPayload,
-  BridgeInvokeSendOnceResult,
-  BridgePollReplyResult,
-  BridgePrepareWriteResult,
-  BridgeProbePayload,
-  BridgeStopResult,
-  GeminiDesktopBridgeTransport
-} from './coco-gemini-bridge-transport-types'
-
 export type {
   BridgeClickCardActionResult,
   BridgeControlsPayload,
@@ -31,7 +30,7 @@ export type {
   BridgeProbePayload,
   BridgeStopResult,
   GeminiDesktopBridgeTransport
-}
+} from './coco-gemini-bridge-transport-types'
 
 const DEFAULT_IDLE_TIMEOUT_MS = 60_000
 
@@ -213,7 +212,8 @@ export class NativeGeminiDesktopBridgeTransport implements GeminiDesktopBridgeTr
       {
         text: p.text,
         expected_process_instance_id: p.expectedProcessInstanceId,
-        expected_transcript_fingerprint: p.expectedTranscriptFingerprint
+        expected_transcript_fingerprint: p.expectedTranscriptFingerprint,
+        expected_ui_mode: p.expectedUiMode
       },
       15_000
     )
@@ -223,7 +223,8 @@ export class NativeGeminiDesktopBridgeTransport implements GeminiDesktopBridgeTr
       {
         expected_process_instance_id: p.expectedProcessInstanceId,
         expected_transcript_fingerprint: p.expectedTranscriptFingerprint,
-        expected_text_digest: p.expectedTextDigest
+        expected_text_digest: p.expectedTextDigest,
+        expected_ui_mode: p.expectedUiMode
       },
       12_000
     )
@@ -293,6 +294,12 @@ export class NativeGeminiDesktopBridgeTransport implements GeminiDesktopBridgeTr
       },
       12_000
     )
+  setMode: NonNullable<GeminiDesktopBridgeTransport['setMode']> = (p) =>
+    this.invokeAction<BridgeControlsPayload>(
+      'set_mode',
+      { expected_process_instance_id: p.expectedProcessInstanceId, mode: p.mode },
+      12_000
+    )
   clickCardAction: NonNullable<GeminiDesktopBridgeTransport['clickCardAction']> = (p) =>
     this.invokeAction<BridgeClickCardActionResult>(
       'click_card_action',
@@ -301,11 +308,9 @@ export class NativeGeminiDesktopBridgeTransport implements GeminiDesktopBridgeTr
         expected_card_fingerprint: p.expectedCardFingerprint,
         button_name: p.buttonName,
         custom_input_text: p.customInputText,
-        ...(p.expectedTranscriptFingerprint
-          ? { expected_transcript_fingerprint: p.expectedTranscriptFingerprint }
-          : {}),
-        ...(p.expectedPrompt ? { expected_prompt: p.expectedPrompt } : {}),
-        ...(p.baselineTail ? { baseline_tail: p.baselineTail } : {})
+        expected_transcript_fingerprint: p.expectedTranscriptFingerprint || undefined,
+        expected_prompt: p.expectedPrompt || undefined,
+        baseline_tail: p.baselineTail || undefined
       },
       10_000
     )

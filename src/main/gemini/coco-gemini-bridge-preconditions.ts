@@ -10,7 +10,8 @@ import {
   type GeminiDesktopHealthReport,
   type GeminiDesktopQuotaSnapshot,
   type GeminiDesktopSendErrorCode,
-  type GeminiDesktopSessionAnchor
+  type GeminiDesktopSessionAnchor,
+  type GeminiDesktopTaskStatus
 } from '../../shared/agent-accounts/gemini-desktop-bridge-types'
 import type { ActiveBridgeRun } from './coco-gemini-bridge-reply-poller'
 import type { PersistedGeminiDesktopBridgeState } from './coco-gemini-bridge-state-schema'
@@ -41,18 +42,35 @@ export function deriveGeminiBridgeBarState(params: {
   return 'ready'
 }
 
-export function mapSafetyToCircuitReason(
-  safetyState: BridgeProbePayload['safety_state']
+export function mapHardSafetyToCircuitReason(
+  safetyState: BridgeProbePayload['safety_state'] | undefined
 ): GeminiDesktopCircuitReason | null {
-  if (
-    safetyState === 'captcha' ||
-    safetyState === 'auth_wall' ||
-    safetyState === 'rate_limited' ||
-    safetyState === 'confirm_card'
-  ) {
+  if (safetyState === 'captcha' || safetyState === 'auth_wall' || safetyState === 'rate_limited') {
     return safetyState
   }
   return null
+}
+
+export function mapSafetyToCircuitReason(
+  safetyState: BridgeProbePayload['safety_state']
+): GeminiDesktopCircuitReason | null {
+  return (
+    mapHardSafetyToCircuitReason(safetyState) ??
+    (safetyState === 'confirm_card' ? 'confirm_card' : null)
+  )
+}
+
+export function normalizeBridgeTaskStatus(value: unknown): GeminiDesktopTaskStatus {
+  if (
+    value === 'running' ||
+    value === 'awaiting_approval' ||
+    value === 'completed' ||
+    value === 'failed' ||
+    value === 'cancelled'
+  ) {
+    return value
+  }
+  return 'none'
 }
 
 export type BridgePreconditionError = {
@@ -221,13 +239,13 @@ export function validateBridgeSendPreconditions(params: {
   if (params.quota.dailyUsed >= params.quota.dailyLimit) {
     return {
       code: 'daily_quota_exceeded',
-      message: `已达到桌面端桥接每日 ${params.quota.dailyLimit} 次安全上限（仅锁本通道，官方 Gemini API 直连不受影响）。`
+      message: `已达到桌面端桥接每日 ${params.quota.dailyLimit} 次安全上限，请待次日配额重置后再试。`
     }
   }
   if (params.quota.hourlyUsed >= params.quota.hourlyLimit) {
     return {
       code: 'hourly_quota_exceeded',
-      message: `已达到桌面端桥接每小时 ${params.quota.hourlyLimit} 次安全上限（仅锁本通道，官方 Gemini API 直连不受影响）。`
+      message: `已达到桌面端桥接每小时 ${params.quota.hourlyLimit} 次安全上限，请待本小时配额重置后再试。`
     }
   }
   if (params.quota.cooldownRemainingMs > 0) {

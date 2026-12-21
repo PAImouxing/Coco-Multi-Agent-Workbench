@@ -75,7 +75,7 @@ describe('coco-gemini-bridge-binary', () => {
     }
   })
 
-  it('缺失降级：二进制被杀软隔离/缺失时优雅降级并给出官方 API 不受影响指引', async () => {
+  it('缺失降级：二进制被杀软隔离/缺失时优雅降级并给出本渠道恢复指引（不跨渠道导流）', async () => {
     const binDir = await createTempBinDir()
     await writeFile(
       join(binDir, COCO_GEMINI_BRIDGE_MANIFEST_NAME),
@@ -100,7 +100,8 @@ describe('coco-gemini-bridge-binary', () => {
       expect(result.status).toBe('missing_binary')
       expect(result.failedFile).toBe(COCO_GEMINI_BRIDGE_EXE_NAME)
       expect(result.message).toContain('杀毒软件隔离')
-      expect(result.guidance).toContain('官方 Gemini API 直连不受影响')
+      expect(result.guidance).toContain('重新安装 Coco')
+      expect(result.guidance).not.toContain('官方 Gemini API')
     }
   })
 
@@ -353,7 +354,27 @@ describe('coco-gemini-bridge-binary', () => {
         `$snapT.GetField('SafetyState').SetValue($snap, 'ok')`,
         `$snapT.GetField('TranscriptFingerprint').SetValue($snap, 'fp-1')`,
         `$mVal = $t.GetMethod('ValidateUiPreconditions', $bf)`,
-        `$valErr = $mVal.Invoke($null, @($snap, $false, 'fp-1'))`,
+        `$valErr = $mVal.Invoke($null, @($snap, $false, 'fp-1', 'chat'))`,
+        `$snapTask = [Activator]::CreateInstance($snapT)`,
+        `$snapT.GetField('EditorFound').SetValue($snapTask, $true)`,
+        `$snapT.GetField('InChatMode').SetValue($snapTask, $false)`,
+        `$snapT.GetField('IsTaskMode').SetValue($snapTask, $true)`,
+        `$snapT.GetField('Busy').SetValue($snapTask, $false)`,
+        `$snapT.GetField('SafetyState').SetValue($snapTask, 'ok')`,
+        `$snapT.GetField('TranscriptFingerprint').SetValue($snapTask, 'fp-1')`,
+        `$valTaskErr = $mVal.Invoke($null, @($snapTask, $false, 'fp-1', 'task'))`,
+        `$valModeMismatchErr = $mVal.Invoke($null, @($snapTask, $false, 'fp-1', 'chat'))`,
+        `$mStop = $t.GetMethod('IsTrustedStopGenerationButtonMetadata', $bf)`,
+        `function Test-Stop([string]$nm, [string]$cls, [bool]$en, [bool]$hasEd, [int]$bl, [int]$bt, [int]$br, [int]$bb, [int]$el, [int]$et, [int]$er, [int]$eb, [bool]$sameAnc=$false) { $a = [object[]]@($nm, $cls, $en, $hasEd, $bl, $bt, $br, $bb, $el, $et, $er, $eb, $sameAnc, ''); $ok = [bool]$mStop.Invoke($null, $a); return @{ ok=$ok; reason=[string]$a[13] } }`,
+        `$stopPromoCard = Test-Stop "Stop paying for what I don't use" 'card-button' $true $true 100 660 360 710 100 650 800 720`,
+        `$stopExactCard = Test-Stop 'Stop' 'card-button' $true $true 720 660 760 700 100 650 800 720`,
+        `$stopDisabled = Test-Stop 'Stop' 'send-button' $false $true 720 660 760 700 100 650 800 720`,
+        `$stopFarBody = Test-Stop 'Stop' 'mat-button' $true $true 720 100 760 132 100 680 800 740`,
+        `$stopComposer = Test-Stop 'Stop' 'send-button' $true $true 720 665 760 705 100 650 800 720`,
+        `$stopTaskZh = Test-Stop '停止生成' 'stop-btn' $true $true 720 665 760 705 100 650 800 720`,
+        `$stopNoRectFailClosed = Test-Stop 'Stop task' 'btn' $true $false 0 0 0 0 0 0 0 0 $false`,
+        `$stopNoRectHierarchy = Test-Stop 'Stop task' 'btn' $true $false 0 0 0 0 0 0 0 0 $true`,
+        `$stopNoRectPromo = Test-Stop "Stop paying for what I don't use" 'btn' $true $false 0 0 0 0 0 0 0 0 $true`,
         `$mBase = $t.GetMethod('ComputeBaselineTail', $bf)`,
         `$tailA = $mBase.Invoke($null, @("第一轮问题\`nGemini 说\`nA会话的上一轮独特回答\`n问问 Gemini"))`,
         `$mExt = $t.GetMethod('ExtractLatestAssistantReply', $bf)`,
@@ -392,7 +413,7 @@ describe('coco-gemini-bridge-binary', () => {
         `$winSamePidTwoMain = Invoke-Select @($cMain1, $cMain2SamePid)`,
         `$winDiffPidSmallMain = Invoke-Select @($cMain1, $cMainSmallOtherPid)`,
         `$winOnlyMini = Invoke-Select @($cMiniFrameless, $cMiniTitle)`,
-        `@{ valErr=$valErr; rSwitch=$rSwitch; obsSwitch=$argsSwitch[3]; swSwitch=$argsSwitch[4]; rFresh=$rFreshSwitch; swFresh=$argsFreshSwitch[4]; rGood=$rGood; obsGood=$argsGood[3]; swGood=$argsGood[4]; endsLong=$endsLong; endsOverlap=$endsOverlap; endsExact=$endsExact; rLong=$rLong; obsLong=$argsLong[3]; swLong=$argsLong[4]; safeChatRecaptcha=$safeChatRecaptcha; safeChatStatusChild=$safeChatStatusChild; safeBareText=$safeBareText; safeIframeRecaptcha=$safeIframeRecaptcha; safeDialog=$safeDialog; winSingle=$winSingle; winMainAndMini=$winMainAndMini; winSamePidTwoMain=$winSamePidTwoMain; winDiffPidSmallMain=$winDiffPidSmallMain; winOnlyMini=$winOnlyMini } | ConvertTo-Json -Compress`
+        `@{ valErr=$valErr; valTaskErr=$valTaskErr; valModeMismatchErr=$valModeMismatchErr; stopPromoCard=$stopPromoCard; stopExactCard=$stopExactCard; stopDisabled=$stopDisabled; stopFarBody=$stopFarBody; stopComposer=$stopComposer; stopTaskZh=$stopTaskZh; stopNoRectFailClosed=$stopNoRectFailClosed; stopNoRectHierarchy=$stopNoRectHierarchy; stopNoRectPromo=$stopNoRectPromo; rSwitch=$rSwitch; obsSwitch=$argsSwitch[3]; swSwitch=$argsSwitch[4]; rFresh=$rFreshSwitch; swFresh=$argsFreshSwitch[4]; rGood=$rGood; obsGood=$argsGood[3]; swGood=$argsGood[4]; endsLong=$endsLong; endsOverlap=$endsOverlap; endsExact=$endsExact; rLong=$rLong; obsLong=$argsLong[3]; swLong=$argsLong[4]; safeChatRecaptcha=$safeChatRecaptcha; safeChatStatusChild=$safeChatStatusChild; safeBareText=$safeBareText; safeIframeRecaptcha=$safeIframeRecaptcha; safeDialog=$safeDialog; winSingle=$winSingle; winMainAndMini=$winMainAndMini; winSamePidTwoMain=$winSamePidTwoMain; winDiffPidSmallMain=$winDiffPidSmallMain; winOnlyMini=$winOnlyMini } | ConvertTo-Json -Compress`
       ].join('; ')
       const encodedPs = Buffer.from(psScript, 'utf16le').toString('base64')
       const psRes = await new Promise<string>((resolvePromise, rejectPromise) => {
@@ -415,6 +436,21 @@ describe('coco-gemini-bridge-binary', () => {
       })
       const parsed = JSON.parse(psRes)
       expect(parsed.valErr).toContain('not_in_chat_mode')
+      expect(parsed.valTaskErr).toBeNull()
+      expect(parsed.valModeMismatchErr).toContain('ui_mode_mismatch')
+      // Stage 1 + Codex R1 #5: 忙碌误判修复测谎仪（首页推荐卡/card-button/禁用态/远离输入框/缺坐标无祖先均拒判，仅输入栏附近或已验证输入区祖先的精确停止按钮放行）
+      expect(parsed.stopPromoCard).toEqual({ ok: false, reason: 'none' })
+      expect(parsed.stopExactCard).toEqual({ ok: false, reason: 'none' })
+      expect(parsed.stopDisabled).toEqual({ ok: false, reason: 'none' })
+      expect(parsed.stopFarBody).toEqual({ ok: false, reason: 'none' })
+      expect(parsed.stopComposer).toEqual({ ok: true, reason: 'composer_stop_button' })
+      expect(parsed.stopTaskZh).toEqual({ ok: true, reason: 'composer_stop_button' })
+      expect(parsed.stopNoRectFailClosed).toEqual({ ok: false, reason: 'none' })
+      expect(parsed.stopNoRectHierarchy).toEqual({
+        ok: true,
+        reason: 'composer_stop_button_hierarchy'
+      })
+      expect(parsed.stopNoRectPromo).toEqual({ ok: false, reason: 'none' })
       expect(parsed.obsSwitch).toBe(false)
       expect(parsed.swSwitch).toBe(true)
       expect(parsed.rSwitch).toBe('')

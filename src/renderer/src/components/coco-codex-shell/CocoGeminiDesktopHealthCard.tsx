@@ -1,27 +1,42 @@
 import type React from 'react'
+import { useState } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { GeminiDesktopHealthReport } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
+import { resolveGeminiDesktopRemediation } from './coco-gemini-desktop-remediation'
 
 export type CocoGeminiDesktopHealthCardProps = {
   report: GeminiDesktopHealthReport | null
   loading?: boolean
   showRecheckButton?: boolean
+  defaultExpanded?: boolean
   onRecheck?: () => void
+  onOpenOfficialApp?: () => void
 }
 
 export function CocoGeminiDesktopHealthCard(
   props: CocoGeminiDesktopHealthCardProps
 ): React.JSX.Element {
-  const { report, loading = false, showRecheckButton = true, onRecheck } = props
+  const {
+    report,
+    loading = false,
+    showRecheckButton = true,
+    defaultExpanded = false,
+    onRecheck,
+    onOpenOfficialApp
+  } = props
+  const [expanded, setExpanded] = useState(defaultExpanded)
   const items = report?.items ?? []
   const passedCount = items.filter((item) => item.status === 'pass').length
   const totalCount = items.length || 7
   const allPassed = Boolean(report?.allPassed)
+  const remediation = allPassed ? null : resolveGeminiDesktopRemediation({ report })
+  const showDetails = expanded && items.length > 0
 
   return (
     <div className="coco-gemini-health-card" data-testid="gemini-health-card">
       <div className="coco-gemini-health-head">
         <span className="coco-gemini-health-title">
-          <span>7 项实时环境体检</span>
+          <span>环境连接状态</span>
           <span
             className={
               loading
@@ -31,24 +46,66 @@ export function CocoGeminiDesktopHealthCard(
                   : 'coco-gemini-health-pill coco-gemini-health-pill-fail'
             }
           >
-            {loading ? '检测中...' : `${passedCount} / ${totalCount} 通过`}
+            {loading
+              ? '检测中...'
+              : allPassed
+                ? '已就绪'
+                : items.length > 0
+                  ? `${passedCount} / ${totalCount} 通过`
+                  : '待检测'}
           </span>
         </span>
-        {showRecheckButton && onRecheck ? (
+        <div className="coco-gemini-notice-actions">
+          {remediation && remediation.actionType === 'open_official' && onOpenOfficialApp ? (
+            <button
+              type="button"
+              className="coco-v2-pill-btn"
+              data-testid="gemini-health-primary-action"
+              onClick={onOpenOfficialApp}
+            >
+              {remediation.label}
+            </button>
+          ) : null}
+          {showRecheckButton && onRecheck ? (
+            <button
+              type="button"
+              className="coco-v2-pill-btn"
+              data-testid="gemini-health-recheck"
+              disabled={loading}
+              onClick={onRecheck}
+            >
+              {loading ? '检查中...' : '重新检查'}
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="coco-gemini-health-summary-row">
+        <span className="coco-gemini-health-summary-text">
+          {loading
+            ? '正在执行本机桌面端实时环境检查...'
+            : allPassed
+              ? '官方 Gemini 桌面端已满足隔离与交互条件，可直接开始聊天。'
+              : remediation
+                ? remediation.summary
+                : '点击「重新检查」检测本机桌面端状态（不消耗配额、不自动切换窗口）。'}
+        </span>
+        {items.length > 0 ? (
           <button
             type="button"
-            className="coco-v2-pill-btn"
-            data-testid="gemini-health-recheck"
-            disabled={loading}
-            onClick={onRecheck}
+            className="coco-gemini-health-toggle-btn"
+            data-testid="gemini-health-details-toggle"
+            aria-expanded={showDetails}
+            onClick={() => setExpanded((prev) => !prev)}
           >
-            {loading ? '检查中...' : '重新检查'}
+            {showDetails ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            <span>{showDetails ? '收起诊断详情' : `展开 ${items.length} 项诊断详情`}</span>
           </button>
         ) : null}
       </div>
 
-      {items.length > 0 ? (
-        <div className="coco-gemini-health-grid">
+      {showDetails ? (
+        <div className="coco-gemini-health-grid" data-testid="gemini-health-details-grid">
           {items.map((item) => (
             <div
               key={item.id}
@@ -78,13 +135,7 @@ export function CocoGeminiDesktopHealthCard(
             </div>
           ))}
         </div>
-      ) : (
-        <div className="coco-gemini-health-empty">
-          {loading
-            ? '正在执行原生无障碍环境与完整性 7 项体检...'
-            : '点击「重新检查」执行本机 7 项实时环境体检（不消耗配额、不自动切换桌面端模式）。'}
-        </div>
-      )}
+      ) : null}
     </div>
   )
 }

@@ -32,6 +32,10 @@ export function toastSshHostMoveRefused(
         store.openSettingsTarget({ pane: 'general', repoId: null })
         store.openSettingsPage()
       }
+    },
+    cancel: {
+      label: translate('notifications.common.ignore', '忽略'),
+      onClick: () => {}
     }
   })
 }

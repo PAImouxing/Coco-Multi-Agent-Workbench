@@ -145,7 +145,11 @@ export async function launchAgentSessionContinuation({
           action: workspaceNavigationToastAction({
             workspaceId: worktreeId,
             executionHostId
-          })
+          }),
+          cancel: {
+            label: translate('notifications.common.gotIt', '知道了'),
+            onClick: () => {}
+          }
         }
       )
     }

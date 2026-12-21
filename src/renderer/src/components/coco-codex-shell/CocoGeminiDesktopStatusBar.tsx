@@ -7,6 +7,7 @@ import {
   type GeminiDesktopBridgeBarState,
   type GeminiDesktopStatusSnapshot
 } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
+import { resolveGeminiDesktopRemediation } from './coco-gemini-desktop-remediation'
 
 export type CocoGeminiDesktopStatusBarProps = {
   status: GeminiDesktopStatusSnapshot | null
@@ -21,7 +22,6 @@ export type CocoGeminiDesktopStatusBarProps = {
   onRecheck: () => void
   onRevokeConsent: () => void
   onStopGeneration: () => void
-  onSwitchToApi: () => void
   onOpenOfficialApp?: () => void
 }
 
@@ -49,7 +49,6 @@ export function CocoGeminiDesktopStatusBar(
     onOpenHealthModal,
     onRecheck,
     onStopGeneration,
-    onSwitchToApi,
     onOpenOfficialApp
   } = props
 
@@ -85,11 +84,12 @@ export function CocoGeminiDesktopStatusBar(
     setDismissedKey(null)
   }
   const isWarnCollapsed = warnDismissKey !== null && dismissedKey === warnDismissKey
-  const warnSummary = isNonChatPage
-    ? `请先在官方桌面端切回对话页${nonChatPageName ? `（当前停留在 ${nonChatPageName}）` : ''}，再点「重新检查」`
-    : status?.circuit.message ||
-      lastHealth?.summary ||
-      '已在发送前拦截、未扣配额 · 按提示处理后点击重新检查'
+  const remediation = resolveGeminiDesktopRemediation({ status })
+  const warnSummary =
+    remediation?.summary ||
+    status?.circuit.message ||
+    lastHealth?.summary ||
+    '已在发送前拦截、未扣配额 · 按提示处理后点击重新检查'
 
   if (
     (barState === 'ready' || (barState === 'tripped_or_not_ready' && isSafetyWallHandledByCard)) &&
@@ -117,15 +117,12 @@ export function CocoGeminiDesktopStatusBar(
               <span className="coco-gemini-bridge-dot coco-gemini-bridge-dot-fail" />
               <span className="coco-gemini-bridge-title">尚未启用桌面端桥接授权</span>
               <span className="coco-gemini-bridge-sub">
-                需先阅读并确认风险说明（支持随时撤销，官方 API 永久默认且不受影响）
+                需先阅读并确认风险说明（仅对本机桌面端桥接生效，支持随时撤销）
               </span>
             </div>
             <div className="coco-gemini-notice-actions">
               <button type="button" className="coco-v2-btn-primary" onClick={onOpenRiskModal}>
                 查看风险并启用
-              </button>
-              <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToApi}>
-                改用官方 API
               </button>
             </div>
           </div>
@@ -143,9 +140,7 @@ export function CocoGeminiDesktopStatusBar(
             <div className="coco-gemini-bridge-left">
               <span className="coco-gemini-bridge-dot coco-gemini-bridge-dot-sending" />
               <span className="coco-gemini-bridge-title">桌面 2 后台生成中</span>
-              <span className="coco-gemini-bridge-sub">
-                实时增量回显 · 全应用单飞（不影响其他代理 / API）
-              </span>
+              <span className="coco-gemini-bridge-sub">实时增量回显 · 全应用单飞锁定</span>
             </div>
             <div className="coco-gemini-notice-actions">
               <span className="coco-gemini-quota-chip">已用 {elapsedSec}s / 180s</span>
@@ -180,10 +175,7 @@ export function CocoGeminiDesktopStatusBar(
             <div className="coco-gemini-notice-actions">
               <span className="coco-gemini-quota-chip">{quotaChip}</span>
               <button type="button" className="coco-v2-pill-btn" onClick={onOpenHealthModal}>
-                7 项体检
-              </button>
-              <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToApi}>
-                改用官方 API
+                连接体检
               </button>
             </div>
           </div>
@@ -234,14 +226,23 @@ export function CocoGeminiDesktopStatusBar(
                 </span>
               </div>
               <div className="coco-gemini-notice-actions coco-gemini-bridge-actions-compact">
-                {isNonChatPage && onOpenOfficialApp ? (
+                {remediation && remediation.actionType === 'open_official' && onOpenOfficialApp ? (
                   <button
                     type="button"
                     className="coco-v2-pill-btn"
                     data-testid="gemini-bridge-open-official"
                     onClick={onOpenOfficialApp}
                   >
-                    去官方桌面端
+                    {remediation.label}
+                  </button>
+                ) : remediation?.id === 'wait' ? (
+                  <button
+                    type="button"
+                    className="coco-v2-pill-btn"
+                    data-testid="gemini-bridge-open-health"
+                    onClick={onOpenHealthModal}
+                  >
+                    等待完成
                   </button>
                 ) : (
                   <button
@@ -250,7 +251,7 @@ export function CocoGeminiDesktopStatusBar(
                     data-testid="gemini-bridge-open-health"
                     onClick={onOpenHealthModal}
                   >
-                    查看详情
+                    {remediation?.actionType === 'open_health' ? remediation.label : '查看详情'}
                   </button>
                 )}
                 <button
@@ -261,11 +262,6 @@ export function CocoGeminiDesktopStatusBar(
                 >
                   {checkingHealth ? '检查中...' : '重新检查'}
                 </button>
-                {!isNonChatPage ? (
-                  <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToApi}>
-                    改用官方 API
-                  </button>
-                ) : null}
                 <button
                   type="button"
                   className="coco-gemini-bridge-dismiss-btn"
@@ -293,13 +289,13 @@ export function CocoGeminiDesktopStatusBar(
               <span className="coco-gemini-bridge-dot coco-gemini-bridge-dot-fail" />
               <span className="coco-gemini-bridge-title">本机桌面端桥接配额已达上限</span>
               <span className="coco-gemini-bridge-sub">
-                跨重启保留且重检不清零，仅限制本通道，官方 API 仍可直连
+                跨重启保留且重检不清零，请等待配额窗口重置后再试
               </span>
             </div>
             <div className="coco-gemini-notice-actions">
               <span className="coco-gemini-quota-chip">{quotaChip}</span>
-              <button type="button" className="coco-v2-btn-primary" onClick={onSwitchToApi}>
-                改用官方 API
+              <button type="button" className="coco-v2-pill-btn" onClick={onOpenHealthModal}>
+                查看详情
               </button>
             </div>
           </div>

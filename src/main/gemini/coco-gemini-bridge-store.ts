@@ -28,6 +28,8 @@ export type { GeminiDesktopWalEntry, GeminiDesktopWalStatus, PersistedGeminiDesk
 const STATE_FILE_NAME = 'coco-gemini-desktop-bridge.json'
 const LOCK_FILE_NAME = 'coco-gemini-desktop-bridge.lock'
 
+type BridgeLoadOptions = { forceReload?: boolean; activeRequestId?: string }
+
 export class GeminiDesktopBridgeStore {
   private readonly statePath: string
   private readonly lockPath: string
@@ -53,10 +55,8 @@ export class GeminiDesktopBridgeStore {
 
   private runSerialized<T>(task: () => Promise<T>): Promise<T> {
     const next = this.opQueue.then(task, task)
-    this.opQueue = next.then(
-      () => undefined,
-      () => undefined
-    )
+    const noop = (): void => undefined
+    this.opQueue = next.then(noop, noop)
     return next
   }
 
@@ -81,11 +81,11 @@ export class GeminiDesktopBridgeStore {
 
   private async loadInternal(
     now: number,
-    options?: { forceReload?: boolean; activeRequestId?: string }
+    options?: BridgeLoadOptions
   ): Promise<PersistedGeminiDesktopBridgeState> {
     if (!options?.forceReload && this.loaded && this.state) {
       this.state.sendTimestamps = pruneBridgeTimestamps(this.state.sendTimestamps, now)
-      return this.applyMemoryGuards(this.state)
+      return structuredClone(this.applyMemoryGuards(this.state))
     }
 
     const parsed = await readBridgeStateFile(this.statePath, now)
@@ -100,19 +100,17 @@ export class GeminiDesktopBridgeStore {
       isPidAlive: this.isPidAlive
     })
 
-    this.state = this.applyMemoryGuards(parsed)
-    this.loaded = true
+    const nextState = this.applyMemoryGuards(parsed)
     if (needsSave) {
-      await writeBridgeStateFileAtomic(this.statePath, this.processId, this.state)
+      await writeBridgeStateFileAtomic(this.statePath, this.processId, nextState)
     }
-    return this.state
+    this.state = nextState
+    this.loaded = true
+    return structuredClone(this.state)
   }
 
-  async load(
-    now = Date.now(),
-    options?: { forceReload?: boolean; activeRequestId?: string }
-  ): Promise<PersistedGeminiDesktopBridgeState> {
-    return await this.runSerialized(() => this.loadInternal(now, options))
+  load(now = Date.now(), options?: BridgeLoadOptions): Promise<PersistedGeminiDesktopBridgeState> {
+    return this.runSerialized(() => this.loadInternal(now, options))
   }
 
   private async mutate<T>(
@@ -121,11 +119,20 @@ export class GeminiDesktopBridgeStore {
     activeRequestId?: string
   ): Promise<T> {
     return await this.runSerialized(async () => {
-      const state = await this.loadInternal(now, { forceReload: true, activeRequestId })
-      const result = updater(state)
-      this.state = state
-      await writeBridgeStateFileAtomic(this.statePath, this.processId, state)
-      return result
+      const committed = await this.loadInternal(now, { forceReload: true, activeRequestId })
+      const draft = structuredClone(committed)
+      const result = updater(draft)
+      try {
+        await writeBridgeStateFileAtomic(this.statePath, this.processId, draft)
+      } catch (error) {
+        // Keep cache strictly aligned with disk: never expose uncommitted memory mutations after write failure.
+        this.state = committed
+        this.loaded = false
+        throw error
+      }
+      this.state = draft
+      this.loaded = true
+      return structuredClone(result)
     })
   }
 
@@ -163,24 +170,18 @@ export class GeminiDesktopBridgeStore {
     )
   }
 
-  async acceptConsent(
-    now = Date.now(),
-    activeRequestId?: string
-  ): Promise<GeminiDesktopConsentState> {
-    return await this.setConsent(true, now, activeRequestId)
+  acceptConsent(now = Date.now(), activeRequestId?: string): Promise<GeminiDesktopConsentState> {
+    return this.setConsent(true, now, activeRequestId)
   }
 
-  async revokeConsent(
-    now = Date.now(),
-    activeRequestId?: string
-  ): Promise<GeminiDesktopConsentState> {
-    return await this.setConsent(false, now, activeRequestId)
+  revokeConsent(now = Date.now(), activeRequestId?: string): Promise<GeminiDesktopConsentState> {
+    return this.setConsent(false, now, activeRequestId)
   }
 
   async getQuotaSnapshot(
     now: number,
     inFlight: boolean,
-    options?: { forceReload?: boolean; activeRequestId?: string }
+    options?: BridgeLoadOptions
   ): Promise<GeminiDesktopQuotaSnapshot> {
     const state = await this.load(now, options)
     return buildBridgeQuotaSnapshot(state.sendTimestamps, now, inFlight)
@@ -296,12 +297,12 @@ export class GeminiDesktopBridgeStore {
   }
 
   /** Re-checking clears exception circuit trips ONLY; it never resets quota or cooldown counters. */
-  async clearCircuitBreaker(
+  clearCircuitBreaker(
     now = Date.now(),
     activeRequestId?: string
   ): Promise<GeminiDesktopCircuitState> {
     this.memoryCircuit = null
-    return await this.mutate(
+    return this.mutate(
       now,
       (state) => {
         if (state.circuit.tripped) {
@@ -313,8 +314,8 @@ export class GeminiDesktopBridgeStore {
     )
   }
 
-  async acquireCrossProcessLock(now = Date.now()): Promise<boolean> {
-    return await acquireBridgeLockFile({
+  acquireCrossProcessLock(now = Date.now()): Promise<boolean> {
+    return acquireBridgeLockFile({
       lockPath: this.lockPath,
       processId: this.processId,
       now,
@@ -322,7 +323,7 @@ export class GeminiDesktopBridgeStore {
     })
   }
 
-  async releaseCrossProcessLock(): Promise<void> {
-    await releaseBridgeLockFile(this.lockPath, this.processId)
+  releaseCrossProcessLock(): Promise<void> {
+    return releaseBridgeLockFile(this.lockPath, this.processId)
   }
 }

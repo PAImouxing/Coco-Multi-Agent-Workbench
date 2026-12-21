@@ -2,6 +2,7 @@ import { Suspense, type JSX } from 'react'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { NotificationCardStack } from '../../components/notifications/NotificationCardStack'
+import { usePendingUpdateInstallVerification } from '../../components/maintenance/update-card/update-version-verification'
 import { WorkspaceCleanupRunCard } from '../../components/workspace-cleanup/removal/run/WorkspaceCleanupRunCard'
 import { OverlayBoundary } from './app-root-surface-boundaries'
 
@@ -19,6 +20,7 @@ export function AppNotificationCards({
   activeView: TopLevelView
   shouldMountUpdateCard: boolean
 }): JSX.Element {
+  usePendingUpdateInstallVerification()
   return (
     <NotificationCardStack>
       {shouldMountUpdateCard ? (

@@ -1,4 +1,3 @@
-import { Minus } from 'lucide-react'
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
 import { Button } from '../../ui/button'
@@ -19,7 +18,6 @@ export function UpdateDownloadingContent({
   mediaLoaded,
   onMediaError,
   onMediaLoad,
-  onCollapse,
   showReleaseNotes
 }: {
   version: string
@@ -30,7 +28,6 @@ export function UpdateDownloadingContent({
   mediaLoaded: boolean
   onMediaError: () => void
   onMediaLoad: () => void
-  onCollapse: () => void
   showReleaseNotes: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -50,15 +47,6 @@ export function UpdateDownloadingContent({
             {t('auto.components.UpdateCard.558842597d', 'Downloading Update')}
           </h3>
         )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 shrink-0 min-w-[44px] min-h-[44px] -m-2"
-          onClick={onCollapse}
-          aria-label={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
-        >
-          <Minus className="size-3.5" />
-        </Button>
       </div>
       {showMedia && release?.mediaUrl && (
         <div className="relative overflow-hidden rounded-md">
@@ -122,23 +110,13 @@ export function UpdateReadyToInstallContent({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const isRequired = Boolean(requiredByTeam || requiredByOrca)
   return (
     <div className="flex flex-col gap-3 p-4">
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-sm font-semibold">
           {t('auto.components.UpdateCard.17412483da', 'Ready to Install')}
         </h3>
-        {!requiredByTeam && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7 shrink-0 min-w-[44px] min-h-[44px] -m-2"
-            onClick={onClose}
-            aria-label={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
-          >
-            <Minus className="size-3.5" />
-          </Button>
-        )}
       </div>
       <p className="text-sm text-muted-foreground">
         {requiredByOrca
@@ -159,9 +137,22 @@ export function UpdateReadyToInstallContent({
                 { value0: version }
               )}
       </p>
-      <Button variant="default" size="sm" onClick={onRestart} className="w-full">
-        {t('auto.components.UpdateCard.68b235d264', 'Restart to Update')}
-      </Button>
+      <div className="flex items-center gap-2">
+        <Button variant="default" size="sm" onClick={onRestart} className="flex-1 cursor-pointer">
+          {t('updates.actions.restartNow', '立即重启更新')}
+        </Button>
+        {!isRequired ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={onClose}
+            className="cursor-pointer"
+          >
+            {t('notifications.common.remindLater', '稍后提醒')}
+          </Button>
+        ) : null}
+      </div>
     </div>
   )
 }

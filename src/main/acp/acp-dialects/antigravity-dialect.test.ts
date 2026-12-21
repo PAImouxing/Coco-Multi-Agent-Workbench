@@ -299,3 +299,52 @@ it('collapses flat agy acp colon variants and writes effort through the model co
   )
   expect(writes).toEqual([])
 })
+
+it('parses real agy 1.6.1 listing including Gemini Helium, XHigh, Orchestrator entries, and unknown future models', () => {
+  const parsed = parseAgyModelListing(
+    [
+      'Fetching available models...',
+      'gemini-4-neon-high\tGemini Neon (High)',
+      'gemini-4-neon-xhigh\tGemini Neon (XHigh)',
+      'gemini-4-neon-medium\tGemini Neon (Medium)',
+      'gemini-4-neon-low\tGemini Neon (Low)',
+      'gemini-4-carbon-medium\tGemini Carbon (Medium)',
+      'gemini-4-carbon-high\tGemini Carbon (High)',
+      'gemini-4-carbon-low\tGemini Carbon (Low)',
+      'gemini-helium-high\tGemini Helium (High)',
+      'gemini-helium-xhigh\tGemini Helium (XHigh)',
+      'gemini-helium-medium\tGemini Helium (Medium)',
+      'gemini-helium-low\tGemini Helium (Low)',
+      'gemini-pro-orchestrator-neon\tOrchestrator (Neon)',
+      'gemini-pro-orchestrator\tOrchestrator (Carbon)',
+      'future-nova-xhigh\tFuture Nova (XHigh)',
+      'future-nova-high\tFuture Nova (High)',
+      'future-solo-model\tFuture Solo Model'
+    ].join('\n')
+  )
+  expect(parsed.map((m) => m.id)).toEqual([
+    'gemini-4-neon',
+    'gemini-4-carbon',
+    'gemini-helium',
+    'gemini-pro-orchestrator-neon',
+    'gemini-pro-orchestrator',
+    'future-nova',
+    'future-solo-model'
+  ])
+  expect(parsed.find((m) => m.id === 'gemini-helium')?.efforts.map((e) => e.value)).toEqual([
+    'low',
+    'medium',
+    'high',
+    'xhigh'
+  ])
+  expect(parsed.find((m) => m.id === 'gemini-4-carbon')?.efforts.map((e) => e.value)).toEqual([
+    'low',
+    'medium',
+    'high'
+  ])
+  expect(parsed.find((m) => m.id === 'future-nova')?.efforts.map((e) => e.value)).toEqual([
+    'high',
+    'xhigh'
+  ])
+  expect(parsed.find((m) => m.id === 'future-solo-model')?.efforts).toEqual([])
+})

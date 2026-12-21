@@ -1,10 +1,24 @@
 import type {
   GeminiDesktopBridgeEvent,
-  GeminiDesktopCircuitReason,
-  GeminiDesktopSessionAnchor
+  GeminiDesktopSessionAnchor,
+  GeminiDesktopUiMode
 } from '../../shared/agent-accounts/gemini-desktop-bridge-types'
-import { mapSafetyToCircuitReason } from './coco-gemini-bridge-health'
-import { syncPolledInteractiveCards } from './coco-gemini-bridge-wire-normalize'
+import { mapHardSafetyToCircuitReason } from './coco-gemini-bridge-preconditions'
+import {
+  buildBridgeStoppedEvent,
+  detectPollOwnershipLoss,
+  detectPollWindowUnavailable,
+  evaluateTaskAndApprovalPoll,
+  finalizeBridgePollRun,
+  handlePollOwnershipLoss,
+  makeBridgeSendUnknownEvent,
+  makeBridgeTrippedErrorEvent
+} from './coco-gemini-bridge-task-poll'
+import {
+  buildInteractiveCardKey,
+  normalizeWireInteractiveCards,
+  reconcilePolledInteractiveCards
+} from './coco-gemini-bridge-wire-normalize'
 import { markUnknownSafe, waitAbortable, type ActiveBridgeRun } from './coco-gemini-bridge-state-io'
 import type { GeminiDesktopBridgeStore } from './coco-gemini-bridge-store'
 import type { GeminiDesktopBridgeTransport } from './coco-gemini-bridge-transport'
@@ -17,6 +31,7 @@ export async function runBridgeReplyPollLoop(params: {
   baselineFingerprint: string
   expectedPrompt: string
   baselineTail?: string
+  expectedUiMode?: GeminiDesktopUiMode
   pollIntervalMs: number
   maxWaitMs: number
   now: () => number
@@ -33,18 +48,19 @@ export async function runBridgeReplyPollLoop(params: {
   const startedAt = now()
   let lastReplyText = ''
   let lastCardKey = ''
+  let lastTaskStateKey = ''
   let lastTrustedAnchor: GeminiDesktopSessionAnchor | null = null
   let sawBusy = false
   let stableIdlePolls = 0
   let terminalEvent: GeminiDesktopBridgeEvent | null = null
   let clearWalOnRelease = true
 
-  const isRunTerminated = (): boolean =>
-    run.abortController.signal.aborted ||
+  const isRunCancelled = (): boolean =>
     run.discarded ||
     Boolean(run.consentRevoked) ||
     Boolean(run.localStopFrozenReason) ||
     params.isSessionDiscarded(run.sessionId)
+  const isRunTerminated = (): boolean => run.abortController.signal.aborted || isRunCancelled()
 
   try {
     while (!isRunTerminated()) {
@@ -58,12 +74,7 @@ export async function runBridgeReplyPollLoop(params: {
         await markUnknownSafe(store, run, timeoutMsg, now())
         clearWalOnRelease = false
         if (!run.discarded && !params.isSessionDiscarded(run.sessionId)) {
-          terminalEvent = {
-            type: 'send_unknown',
-            requestId: run.requestId,
-            sessionId: run.sessionId,
-            message: timeoutMsg
-          }
+          terminalEvent = makeBridgeSendUnknownEvent(run.requestId, run.sessionId, timeoutMsg)
         }
         break
       }
@@ -83,115 +94,124 @@ export async function runBridgeReplyPollLoop(params: {
         await markUnknownSafe(store, run, errMsg, now(), 'ui_changed')
         clearWalOnRelease = false
         if (!run.discarded && !params.isSessionDiscarded(run.sessionId)) {
-          terminalEvent = {
-            type: 'send_unknown',
-            requestId: run.requestId,
-            sessionId: run.sessionId,
-            message: errMsg
-          }
+          terminalEvent = makeBridgeSendUnknownEvent(run.requestId, run.sessionId, errMsg)
         }
         break
       }
 
-      if (
-        run.discarded ||
-        run.consentRevoked ||
-        run.localStopFrozenReason ||
-        params.isSessionDiscarded(run.sessionId)
-      ) {
+      if (isRunCancelled()) {
         break
       }
 
-      if (!poll.ok || poll.minimized || poll.isolated_other_desktop === false) {
-        const reason: GeminiDesktopCircuitReason = poll.minimized
-          ? 'minimized'
-          : poll.isolated_other_desktop === false
-            ? 'desktop_not_isolated'
-            : 'ui_changed'
-        const msg = poll.minimized
-          ? '生成期间检测到 Gemini 窗口被最小化，已熔断中止读取（结果未知，照计配额严禁自动重发）。'
-          : poll.isolated_other_desktop === false
-            ? '生成期间检测到 Gemini 窗口移出后台虚拟桌面，已熔断中止读取（结果未知）。'
-            : '生成期间无法访问 Gemini 窗口，已熔断中止读取（结果未知）。'
-        await markUnknownSafe(store, run, msg, now(), reason)
+      const unavailable = detectPollWindowUnavailable(poll)
+      if (unavailable) {
+        await markUnknownSafe(store, run, unavailable.message, now(), unavailable.reason)
         clearWalOnRelease = false
-        terminalEvent = {
-          type: 'error',
-          requestId: run.requestId,
-          sessionId: run.sessionId,
-          code: reason,
-          message: msg,
-          trippedCircuit: true
-        }
+        terminalEvent = makeBridgeTrippedErrorEvent(
+          run.requestId,
+          run.sessionId,
+          unavailable.reason,
+          unavailable.message
+        )
         break
       }
 
-      const fingerprintChanged =
-        Boolean(poll.transcript_fingerprint) && poll.transcript_fingerprint !== baselineFingerprint
-      const instanceChanged =
-        Boolean(poll.process_instance_id) && poll.process_instance_id !== expectedInstanceId
       const busy = Boolean(poll.busy)
-      const switchedInSameProcess =
-        poll.session_switched === true ||
-        (poll.prompt_observed === false && fingerprintChanged && !busy)
+      const { fingerprintChanged, reason: ownershipLossReason } = detectPollOwnershipLoss(
+        poll,
+        expectedInstanceId,
+        baselineFingerprint
+      )
 
       // Verify process/session ownership BEFORE emitting interactive cards so foreign sessions can never leak cards.
-      if (instanceChanged || switchedInSameProcess) {
-        const reason = instanceChanged
-          ? '生成期间检测到 Gemini 桌面端进程已重启，已冻结本会话为只读。'
-          : '生成期间检测到桌面 2 已切换对话，无法证明回复归属，已冻结本会话为只读。'
+      if (ownershipLossReason) {
         // Set clearWalOnRelease and terminalEvent BEFORE any disk I/O so disk-full failures
         // during freezeSession can never drop unknown_send_result or prematurely clear WAL.
         clearWalOnRelease = false
-        terminalEvent = { type: 'session_frozen', sessionId: run.sessionId, reason }
-        try {
-          await params.freezeSession(run.sessionId, reason)
-        } catch {
-          store.setMemoryEmergencyLock('unknown_send_result', reason, run.sessionId, now())
+        terminalEvent = {
+          type: 'session_frozen',
+          sessionId: run.sessionId,
+          reason: ownershipLossReason
         }
-        await markUnknownSafe(store, run, reason, now())
+        await handlePollOwnershipLoss({
+          store,
+          run,
+          reason: ownershipLossReason,
+          now: now(),
+          freezeSession: params.freezeSession
+        })
         break
       }
 
-      const makeTrippedError = (
-        code: GeminiDesktopCircuitReason,
-        message: string
-      ): GeminiDesktopBridgeEvent => ({
-        type: 'error',
+      // Only hard security blocks (captcha/auth_wall/rate_limited) immediately trip the circuit breaker.
+      const hardSafetyReason = mapHardSafetyToCircuitReason(poll.safety_state)
+      if (hardSafetyReason) {
+        const msg = poll.safety_reason || '检测到验证码、登录墙或限流拦截，已立即熔断（结果未知）。'
+        await markUnknownSafe(store, run, msg, now(), hardSafetyReason)
+        clearWalOnRelease = false
+        terminalEvent = makeBridgeTrippedErrorEvent(
+          run.requestId,
+          run.sessionId,
+          hardSafetyReason,
+          msg
+        )
+        break
+      }
+
+      // Verify prompt ownership & approval eligibility BEFORE pushing interactive cards.
+      const polledCards = normalizeWireInteractiveCards(poll.interactive_cards, poll.safety_state)
+      const taskDecision = evaluateTaskAndApprovalPoll({
+        poll,
         requestId: run.requestId,
         sessionId: run.sessionId,
-        code,
-        message,
-        trippedCircuit: true
+        expectedUiMode: params.expectedUiMode,
+        cards: polledCards,
+        lastCardKey: buildInteractiveCardKey(polledCards),
+        lastTaskStateKey,
+        lastReplyText,
+        lastTrustedAnchor
       })
-
-      const safetyReason = poll.safety_state ? mapSafetyToCircuitReason(poll.safety_state) : null
-      if (safetyReason) {
-        const msg = poll.safety_reason || '检测到验证码、登录墙或限流拦截，已立即熔断（结果未知）。'
-        await markUnknownSafe(store, run, msg, now(), safetyReason)
-        clearWalOnRelease = false
-        terminalEvent = makeTrippedError(safetyReason, msg)
-        break
-      }
-
-      const synced = syncPolledInteractiveCards(
+      const reconciled = reconcilePolledInteractiveCards({
         poll,
-        lastCardKey,
-        run.sessionId,
-        expectedInstanceId,
+        allowPush: taskDecision.kind !== 'trip_confirm_card' && poll.prompt_observed !== false,
+        lastKey: lastCardKey,
+        sessionId: run.sessionId,
+        fallbackInstanceId: expectedInstanceId,
         emit
-      )
-      lastCardKey = synced.nextKey
-
-      if (poll.has_confirm_card) {
-        const msg = poll.safety_reason || '检测到权限确认卡，已暂停等待并交由用户人工确认。'
-        await markUnknownSafe(store, run, msg, now(), 'confirm_card')
+      })
+      lastCardKey = reconciled.nextKey
+      const trustedCards = reconciled.cards
+      if (taskDecision.kind === 'trip_confirm_card') {
+        await markUnknownSafe(store, run, taskDecision.message, now(), 'confirm_card')
         clearWalOnRelease = false
-        terminalEvent = makeTrippedError('confirm_card', msg)
+        terminalEvent = makeBridgeTrippedErrorEvent(
+          run.requestId,
+          run.sessionId,
+          'confirm_card',
+          taskDecision.message
+        )
+        break
+      }
+      if (taskDecision.kind === 'continue_awaiting_approval') {
+        // Keep run lock & ownership in Task Mode while waiting for human approval; never auto-approve.
+        sawBusy = true
+        stableIdlePolls = 0
+        lastTaskStateKey = taskDecision.nextTaskStateKey
+        if (taskDecision.event) {
+          emit(taskDecision.event)
+        }
+        continue
+      }
+      if (taskDecision.kind === 'terminal_cancelled' || taskDecision.kind === 'terminal_failed') {
+        if (lastTrustedAnchor) {
+          await params.updateSessionAnchor(run.sessionId, lastTrustedAnchor).catch(() => undefined)
+        }
+        terminalEvent = taskDecision.event
         break
       }
 
-      if (busy) {
+      const { isTaskSession, taskStatus, taskProgress, effectivelyBusy } = taskDecision
+      if (effectivelyBusy) {
         sawBusy = true
       }
 
@@ -207,15 +227,24 @@ export async function runBridgeReplyPollLoop(params: {
         }
       }
 
-      if (turnObserved && replyText && replyText !== lastReplyText) {
-        lastReplyText = replyText
+      const taskStateKey = isTaskSession ? `${taskStatus}:${taskProgress}` : ''
+      if (
+        (turnObserved && replyText && replyText !== lastReplyText) ||
+        (isTaskSession && taskStatus === 'running' && taskStateKey !== lastTaskStateKey)
+      ) {
+        if (turnObserved && replyText) {
+          lastReplyText = replyText
+        }
+        lastTaskStateKey = taskStateKey
         emit({
           type: 'reply_chunk',
           requestId: run.requestId,
           sessionId: run.sessionId,
-          replyText,
-          busy,
-          ...(synced.cards.length > 0 ? { interactiveCards: synced.cards } : {})
+          replyText: lastReplyText,
+          busy: effectivelyBusy,
+          ...(isTaskSession && taskStatus !== 'none' ? { taskStatus } : {}),
+          ...(taskProgress ? { taskProgress } : {}),
+          ...(trustedCards.length > 0 ? { interactiveCards: trustedCards } : {})
         })
       }
 
@@ -224,17 +253,26 @@ export async function runBridgeReplyPollLoop(params: {
         if (stoppedAnchor) {
           await params.updateSessionAnchor(run.sessionId, stoppedAnchor).catch(() => undefined)
         }
-        terminalEvent = {
-          type: 'stopped',
+        terminalEvent = buildBridgeStoppedEvent({
           requestId: run.requestId,
           sessionId: run.sessionId,
           replyText: run.stoppedReplyText?.trim() || lastReplyText,
-          ...(stoppedAnchor ? { anchor: stoppedAnchor } : {})
-        }
+          anchor: stoppedAnchor,
+          isTaskSession
+        })
         break
       }
 
-      if (!busy && turnObserved && (fingerprintChanged || sawBusy) && lastReplyText.length > 0) {
+      const taskReadyToComplete = !isTaskSession || taskStatus !== 'running'
+      const hasCompletionContent =
+        lastReplyText.length > 0 || (isTaskSession && taskStatus === 'completed')
+      if (
+        !effectivelyBusy &&
+        taskReadyToComplete &&
+        turnObserved &&
+        (fingerprintChanged || sawBusy) &&
+        hasCompletionContent
+      ) {
         stableIdlePolls += 1
         if (stableIdlePolls >= 2) {
           const updatedAnchor: GeminiDesktopSessionAnchor = {
@@ -247,8 +285,9 @@ export async function runBridgeReplyPollLoop(params: {
             type: 'completed',
             requestId: run.requestId,
             sessionId: run.sessionId,
-            replyText: lastReplyText,
-            anchor: updatedAnchor
+            replyText: lastReplyText || replyText,
+            anchor: updatedAnchor,
+            ...(isTaskSession ? { taskStatus: 'completed' } : {})
           }
           break
         }
@@ -261,58 +300,20 @@ export async function runBridgeReplyPollLoop(params: {
     clearWalOnRelease = false
     await markUnknownSafe(store, run, msg, now())
     if (!terminalEvent && !run.discarded && !params.isSessionDiscarded(run.sessionId)) {
-      terminalEvent = {
-        type: 'send_unknown',
-        requestId: run.requestId,
-        sessionId: run.sessionId,
-        message: msg
-      }
+      terminalEvent = makeBridgeSendUnknownEvent(run.requestId, run.sessionId, msg)
     }
   } finally {
-    if (run.localStopFrozenReason) {
-      clearWalOnRelease = false
-    } else if (
-      !terminalEvent &&
-      run.consentRevoked &&
-      !run.discarded &&
-      !params.isSessionDiscarded(run.sessionId)
-    ) {
-      clearWalOnRelease = true
-      await params
-        .freezeSession(
-          run.sessionId,
-          '授权撤销时该会话已发出桌面端请求，为防后续串台已冻结本会话为只读，请新建会话。'
-        )
-        .catch(() => undefined)
-      terminalEvent = {
-        type: 'error',
-        requestId: run.requestId,
-        sessionId: run.sessionId,
-        code: 'consent_revoked',
-        message:
-          '桌面端桥接授权已被撤销，已立即停止读取桌面端（若消息已发出请直接前往桌面 2 查看）。'
-      }
-    } else if (
-      !terminalEvent &&
-      run.stopRequested &&
-      !run.discarded &&
-      !params.isSessionDiscarded(run.sessionId)
-    ) {
-      const stoppedAnchor = run.stoppedAnchor ?? lastTrustedAnchor ?? undefined
-      if (stoppedAnchor) {
-        await params.updateSessionAnchor(run.sessionId, stoppedAnchor).catch(() => undefined)
-      }
-      terminalEvent = {
-        type: 'stopped',
-        requestId: run.requestId,
-        sessionId: run.sessionId,
-        replyText: run.stoppedReplyText?.trim() || lastReplyText,
-        ...(stoppedAnchor ? { anchor: stoppedAnchor } : {})
-      }
-    }
-    await params.releaseRunLock(run.requestId, { clearWal: clearWalOnRelease })
-    if (terminalEvent && !run.discarded && !params.isSessionDiscarded(run.sessionId)) {
-      emit(terminalEvent)
-    }
+    await finalizeBridgePollRun({
+      run,
+      terminalEvent,
+      clearWalOnRelease,
+      lastReplyText,
+      lastTrustedAnchor,
+      isSessionDiscarded: params.isSessionDiscarded,
+      updateSessionAnchor: params.updateSessionAnchor,
+      freezeSession: params.freezeSession,
+      releaseRunLock: params.releaseRunLock,
+      emit
+    })
   }
 }

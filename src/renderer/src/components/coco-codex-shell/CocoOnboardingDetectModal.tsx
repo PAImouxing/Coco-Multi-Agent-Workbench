@@ -9,6 +9,7 @@ import { isStructuredChatCapableAgent } from './coco-agent-capability-routing'
 import { GEMINI_DESKTOP_AGENT_ID, listSupportedBuiltinCatalogAgents } from './coco-agent-catalog'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
 import { restoreBuiltinAgentsToSidebar } from './CocoEmptyAgentStage'
+import { notifyAddedBuiltinAgents } from './coco-gemini-desktop-remediation'
 import { CocoOnboardingDetectBody } from './CocoOnboardingDetectBody'
 import {
   CLI_DETECT_TIMEOUT_MS,
@@ -299,7 +300,12 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
     }
     setSubmitting(true)
     try {
-      const result = await restoreBuiltinAgentsToSidebar(orderedPicked)
+      const isSingleGeminiDesktop =
+        orderedPicked.length === 1 && orderedPicked[0] === GEMINI_DESKTOP_AGENT_ID
+      const result = await restoreBuiltinAgentsToSidebar(
+        orderedPicked,
+        isSingleGeminiDesktop ? { activateFirst: true } : undefined
+      )
       if (result.ok) {
         const visibleSet = new Set(result.visibleIds)
         const addedStructured = orderedPicked
@@ -308,7 +314,13 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
         if (addedStructured.length > 0) {
           void prewarmVisibleAgentCatalogs(addedStructured)
         }
-        toast.success(`已添加 ${result.visibleIds.length} 个本机代理到侧边栏`)
+        notifyAddedBuiltinAgents({
+          addedIds: result.visibleIds,
+          message: `已添加 ${result.visibleIds.length} 个本机代理到侧边栏`,
+          onActivateGeminiDesktop: () => {
+            useCocoCodexShellStore.getState().setActiveAgentId(GEMINI_DESKTOP_AGENT_ID)
+          }
+        })
       }
     } finally {
       setSubmitting(false)

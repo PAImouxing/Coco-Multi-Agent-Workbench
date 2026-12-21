@@ -37,6 +37,10 @@ export function useBrowserIdentityMigrationNotice(): void {
                   sectionId: BROWSER_USER_AGENT_SETTINGS_TARGET_ID
                 })
               }
+            },
+            cancel: {
+              label: translate('notifications.common.gotIt', '知道了'),
+              onClick: () => {}
             }
           }
         )

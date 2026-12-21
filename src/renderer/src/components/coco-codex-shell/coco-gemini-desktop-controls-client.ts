@@ -8,34 +8,32 @@ import {
 } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import type {
   GeminiDesktopSelectModelParams,
+  GeminiDesktopSetModeParams,
   GeminiDesktopToggleDeepResearchParams
 } from '../../../../preload/api/agent-accounts/gemini-desktop-bridge'
 import {
   refreshGeminiDesktopBridgeStatus,
   useCocoGeminiDesktopBridgeStore
 } from './coco-gemini-desktop-bridge-client'
+import {
+  getControlsRefreshStartPatch,
+  getStaleControlsResetPatch,
+  mergeControlsSnapshot
+} from './coco-gemini-desktop-controls-snapshot'
 
-function mergeControlsSnapshot(
-  prev: GeminiDesktopControlsSnapshot | null,
-  next: GeminiDesktopControlsSnapshot
-): GeminiDesktopControlsSnapshot {
-  if (!prev) {
-    return next
-  }
-  return {
-    ...next,
-    currentModel: next.currentModel || prev.currentModel,
-    models: next.models.length > 0 ? next.models : prev.models,
-    thinkingLevels: next.thinkingLevels.length > 0 ? next.thinkingLevels : prev.thinkingLevels,
-    thinkingLevel: next.thinkingLevel ?? prev.thinkingLevel
-  }
+function failControlAction(code: string, message: string): GeminiDesktopControlActionResult {
+  toast.error(message)
+  return { ok: false, code, message }
 }
 
-function commitControlsSnapshot(controls: GeminiDesktopControlsSnapshot): void {
+function commitControlsSnapshot(
+  controls: GeminiDesktopControlsSnapshot,
+  options?: { isFullRefresh?: boolean }
+): void {
   useCocoGeminiDesktopBridgeStore.setState((prev) => ({
-    controls: mergeControlsSnapshot(prev.controls, controls),
+    controls: mergeControlsSnapshot(prev.controls, controls, options),
     controlsUpdatedAt: Math.max(Date.now(), prev.controlsUpdatedAt + 1),
-    controlsProcessId: controls.processInstanceId || prev.controlsProcessId
+    controlsProcessId: controls.processInstanceId.trim() || prev.controlsProcessId
   }))
 }
 
@@ -46,16 +44,22 @@ export async function refreshGeminiDesktopControls(
   if (!api?.listControls) {
     return null
   }
-  useCocoGeminiDesktopBridgeStore.setState({ loadingControls: true })
+  const targetPid = expectedProcessInstanceId?.trim() || ''
+  useCocoGeminiDesktopBridgeStore.setState((prev) => getControlsRefreshStartPatch(prev, targetPid))
   try {
     const res = await api.listControls(
-      expectedProcessInstanceId ? { expectedProcessInstanceId } : undefined
+      targetPid ? { expectedProcessInstanceId: targetPid } : undefined
     )
     if (res.ok) {
-      commitControlsSnapshot(res.controls)
+      commitControlsSnapshot(res.controls, { isFullRefresh: true })
+    } else {
+      useCocoGeminiDesktopBridgeStore.setState((prev) =>
+        getStaleControlsResetPatch(prev, targetPid)
+      )
     }
     return res
   } catch (error) {
+    useCocoGeminiDesktopBridgeStore.setState((prev) => getStaleControlsResetPatch(prev, targetPid))
     return {
       ok: false,
       code: 'list_controls_failed',
@@ -71,28 +75,41 @@ export async function selectGeminiDesktopModel(
 ): Promise<GeminiDesktopControlActionResult> {
   const api = window.api?.geminiDesktop
   if (!api?.selectModel) {
-    const res: GeminiDesktopControlActionResult = {
-      ok: false,
-      code: 'unsupported',
-      message: '当前运行环境不支持同步切换桌面端模型'
-    }
-    toast.error(res.message)
-    return res
+    return failControlAction('unsupported', '当前运行环境不支持同步切换桌面端模型')
   }
   useCocoGeminiDesktopBridgeStore.setState({ loadingControls: true })
   try {
     const res = await api.selectModel(params)
     if (res.ok) {
-      commitControlsSnapshot(res.controls)
+      let confirmed = res.controls
+      const wantModel = params.modelLabel?.trim().toLowerCase()
+      const wantThink = params.thinkingLevel?.trim().toLowerCase()
+      const mismatched = (c: GeminiDesktopControlsSnapshot): boolean =>
+        Boolean(wantModel && c.currentModel.trim().toLowerCase() !== wantModel) ||
+        Boolean(wantThink && (c.thinkingLevel?.trim().toLowerCase() ?? '') !== wantThink)
+      if ((mismatched(confirmed) || confirmed.models.length === 0) && api.listControls) {
+        const pid = confirmed.processInstanceId
+        const rb = await api
+          .listControls(pid ? { expectedProcessInstanceId: pid } : undefined)
+          .catch(() => null)
+        if (rb?.ok) {
+          confirmed = rb.controls
+        }
+      }
+      commitControlsSnapshot(confirmed)
+      if (mismatched(confirmed)) {
+        toast.warning('已向桌面端发送切换指令，但回读状态尚未一致，请稍后刷新模型确认')
+      }
       void refreshGeminiDesktopBridgeStatus()
     } else {
       toast.error(res.message || '切换桌面端模型失败')
     }
     return res
   } catch (error) {
-    const message = error instanceof Error ? error.message : '切换桌面端模型失败'
-    toast.error(message)
-    return { ok: false, code: 'select_model_failed', message }
+    return failControlAction(
+      'select_model_failed',
+      error instanceof Error ? error.message : '切换桌面端模型失败'
+    )
   } finally {
     useCocoGeminiDesktopBridgeStore.setState({ loadingControls: false })
   }
@@ -103,13 +120,7 @@ export async function toggleGeminiDesktopDeepResearch(
 ): Promise<GeminiDesktopControlActionResult> {
   const api = window.api?.geminiDesktop
   if (!api?.toggleDeepResearch) {
-    const res: GeminiDesktopControlActionResult = {
-      ok: false,
-      code: 'unsupported',
-      message: '当前运行环境不支持切换 Deep research'
-    }
-    toast.error(res.message)
-    return res
+    return failControlAction('unsupported', '当前运行环境不支持切换 Deep research')
   }
   useCocoGeminiDesktopBridgeStore.setState({ loadingControls: true })
   try {
@@ -122,9 +133,41 @@ export async function toggleGeminiDesktopDeepResearch(
     }
     return res
   } catch (error) {
-    const message = error instanceof Error ? error.message : '切换 Deep research 失败'
-    toast.error(message)
-    return { ok: false, code: 'toggle_deep_research_failed', message }
+    return failControlAction(
+      'toggle_deep_research_failed',
+      error instanceof Error ? error.message : '切换 Deep research 失败'
+    )
+  } finally {
+    useCocoGeminiDesktopBridgeStore.setState({ loadingControls: false })
+  }
+}
+
+export async function setGeminiDesktopMode(
+  params: GeminiDesktopSetModeParams
+): Promise<GeminiDesktopControlActionResult> {
+  const api = window.api?.geminiDesktop
+  if (!api?.setMode) {
+    return failControlAction('unsupported', '当前运行环境不支持切换桌面端对话/工作模式')
+  }
+  useCocoGeminiDesktopBridgeStore.setState({ loadingControls: true })
+  try {
+    const res = await api.setMode(params)
+    if (res.ok) {
+      commitControlsSnapshot({
+        ...res.controls,
+        uiMode: res.controls.uiMode ?? params.mode,
+        pageView: res.controls.pageView ?? params.mode
+      })
+      void refreshGeminiDesktopBridgeStatus()
+    } else {
+      toast.error(res.message || '切换桌面端模式失败')
+    }
+    return res
+  } catch (error) {
+    return failControlAction(
+      'set_mode_failed',
+      error instanceof Error ? error.message : '切换桌面端模式失败'
+    )
   } finally {
     useCocoGeminiDesktopBridgeStore.setState({ loadingControls: false })
   }
@@ -228,20 +271,19 @@ export async function clickGeminiDesktopCardAction(params: {
 }
 
 export async function openOfficialGeminiDesktopApp(): Promise<boolean> {
-  const api = window.api?.geminiDesktop
-  if (api?.openOfficialApp) {
-    try {
-      const res = await api.openOfficialApp()
-      if (res.ok) {
-        return true
-      }
-      toast.info(res.message || '未检测到本机官方 Gemini 桌面端，请手动前往桌面 2 打开。')
-      return false
-    } catch {
-      toast.info('无法直接唤起官方 Gemini 桌面端，请手动切到桌面 2 查看。')
-      return false
-    }
+  const openOfficialApp = window.api?.geminiDesktop?.openOfficialApp
+  if (!openOfficialApp) {
+    toast.info('请从系统开始菜单或切到虚拟桌面 2 打开官方 Gemini 桌面端。')
+    return false
   }
-  toast.info('请从系统开始菜单或切到虚拟桌面 2 打开官方 Gemini 桌面端。')
+  try {
+    const res = await openOfficialApp()
+    if (res.ok) {
+      return true
+    }
+    toast.info(res.message || '未检测到本机官方 Gemini 桌面端，请手动前往桌面 2 打开。')
+  } catch {
+    toast.info('无法直接唤起官方 Gemini 桌面端，请手动切到桌面 2 查看。')
+  }
   return false
 }

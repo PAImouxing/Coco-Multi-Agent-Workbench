@@ -9,6 +9,7 @@ import type {
 import { GEMINI_DESKTOP_AGENT_ID } from './coco-agent-catalog'
 import type { CocoActiveApiStream } from './coco-api-stream-batcher'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
+import { applyControlsHealthUpdate } from './coco-gemini-desktop-controls-snapshot'
 
 export const GEMINI_DESKTOP_FIXED_MODEL_LABEL = '跟随桌面端当前模型'
 
@@ -96,30 +97,7 @@ export function syncConsentFromMainSnapshot(snapshot: GeminiDesktopStatusSnapsho
 export function applyBridgeStatusSnapshot(
   snapshot: GeminiDesktopStatusSnapshot
 ): GeminiDesktopStatusSnapshot {
-  useCocoGeminiDesktopBridgeStore.setState((prev) => {
-    const health = snapshot.lastHealth
-    const healthCheckedAt = typeof health?.checkedAt === 'number' ? health.checkedAt : 0
-    const nextControlsProcessId = health?.processInstanceId ?? prev.controlsProcessId
-    const shouldSyncControls = Boolean(
-      prev.controls && health && healthCheckedAt > prev.controlsUpdatedAt
-    )
-    const nextControls =
-      shouldSyncControls && prev.controls && health
-        ? {
-            ...prev.controls,
-            ...(typeof health.deepResearchEnabled === 'boolean'
-              ? { deepResearchEnabled: health.deepResearchEnabled }
-              : {}),
-            ...(health.detectedModel?.trim() ? { currentModel: health.detectedModel.trim() } : {})
-          }
-        : prev.controls
-    return {
-      status: snapshot,
-      controlsProcessId: nextControlsProcessId,
-      controls: nextControls,
-      controlsUpdatedAt: shouldSyncControls ? healthCheckedAt : prev.controlsUpdatedAt
-    }
-  })
+  useCocoGeminiDesktopBridgeStore.setState((prev) => applyControlsHealthUpdate(prev, snapshot))
   syncConsentFromMainSnapshot(snapshot)
   if (snapshot.frozenSessions) {
     const shell = useCocoCodexShellStore.getState()
@@ -151,6 +129,25 @@ export function clearSessionBridgeStream(
     requestToSession: nextReqMap
   })
   return existing
+}
+
+function clearSessionInteractiveCards(sessionId: string): void {
+  useCocoGeminiDesktopBridgeStore.setState((s) => {
+    if (
+      !(sessionId in s.interactiveCardsBySession) &&
+      !(sessionId in s.interactiveCardProcessBySession)
+    ) {
+      return s
+    }
+    const nextCards = { ...s.interactiveCardsBySession }
+    delete nextCards[sessionId]
+    const nextProc = { ...s.interactiveCardProcessBySession }
+    delete nextProc[sessionId]
+    return {
+      interactiveCardsBySession: nextCards,
+      interactiveCardProcessBySession: nextProc
+    }
+  })
 }
 
 export function handleGeminiDesktopBridgeEvent(event: GeminiDesktopBridgeEvent): void {
@@ -189,22 +186,7 @@ export function handleGeminiDesktopBridgeEvent(event: GeminiDesktopBridgeEvent):
 
   if (event.type === 'session_frozen') {
     clearSessionBridgeStream(sessionId)
-    useCocoGeminiDesktopBridgeStore.setState((s) => {
-      if (
-        !(sessionId in s.interactiveCardsBySession) &&
-        !(sessionId in s.interactiveCardProcessBySession)
-      ) {
-        return s
-      }
-      const nextCards = { ...s.interactiveCardsBySession }
-      delete nextCards[sessionId]
-      const nextProc = { ...s.interactiveCardProcessBySession }
-      delete nextProc[sessionId]
-      return {
-        interactiveCardsBySession: nextCards,
-        interactiveCardProcessBySession: nextProc
-      }
-    })
+    clearSessionInteractiveCards(sessionId)
     shell.freezeSessionGeminiDesktop(sessionId, event.reason)
     toast.warning('检测到桌面 2 已切换对话或重启，本会话已自动冻结为只读')
     return
@@ -286,6 +268,7 @@ export function handleGeminiDesktopBridgeEvent(event: GeminiDesktopBridgeEvent):
 
   if (event.type === 'send_unknown') {
     clearSessionBridgeStream(sessionId, event.requestId)
+    clearSessionInteractiveCards(sessionId)
     shell.markSessionGeminiDesktopUnknownSend(sessionId, true)
     appendBridgeMsg(
       '',
@@ -296,6 +279,7 @@ export function handleGeminiDesktopBridgeEvent(event: GeminiDesktopBridgeEvent):
 
   if (event.type === 'error') {
     const settled = clearSessionBridgeStream(sessionId, event.requestId)
+    clearSessionInteractiveCards(sessionId)
     appendBridgeMsg(settled?.text.trim() || '', event.message || '桌面端桥接回复读取失败。')
   }
 }

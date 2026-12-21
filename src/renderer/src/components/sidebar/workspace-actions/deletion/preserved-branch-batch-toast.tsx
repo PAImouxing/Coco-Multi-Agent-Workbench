@@ -87,7 +87,15 @@ export function showPreservedBranchBatchToast(
       id: toastId,
       description: <PreservedBranchBatchToastBody branches={branches} onReview={onReview} />,
       dismissible: true,
-      ...(actionableCount > 0 ? { duration: Infinity } : {})
+      ...(actionableCount > 0
+        ? {
+            duration: Infinity,
+            cancel: {
+              label: translate('notifications.common.ignore', '忽略'),
+              onClick: () => {}
+            }
+          }
+        : {})
     }
   )
 }
@@ -190,7 +198,11 @@ export async function forceDeletePreservedBranchBatch(
         </div>
       ),
       duration: Infinity,
-      dismissible: true
+      dismissible: true,
+      cancel: {
+        label: translate('notifications.common.ignore', '忽略'),
+        onClick: () => {}
+      }
     }
   )
 }

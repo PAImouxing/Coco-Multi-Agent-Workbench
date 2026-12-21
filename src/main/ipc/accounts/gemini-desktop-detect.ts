@@ -109,13 +109,20 @@ export function registerGeminiDesktopDetectHandlers(
             boundAt: rawAnchor.boundAt
           }
         : null
+    const expectedUiMode =
+      record.expectedUiMode === 'task'
+        ? 'task'
+        : record.expectedUiMode === 'chat'
+          ? 'chat'
+          : undefined
     return engineFactory().sendMessage({
       sessionId,
       text,
       gestureToken,
       windowVisible: isSenderWindowVisible(event),
       senderId: event.sender.id,
-      expectedAnchor
+      expectedAnchor,
+      ...(expectedUiMode ? { expectedUiMode } : {})
     })
   })
 
@@ -160,6 +167,24 @@ export function registerGeminiDesktopDetectHandlers(
       ...(typeof record.desiredEnabled === 'boolean'
         ? { desiredEnabled: record.desiredEnabled }
         : {})
+    })
+  })
+
+  ipc.handle('geminiDesktop:setMode', (_event, rawParams: unknown) => {
+    const record = isPlainRecord(rawParams) ? rawParams : {}
+    const mode = record.mode === 'task' ? 'task' : record.mode === 'chat' ? 'chat' : null
+    if (!mode) {
+      return {
+        ok: false,
+        code: 'invalid_mode_request',
+        message: '目标模式必须为对话模式或工作模式。'
+      }
+    }
+    return engineFactory().setMode({
+      ...(typeof record.expectedProcessInstanceId === 'string'
+        ? { expectedProcessInstanceId: record.expectedProcessInstanceId }
+        : {}),
+      mode
     })
   })
 

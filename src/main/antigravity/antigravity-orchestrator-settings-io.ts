@@ -6,9 +6,14 @@ import {
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
 import {
+  ANTIGRAVITY_ORCHESTRATOR_SETTING_KEYS,
   sanitizeAntigravityOrchestratorPatch,
+  sanitizeAntigravityOrchestratorSettings,
+  type AntigravityOrchestratorFieldConflict,
+  type AntigravityOrchestratorSettings,
   type AntigravityOrchestratorSettingsPatch,
-  type AntigravityOrchestratorSettingsSnapshot
+  type AntigravityOrchestratorSettingsSnapshot,
+  type AntigravityOrchestratorSettingsUpdateOptions
 } from '../../shared/agent-accounts/antigravity/antigravity-orchestrator-settings'
 
 export const ANTIGRAVITY_SETTINGS_MAX_BYTES = 1024 * 1024
@@ -115,14 +120,67 @@ export async function readAntigravityOrchestratorSettings(
   return {
     settingsPath,
     exists: true,
-    orchestrator: sanitizeAntigravityOrchestratorPatch(parsed.orchestrator)
+    orchestrator: sanitizeAntigravityOrchestratorSettings(parsed.orchestrator)
   }
+}
+
+function detectOrchestratorFieldConflicts(
+  cleanPatch: AntigravityOrchestratorSettingsPatch,
+  base: AntigravityOrchestratorSettings,
+  current: AntigravityOrchestratorSettings
+): AntigravityOrchestratorFieldConflict[] {
+  const conflicts: AntigravityOrchestratorFieldConflict[] = []
+  for (const key of ANTIGRAVITY_ORCHESTRATOR_SETTING_KEYS) {
+    if (!Object.hasOwn(cleanPatch, key)) {
+      continue
+    }
+    const baseValue = base[key]
+    const diskValue = current[key]
+    const attemptedValue = cleanPatch[key]
+    const nextValue = attemptedValue === null ? undefined : attemptedValue
+    if (diskValue !== baseValue && diskValue !== nextValue) {
+      conflicts.push({
+        field: key,
+        ...(baseValue !== undefined ? { baseValue } : {}),
+        ...(diskValue !== undefined ? { diskValue } : {}),
+        attemptedValue
+      })
+    }
+  }
+  return conflicts
+}
+
+function applySparseOrchestratorPatch(
+  existingOrchestrator: Record<string, unknown>,
+  cleanPatch: AntigravityOrchestratorSettingsPatch
+): { nextOrchestrator: Record<string, unknown>; changed: boolean } {
+  const nextOrchestrator: Record<string, unknown> = { ...existingOrchestrator }
+  let changed = false
+  for (const key of ANTIGRAVITY_ORCHESTRATOR_SETTING_KEYS) {
+    if (!Object.hasOwn(cleanPatch, key)) {
+      continue
+    }
+    const nextValue = cleanPatch[key]
+    if (nextValue === null) {
+      if (Object.hasOwn(nextOrchestrator, key)) {
+        delete nextOrchestrator[key]
+        changed = true
+      }
+      continue
+    }
+    if (nextValue !== undefined && nextOrchestrator[key] !== nextValue) {
+      nextOrchestrator[key] = nextValue
+      changed = true
+    }
+  }
+  return { nextOrchestrator, changed }
 }
 
 /** Sparsely updates only `orchestrator.*` keys while preserving every unrelated key in `settings.json`, serialized per path. */
 export async function updateAntigravityOrchestratorSettings(
   homePath: string,
-  patch: AntigravityOrchestratorSettingsPatch
+  patch: AntigravityOrchestratorSettingsPatch,
+  options?: AntigravityOrchestratorSettingsUpdateOptions
 ): Promise<AntigravityOrchestratorSettingsSnapshot> {
   const settingsPath = antigravityCliSettingsPath(homePath)
   const cleanPatch = sanitizeAntigravityOrchestratorPatch(patch)
@@ -151,18 +209,44 @@ export async function updateAntigravityOrchestratorSettings(
         )
       }
       root = { ...parsed }
-    } else {
-      await mkdir(dirname(settingsPath), { recursive: true })
     }
 
     const existingOrchestrator = isPlainJsonObject(root.orchestrator) ? root.orchestrator : {}
-    const nextOrchestrator: Record<string, unknown> = {
-      ...existingOrchestrator,
-      ...cleanPatch
+    const currentSanitized = sanitizeAntigravityOrchestratorSettings(existingOrchestrator)
+
+    if (options?.base && options.force !== true) {
+      const conflicts = detectOrchestratorFieldConflicts(cleanPatch, options.base, currentSanitized)
+      if (conflicts.length > 0) {
+        return {
+          settingsPath,
+          exists,
+          orchestrator: currentSanitized,
+          conflicts
+        }
+      }
     }
-    const nextRoot: Record<string, unknown> = {
-      ...root,
-      orchestrator: nextOrchestrator
+
+    const { nextOrchestrator, changed } = applySparseOrchestratorPatch(
+      existingOrchestrator,
+      cleanPatch
+    )
+    if (!changed) {
+      return {
+        settingsPath,
+        exists,
+        orchestrator: currentSanitized
+      }
+    }
+
+    if (!exists) {
+      await mkdir(dirname(settingsPath), { recursive: true })
+    }
+
+    const nextRoot: Record<string, unknown> = { ...root }
+    if (Object.keys(nextOrchestrator).length === 0) {
+      delete nextRoot.orchestrator
+    } else {
+      nextRoot.orchestrator = nextOrchestrator
     }
 
     const payload = `${JSON.stringify(nextRoot, null, 2)}\n`
@@ -181,7 +265,7 @@ export async function updateAntigravityOrchestratorSettings(
     return {
       settingsPath,
       exists: true,
-      orchestrator: sanitizeAntigravityOrchestratorPatch(nextOrchestrator)
+      orchestrator: sanitizeAntigravityOrchestratorSettings(nextOrchestrator)
     }
   })
 }

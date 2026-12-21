@@ -62,13 +62,13 @@ export async function executeBridgeClickCardAction(
   }
   if (deps.lastHealth) {
     if (
-      deps.lastHealth.pageView === 'task' ||
+      deps.lastHealth.pageView === 'non_chat_page' ||
       deps.lastHealth.items.some((item) => item.id === 'chat_mode' && item.status !== 'pass')
     ) {
       return {
         ok: false,
         code: 'not_in_chat_mode',
-        message: '仅允许在对话模式下操作镜面卡片，任务模式或非对话页请前往官方桌面端处理。'
+        message: '仅允许在对话或工作模式下操作镜面卡片，非交互页请先切回对话或任务界面。'
       }
     }
     if (

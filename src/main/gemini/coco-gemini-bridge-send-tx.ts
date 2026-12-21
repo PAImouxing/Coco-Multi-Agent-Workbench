@@ -3,11 +3,17 @@ import type {
   GeminiDesktopHealthReport,
   GeminiDesktopSendErrorCode,
   GeminiDesktopSendResult,
-  GeminiDesktopSessionAnchor
+  GeminiDesktopSessionAnchor,
+  GeminiDesktopUiMode
 } from '../../shared/agent-accounts/gemini-desktop-bridge-types'
 import { mapSafetyToCircuitReason } from './coco-gemini-bridge-health'
 import { computeNormalizedBridgeDigest } from './coco-gemini-bridge-preconditions'
 import { runBridgeReplyPollLoop, type ActiveBridgeRun } from './coco-gemini-bridge-reply-poller'
+import {
+  checkBoundAnchorConflict,
+  checkHealthAnchorMismatch,
+  createSendAbortGate
+} from './coco-gemini-bridge-send-guards'
 import { mapBridgeErrorCodeToCircuitReason } from './coco-gemini-bridge-state-io'
 import type { GeminiDesktopBridgeStore } from './coco-gemini-bridge-store'
 import type { GeminiDesktopBridgeTransport } from './coco-gemini-bridge-transport'
@@ -30,6 +36,7 @@ export async function executeThreePhaseBridgeSend(params: {
   textDigest: string
   expectedAnchor: GeminiDesktopSessionAnchor | null
   boundAnchor: GeminiDesktopSessionAnchor | null
+  expectedUiMode?: GeminiDesktopUiMode
   pollIntervalMs: number
   maxWaitMs: number
   now: () => number
@@ -46,13 +53,16 @@ export async function executeThreePhaseBridgeSend(params: {
   releaseRunLock: (requestId: string, options?: { clearWal?: boolean }) => Promise<void>
   fail: SendFailFn
 }): Promise<GeminiDesktopSendResult> {
-  const { run, sessionId, text, now, store, transport, emit, fail } = params
+  const { run, sessionId, text, now, store, transport, emit, fail, expectedUiMode } = params
+  const modeLabel = expectedUiMode === 'task' ? '工作模式' : '对话模式'
+  const mismatchMsg = `检测到 Gemini 桌面端当前未处于预期的${modeLabel}，已中止发送并保留草稿（严禁自动切换模式或重发）。`
 
   const normalizedDigest = computeNormalizedBridgeDigest(text)
   let stagedBinding: {
     expectedProcessInstanceId: string
     expectedTranscriptFingerprint: string
     expectedTextDigest: string
+    expectedUiMode?: GeminiDesktopUiMode
   } | null = null
 
   const rollbackStagedEditor = async (): Promise<void> => {
@@ -61,33 +71,24 @@ export async function executeThreePhaseBridgeSend(params: {
     }
   }
 
-  const abortIfRevokedOrDiscarded = async (): Promise<GeminiDesktopSendResult | null> => {
-    const isCancelledNow = (): boolean =>
-      run.discarded || run.abortController.signal.aborted || params.isSessionDiscarded(sessionId)
-    if (run.consentRevoked) {
-      await rollbackStagedEditor()
-      return await fail(
-        'consent_required',
-        '桌面端桥接授权已被撤销，已终止发送（未点击发送按钮）。'
-      )
-    }
-    if (isCancelledNow()) {
-      await rollbackStagedEditor()
-      return await fail('session_discarded', '该会话已删除或取消，已终止发送（未点击发送按钮）。')
-    }
-    const consentOk = await params.isConsentActive()
-    if (run.consentRevoked || !consentOk) {
-      await rollbackStagedEditor()
-      return await fail(
-        'consent_required',
-        '桌面端桥接授权已被撤销，已终止发送（未点击发送按钮）。'
-      )
-    }
-    if (isCancelledNow()) {
-      await rollbackStagedEditor()
-      return await fail('session_discarded', '该会话已删除或取消，已终止发送（未点击发送按钮）。')
-    }
-    return null
+  const abortIfRevokedOrDiscarded = createSendAbortGate({
+    run,
+    sessionId,
+    isSessionDiscarded: params.isSessionDiscarded,
+    isConsentActive: params.isConsentActive,
+    rollbackStagedEditor,
+    fail
+  })
+
+  const tripAndEmit = async (
+    reason: Parameters<GeminiDesktopBridgeStore['tripCircuit']>[0],
+    message: string,
+    ignoreEmitError = false
+  ): Promise<void> => {
+    await store.tripCircuit(reason, message, now(), run.requestId)
+    await (ignoreEmitError
+      ? params.emitStatusChanged().catch(() => undefined)
+      : params.emitStatusChanged())
   }
 
   const freezeAndFail = async (reason: string): Promise<GeminiDesktopSendResult> => {
@@ -113,15 +114,9 @@ export async function executeThreePhaseBridgeSend(params: {
     })
   }
 
-  if (
-    params.boundAnchor &&
-    params.expectedAnchor &&
-    (params.expectedAnchor.processInstanceId !== params.boundAnchor.processInstanceId ||
-      params.expectedAnchor.transcriptFingerprint !== params.boundAnchor.transcriptFingerprint)
-  ) {
-    return await freezeAndFail(
-      '检测到会话锚点与主进程已绑定记录不一致，为防串台已冻结本会话为只读，请新建会话。'
-    )
+  const boundConflict = checkBoundAnchorConflict(params.boundAnchor, params.expectedAnchor)
+  if (boundConflict) {
+    return await freezeAndFail(boundConflict)
   }
   const effectiveAnchor = params.boundAnchor ?? params.expectedAnchor
 
@@ -133,30 +128,23 @@ export async function executeThreePhaseBridgeSend(params: {
   if (!health.allPassed) {
     const tripReason = health.circuitReason ?? mapSafetyToCircuitReason(health.safetyState)
     if (tripReason) {
-      await store.tripCircuit(tripReason, health.summary, now(), run.requestId)
-      await params.emitStatusChanged()
+      await tripAndEmit(tripReason, health.summary)
     }
     return await fail('health_check_failed', health.summary, { health })
   }
 
-  if (effectiveAnchor) {
-    const instanceChanged =
-      Boolean(health.processInstanceId) &&
-      health.processInstanceId !== effectiveAnchor.processInstanceId
-    const fingerprintChanged =
-      Boolean(health.transcriptFingerprint) &&
-      health.transcriptFingerprint !== effectiveAnchor.transcriptFingerprint
-    if (instanceChanged || fingerprintChanged) {
-      return await freezeAndFail(
-        instanceChanged
-          ? '检测到 Gemini 桌面端进程已重启或更换实例，为防串台已冻结本会话为只读，请新建会话。'
-          : '检测到 Gemini 桌面端当前会话内容已变化（可能已切换对话或账号），为防串台已冻结本会话为只读，请新建会话。'
-      )
-    }
+  if (expectedUiMode && health.pageView !== expectedUiMode) {
+    return await fail('ui_mode_mismatch', mismatchMsg, { preserveDraft: true, health })
+  }
+
+  const healthAnchorMismatch = checkHealthAnchorMismatch(effectiveAnchor, health)
+  if (healthAnchorMismatch) {
+    return await freezeAndFail(healthAnchorMismatch)
   }
 
   const prepared = await transport.prepareAndWrite({
     text,
+    ...(expectedUiMode ? { expectedUiMode } : {}),
     ...(effectiveAnchor
       ? {
           expectedProcessInstanceId: effectiveAnchor.processInstanceId,
@@ -165,6 +153,9 @@ export async function executeThreePhaseBridgeSend(params: {
       : {})
   })
   if (!prepared.ok) {
+    if (prepared.code === 'ui_mode_mismatch') {
+      return await fail('ui_mode_mismatch', mismatchMsg, { preserveDraft: true })
+    }
     if (prepared.code === 'session_anchor_mismatch') {
       return await freezeAndFail(
         '发送前复核发现桌面端会话已切换，为防串台已冻结旧会话，请新建会话。'
@@ -172,8 +163,7 @@ export async function executeThreePhaseBridgeSend(params: {
     }
     const tripReason = mapBridgeErrorCodeToCircuitReason(prepared.code)
     if (tripReason) {
-      await store.tripCircuit(tripReason, prepared.error, now(), run.requestId)
-      await params.emitStatusChanged()
+      await tripAndEmit(tripReason, prepared.error)
       return await fail(
         'circuit_tripped',
         `写入前检测到异常状态（${prepared.error}），已触发熔断并保留桌面端现场与 Coco 草稿。`,
@@ -191,7 +181,8 @@ export async function executeThreePhaseBridgeSend(params: {
   stagedBinding = {
     expectedProcessInstanceId: prepared.process_instance_id,
     expectedTranscriptFingerprint: prepared.baseline_fingerprint,
-    expectedTextDigest: normalizedDigest
+    expectedTextDigest: normalizedDigest,
+    ...(expectedUiMode ? { expectedUiMode } : {})
   }
   run.expectedInstanceId = prepared.process_instance_id
   run.baselineFingerprint = prepared.baseline_fingerprint
@@ -237,6 +228,10 @@ export async function executeThreePhaseBridgeSend(params: {
     if (invoked.invoke_state === 'not_invoked') {
       await store.clearActiveWal(run.requestId, now()).catch(() => undefined)
       await rollbackStagedEditor()
+      if (invoked.code === 'ui_mode_mismatch') {
+        await params.emitStatusChanged().catch(() => undefined)
+        return await fail('ui_mode_mismatch', mismatchMsg, { preserveDraft: true })
+      }
       if (invoked.code === 'session_anchor_mismatch') {
         return await freezeAndFail(
           '点击发送前复核发现桌面端会话已切换，确认尚未发出，为防串台已冻结旧会话，请新建会话。'
@@ -244,8 +239,7 @@ export async function executeThreePhaseBridgeSend(params: {
       }
       const tripReason = mapBridgeErrorCodeToCircuitReason(invoked.code)
       if (tripReason) {
-        await store.tripCircuit(tripReason, invoked.error, now(), run.requestId)
-        await params.emitStatusChanged().catch(() => undefined)
+        await tripAndEmit(tripReason, invoked.error, true)
         return await fail(
           'circuit_tripped',
           `点击发送前检测到异常状态（${invoked.error}），确认尚未发出，已触发熔断并保留 Coco 草稿。`,
@@ -280,6 +274,11 @@ export async function executeThreePhaseBridgeSend(params: {
       baselineFingerprint: prepared.baseline_fingerprint,
       expectedPrompt: text,
       baselineTail: prepared.baseline_tail ?? '',
+      ...(expectedUiMode
+        ? { expectedUiMode }
+        : health.pageView === 'task'
+          ? { expectedUiMode: 'task' }
+          : {}),
       pollIntervalMs: params.pollIntervalMs,
       maxWaitMs: params.maxWaitMs,
       now,

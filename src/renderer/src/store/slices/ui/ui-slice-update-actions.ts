@@ -1,5 +1,6 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { reconcileRetainedUpdateTarget } from './retained-update-target'
+import { clearIgnoredUpdateVersion } from '@/components/maintenance/update-card/update-version-verification'
 import {
   DEFAULT_BROWSER_PAGE_ZOOM_LEVEL,
   normalizeBrowserPageZoomLevel
@@ -30,7 +31,11 @@ export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial
         retainedUpdateTarget: reconcileRetainedUpdateTarget(retainedUpdateTarget, status)
       }
       if (status.state === 'checking') {
-        update.updateUserInitiatedCycle = status.userInitiated === true
+        const isManual = status.userInitiated === true
+        update.updateUserInitiatedCycle = isManual
+        if (isManual) {
+          clearIgnoredUpdateVersion()
+        }
       } else if (status.state === 'idle') {
         update.updateUserInitiatedCycle = false
       }
@@ -46,18 +51,27 @@ export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial
         update.updateChangelog = null
       }
       // 'downloading'/'downloaded'/'error': leave updateChangelog untouched to keep the original 'available' content.
+      const prevVersion = 'version' in previousStatus ? previousStatus.version : undefined
+      const nextVersion = 'version' in status ? status.version : undefined
+      const versionChanged = nextVersion !== undefined && nextVersion !== prevVersion
       const errorBecameActionable =
         status.state === 'error' &&
         previousStatus.state === 'error' &&
         ((status.userInitiated === true && !previousStatus.userInitiated) ||
           (status.version !== undefined && previousStatus.version === undefined) ||
+          status.message !== previousStatus.message ||
           (status.recovery?.kind === 'linux-package-install' &&
             previousStatus.recovery?.kind !== 'linux-package-install'))
       const installStateChanged =
         status.state === 'downloaded' &&
         previousStatus.state === 'downloaded' &&
         Boolean(status.installing) !== Boolean(previousStatus.installing)
-      if (status.state !== previousStatus.state || errorBecameActionable || installStateChanged) {
+      if (
+        status.state !== previousStatus.state ||
+        versionChanged ||
+        errorBecameActionable ||
+        installStateChanged
+      ) {
         // Quiet check failures start collapsed so the status bar can still disclose them.
         update.updateCardCollapsed =
           (status.automaticDownload === true &&
@@ -98,18 +112,30 @@ export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial
     },
     dismissUpdate: (versionOverride?: string) =>
       set((s) => {
+        const current = s.updateStatus
+        const isRequired =
+          (current.state === 'downloaded' &&
+            Boolean(current.requiredByTeam || current.requiredByOrca || current.teamRestart)) ||
+          (current.state === 'error' && Boolean(current.requiredByTeam || current.requiredByOrca))
+        if (isRequired) {
+          return {}
+        }
         // Why: the 'error' variant has no version field, so the card passes it via versionOverride.
         const dismissedUpdateVersion =
-          versionOverride ?? ('version' in s.updateStatus ? (s.updateStatus.version ?? null) : null)
-        const activeNudgeId =
-          'activeNudgeId' in s.updateStatus ? (s.updateStatus.activeNudgeId ?? null) : null
+          versionOverride ?? ('version' in current ? (current.version ?? null) : null)
+        const activeNudgeId = 'activeNudgeId' in current ? (current.activeNudgeId ?? null) : null
         // Coco intentionally does NOT persist dismissedUpdateVersion to disk so every relaunch reminds the user until upgraded.
         void window.api.updater.dismissAvailableUpdate().catch(console.error)
         // Why: only consume the nudge campaign for cards from a nudge cycle, not ordinary dismissals.
         if (activeNudgeId) {
           void window.api.updater.dismissNudge().catch(console.error)
         }
-        return { dismissedUpdateVersion, updateUserInitiatedCycle: false }
+        const shouldCollapseCurrent = current.state === 'downloaded' || current.state === 'error'
+        return {
+          dismissedUpdateVersion,
+          updateUserInitiatedCycle: false,
+          ...(shouldCollapseCurrent ? { updateCardCollapsed: true } : {})
+        }
       }),
     updateCardCollapsed: false,
     setUpdateCardCollapsed: (collapsed) => set({ updateCardCollapsed: collapsed }),

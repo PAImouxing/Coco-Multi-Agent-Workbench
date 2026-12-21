@@ -117,6 +117,10 @@ export function CrashReportDialogSurface({
         onClick: () => {
           void copyCrashReportDetails(copyFailure)
         }
+      },
+      cancel: {
+        label: t('notifications.common.handleLater', '稍后处理'),
+        onClick: () => {}
       }
     })
   }

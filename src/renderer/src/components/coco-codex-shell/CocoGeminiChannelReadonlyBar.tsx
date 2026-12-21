@@ -8,10 +8,9 @@ export type CocoGeminiChannelReadonlyBarProps = {
   legacyDraftText?: string | null
   legacyDraft?: { text: string; files: CocoAttachedFile[] } | null
   onCreateNewSession: () => void
-  onSwitchToApi: () => void
-  onSwitchToAntigravity?: () => void
   onOpenRiskModal: () => void
   onOpenApiTokenSettings?: () => void
+  onOpenAddAgent?: () => void
   onCopyLegacyDraft?: () => void
 }
 
@@ -23,10 +22,9 @@ export function CocoGeminiChannelReadonlyBar(
     legacyDraftText,
     legacyDraft,
     onCreateNewSession,
-    onSwitchToApi,
-    onSwitchToAntigravity,
     onOpenRiskModal,
     onOpenApiTokenSettings,
+    onOpenAddAgent,
     onCopyLegacyDraft
   } = props
 
@@ -70,7 +68,7 @@ export function CocoGeminiChannelReadonlyBar(
 
   const wrap = (
     message: string,
-    actions: React.JSX.Element,
+    actions: React.ReactNode,
     extraBody: React.JSX.Element | undefined = legacyDraftBody
   ): React.JSX.Element => (
     <div
@@ -95,17 +93,12 @@ export function CocoGeminiChannelReadonlyBar(
 
   if (isolation.reason === 'cli-channel-removed') {
     return wrap(
-      '此会话或配置来自已下线的 Gemini CLI 通道，历史记录与未发草稿已完整只读保留；为防误扣费绝不静默切付费 API，请确认后另开新会话。',
-      <>
-        <button type="button" className="coco-v2-btn-primary" onClick={onSwitchToApi}>
-          用官方 API 新建对话
+      '此会话或配置来自已下线的 Gemini CLI 通道，历史记录与未发草稿已完整只读保留；绝不静默切换其他渠道，请在侧边栏选择已添加的独立代理另开新会话。',
+      onOpenAddAgent ? (
+        <button type="button" className="coco-v2-btn-primary" onClick={onOpenAddAgent}>
+          管理代理
         </button>
-        {onSwitchToAntigravity ? (
-          <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToAntigravity}>
-            改用 Antigravity
-          </button>
-        ) : null}
-      </>
+      ) : null
     )
   }
 
@@ -125,13 +118,11 @@ export function CocoGeminiChannelReadonlyBar(
         <button type="button" className="coco-v2-btn-primary" onClick={onCreateNewSession}>
           新建当前通道会话
         </button>
-        <button
-          type="button"
-          className="coco-v2-pill-btn"
-          onClick={onOpenApiTokenSettings ?? onSwitchToApi}
-        >
-          配置 API 令牌
-        </button>
+        {onOpenApiTokenSettings ? (
+          <button type="button" className="coco-v2-pill-btn" onClick={onOpenApiTokenSettings}>
+            配置 API 令牌
+          </button>
+        ) : null}
       </>
     )
   }
@@ -141,54 +132,27 @@ export function CocoGeminiChannelReadonlyBar(
       ? getGeminiChannelMeta(isolation.sessionChannel).shortLabel
       : '原通道'
     const activeChannelLabel = getGeminiChannelMeta(isolation.activeChannel).shortLabel
-    const handleReturnOriginalChannel = (): void => {
-      if (isolation.sessionChannel === 'api') {
-        onSwitchToApi()
-      } else {
-        onOpenRiskModal()
-      }
-    }
     return wrap(
-      `该历史会话归属「${sessionChannelLabel}」，与当前所选「${activeChannelLabel}」隔离，当前保持只读查看。`,
-      <>
-        <button type="button" className="coco-v2-btn-primary" onClick={onCreateNewSession}>
-          新建当前通道会话
-        </button>
-        <button type="button" className="coco-v2-pill-btn" onClick={handleReturnOriginalChannel}>
-          切回原通道
-        </button>
-      </>
+      `该历史会话归属「${sessionChannelLabel}」，与当前所选「${activeChannelLabel}」严格隔离，当前保持只读查看。`,
+      <button type="button" className="coco-v2-btn-primary" onClick={onCreateNewSession}>
+        新建当前通道会话
+      </button>
     )
   }
 
   if (isolation.reason === 'desktop-bridge-session-frozen') {
     return wrap(
       `检测到桌面 2 已切换对话或重启，本会话已自动冻结为只读（双锚点防串台，绝不重放历史）。${isolation.freezeReason ? `原因：${isolation.freezeReason}` : ''}`,
-      <>
-        <button type="button" className="coco-v2-btn-primary" onClick={onCreateNewSession}>
-          新建独立桥接会话
-        </button>
-        <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToApi}>
-          改用官方 API 直连
-        </button>
-      </>
+      <button type="button" className="coco-v2-btn-primary" onClick={onCreateNewSession}>
+        新建独立桥接会话
+      </button>
     )
   }
 
   return wrap(
-    '启用 Gemini 桌面端桥接需先完成风险知情确认；若您已撤销授权，原会话历史与草稿已完整只读保留，官方 API 不受影响。',
-    <>
-      <button type="button" className="coco-v2-btn-primary" onClick={onOpenRiskModal}>
-        查看风险并启用
-      </button>
-      <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToApi}>
-        改用官方 API 直连
-      </button>
-      {onSwitchToAntigravity ? (
-        <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToAntigravity}>
-          改用 Antigravity
-        </button>
-      ) : null}
-    </>
+    '启用 Gemini 桌面端桥接需先完成风险知情确认；若您已撤销授权，原会话历史与草稿已完整只读保留。',
+    <button type="button" className="coco-v2-btn-primary" onClick={onOpenRiskModal}>
+      查看风险并启用
+    </button>
   )
 }

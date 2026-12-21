@@ -19,6 +19,10 @@ export function announceWebPairingRefusedAtStartup(error: Error): void {
       onClick: () => {
         void window.api.app.relaunch()
       }
+    },
+    cancel: {
+      label: translate('notifications.common.gotIt', '知道了'),
+      onClick: () => {}
     }
   })
 }

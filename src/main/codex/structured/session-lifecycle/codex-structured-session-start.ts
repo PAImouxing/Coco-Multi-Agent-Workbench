@@ -19,7 +19,7 @@ import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-ech
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
-import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
+import { prepareCodexThreadSkills } from '../launch/codex-structured-skill-roots'
 import { codexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { CodexSkillReport } from '../catalog/codex-structured-skill-report'
@@ -95,20 +95,26 @@ export async function openCodexStructuredSession(
   }
   const initializeMs = Math.max(0, Date.now() - initStartedAt)
   current()
-  // A read-only thread opens only with every MCP server its config has turned off.
-  const mcpOff = launch.readOnly
-    ? await waitForPromiseWithSignal(codexReadOnlyMcpOff(connection, launch.cwd), openInput.signal)
-    : null
-  current()
-  const threadLaunch = await waitForPromiseWithSignal(
-    withCodexSkillRootsThreadConfig(
-      connection,
-      mcpOff ? { ...launch, threadConfig: { ...launch.threadConfig, ...mcpOff } } : launch,
-      { sessionId, ...(deps.logger ? { logger: deps.logger } : {}) }
-    ),
+  // Why: read-only MCP inspection and extra skill roots setup hit independent RPCs; run them concurrently.
+  const [mcpOff, preparedSkills] = await waitForPromiseWithSignal(
+    Promise.all([
+      launch.readOnly ? codexReadOnlyMcpOff(connection, launch.cwd) : Promise.resolve(null),
+      prepareCodexThreadSkills(connection, launch, {
+        sessionId,
+        ...(deps.logger ? { logger: deps.logger } : {})
+      })
+    ]),
     openInput.signal
   )
   current()
+  if (!preparedSkills.rootsTaken) {
+    launch.linkedSkillsRefused?.()
+  }
+  const mergedThreadConfig =
+    mcpOff || preparedSkills.threadConfig
+      ? { ...launch.threadConfig, ...mcpOff, ...preparedSkills.threadConfig }
+      : launch.threadConfig
+  const threadLaunch = mergedThreadConfig ? { ...launch, threadConfig: mergedThreadConfig } : launch
   const commandEnv = {
     ...launch.commandEnv,
     ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})

@@ -86,6 +86,19 @@ export function buildUpdateCardErrorModel(
   }
   // Raw checks below match the host's English; display text translates known codes.
   const message = updaterMessageText(status)
+  if (status.messageCode === 'install-verification-mismatch') {
+    return {
+      title: t('updates.installVerificationMismatchTitle', '更新未生效'),
+      summary: status.message,
+      releaseUrl: isLocalBuild
+        ? undefined
+        : getReleaseNotesUrlForVersion(status.version ?? cachedVersion),
+      primaryAction: {
+        label: t('updates.installVerificationRetry', '重新检查更新'),
+        onClick: onRecheck
+      }
+    }
+  }
   if (status.installBlock && status.retryAction === 'install' && status.retryable !== false) {
     return {
       variant: 'waiting',

@@ -124,6 +124,14 @@ export type GeminiDesktopStatusSnapshot = {
   frozenSessions?: Record<string, string>
 }
 
+export type GeminiDesktopTaskStatus =
+  | 'none'
+  | 'running'
+  | 'awaiting_approval'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+
 export type GeminiDesktopSendErrorCode =
   | 'consent_required'
   | 'gesture_token_invalid'
@@ -136,6 +144,7 @@ export type GeminiDesktopSendErrorCode =
   | 'daily_quota_exceeded'
   | 'circuit_tripped'
   | 'health_check_failed'
+  | 'ui_mode_mismatch'
   | 'session_anchor_mismatch'
   | 'session_discarded'
   | 'write_verify_failed'
@@ -174,6 +183,8 @@ export type GeminiDesktopBridgeEvent =
       sessionId: string
       replyText: string
       busy: boolean
+      taskStatus?: GeminiDesktopTaskStatus
+      taskProgress?: string
       interactiveCards?: GeminiDesktopInteractiveCard[]
     }
   | {
@@ -182,6 +193,7 @@ export type GeminiDesktopBridgeEvent =
       sessionId: string
       replyText: string
       anchor: GeminiDesktopSessionAnchor
+      taskStatus?: GeminiDesktopTaskStatus
       interactiveCards?: GeminiDesktopInteractiveCard[]
     }
   | {
@@ -190,6 +202,7 @@ export type GeminiDesktopBridgeEvent =
       sessionId: string
       replyText: string
       anchor?: GeminiDesktopSessionAnchor
+      taskStatus?: GeminiDesktopTaskStatus
       interactiveCards?: GeminiDesktopInteractiveCard[]
     }
   | {

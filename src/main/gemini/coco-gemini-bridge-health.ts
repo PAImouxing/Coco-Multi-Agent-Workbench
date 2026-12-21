@@ -74,12 +74,22 @@ export function evaluateProbeHealthReport(params: {
   const virtualDesktopOk =
     probe.window_found && !probe.multiple_windows && probe.isolated_other_desktop
   const windowVisibleOk = probe.window_found && !probe.multiple_windows && !probe.minimized
-  const pageView = normalizeBridgePageView(probe.page_view)
+  const pageView =
+    normalizeBridgePageView(probe.page_view) ??
+    (probe.is_task_mode || probe.task_button_state === 'on'
+      ? 'task'
+      : probe.in_chat_mode
+        ? 'chat'
+        : undefined)
   const nonChatPageName =
     typeof probe.non_chat_page_name === 'string' ? probe.non_chat_page_name.trim() : ''
   const isNonChatPage =
     pageView === 'non_chat_page' && !probe.editor_found && probe.safety_state === 'ok'
-  const chatModeOk = windowVisibleOk && probe.in_chat_mode && pageView !== 'task'
+  const isTaskMode = Boolean(
+    probe.editor_found &&
+    (probe.is_task_mode === true || pageView === 'task' || probe.task_button_state === 'on')
+  )
+  const chatModeOk = windowVisibleOk && (probe.in_chat_mode || isTaskMode)
   const interactiveCards = chatModeOk
     ? normalizeWireInteractiveCards(probe.interactive_cards, probe.safety_state)
     : []
@@ -127,6 +137,7 @@ export function evaluateProbeHealthReport(params: {
     ),
     ...buildChatAndEditorHealthItems({
       chatModeOk,
+      isTaskMode,
       isNonChatPage,
       nonChatPageName,
       editorReadyOk,
@@ -163,7 +174,7 @@ export function evaluateProbeHealthReport(params: {
               ? 'minimized'
               : isNonChatPage
                 ? 'non_chat_page'
-                : !probe.in_chat_mode || !probe.editor_found
+                : !chatModeOk || !probe.editor_found
                   ? 'ui_changed'
                   : undefined
   const detectedModel = normalizeDetectedModel(probe.detected_model)

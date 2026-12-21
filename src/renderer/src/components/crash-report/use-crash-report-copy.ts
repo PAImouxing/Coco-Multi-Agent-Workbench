@@ -8,7 +8,7 @@ import type {
 
 export const CRASH_REPORT_COPY_FAILURE_TOAST_ID = 'crash-report-copy-failure'
 
-function showCopyFailure(description?: string): void {
+function showCopyFailure(description?: string, onRetry?: () => void): void {
   toast.error(
     translate(
       'auto.components.crash.report.copy.copyFailed',
@@ -18,7 +18,19 @@ function showCopyFailure(description?: string): void {
       id: CRASH_REPORT_COPY_FAILURE_TOAST_ID,
       ...(description ? { description } : {}),
       duration: Infinity,
-      dismissible: true
+      dismissible: true,
+      ...(onRetry
+        ? {
+            action: {
+              label: translate('notifications.common.retry', '重试'),
+              onClick: onRetry
+            }
+          }
+        : {}),
+      cancel: {
+        label: translate('notifications.common.ignore', '忽略'),
+        onClick: () => {}
+      }
     }
   )
 }
@@ -37,8 +49,15 @@ export function useCrashReportCopy(
   }
   const reportNotes = notesRef.current
 
-  return useCallback(
+  const copyRef = useRef<
+    ((submissionFailure?: CrashReportCopySubmissionFailure) => Promise<void>) | null
+  >(null)
+
+  const copyCrashReport = useCallback(
     async (submissionFailure?: CrashReportCopySubmissionFailure): Promise<void> => {
+      const retryCopy = (): void => {
+        void copyRef.current?.(submissionFailure)
+      }
       try {
         const result = await window.api.crashReports.copyLatestDiagnostics({
           ...(report ? { reportId: report.id } : {}),
@@ -46,7 +65,7 @@ export function useCrashReportCopy(
           ...(submissionFailure ? { submissionFailure } : {})
         })
         if (!result.ok) {
-          showCopyFailure(result.error)
+          showCopyFailure(result.error, retryCopy)
           return
         }
         toast.dismiss(CRASH_REPORT_COPY_FAILURE_TOAST_ID)
@@ -59,9 +78,11 @@ export function useCrashReportCopy(
       } catch (error) {
         console.error('Failed to copy crash report details:', error)
         // Sonner dismisses clicked action toasts; replace with a sticky recovery action without raw IPC details.
-        showCopyFailure()
+        showCopyFailure(undefined, retryCopy)
       }
     },
     [report, reportNotes]
   )
+  copyRef.current = copyCrashReport
+  return copyCrashReport
 }

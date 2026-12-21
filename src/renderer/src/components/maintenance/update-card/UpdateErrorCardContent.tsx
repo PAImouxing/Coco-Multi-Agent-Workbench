@@ -4,7 +4,6 @@ import {
   ChevronRight,
   Clock3,
   Loader2,
-  Minus,
   Network,
   RotateCw,
   ShieldAlert
@@ -61,8 +60,7 @@ function ActionButton({
       onClick={action.onClick}
       // Keep pressed actions focused during long package hashing; aria-disabled and handler guards replace native disabled.
       aria-disabled={action.isPending || action.disabled}
-      // Explicitly dim aria-disabled because ui/button styles only native disabled.
-      className="flex-1 gap-1.5 aria-disabled:cursor-default aria-disabled:opacity-50"
+      className="flex-1"
     >
       {action.isPending ? <Loader2 className="size-3.5 animate-spin" /> : leadingIcon}
       {action.isPending && action.pendingLabel ? action.pendingLabel : action.label}
@@ -85,15 +83,18 @@ export function UpdateErrorCardContent({
   secondaryAction,
   tertiaryAction,
   footnote,
+  canDismiss = true,
   onClose
-}: UpdateErrorCardModel & { onClose: () => void }) {
+}: UpdateErrorCardModel & { canDismiss?: boolean; onClose: () => void }) {
   const t = useTranslate()
   // Lead with the summary; raw diagnostics stay collapsed.
   const [showDetails, setShowDetails] = useState(false)
   const detailId = useId()
-  const deferButton = deferLabel ? (
+  const resolvedDeferLabel =
+    deferLabel ?? (canDismiss ? t('notifications.common.handleLater', '稍后处理') : undefined)
+  const deferButton = resolvedDeferLabel ? (
     <Button variant="outline" size="sm" onClick={onClose} className="flex-1">
-      {deferLabel}
+      {resolvedDeferLabel}
     </Button>
   ) : null
   const isCompatibility = variant === 'http1Compatibility'
@@ -121,15 +122,6 @@ export function UpdateErrorCardContent({
           <h3 className="text-sm font-semibold">{title}</h3>
           <p className="text-sm leading-relaxed text-muted-foreground">{summary}</p>
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="shrink-0 min-w-[44px] min-h-[44px] -m-2"
-          onClick={onClose}
-          aria-label={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
-        >
-          <Minus className="size-3.5" />
-        </Button>
       </div>
 
       {explainer ? (
@@ -167,9 +159,9 @@ export function UpdateErrorCardContent({
         <div className="flex flex-col gap-2">
           <Button
             type="button"
-            variant="ghost"
+            variant="ghost-muted-disclosure"
             size="xs"
-            className="-ml-2 self-start text-muted-foreground hover:text-foreground"
+            className="-ml-2 self-start"
             onClick={() => setShowDetails((prev) => !prev)}
             aria-expanded={showDetails}
             aria-controls={detailId}
@@ -226,7 +218,7 @@ export function UpdateErrorCardContent({
             type="button"
             variant="link"
             size="xs"
-            className="-ml-1 min-h-[44px] self-start p-0 text-xs aria-disabled:cursor-default aria-disabled:opacity-50"
+            className="-ml-1 min-h-[44px] self-start"
             onClick={tertiaryAction.onClick}
             aria-disabled={tertiaryAction.isPending || tertiaryAction.disabled}
           >

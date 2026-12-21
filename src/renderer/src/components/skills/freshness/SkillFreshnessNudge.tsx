@@ -107,6 +107,15 @@ export function SkillFreshnessNudge(): null {
       fingerprint,
       persistDismissal: true
     }
+    const handleExplicitDismiss = (): void => {
+      if (nextActive.persistDismissal) {
+        nextActive.persistDismissal = false
+        persistDismissal()
+      }
+      if (activeNudgeRef.current === nextActive) {
+        activeNudgeRef.current = null
+      }
+    }
     nextActive.id = toast.info(
       names.size === 1
         ? translate(
@@ -126,14 +135,11 @@ export function SkillFreshnessNudge(): null {
         ),
         // Keep the nudge until action; quitting records no dismissal, allowing one prompt next launch.
         duration: Number.POSITIVE_INFINITY,
-        // Persist only explicit close-button dismissal; opening review is engagement.
-        onDismiss: () => {
-          if (nextActive.persistDismissal) {
-            persistDismissal()
-          }
-          if (activeNudgeRef.current === nextActive) {
-            activeNudgeRef.current = null
-          }
+        // Persist only explicit dismissal; opening review is engagement.
+        onDismiss: handleExplicitDismiss,
+        cancel: {
+          label: translate('notifications.common.remindLater', '稍后提醒'),
+          onClick: handleExplicitDismiss
         },
         action: {
           label: (

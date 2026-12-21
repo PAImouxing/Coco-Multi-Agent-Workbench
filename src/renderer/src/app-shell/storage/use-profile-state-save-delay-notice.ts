@@ -34,7 +34,13 @@ export function useProfileStateSaveDelayNotice(): void {
             'app.saving.delayedDescription',
             'Further saves may be delayed while this operation finishes.'
           ),
-          duration: Infinity
+          duration: Infinity,
+          cancel: {
+            label: translate('notifications.common.gotIt', '知道了'),
+            onClick: () => {
+              toastId = undefined
+            }
+          }
         }
       )
     }

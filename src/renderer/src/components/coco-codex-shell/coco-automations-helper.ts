@@ -206,7 +206,7 @@ export function buildCocoAutomationCreateInput(
   const repoId = draft.repoId.trim()
   if (isForbiddenAutomationAgent(draft.agentId)) {
     throw new Error(
-      '防封合规拦截：定时任务永久禁止选择「Gemini 桌面端桥接」，请使用官方 API Key 通道。'
+      '防封合规拦截：定时任务永久禁止选择「Gemini 桌面端桥接」（定时任务仅支持已配置官方 API Key 的通道）。'
     )
   }
   if (!name) {

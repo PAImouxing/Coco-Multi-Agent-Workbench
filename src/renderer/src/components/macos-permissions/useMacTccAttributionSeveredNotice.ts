@@ -125,6 +125,14 @@ export function useMacTccAttributionSeveredNotice(): void {
       if (phase === undefined) {
         track('daemon_folder_access_notice', { action: 'shown', cwd_class: cwdClass })
       }
+      const dismissFolderAccessNotice = (): void => {
+        const store = useMacFolderAccessFixStore.getState()
+        if (store.noticePhaseByScope.get(daemonScope) !== 'visible') {
+          return
+        }
+        store.dismissNotice(daemonScope)
+        track('daemon_folder_access_notice', { action: 'dismissed', cwd_class: cwdClass })
+      }
       toast.warning(
         translate(
           'auto.hooks.useMacTccAttributionSeveredNotice.folderAccessTitle',
@@ -148,15 +156,12 @@ export function useMacTccAttributionSeveredNotice(): void {
               openFix()
             }
           },
-          // Use the usual X dismissal; programmatic takedown clears scope before onDismiss fires.
-          onDismiss: () => {
-            const store = useMacFolderAccessFixStore.getState()
-            if (store.noticePhaseByScope.get(daemonScope) !== 'visible') {
-              return
-            }
-            store.dismissNotice(daemonScope)
-            track('daemon_folder_access_notice', { action: 'dismissed', cwd_class: cwdClass })
-          }
+          cancel: {
+            label: translate('notifications.common.ignore', '忽略'),
+            onClick: dismissFolderAccessNotice
+          },
+          // Programmatic takedown clears scope before onDismiss fires; idempotent with cancel.
+          onDismiss: dismissFolderAccessNotice
         }
       )
     }

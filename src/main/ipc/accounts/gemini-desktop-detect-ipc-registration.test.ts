@@ -19,6 +19,7 @@ const { handlers, fakeEngine } = vi.hoisted(() => {
       })),
       selectModel: vi.fn(async (params: unknown) => ({ ok: true, echoed: params })),
       toggleDeepResearch: vi.fn(async (params: unknown) => ({ ok: true, echoed: params })),
+      setMode: vi.fn(async (params: unknown) => ({ ok: true, echoed: params })),
       clickCardAction: vi.fn(async (params: unknown) => ({ ok: true, echoed: params })),
       dispose: vi.fn()
     }
@@ -70,7 +71,7 @@ describe('Gemini desktop IPC lazy registration parity (#4)', () => {
     vi.clearAllMocks()
   })
 
-  it('matches all 14 channels between GEMINI_DESKTOP_DETECT_CHANNELS and registerGeminiDesktopDetectHandlers', () => {
+  it('matches all 15 channels between GEMINI_DESKTOP_DETECT_CHANNELS and registerGeminiDesktopDetectHandlers', () => {
     const registered: string[] = []
     registerGeminiDesktopDetectHandlers(
       {
@@ -82,11 +83,11 @@ describe('Gemini desktop IPC lazy registration parity (#4)', () => {
       () => fakeEngine as never
     )
 
-    expect(GEMINI_DESKTOP_DETECT_CHANNELS).toHaveLength(14)
+    expect(GEMINI_DESKTOP_DETECT_CHANNELS).toHaveLength(15)
     expect([...registered].sort()).toEqual([...GEMINI_DESKTOP_DETECT_CHANNELS].sort())
   })
 
-  it('serves all 5 newly added control/card/open channels via registerLazyIpcHandleGroup without No handler registered', async () => {
+  it('serves all 6 newly added control/mode/card/open channels via registerLazyIpcHandleGroup without No handler registered', async () => {
     registerLazyIpcHandleGroup(GEMINI_DESKTOP_DETECT_CHANNELS, async (ipc) => {
       registerGeminiDesktopDetectHandlers(
         ipc,
@@ -100,6 +101,7 @@ describe('Gemini desktop IPC lazy registration parity (#4)', () => {
       'geminiDesktop:listControls',
       'geminiDesktop:selectModel',
       'geminiDesktop:toggleDeepResearch',
+      'geminiDesktop:setMode',
       'geminiDesktop:clickCardAction'
     ] as const
 
@@ -137,6 +139,26 @@ describe('Gemini desktop IPC lazy registration parity (#4)', () => {
     ).resolves.toEqual({
       ok: true,
       echoed: { expectedProcessInstanceId: '2026:100', desiredEnabled: true }
+    })
+    await expect(
+      handlers.get('geminiDesktop:setMode')!(fakeEvent, {
+        expectedProcessInstanceId: '2026:100',
+        mode: 'task'
+      })
+    ).resolves.toEqual({
+      ok: true,
+      echoed: { expectedProcessInstanceId: '2026:100', mode: 'task' }
+    })
+    await expect(
+      Promise.resolve(
+        handlers.get('geminiDesktop:setMode')!(fakeEvent, {
+          mode: 'invalid'
+        })
+      )
+    ).resolves.toEqual({
+      ok: false,
+      code: 'invalid_mode_request',
+      message: '目标模式必须为对话模式或工作模式。'
     })
     await expect(
       handlers.get('geminiDesktop:clickCardAction')!(fakeEvent, {

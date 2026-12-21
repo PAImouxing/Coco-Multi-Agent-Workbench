@@ -35,7 +35,9 @@ import {
   markCodexTurnDispatched,
   recordCodexConnectDone,
   recordCodexFirstFramePublished,
+  recordCodexFirstPaint,
   recordCodexFirstTextDelta,
+  recordCodexSendClicked,
   recordCodexThreadReady,
   recordCodexTurnAck,
   resetCodexTimingDiagnostics
@@ -642,5 +644,64 @@ describe('codex app-server direct_spawn P0 boundary & timing metadata', () => {
     expect(connectSamples.find((s) => s.sessionId === 'sess-b')?.standbyMissReason).toBe(
       'invalid_cwd'
     )
+  })
+
+  it('links pending send_clicked to connect_done -> thread_ready -> first_text_delta -> first_paint with sinceClickMs and firstPaintMsP50', () => {
+    resetCodexTimingDiagnostics()
+
+    recordCodexSendClicked({ correlationId: 't-abcdef012345', now: 1000 })
+    recordCodexConnectDone({
+      sessionId: 'sess-e2e-1',
+      path: 'standby_hit',
+      connectMs: 6,
+      now: 1020
+    })
+    recordCodexThreadReady({
+      sessionId: 'sess-e2e-1',
+      initializeMs: 1,
+      threadOpenMs: 45,
+      openTotalMs: 48,
+      resumed: false,
+      keptRunning: false,
+      now: 1068
+    })
+    markCodexTurnDispatched({
+      sessionId: 'sess-e2e-1',
+      via: 'start',
+      dispatchedAt: 1080
+    })
+    recordCodexFirstTextDelta({
+      sessionId: 'sess-e2e-1',
+      deltaMethod: 'item/agentMessage/delta',
+      now: 1200
+    })
+    recordCodexFirstFramePublished({ sessionId: 'sess-e2e-1', now: 1205 })
+    expect(
+      recordCodexFirstPaint({
+        sessionId: 'sess-e2e-1',
+        now: 1220,
+        onlyTracked: true
+      })
+    ).toBe(true)
+    expect(
+      recordCodexFirstPaint({
+        sessionId: 'sess-e2e-1',
+        now: 1240,
+        onlyTracked: true
+      })
+    ).toBe(false)
+
+    const samples = getCodexTimingSamples()
+    const connect = samples.find((s) => s.stage === 'connect_done')
+    const paint = samples.find((s) => s.stage === 'first_paint')
+    expect(connect?.sinceClickMs).toBe(20)
+    expect(connect?.correlationId).toBe('t-abcdef012345')
+    expect(paint?.sinceClickMs).toBe(220)
+    expect(paint?.sinceDispatchMs).toBe(140)
+    expect(paint?.paintDelayMs).toBe(20)
+
+    const summary = getCodexTimingSummary()
+    expect(summary.firstPaintMsP50).toBe(220)
+    expect(summary.firstPaintMsP95).toBe(220)
   })
 })

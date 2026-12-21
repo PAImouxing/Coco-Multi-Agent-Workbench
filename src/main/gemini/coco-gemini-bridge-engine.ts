@@ -243,6 +243,7 @@ export class GeminiDesktopBridgeEngine {
         textDigest,
         expectedAnchor: params.expectedAnchor ?? null,
         boundAnchor: this.sessionAnchors.get(sessionId) ?? state.sessionAnchors[sessionId] ?? null,
+        ...(params.expectedUiMode ? { expectedUiMode: params.expectedUiMode } : {}),
         pollIntervalMs: this.pollIntervalMs,
         maxWaitMs: this.maxWaitMs,
         now: this.now,
@@ -306,6 +307,7 @@ export class GeminiDesktopBridgeEngine {
   selectModel = (p: ctrl.BridgeSelectModelInput) => this.controls.selectModel(p)
   toggleDeepResearch = (p: ctrl.BridgeToggleDeepResearchInput) =>
     this.controls.toggleDeepResearch(p)
+  setMode = (p: ctrl.BridgeSetModeInput) => this.controls.setMode(p)
   clickCardAction = (p: ctrl.BridgeClickCardActionInput) => this.controls.clickCardAction(p)
 
   dispose(): void {

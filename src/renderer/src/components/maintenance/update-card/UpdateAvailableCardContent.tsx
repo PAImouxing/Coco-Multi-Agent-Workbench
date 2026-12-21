@@ -1,8 +1,7 @@
-import { Minus, X } from 'lucide-react'
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import { Button } from '../../ui/button'
-import { useAppStore } from '../../../store/index'
 import { useTranslate } from '@/i18n/use-translate'
+import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 function isAnimatedGif(url: string | undefined): boolean {
@@ -22,6 +21,66 @@ function ExternallyManagedNote(): React.JSX.Element {
   )
 }
 
+function SessionContinuityFootnote(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <p className="text-xs leading-relaxed text-muted-foreground">
+      {isWindowsUserAgent()
+        ? t(
+            'auto.components.UpdateCard.b1d867f4fb',
+            "Your terminal sessions won't be interrupted during the update."
+          )
+        : t(
+            'auto.components.UpdateCard.2d6c3703a9',
+            "Your terminal sessions and most chats won't be interrupted during the update."
+          )}
+    </p>
+  )
+}
+
+function AvailableActionButtons({
+  externallyManaged,
+  onUpdate,
+  onRemindLater,
+  onIgnoreVersion
+}: {
+  externallyManaged: boolean
+  onUpdate: () => void
+  onRemindLater: () => void
+  onIgnoreVersion: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="flex flex-col gap-2">
+      {!externallyManaged ? (
+        <Button variant="default" size="sm" onClick={onUpdate} className="w-full cursor-pointer">
+          {t('updates.actions.updateNow', '立即更新')}
+        </Button>
+      ) : null}
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={onRemindLater}
+          className="flex-1 cursor-pointer"
+        >
+          {t('notifications.common.remindLater', '稍后提醒')}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="sm"
+          onClick={onIgnoreVersion}
+          className="flex-1 cursor-pointer"
+        >
+          {t('updates.actions.ignoreVersion', '忽略此版本')}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 export function UpdateAvailableRichContent({
   release,
   releasesBehind,
@@ -31,8 +90,8 @@ export function UpdateAvailableRichContent({
   onMediaError,
   onMediaLoad,
   onUpdate,
-  onCollapse,
-  onClose,
+  onRemindLater,
+  onIgnoreVersion,
   externallyManaged = false
 }: {
   release: NonNullable<ChangelogData['release']>
@@ -43,8 +102,8 @@ export function UpdateAvailableRichContent({
   onMediaError: () => void
   onMediaLoad: () => void
   onUpdate: () => void
-  onCollapse: () => void
-  onClose: () => void
+  onRemindLater: () => void
+  onIgnoreVersion: () => void
   externallyManaged?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -56,28 +115,6 @@ export function UpdateAvailableRichContent({
         <h3 className="text-sm font-semibold">
           {t('auto.components.UpdateCard.f58b5c57a6', 'New:')} {release.title}
         </h3>
-        <div className="flex items-center gap-0.5 shrink-0 -m-1.5">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7 shrink-0"
-            onClick={onCollapse}
-            title={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
-            aria-label={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
-          >
-            <Minus className="size-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7 shrink-0"
-            onClick={onClose}
-            title={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
-            aria-label={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
-          >
-            <X className="size-3.5" />
-          </Button>
-        </div>
       </div>
       {showMedia && (
         <div className="relative overflow-hidden rounded-md">
@@ -116,6 +153,7 @@ export function UpdateAvailableRichContent({
           </>
         )}
       </p>
+      {externallyManaged ? <ExternallyManagedNote /> : <SessionContinuityFootnote />}
       <button
         type="button"
         className="text-xs text-muted-foreground underline hover:text-foreground self-start"
@@ -123,13 +161,12 @@ export function UpdateAvailableRichContent({
       >
         {t('auto.components.UpdateCard.aad383aecc', 'Release notes')}
       </button>
-      {externallyManaged ? (
-        <ExternallyManagedNote />
-      ) : (
-        <Button variant="default" size="sm" onClick={onUpdate} className="w-full cursor-pointer">
-          {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
-        </Button>
-      )}
+      <AvailableActionButtons
+        externallyManaged={externallyManaged}
+        onUpdate={onUpdate}
+        onRemindLater={onRemindLater}
+        onIgnoreVersion={onIgnoreVersion}
+      />
     </div>
   )
 }
@@ -138,66 +175,31 @@ export function UpdateAvailableSimpleContent({
   version,
   releaseUrl,
   onUpdate,
-  onCollapse,
-  onClose,
+  onRemindLater,
+  onIgnoreVersion,
   externallyManaged = false
 }: {
   version: string
   releaseUrl?: string
   onUpdate: () => void
-  onCollapse: () => void
-  onClose: () => void
+  onRemindLater: () => void
+  onIgnoreVersion: () => void
   externallyManaged?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  // The one-time tip carries the continuity note until seen; don't repeat it here.
-  const reassuranceSeen = useAppStore((state) => state.updateReassuranceSeen)
   return (
     <div className="flex flex-col gap-2.5 p-3.5">
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-sm font-semibold">
           {t('auto.components.UpdateCard.9abc59f814', 'Update Available')}
         </h3>
-        <div className="flex items-center gap-0.5 shrink-0 -m-1.5">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7 shrink-0"
-            onClick={onCollapse}
-            title={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
-            aria-label={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
-          >
-            <Minus className="size-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7 shrink-0"
-            onClick={onClose}
-            title={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
-            aria-label={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
-          >
-            <X className="size-3.5" />
-          </Button>
-        </div>
       </div>
       <p className="text-sm text-muted-foreground">
         {t('auto.components.UpdateCard.05ad78a6d1', 'Coco v{{value0}} is ready.', {
           value0: version
         })}
       </p>
-      {externallyManaged ? (
-        <ExternallyManagedNote />
-      ) : (
-        reassuranceSeen && (
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {t(
-              'auto.components.UpdateCard.b1d867f4fb',
-              "Your terminal sessions won't be interrupted during the update."
-            )}
-          </p>
-        )
-      )}
+      {externallyManaged ? <ExternallyManagedNote /> : <SessionContinuityFootnote />}
       {releaseUrl && (
         <button
           type="button"
@@ -207,16 +209,12 @@ export function UpdateAvailableSimpleContent({
           {t('auto.components.UpdateCard.44324ef542', 'Release notes')}
         </button>
       )}
-      {!externallyManaged && (
-        <Button
-          variant="default"
-          size="sm"
-          onClick={onUpdate}
-          className="mt-0.5 w-full cursor-pointer"
-        >
-          {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
-        </Button>
-      )}
+      <AvailableActionButtons
+        externallyManaged={externallyManaged}
+        onUpdate={onUpdate}
+        onRemindLater={onRemindLater}
+        onIgnoreVersion={onIgnoreVersion}
+      />
     </div>
   )
 }

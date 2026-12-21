@@ -440,8 +440,7 @@ describe('Wave 2B UI 状态条、7 项体检弹窗与控件隔离', () => {
       onOpenHealthModal: vi.fn(),
       onRecheck: vi.fn(),
       onRevokeConsent: vi.fn(),
-      onStopGeneration: vi.fn(),
-      onSwitchToApi: vi.fn()
+      onStopGeneration: vi.fn()
     }
 
     const { rerender } = render(
@@ -565,6 +564,8 @@ describe('Wave 2B UI 状态条、7 项体检弹窗与控件隔离', () => {
     expect(screen.getByTestId('gemini-bridge-bar').getAttribute('data-bar-state')).toBe(
       'quota_exhausted'
     )
+    expect(screen.queryByText(/改用官方 API/)).toBeNull()
+    expect(screen.getByTestId('gemini-bridge-bar').textContent).not.toContain('官方 API')
   })
 
   it('CocoGeminiDesktopRiskModal 的 risk 模式未勾选禁用、手动勾选可确认；探针抛错优雅降级', async () => {

@@ -59,6 +59,8 @@ internal static partial class CocoGeminiBridge
 
     private sealed class ControlsSnapshot
     {
+        public string UiMode = "unknown";
+        public string PageView = "unknown";
         public string CurrentModel = "";
         public List<ModelOptionInfo> Models = new List<ModelOptionInfo>();
         public string ThinkingLevel = "";
@@ -216,8 +218,8 @@ internal static partial class CocoGeminiBridge
             }
         }
 
-        // Wave 2B scope guard: strictly forbid returning clickable cards outside verified Chat Mode (e.g., Task Mode).
-        if (!snap.InChatMode || snap.IsTaskMode)
+        // Only return clickable cards when verified to be inside Chat or Task Mode (never Settings/Library).
+        if (!snap.InChatMode && !snap.IsTaskMode)
         {
             return;
         }
@@ -941,9 +943,19 @@ internal static partial class CocoGeminiBridge
         }
     }
 
+    private static string ResolveUiModeString(UiSnapshot snap)
+    {
+        if (snap == null) return "unknown";
+        if (snap.IsTaskMode) return "task";
+        if (snap.InChatMode) return "chat";
+        return "unknown";
+    }
+
     private static ControlsSnapshot ReadControlsUnderLock(IUIAutomation2 uia, IUIAutomationElement root, IntPtr hwnd, UiSnapshot baseSnap)
     {
         ControlsSnapshot controls = new ControlsSnapshot();
+        controls.UiMode = ResolveUiModeString(baseSnap);
+        controls.PageView = baseSnap != null ? (baseSnap.PageView ?? "unknown") : "unknown";
         controls.CurrentModel = baseSnap != null ? (baseSnap.DetectedModel ?? "") : "";
         controls.DeepResearchEnabled = baseSnap != null && baseSnap.DeepResearchEnabled;
 
@@ -988,6 +1000,8 @@ internal static partial class CocoGeminiBridge
         sb.Append("{");
         sb.Append("\"ok\":true,");
         sb.Append("\"process_instance_id\":").Append(JsonStr(processInstanceId)).Append(",");
+        sb.Append("\"ui_mode\":").Append(JsonStr(c.UiMode ?? "unknown")).Append(",");
+        sb.Append("\"page_view\":").Append(JsonStr(c.PageView ?? "unknown")).Append(",");
         sb.Append("\"current_model\":").Append(JsonStr(c.CurrentModel ?? "")).Append(",");
         sb.Append("\"thinking_level\":").Append(JsonStr(c.ThinkingLevel ?? "")).Append(",");
         sb.Append("\"deep_research_enabled\":").Append(JsonBool(c.DeepResearchEnabled)).Append(",");
@@ -1037,9 +1051,9 @@ internal static partial class CocoGeminiBridge
             return BuildSimpleErrorJson("uia_root_unavailable", "Unable to bind UIA root element.");
         }
         UiSnapshot snap = InspectUiWithRetry(win.Hwnd, ref uia, ref root, false, "", "", "");
-        if (!snap.InChatMode || snap.IsTaskMode)
+        if (!snap.InChatMode && !snap.IsTaskMode)
         {
-            return BuildSimpleErrorJson("not_in_chat_mode", "Gemini desktop window is not in Chat Mode.");
+            return BuildSimpleErrorJson("not_in_chat_mode", "Gemini desktop window is not in Chat or Task Mode.");
         }
         if (!string.Equals(snap.SafetyState, "ok", StringComparison.Ordinal) || snap.HasConfirmCard)
         {
@@ -1077,9 +1091,9 @@ internal static partial class CocoGeminiBridge
             return BuildSimpleErrorJson("uia_root_unavailable", "Unable to bind UIA root element.");
         }
         UiSnapshot snap = InspectUiWithRetry(win.Hwnd, ref uia, ref root, false, "", "", "");
-        if (!snap.InChatMode || snap.IsTaskMode)
+        if (!snap.InChatMode && !snap.IsTaskMode)
         {
-            return BuildSimpleErrorJson("not_in_chat_mode", "Gemini desktop window is not in Chat Mode.");
+            return BuildSimpleErrorJson("not_in_chat_mode", "Gemini desktop window is not in Chat or Task Mode.");
         }
         if (!string.Equals(snap.SafetyState, "ok", StringComparison.Ordinal) || snap.HasConfirmCard)
         {
@@ -1296,9 +1310,9 @@ internal static partial class CocoGeminiBridge
             return BuildSimpleErrorJson("uia_root_unavailable", "Unable to bind UIA root element.");
         }
         UiSnapshot snap = InspectUiWithRetry(win.Hwnd, ref uia, ref root, false, "", "", "");
-        if (!snap.InChatMode || snap.IsTaskMode)
+        if (!snap.InChatMode && !snap.IsTaskMode)
         {
-            return BuildSimpleErrorJson("not_in_chat_mode", "Gemini desktop window is not in Chat Mode.");
+            return BuildSimpleErrorJson("not_in_chat_mode", "Gemini desktop window is not in Chat or Task Mode.");
         }
         if (!string.Equals(snap.SafetyState, "ok", StringComparison.Ordinal) || snap.HasConfirmCard)
         {
@@ -1308,6 +1322,8 @@ internal static partial class CocoGeminiBridge
         if (snap.DeepResearchEnabled == targetEnabled)
         {
             ControlsSnapshot already = new ControlsSnapshot();
+            already.UiMode = ResolveUiModeString(snap);
+            already.PageView = snap.PageView ?? "unknown";
             already.CurrentModel = snap.DetectedModel ?? "";
             already.DeepResearchEnabled = snap.DeepResearchEnabled;
             already.DeepResearchAvailable = true;
@@ -1409,10 +1425,113 @@ internal static partial class CocoGeminiBridge
             return BuildSimpleErrorJson(errCode, errMsg);
         }
         ControlsSnapshot updated = new ControlsSnapshot();
+        updated.UiMode = ResolveUiModeString(snap);
+        updated.PageView = snap.PageView ?? "unknown";
         updated.CurrentModel = snap.DetectedModel ?? "";
         updated.DeepResearchEnabled = nowEnabled;
         updated.DeepResearchAvailable = true;
         return BuildControlsJson(win.ProcessInstanceId, updated, GetForegroundWindow() == fgBefore);
+    }
+
+    private static string HandleSetMode(string expectedInstanceId, string targetMode)
+    {
+        IntPtr fgBefore = GetForegroundWindow();
+        string normalized = (targetMode ?? "").Trim().ToLowerInvariant();
+        if (normalized != "chat" && normalized != "task")
+        {
+            return BuildSimpleErrorJson("invalid_mode_request", "set_mode requires mode to be 'chat' or 'task'.");
+        }
+        GeminiWindowInfo win = InspectGeminiWindow();
+        string gateCode;
+        string gateMsg;
+        if (!TryValidateWindowPreconditions(win, expectedInstanceId, out gateCode, out gateMsg))
+        {
+            return BuildSimpleErrorJson(gateCode, gateMsg);
+        }
+        IUIAutomation2 uia;
+        IUIAutomationElement root;
+        if (!TryAcquireUiaAndRoot(win.Hwnd, out uia, out root))
+        {
+            return BuildSimpleErrorJson("uia_root_unavailable", "Unable to bind UIA root element.");
+        }
+        UiSnapshot snap = InspectUiWithRetry(win.Hwnd, ref uia, ref root, false, "", "", "");
+        if (!string.Equals(snap.SafetyState, "ok", StringComparison.Ordinal) || snap.HasConfirmCard)
+        {
+            return BuildSimpleErrorJson("safety_blocked", "Gemini desktop window has an active safety wall or confirm dialog.");
+        }
+        if (snap.Busy)
+        {
+            return BuildSimpleErrorJson("window_busy", "Cannot switch mode while Gemini desktop app is generating.");
+        }
+        bool alreadyTarget = (normalized == "chat" && snap.InChatMode && !snap.IsTaskMode)
+            || (normalized == "task" && snap.IsTaskMode);
+        if (alreadyTarget)
+        {
+            ControlsSnapshot currentControls = null;
+            if (!TryWithForegroundLock(delegate
+            {
+                currentControls = ReadControlsUnderLock(uia, root, win.Hwnd, snap);
+            }))
+            {
+                return BuildSimpleErrorJson("foreground_lock_failed", "Unable to acquire foreground window lock; aborted mode read to prevent focus stealing.");
+            }
+            return BuildControlsJson(win.ProcessInstanceId, currentControls ?? new ControlsSnapshot(), GetForegroundWindow() == fgBefore);
+        }
+
+        string errCode = "";
+        string errMsg = "";
+        ControlsSnapshot finalControls = null;
+        bool lockAcquired = TryWithForegroundLock(delegate
+        {
+            IUIAutomationElement modeBtn = normalized == "task" ? snap.TaskBtn : snap.ChatBtn;
+            if (modeBtn == null)
+            {
+                bool ignoredEnabled;
+                modeBtn = FindButtonByNamesCached(uia, root, normalized == "task" ? TaskBtnNames : ChatBtnNames, false, out ignoredEnabled);
+            }
+            if (modeBtn == null)
+            {
+                errCode = "mode_button_not_found";
+                errMsg = "Target mode button not found in Gemini desktop window.";
+                return;
+            }
+            if (!TryInvokeOrToggleNoFocus(modeBtn))
+            {
+                errCode = "mode_switch_failed";
+                errMsg = "Failed to invoke target mode button without focus.";
+                return;
+            }
+            UiSnapshot afterSnap = snap;
+            bool switched = false;
+            for (int i = 0; i < 15; i++)
+            {
+                Thread.Sleep(100);
+                afterSnap = InspectUiWithRetry(win.Hwnd, ref uia, ref root, false, "", "", "");
+                if ((normalized == "chat" && afterSnap.InChatMode && !afterSnap.IsTaskMode)
+                    || (normalized == "task" && afterSnap.IsTaskMode))
+                {
+                    switched = true;
+                    break;
+                }
+            }
+            if (!switched)
+            {
+                errCode = "mode_switch_verify_failed";
+                errMsg = "Gemini desktop app did not switch to the requested mode.";
+                return;
+            }
+            finalControls = ReadControlsUnderLock(uia, root, win.Hwnd, afterSnap);
+        });
+
+        if (!lockAcquired)
+        {
+            return BuildSimpleErrorJson("foreground_lock_failed", "Unable to acquire foreground window lock; aborted mode switch to prevent focus stealing.");
+        }
+        if (!string.IsNullOrEmpty(errCode))
+        {
+            return BuildSimpleErrorJson(errCode, errMsg);
+        }
+        return BuildControlsJson(win.ProcessInstanceId, finalControls ?? new ControlsSnapshot(), GetForegroundWindow() == fgBefore);
     }
 
     private static IUIAutomationElement FindMenuOrButtonByNames(IUIAutomation2 uia, IUIAutomationElement root, string[] names)
@@ -1481,9 +1600,9 @@ internal static partial class CocoGeminiBridge
             expectedPrompt ?? "",
             expectedTranscriptFingerprint ?? "",
             baselineTail ?? "");
-        if (!snap.InChatMode || snap.IsTaskMode)
+        if (!snap.InChatMode && !snap.IsTaskMode)
         {
-            return BuildSimpleErrorJson("not_in_chat_mode", "Interactive card actions are strictly restricted to Chat Mode.");
+            return BuildSimpleErrorJson("not_in_chat_mode", "Interactive card actions require Chat or Task Mode.");
         }
         if (string.Equals(snap.SafetyState, "captcha", StringComparison.Ordinal)
             || string.Equals(snap.SafetyState, "auth_wall", StringComparison.Ordinal)

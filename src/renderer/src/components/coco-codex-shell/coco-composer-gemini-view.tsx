@@ -4,7 +4,8 @@ import type {
   GeminiDesktopControlsSnapshot,
   GeminiDesktopInteractiveCard,
   GeminiDesktopInteractiveCardActionKind,
-  GeminiDesktopStatusSnapshot
+  GeminiDesktopStatusSnapshot,
+  GeminiDesktopUiMode
 } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import type { GeminiDesktopSelectModelParams } from '../../../../preload/api/agent-accounts/gemini-desktop-bridge'
 import {
@@ -35,6 +36,7 @@ export type CocoCodexComposerProps = {
   geminiDesktopInteractiveCards?: readonly GeminiDesktopInteractiveCard[]
   onRefreshGeminiDesktopControls?: () => void
   onSelectGeminiDesktopModel?: (params: GeminiDesktopSelectModelParams) => void
+  onSetGeminiDesktopMode?: (mode: GeminiDesktopUiMode) => void
   onToggleGeminiDesktopDeepResearch?: () => void
   onClickGeminiDesktopCardAction?: (params: {
     cardFingerprint: string
@@ -121,68 +123,49 @@ export function resolveCocoComposerGeminiViewState(params: {
 }
 
 export function CocoComposerGeminiHeaderBar(props: {
+  composerProps: CocoCodexComposerProps
   isGeminiAgent: boolean
   isGeminiDesktopBridge: boolean
   geminiChannel: CocoGeminiChannel
   geminiErrorText: string | null
   hasGeminiApiToken: boolean
   consentAccepted: boolean
-  status?: GeminiDesktopStatusSnapshot | null
-  checkingHealth?: boolean
-  streaming?: boolean
   cooldownSec?: number
-  elapsedSec?: number
-  unknownSend?: boolean
-  interactiveCards?: readonly GeminiDesktopInteractiveCard[]
-  onClickCardAction?: (params: {
-    cardFingerprint: string
-    buttonName: string
-    actionKind?: GeminiDesktopInteractiveCardActionKind
-    customInputText?: string
-  }) => Promise<void>
-  onOpenOfficialApp?: () => void
-  onSwitchToApi: () => void
-  onSwitchToAntigravity: () => void
-  onOpenRiskModal?: () => void
-  onOpenHealthModal?: () => void
-  onRecheckHealth?: () => void
-  onRevokeConsent?: () => void
-  onStopStream?: () => void
+  onOpenApiTokenSettings: () => void
 }): React.JSX.Element | null {
+  const { composerProps: cp } = props
   if (props.isGeminiDesktopBridge) {
     return (
       <>
         <CocoGeminiDesktopStatusBar
-          status={props.status ?? null}
+          status={cp.geminiDesktopStatus ?? null}
           consentAccepted={props.consentAccepted}
-          checkingHealth={Boolean(props.checkingHealth)}
-          isStreaming={Boolean(props.streaming)}
+          checkingHealth={Boolean(cp.geminiDesktopCheckingHealth)}
+          isStreaming={Boolean(cp.geminiDesktopStreaming)}
           cooldownRemainingSec={props.cooldownSec ?? 0}
-          elapsedSec={props.elapsedSec ?? 0}
-          unknownSendResult={Boolean(props.unknownSend)}
-          onOpenRiskModal={() => props.onOpenRiskModal?.()}
-          onOpenHealthModal={() => props.onOpenHealthModal?.()}
-          onRecheck={() => props.onRecheckHealth?.()}
-          onRevokeConsent={() => props.onRevokeConsent?.()}
-          onStopGeneration={() => props.onStopStream?.()}
-          onSwitchToApi={props.onSwitchToApi}
-          onOpenOfficialApp={props.onOpenOfficialApp}
+          elapsedSec={cp.geminiDesktopElapsedSec ?? 0}
+          unknownSendResult={Boolean(cp.geminiDesktopUnknownSend)}
+          onOpenRiskModal={() => cp.onOpenGeminiDesktopRiskModal?.()}
+          onOpenHealthModal={() => cp.onOpenGeminiDesktopHealthModal?.()}
+          onRecheck={() => cp.onRecheckGeminiDesktopHealth?.()}
+          onRevokeConsent={() => cp.onRevokeGeminiDesktopConsent?.()}
+          onStopGeneration={() => cp.onStopApiStream?.()}
+          onOpenOfficialApp={cp.onOpenOfficialGeminiDesktop}
         />
         {props.consentAccepted ? (
           <CocoGeminiInteractiveCards
             cards={
-              props.status?.lastHealth?.pageView === 'task' ||
-              props.status?.lastHealth?.pageView === 'non_chat_page'
+              cp.geminiDesktopStatus?.lastHealth?.pageView === 'non_chat_page'
                 ? []
-                : (props.interactiveCards ?? [])
+                : (cp.geminiDesktopInteractiveCards ?? [])
             }
-            pageView={props.status?.lastHealth?.pageView}
-            safetyState={props.status?.lastHealth?.safetyState}
-            circuitReason={props.status?.circuit.reasonCode}
-            circuitMessage={props.status?.circuit.message}
-            onClickCardAction={props.onClickCardAction ?? (async () => {})}
-            onOpenOfficialApp={() => props.onOpenOfficialApp?.()}
-            onRecheck={props.onRecheckHealth}
+            pageView={cp.geminiDesktopStatus?.lastHealth?.pageView}
+            safetyState={cp.geminiDesktopStatus?.lastHealth?.safetyState}
+            circuitReason={cp.geminiDesktopStatus?.circuit.reasonCode}
+            circuitMessage={cp.geminiDesktopStatus?.circuit.message}
+            onClickCardAction={cp.onClickGeminiDesktopCardAction ?? (async () => {})}
+            onOpenOfficialApp={() => cp.onOpenOfficialGeminiDesktop?.()}
+            onRecheck={cp.onRecheckGeminiDesktopHealth}
           />
         ) : null}
       </>
@@ -194,9 +177,7 @@ export function CocoComposerGeminiHeaderBar(props: {
         channel={props.geminiChannel}
         errorText={props.geminiErrorText}
         hasGeminiApiToken={props.hasGeminiApiToken}
-        onSwitchToApi={props.onSwitchToApi}
-        onSwitchToAntigravity={props.onSwitchToAntigravity}
-        onOpenDesktopRiskModal={() => props.onOpenRiskModal?.()}
+        onOpenApiTokenSettings={props.onOpenApiTokenSettings}
       />
     )
   }
@@ -223,6 +204,7 @@ export function buildGeminiDesktopComposerProps(params: {
   | 'geminiDesktopInteractiveCards'
   | 'onRefreshGeminiDesktopControls'
   | 'onSelectGeminiDesktopModel'
+  | 'onSetGeminiDesktopMode'
   | 'onToggleGeminiDesktopDeepResearch'
   | 'onClickGeminiDesktopCardAction'
   | 'onOpenOfficialGeminiDesktop'
@@ -248,6 +230,11 @@ export function buildGeminiDesktopComposerProps(params: {
       void bridge.selectModel({
         ...(controlsPid ? { expectedProcessInstanceId: controlsPid } : {}),
         ...next
+      }),
+    onSetGeminiDesktopMode: (mode) =>
+      void bridge.setMode({
+        ...(controlsPid ? { expectedProcessInstanceId: controlsPid } : {}),
+        mode
       }),
     onToggleGeminiDesktopDeepResearch: () =>
       void bridge.toggleDeepResearch({

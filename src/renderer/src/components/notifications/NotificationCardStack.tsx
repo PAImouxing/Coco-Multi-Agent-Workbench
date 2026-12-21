@@ -4,14 +4,16 @@ import {
   NOTIFICATION_CARD_STACK_HEIGHT_VAR
 } from '@/lib/notifications/notification-card-stack-height'
 import {
+  COCO_TOASTER_RESERVED_HEIGHT_VAR,
   registerNotificationCardLayoutVarReader,
-  setNotificationCardLayoutVar
+  setNotificationCardLayoutVar,
+  setNotificationCardStackCount
 } from '@/lib/notifications/notification-card-layout-vars'
 
 // Why: overflow-visible lets card shadows spread without a clipped rectangular box; scrolling activates only when overflowing.
 const STACK_STYLE: React.CSSProperties = {
   bottom: NOTIFICATION_CARD_STACK_BOTTOM,
-  maxHeight: `calc(100vh - 2.5rem - ${NOTIFICATION_CARD_STACK_BOTTOM})`
+  maxHeight: `min(calc(45vh - var(${COCO_TOASTER_RESERVED_HEIGHT_VAR}, 0px)), calc(100vh - 2.5rem - ${NOTIFICATION_CARD_STACK_BOTTOM}))`
 }
 
 export function NotificationCardStack({ children }: { children: ReactNode }): React.JSX.Element {
@@ -26,7 +28,14 @@ export function NotificationCardStack({ children }: { children: ReactNode }): Re
     // Why publish: toasts share this corner and would otherwise render behind the cards (z-50).
     const publish = (): void => {
       const height = stack.offsetHeight
+      let visibleCount = 0
+      for (const child of stack.children) {
+        if (child instanceof HTMLElement && child.offsetHeight > 0) {
+          visibleCount += 1
+        }
+      }
       stack.toggleAttribute('data-overflowing', stack.scrollHeight - stack.clientHeight > 1)
+      setNotificationCardStackCount(visibleCount)
       setNotificationCardLayoutVar(
         NOTIFICATION_CARD_STACK_HEIGHT_VAR,
         height > 0 ? `calc(${height}px + 0.5rem)` : null
@@ -60,6 +69,7 @@ export function NotificationCardStack({ children }: { children: ReactNode }): Re
       cardList.disconnect()
       observer.disconnect()
       window.removeEventListener('resize', publish)
+      setNotificationCardStackCount(0)
       setNotificationCardLayoutVar(NOTIFICATION_CARD_STACK_HEIGHT_VAR, null)
       unregister()
     }

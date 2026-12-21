@@ -145,7 +145,7 @@ export function evaluateCocoAutomationLaunchGuard(params: {
       allowed: false,
       reason: 'forbidden_channel',
       message:
-        '防封合规硬拦截：定时任务与无人值守调度永久禁止使用「Gemini 桌面端桥接」，请改用官方 API Key 通道。'
+        '防封合规硬拦截：定时任务与无人值守调度永久禁止使用「Gemini 桌面端桥接」（定时任务仅支持已配置官方 API Key 的通道）。'
     }
   }
   if (!guard) {

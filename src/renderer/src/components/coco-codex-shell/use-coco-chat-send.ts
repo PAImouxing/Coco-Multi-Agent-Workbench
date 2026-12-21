@@ -192,7 +192,8 @@ export function useCocoChatSend(
       if (!isApiDirect) {
         reportStructuredAgentSendClicked({
           agent: currentTuiAgent ?? currentAgent.id,
-          sessionId: activeSessionSnapshot?.nativeTabId ?? sessionId
+          // Why: pass only the live structured session id; new chats leave it unset so the backend claims the pending click.
+          sessionId: activeSessionSnapshot?.nativeTabId ?? undefined
         })
       }
       const fullPrompt = isApiDirect ? clean : formatPromptWithAttachments(clean, attachedFiles)

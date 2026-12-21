@@ -52,6 +52,10 @@ export function closeWslMoveDialog(): void {
             void reloadAfterWslMove()
           }
         }
+      },
+      cancel: {
+        label: translate('notifications.common.remindLater', '稍后提醒'),
+        onClick: () => {}
       }
     })
     return

@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type {
-  AntigravityOrchestratorSettings,
-  AntigravityOrchestratorSettingsSnapshot
-} from '../../../../../../../shared/agent-accounts/antigravity/antigravity-orchestrator-settings'
+import { RefreshCw } from 'lucide-react'
 import {
-  ORCHESTRATOR_EFFORT_OPTIONS,
-  ORCHESTRATOR_EXECUTOR_PRESETS,
-  ORCHESTRATOR_PLANNER_PRESETS
-} from './antigravity-orchestrator-menu'
+  createDraftFromOrchestratorSettings,
+  formatOrchestratorConflictSummary,
+  type AntigravityOrchestratorDraft,
+  type AntigravityOrchestratorFieldConflict,
+  type AntigravityOrchestratorSettings,
+  type AntigravityOrchestratorSettingsSnapshot
+} from '../../../../../../../shared/agent-accounts/antigravity/antigravity-orchestrator-settings'
+import { useTeamAgentModelCatalog } from '@/components/team-preset/useTeamAgentModelCatalog'
+import { deriveOrchestratorModalView } from './antigravity-orchestrator-catalog'
+import { OrchestratorModelRow } from './AntigravityOrchestratorModelRow'
 
 export type AntigravityOrchestratorSettingsModalProps = {
   open: boolean
@@ -16,26 +19,8 @@ export type AntigravityOrchestratorSettingsModalProps = {
   onSaved?: (settings: AntigravityOrchestratorSettings) => void
 }
 
-const DEFAULT_PLANNER_MODEL = 'Gemini 4 Neon'
-const DEFAULT_PLANNER_EFFORT = 'medium'
-const DEFAULT_EXECUTOR_MODEL = 'Gemini 4 Hydrogen'
-const DEFAULT_EXECUTOR_EFFORT = 'low'
-
-function withCurrentOption(presets: readonly string[], current: string): string[] {
-  const trimmed = current.trim()
-  if (!trimmed || presets.includes(trimmed)) {
-    return [...presets]
-  }
-  return [trimmed, ...presets]
-}
-
-function withCurrentEffort(current: string): readonly { value: string; label: string }[] {
-  const trimmed = current.trim()
-  if (!trimmed || ORCHESTRATOR_EFFORT_OPTIONS.some((item) => item.value === trimmed)) {
-    return ORCHESTRATOR_EFFORT_OPTIONS
-  }
-  return [{ value: trimmed, label: trimmed }, ...ORCHESTRATOR_EFFORT_OPTIONS]
-}
+const ANTIGRAVITY_CATALOG_AGENTS = ['antigravity'] as const
+const EMPTY_DRAFT: AntigravityOrchestratorDraft = createDraftFromOrchestratorSettings({})
 
 export function AntigravityOrchestratorSettingsModal({
   open,
@@ -46,126 +31,120 @@ export function AntigravityOrchestratorSettingsModal({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [snapshot, setSnapshot] = useState<AntigravityOrchestratorSettingsSnapshot | null>(null)
+  const [conflictDiskSnapshot, setConflictDiskSnapshot] =
+    useState<AntigravityOrchestratorSettingsSnapshot | null>(null)
+  const [draft, setDraft] = useState<AntigravityOrchestratorDraft>(EMPTY_DRAFT)
+  const [conflicts, setConflicts] = useState<readonly AntigravityOrchestratorFieldConflict[]>([])
+  const [refreshingCatalog, setRefreshingCatalog] = useState(false)
 
-  const [enabled, setEnabled] = useState(true)
-  const [plannerModel, setPlannerModel] = useState(DEFAULT_PLANNER_MODEL)
-  const [plannerEffort, setPlannerEffort] = useState(DEFAULT_PLANNER_EFFORT)
-  const [executorModel, setExecutorModel] = useState(DEFAULT_EXECUTOR_MODEL)
-  const [executorEffort, setExecutorEffort] = useState(DEFAULT_EXECUTOR_EFFORT)
-  const [dirtyFields, setDirtyFields] = useState<
-    ReadonlySet<keyof AntigravityOrchestratorSettings>
-  >(() => new Set())
+  const modelCatalog = useTeamAgentModelCatalog(ANTIGRAVITY_CATALOG_AGENTS, open)
+  const catalogEntry = modelCatalog.catalogByAgent.antigravity
+  const catalogUnavailable = modelCatalog.unavailableByAgent.antigravity
+  const catalogLoading = modelCatalog.loadingAgents.has('antigravity') || refreshingCatalog
 
-  const markDirty = (field: keyof AntigravityOrchestratorSettings): void => {
-    setDirtyFields((prev) => {
-      if (prev.has(field)) {
-        return prev
-      }
-      const next = new Set(prev)
-      next.add(field)
-      return next
-    })
-  }
-
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    let cancelled = false
+  const loadSnapshot = useCallback(async (signal?: { cancelled: boolean }): Promise<void> => {
     setLoading(true)
     setError(null)
-    setDirtyFields(new Set())
-
+    setConflicts([])
+    setConflictDiskSnapshot(null)
     const reader = window.api?.antigravityAccounts?.readOrchestratorSettings
     if (!reader) {
       setLoading(false)
       setSnapshot(null)
+      setDraft(EMPTY_DRAFT)
       return
     }
-    void reader()
-      .then((res) => {
-        if (cancelled) {
-          return
-        }
-        setSnapshot(res)
-        setEnabled(res.orchestrator.enabled ?? true)
-        setPlannerModel(res.orchestrator.plannerModel ?? DEFAULT_PLANNER_MODEL)
-        setPlannerEffort(res.orchestrator.plannerEffort ?? DEFAULT_PLANNER_EFFORT)
-        setExecutorModel(res.orchestrator.executorModel ?? DEFAULT_EXECUTOR_MODEL)
-        setExecutorEffort(res.orchestrator.executorEffort ?? DEFAULT_EXECUTOR_EFFORT)
-        setDirtyFields(new Set())
-        if (res.malformed) {
-          setError(
-            '检测到本机 settings.json 或 orchestrator 配置节点格式异常，为保护原有配置已禁止直接覆写，请先修复 JSON 结构。'
-          )
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : '读取 Antigravity 编排器配置失败')
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false)
-        }
-      })
-
-    return () => {
-      cancelled = true
+    try {
+      const res = await reader()
+      if (signal?.cancelled) {
+        return
+      }
+      setSnapshot(res)
+      setDraft(createDraftFromOrchestratorSettings(res.orchestrator))
+      if (res.malformed) {
+        setError(
+          '检测到本机 settings.json 或 orchestrator 配置节点格式异常，为保护原有配置已禁止直接覆写，请先修复 JSON 结构。'
+        )
+      }
+    } catch (err: unknown) {
+      if (!signal?.cancelled) {
+        setError(err instanceof Error ? err.message : '读取 Antigravity 编排器配置失败')
+      }
+    } finally {
+      if (!signal?.cancelled) {
+        setLoading(false)
+      }
     }
-  }, [open])
+  }, [])
 
   useEffect(() => {
     if (!open) {
       return
     }
-    const handleKeyDown = (event: KeyboardEvent): void => {
+    const signal = { cancelled: false }
+    void loadSnapshot(signal)
+    return () => {
+      signal.cancelled = true
+    }
+  }, [open, loadSnapshot])
+
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape' && !saving) {
         onClose()
       }
     }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [open, saving, onClose])
 
-  const plannerOptions = useMemo(
-    () => withCurrentOption(ORCHESTRATOR_PLANNER_PRESETS, plannerModel),
-    [plannerModel]
+  const baseline = useMemo<AntigravityOrchestratorSettings>(
+    () => snapshot?.orchestrator ?? {},
+    [snapshot]
   )
-  const executorOptions = useMemo(
-    () => withCurrentOption(ORCHESTRATOR_EXECUTOR_PRESETS, executorModel),
-    [executorModel]
+  const view = useMemo(
+    () =>
+      deriveOrchestratorModalView({
+        baseline,
+        draft,
+        catalogModels: catalogUnavailable ? [] : (catalogEntry?.models ?? []),
+        catalogLoading
+      }),
+    [baseline, catalogEntry?.models, catalogLoading, catalogUnavailable, draft]
   )
-  const plannerEffortOptions = useMemo(() => withCurrentEffort(plannerEffort), [plannerEffort])
-  const executorEffortOptions = useMemo(() => withCurrentEffort(executorEffort), [executorEffort])
+  const { catalogView, plannerEffortState, executorEffortState, pendingPatch, pendingCount } = view
+  const { hasIncompatibleEffort, catalogStatusText } = view
 
   if (!open || typeof document === 'undefined') {
     return null
   }
 
-  const handleSave = async (): Promise<void> => {
-    if (snapshot?.malformed) {
+  const updateDraft = (patch: Partial<AntigravityOrchestratorDraft>): void => {
+    setConflicts([])
+    setDraft((prev) => ({ ...prev, ...patch }))
+  }
+
+  const handleRefreshCatalog = async (): Promise<void> => {
+    setRefreshingCatalog(true)
+    try {
+      await modelCatalog.refreshAgents(ANTIGRAVITY_CATALOG_AGENTS, { forceRelist: true })
+    } finally {
+      setRefreshingCatalog(false)
+    }
+  }
+
+  const submitSave = async (force: boolean): Promise<void> => {
+    if (snapshot?.malformed || conflictDiskSnapshot?.malformed || hasIncompatibleEffort) {
       return
     }
-    const patch: Partial<AntigravityOrchestratorSettings> = {}
-    if (dirtyFields.has('enabled')) {
-      patch.enabled = enabled
+    if (!force && conflicts.length > 0) {
+      return
     }
-    if (dirtyFields.has('plannerModel')) {
-      patch.plannerModel = plannerModel
-    }
-    if (dirtyFields.has('plannerEffort')) {
-      patch.plannerEffort = plannerEffort
-    }
-    if (dirtyFields.has('executorModel')) {
-      patch.executorModel = executorModel
-    }
-    if (dirtyFields.has('executorEffort')) {
-      patch.executorEffort = executorEffort
-    }
-    // Why: truly sparse save — if user touched no fields, close without touching settings.json or materializing UI defaults.
-    if (Object.keys(patch).length === 0) {
+    // Why: truly sparse save — if net diff against baseline is empty (including reverting back), close without touching disk.
+    if (pendingCount === 0) {
       onClose()
       return
     }
@@ -177,9 +156,20 @@ export function AntigravityOrchestratorSettingsModal({
     setSaving(true)
     setError(null)
     try {
-      const updated = await updater(patch)
+      const updated =
+        snapshot !== null
+          ? await updater(pendingPatch, { base: baseline, ...(force ? { force: true } : {}) })
+          : await updater(pendingPatch)
+      if (updated.conflicts && updated.conflicts.length > 0) {
+        // Why: keep original edit baseline intact so force-overwrite only sends user-edited keys and never clobbers untouched external edits.
+        setConflictDiskSnapshot(updated)
+        setConflicts(updated.conflicts)
+        return
+      }
       setSnapshot(updated)
-      setDirtyFields(new Set())
+      setConflictDiskSnapshot(null)
+      setDraft(createDraftFromOrchestratorSettings(updated.orchestrator))
+      setConflicts([])
       onSaved?.(updated.orchestrator)
       onClose()
     } catch (err: unknown) {
@@ -188,6 +178,8 @@ export function AntigravityOrchestratorSettingsModal({
       setSaving(false)
     }
   }
+
+  const conflictLines = formatOrchestratorConflictSummary(conflicts)
 
   return createPortal(
     <div
@@ -223,107 +215,80 @@ export function AntigravityOrchestratorSettingsModal({
           </button>
         </div>
 
+        <div className="coco-orch-catalog-bar" data-catalog-source={catalogView.source}>
+          <span className="coco-orch-catalog-status">{catalogStatusText}</span>
+          <button
+            type="button"
+            className="coco-orch-catalog-refresh"
+            disabled={catalogLoading || saving}
+            onClick={() => void handleRefreshCatalog()}
+          >
+            <RefreshCw size={12} className={catalogLoading ? 'coco-v2-spin' : undefined} />
+            <span>刷新模型</span>
+          </button>
+        </div>
+
         <div className="coco-orch-modal-card">
-          <label className="coco-orch-modal-row">
-            <div className="coco-orch-modal-row-text">
-              <div className="coco-orch-modal-row-title">启用编排器模式</div>
+          <div className="coco-orch-modal-row">
+            <label className="coco-orch-modal-row-text" htmlFor="coco-orch-enabled-toggle">
+              <div className="coco-orch-modal-row-title">
+                启用编排器模式
+                <span className="coco-orch-field-tag">
+                  {draft.enabled === undefined ? '跟随客户端默认' : '自定义'}
+                </span>
+              </div>
               <div className="coco-orch-modal-row-sub">
                 开启后由规划模型统筹拆分任务，执行器模型负责高速检索与写码
               </div>
-            </div>
-            <input
-              type="checkbox"
-              aria-label="启用编排器模式"
-              checked={enabled}
-              disabled={loading || saving}
-              onChange={(event) => {
-                setEnabled(event.target.checked)
-                markDirty('enabled')
-              }}
-            />
-          </label>
-
-          <div className="coco-orch-modal-row">
-            <div className="coco-orch-modal-row-text">
-              <div className="coco-orch-modal-row-title">编排器模型（规划）</div>
-              <div className="coco-orch-modal-row-sub">负责规划任务、制定决策并审核结果</div>
-            </div>
+            </label>
             <div className="coco-orch-modal-controls">
-              <select
-                aria-label="编排器规划模型"
-                className="coco-orch-select"
-                value={plannerModel}
+              {draft.enabled !== undefined ? (
+                <button
+                  type="button"
+                  className="coco-orch-reset-btn"
+                  disabled={loading || saving}
+                  onClick={() => updateDraft({ enabled: undefined })}
+                >
+                  恢复默认
+                </button>
+              ) : null}
+              <input
+                id="coco-orch-enabled-toggle"
+                type="checkbox"
+                aria-label="启用编排器模式"
+                checked={draft.enabled ?? true}
                 disabled={loading || saving}
-                onChange={(event) => {
-                  setPlannerModel(event.target.value)
-                  markDirty('plannerModel')
-                }}
-              >
-                {plannerOptions.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="编排器规划思考档位"
-                className="coco-orch-select coco-orch-select-effort"
-                value={plannerEffort}
-                disabled={loading || saving}
-                onChange={(event) => {
-                  setPlannerEffort(event.target.value)
-                  markDirty('plannerEffort')
-                }}
-              >
-                {plannerEffortOptions.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(event) => updateDraft({ enabled: event.target.checked })}
+              />
             </div>
           </div>
 
-          <div className="coco-orch-modal-row">
-            <div className="coco-orch-modal-row-text">
-              <div className="coco-orch-modal-row-title">执行器模型（执行）</div>
-              <div className="coco-orch-modal-row-sub">负责搜索、编辑代码、构建与测试</div>
-            </div>
-            <div className="coco-orch-modal-controls">
-              <select
-                aria-label="编排器执行器模型"
-                className="coco-orch-select"
-                value={executorModel}
-                disabled={loading || saving}
-                onChange={(event) => {
-                  setExecutorModel(event.target.value)
-                  markDirty('executorModel')
-                }}
-              >
-                {executorOptions.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="编排器执行器思考档位"
-                className="coco-orch-select coco-orch-select-effort"
-                value={executorEffort}
-                disabled={loading || saving}
-                onChange={(event) => {
-                  setExecutorEffort(event.target.value)
-                  markDirty('executorEffort')
-                }}
-              >
-                {executorEffortOptions.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <OrchestratorModelRow
+            title="编排器模型（规划）"
+            subtitle="负责规划任务、制定决策并审核结果"
+            modelLabel="编排器规划模型"
+            effortLabel="编排器规划思考档位"
+            modelValue={draft.plannerModel}
+            effortValue={draft.plannerEffort}
+            modelOptions={catalogView.plannerOptions}
+            effortState={plannerEffortState}
+            disabled={loading || saving}
+            onModelChange={(plannerModel) => updateDraft({ plannerModel })}
+            onEffortChange={(plannerEffort) => updateDraft({ plannerEffort })}
+          />
+          <OrchestratorModelRow
+            title="执行器模型（执行）"
+            subtitle="负责搜索、编辑代码、构建与测试"
+            modelLabel="编排器执行器模型"
+            effortLabel="编排器执行器思考档位"
+            modelValue={draft.executorModel}
+            effortValue={draft.executorEffort}
+            modelOptions={catalogView.executorOptions}
+            effortState={executorEffortState}
+            disabled={loading || saving}
+            onModelChange={(executorModel) => updateDraft({ executorModel })}
+            onEffortChange={(executorEffort) => updateDraft({ executorEffort })}
+          />
         </div>
 
         {snapshot ? (
@@ -331,6 +296,38 @@ export function AntigravityOrchestratorSettingsModal({
             {snapshot.exists
               ? `已关联本机配置：${snapshot.settingsPath}`
               : `首次保存将自动创建：${snapshot.settingsPath}`}
+            {pendingCount > 0 ? ` · 待同步 ${pendingCount} 项改动` : ' · 当前无未保存改动'}
+          </div>
+        ) : null}
+
+        {conflictLines.length > 0 ? (
+          <div className="coco-orch-modal-conflict" role="alert">
+            <div className="coco-orch-modal-conflict-title">
+              检测到配置文件已被外部修改，已中止覆写以防丢失：
+            </div>
+            <ul className="coco-orch-modal-conflict-list">
+              {conflictLines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            <div className="coco-orch-modal-conflict-actions">
+              <button
+                type="button"
+                className="coco-v2-btn-secondary"
+                disabled={saving}
+                onClick={() => void loadSnapshot()}
+              >
+                重新加载最新配置
+              </button>
+              <button
+                type="button"
+                className="coco-v2-btn-primary"
+                disabled={saving || hasIncompatibleEffort}
+                onClick={() => void submitSave(true)}
+              >
+                仍以我的修改覆盖
+              </button>
+            </div>
           </div>
         ) : null}
 
@@ -352,8 +349,15 @@ export function AntigravityOrchestratorSettingsModal({
           <button
             type="button"
             className="coco-v2-btn-primary"
-            disabled={loading || saving || snapshot?.malformed === true}
-            onClick={() => void handleSave()}
+            disabled={
+              loading ||
+              saving ||
+              snapshot?.malformed === true ||
+              conflictDiskSnapshot?.malformed === true ||
+              hasIncompatibleEffort ||
+              conflicts.length > 0
+            }
+            onClick={() => void submitSave(false)}
           >
             {saving ? '保存中…' : '保存并同步'}
           </button>

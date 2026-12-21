@@ -1,4 +1,5 @@
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { serializeStandbyPathKey } from '../../../provider-process/standby-launch-key'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 
 // Bound config reads so a slow app-server cannot hold the model listing.
@@ -11,11 +12,21 @@ type CodexConfiguredLaunchDefaults = {
   serviceTier?: string
 }
 
+type PrefetchedLaunchDefaultsEntry = {
+  cwdKey: string
+  promise: Promise<CodexConfiguredLaunchDefaults | null>
+}
+
+const prefetchedLaunchDefaultsByConnection = new WeakMap<
+  Pick<CodexAppServerConnection, 'request'>,
+  PrefetchedLaunchDefaultsEntry
+>()
+
 function configuredText(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null
 }
 
-export async function readCodexConfiguredLaunchDefaults(
+async function fetchCodexConfiguredLaunchDefaults(
   connection: Pick<CodexAppServerConnection, 'request'>,
   timeoutMs: number | null = CONFIG_READ_TIMEOUT_MS,
   cwd?: string
@@ -54,6 +65,34 @@ export async function readCodexConfiguredLaunchDefaults(
     // Refusal and transport failure leave configuration unknown.
     return null
   }
+}
+
+/** Warms `config/read` on an idle standby connection so first-turn serviceTier fallback avoids a serial RPC. */
+export function prefetchCodexConfiguredLaunchDefaults(
+  connection: Pick<CodexAppServerConnection, 'request'>,
+  cwd: string
+): void {
+  const cwdKey = serializeStandbyPathKey(cwd)
+  const promise = fetchCodexConfiguredLaunchDefaults(connection, CONFIG_READ_TIMEOUT_MS, cwd).catch(
+    () => null
+  )
+  prefetchedLaunchDefaultsByConnection.set(connection, { cwdKey, promise })
+}
+
+export async function readCodexConfiguredLaunchDefaults(
+  connection: Pick<CodexAppServerConnection, 'request'>,
+  timeoutMs: number | null = CONFIG_READ_TIMEOUT_MS,
+  cwd?: string
+): Promise<CodexConfiguredLaunchDefaults | null> {
+  const prefetched = prefetchedLaunchDefaultsByConnection.get(connection)
+  if (prefetched && cwd && prefetched.cwdKey === serializeStandbyPathKey(cwd)) {
+    prefetchedLaunchDefaultsByConnection.delete(connection)
+    const cached = await prefetched.promise
+    if (cached !== null) {
+      return cached
+    }
+  }
+  return fetchCodexConfiguredLaunchDefaults(connection, timeoutMs, cwd)
 }
 
 /** Launches follow configured model/effort; model/list marks only Codex's recommendation. */

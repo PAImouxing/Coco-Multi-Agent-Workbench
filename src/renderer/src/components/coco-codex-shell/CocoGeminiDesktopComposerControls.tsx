@@ -1,6 +1,9 @@
 import type React from 'react'
 import { ExternalLink, FileCode2, FlaskConical, Plus, X } from 'lucide-react'
-import type { GeminiDesktopStatusSnapshot } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
+import type {
+  GeminiDesktopStatusSnapshot,
+  GeminiDesktopUiMode
+} from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import type { GeminiDesktopTextAttachment } from './coco-gemini-text-context'
 
 export { CocoGeminiDesktopModelPicker } from './CocoGeminiDesktopModelPicker'
@@ -41,21 +44,28 @@ export function CocoGeminiTextContextChips(props: {
 }
 
 export function CocoGeminiDesktopLeftControls(props: {
+  uiMode?: GeminiDesktopUiMode
   deepResearchEnabled: boolean
   loadingControls?: boolean
+  isStreaming?: boolean
   disabled?: boolean
   onPickTextFiles: () => void
+  onSetMode?: (mode: GeminiDesktopUiMode) => void
   onToggleDeepResearch: () => void
   onOpenOfficialApp: () => void
 }): React.JSX.Element {
   const {
+    uiMode = 'chat',
     deepResearchEnabled,
     loadingControls = false,
+    isStreaming = false,
     disabled = false,
     onPickTextFiles,
+    onSetMode,
     onToggleDeepResearch,
     onOpenOfficialApp
   } = props
+  const modeSwitchLocked = disabled || isStreaming || loadingControls
   return (
     <>
       <button
@@ -69,13 +79,61 @@ export function CocoGeminiDesktopLeftControls(props: {
       >
         <Plus size={15} />
       </button>
+      <div
+        className="coco-gemini-mode-switcher"
+        role="group"
+        aria-label="桌面端工作模式切换"
+        data-testid="gemini-desktop-mode-switcher"
+        data-mode={uiMode}
+      >
+        <button
+          type="button"
+          className="coco-gemini-mode-btn"
+          data-testid="gemini-desktop-mode-chat"
+          data-active={uiMode === 'chat' ? 'true' : 'false'}
+          aria-pressed={uiMode === 'chat'}
+          disabled={modeSwitchLocked}
+          title={
+            modeSwitchLocked
+              ? '生成或同步状态期间暂不可切换模式'
+              : '切换官方桌面端到对话模式（日常问答与 Deep research）'
+          }
+          onClick={() => {
+            if (uiMode !== 'chat') {
+              onSetMode?.('chat')
+            }
+          }}
+        >
+          对话模式
+        </button>
+        <button
+          type="button"
+          className="coco-gemini-mode-btn"
+          data-testid="gemini-desktop-mode-task"
+          data-active={uiMode === 'task' ? 'true' : 'false'}
+          aria-pressed={uiMode === 'task'}
+          disabled={modeSwitchLocked}
+          title={
+            modeSwitchLocked
+              ? '生成或同步状态期间暂不可切换模式'
+              : '切换官方桌面端到工作模式（执行多步任务与工具确认）'
+          }
+          onClick={() => {
+            if (uiMode !== 'task') {
+              onSetMode?.('task')
+            }
+          }}
+        >
+          工作模式
+        </button>
+      </div>
       <button
         type="button"
         className="coco-v2-select-trigger coco-gemini-deep-research-btn"
         data-testid="gemini-desktop-deep-research-toggle"
         data-active={deepResearchEnabled ? 'true' : 'false'}
         aria-pressed={deepResearchEnabled}
-        disabled={disabled || loadingControls}
+        disabled={disabled || isStreaming || loadingControls}
         title="切换官方桌面端 Deep research 模式（零抢焦同步）"
         onClick={onToggleDeepResearch}
       >
@@ -98,14 +156,16 @@ export function CocoGeminiDesktopLeftControls(props: {
 
 export function CocoGeminiDesktopFooterBar(props: {
   status?: GeminiDesktopStatusSnapshot | null
+  uiMode?: GeminiDesktopUiMode
   consentAccepted: boolean
   onOpenHealthModal?: () => void
 }): React.JSX.Element {
-  const { status, consentAccepted, onOpenHealthModal } = props
+  const { status, uiMode = 'chat', consentAccepted, onOpenHealthModal } = props
   const health = status?.lastHealth
   const isNonChat =
     health?.pageView === 'non_chat_page' || status?.circuit.reasonCode === 'non_chat_page'
   const barState = !consentAccepted ? 'unconsented' : (status?.barState ?? 'ready')
+  const modeLabel = uiMode === 'task' ? '工作模式' : '对话模式'
   const dotClass =
     barState === 'ready'
       ? 'coco-gemini-bridge-dot coco-gemini-bridge-dot-ok'
@@ -120,9 +180,9 @@ export function CocoGeminiDesktopFooterBar(props: {
     : isNonChat
       ? `桌面端停留在非对话页${health?.nonChatPageName ? `（${health.nonChatPageName}）` : ''}`
       : barState === 'ready'
-        ? `已连接桌面 2 · 今日 ${status?.quota.dailyUsed ?? 0}/${status?.quota.dailyLimit ?? 40}`
+        ? `已连接桌面 2 · ${modeLabel} · 今日 ${status?.quota.dailyUsed ?? 0}/${status?.quota.dailyLimit ?? 40}`
         : barState === 'busy_or_cooldown'
-          ? '桌面 2 后台运行或冷却中'
+          ? `桌面 2 后台运行或冷却中 · ${modeLabel}`
           : barState === 'quota_exhausted'
             ? '今日或本小时桥接配额已满'
             : '桌面端连接待检查'

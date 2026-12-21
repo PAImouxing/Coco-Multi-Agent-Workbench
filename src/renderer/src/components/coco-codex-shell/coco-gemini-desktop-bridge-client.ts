@@ -2,7 +2,8 @@ import { toast } from 'sonner'
 import {
   GEMINI_DESKTOP_BRIDGE_MAX_CHARS,
   type GeminiDesktopHealthReport,
-  type GeminiDesktopStatusSnapshot
+  type GeminiDesktopStatusSnapshot,
+  type GeminiDesktopUiMode
 } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import { GEMINI_DESKTOP_AGENT_ID } from './coco-agent-catalog'
 import { useCocoCodexShellStore, type CocoRecentSession } from './coco-codex-shell-store'
@@ -82,6 +83,7 @@ export function isAnyGeminiDesktopBridgeStreaming(): boolean {
 export async function sendGeminiDesktopBridgePrompt(params: {
   session: CocoRecentSession | null
   text: string
+  expectedUiMode?: GeminiDesktopUiMode
 }): Promise<{ ok: boolean; clearDraft: boolean; sessionId?: string }> {
   const clean = params.text.trim()
   if (!clean) {
@@ -93,7 +95,7 @@ export async function sendGeminiDesktopBridgePrompt(params: {
   }
   const api = window.api?.geminiDesktop
   if (!api?.sendMessage) {
-    toast.error('当前运行环境未挂载 Gemini 桌面端桥接通道，请改用官方 API 直连')
+    toast.error('当前运行环境未挂载 Gemini 桌面端桥接通道，请重启或重新安装 Coco 后重试')
     return { ok: false, clearDraft: false }
   }
   ensureGeminiDesktopBridgeListener()
@@ -102,10 +104,17 @@ export async function sendGeminiDesktopBridgePrompt(params: {
   const targetSessionId = params.session?.id ?? `session-${Date.now()}-bridge-${++bridgeSessionSeq}`
   discardedBridgeSessions.delete(targetSessionId)
 
+  const bridgeState = useCocoGeminiDesktopBridgeStore.getState()
+  const resolvedUiMode: GeminiDesktopUiMode =
+    params.expectedUiMode ??
+    bridgeState.controls?.uiMode ??
+    (bridgeState.status?.lastHealth?.pageView === 'task' ? 'task' : 'chat')
+
   const res = await api.sendMessage({
     sessionId: targetSessionId,
     text: clean,
-    expectedAnchor: params.session?.geminiDesktopAnchor ?? null
+    expectedAnchor: params.session?.geminiDesktopAnchor ?? null,
+    expectedUiMode: resolvedUiMode
   })
   void refreshGeminiDesktopBridgeStatus()
 

@@ -28,6 +28,10 @@ function showPausedToast(api: BackgroundWorkerApi): void {
             .then(() => toast.dismiss(TOAST_ID))
             .catch(() => undefined)
         }
+      },
+      cancel: {
+        label: translate('notifications.common.remindLater', '稍后提醒'),
+        onClick: () => {}
       }
     }
   )

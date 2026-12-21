@@ -8,7 +8,8 @@ import type { ClaudeHostSelectionChange } from '../../../shared/agent-accounts/c
 import type { AntigravityAccountSelectionChange } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type {
   AntigravityOrchestratorSettingsPatch,
-  AntigravityOrchestratorSettingsSnapshot
+  AntigravityOrchestratorSettingsSnapshot,
+  AntigravityOrchestratorSettingsUpdateOptions
 } from '../../../shared/agent-accounts/antigravity/antigravity-orchestrator-settings'
 import type { CodexConfigSyncStatus } from '../../../shared/agent-accounts/codex/codex-config-sync-types'
 import type {
@@ -96,7 +97,8 @@ export type AntigravityAccountsApi = {
   readOrchestratorSettings?: () => Promise<AntigravityOrchestratorSettingsSnapshot>
   /** Sparsely updates `orchestrator.*` in `~/.gemini/antigravity-cli/settings.json`. */
   updateOrchestratorSettings?: (
-    patch: AntigravityOrchestratorSettingsPatch
+    patch: AntigravityOrchestratorSettingsPatch,
+    options?: AntigravityOrchestratorSettingsUpdateOptions
   ) => Promise<AntigravityOrchestratorSettingsSnapshot>
 }
 

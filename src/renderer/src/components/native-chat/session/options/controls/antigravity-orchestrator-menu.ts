@@ -110,8 +110,19 @@ export function computeOrchestratorSubmenuPosition(input: {
 export const ORCHESTRATOR_EFFORT_OPTIONS: readonly { value: string; label: string }[] = [
   { value: 'low', label: '低' },
   { value: 'medium', label: '中' },
-  { value: 'high', label: '高' }
+  { value: 'high', label: '高' },
+  { value: 'xhigh', label: '超高' }
 ]
+
+const ORCHESTRATOR_EFFORT_LABELS: Readonly<Record<string, string>> = {
+  none: '不思考',
+  minimal: '极低',
+  low: '低',
+  medium: '中',
+  high: '高',
+  xhigh: '超高',
+  max: '最高'
+}
 
 export const ORCHESTRATOR_PLANNER_PRESETS: readonly string[] = [
   'Gemini 4 Neon',
@@ -127,15 +138,9 @@ export const ORCHESTRATOR_EXECUTOR_PRESETS: readonly string[] = [
 ]
 
 export function formatOrchestratorEffortLabel(effort: string | undefined): string {
-  const normalized = effort?.trim().toLowerCase()
-  if (normalized === 'low') {
-    return '低'
-  }
-  if (normalized === 'medium') {
+  const trimmed = effort?.trim()
+  if (!trimmed) {
     return '中'
   }
-  if (normalized === 'high') {
-    return '高'
-  }
-  return effort?.trim() ? effort.trim() : '中'
+  return ORCHESTRATOR_EFFORT_LABELS[trimmed.toLowerCase()] ?? trimmed
 }

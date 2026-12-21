@@ -1,4 +1,8 @@
-import type { GeminiDesktopSafetyState } from '../../shared/agent-accounts/gemini-desktop-bridge-types'
+import type {
+  GeminiDesktopSafetyState,
+  GeminiDesktopTaskStatus,
+  GeminiDesktopUiMode
+} from '../../shared/agent-accounts/gemini-desktop-bridge-types'
 import type { CocoGeminiBridgeBinaryCheckResult } from './coco-gemini-bridge-binary'
 
 export type BridgeInteractiveCardActionWire = {
@@ -26,6 +30,8 @@ export type BridgeControlsPayload = {
   code?: string
   error?: string
   process_instance_id?: string
+  ui_mode?: string
+  page_view?: string
   current_model?: string
   thinking_level?: string
   deep_research_enabled?: boolean
@@ -76,7 +82,9 @@ export type BridgeProbePayload = {
   chat_button_state: string
   task_button_state: string
   in_chat_mode: boolean
+  is_task_mode?: boolean
   busy: boolean
+  busy_signal_reason?: string
   send_button_ready: boolean
   has_confirm_card: boolean
   safety_state: GeminiDesktopSafetyState
@@ -84,8 +92,11 @@ export type BridgeProbePayload = {
   transcript_fingerprint: string
   detected_model?: string
   page_view?: string
+  ui_mode?: string
   non_chat_page_name?: string
   deep_research_enabled?: boolean
+  task_status?: GeminiDesktopTaskStatus
+  task_progress?: string
   interactive_cards?: BridgeInteractiveCardWire[]
   gemini_memory_mb: number
   process_count: number
@@ -141,8 +152,11 @@ export type BridgePollReplyResult = {
   prompt_observed?: boolean
   session_switched?: boolean
   page_view?: string
+  ui_mode?: string
   non_chat_page_name?: string
   deep_research_enabled?: boolean
+  task_status?: GeminiDesktopTaskStatus
+  task_progress?: string
   interactive_cards?: BridgeInteractiveCardWire[]
 }
 
@@ -165,11 +179,13 @@ export type GeminiDesktopBridgeTransport = {
     text: string
     expectedProcessInstanceId?: string
     expectedTranscriptFingerprint?: string
+    expectedUiMode?: GeminiDesktopUiMode
   }) => Promise<BridgePrepareWriteResult>
   invokeSendOnce: (params: {
     expectedProcessInstanceId: string
     expectedTranscriptFingerprint: string
     expectedTextDigest: string
+    expectedUiMode?: GeminiDesktopUiMode
   }) => Promise<BridgeInvokeSendOnceResult>
   clearEditor: (params: {
     expectedProcessInstanceId: string
@@ -200,6 +216,10 @@ export type GeminiDesktopBridgeTransport = {
   toggleDeepResearch?: (params: {
     expectedProcessInstanceId?: string
     desiredEnabled?: boolean
+  }) => Promise<BridgeControlsPayload>
+  setMode?: (params: {
+    expectedProcessInstanceId?: string
+    mode: 'chat' | 'task'
   }) => Promise<BridgeControlsPayload>
   clickCardAction?: (params: {
     expectedProcessInstanceId: string

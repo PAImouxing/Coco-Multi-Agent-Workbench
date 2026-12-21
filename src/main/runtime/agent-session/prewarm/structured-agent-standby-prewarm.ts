@@ -11,6 +11,7 @@ import {
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { onAntigravityAgyOrcaHomeChanged } from '../../../antigravity/antigravity-chat-route'
 import { openStandbyCodexAppServerConnection } from '../../../codex/app-server/codex-app-server-connection'
+import { prefetchCodexConfiguredLaunchDefaults } from '../../../codex/structured/launch/codex-configured-launch-defaults'
 import {
   buildCodexAppServerArgs,
   buildCodexBaseLaunchEnv,
@@ -35,11 +36,18 @@ import {
   type LaunchEnvironmentSettings
 } from '../launch/structured-agent-launch-support'
 import { openCancellableStandbyHandle, prewarmAcpStandby } from './acp-standby-prewarm'
+import {
+  buildCodexStandbySpecCacheKey,
+  getCachedCodexStandbySpec,
+  invalidateCodexStandbyLaunchCache,
+  setCachedCodexStandbySpec
+} from './codex-standby-launch-cache'
 
 export { openCancellableStandbyHandle } from './acp-standby-prewarm'
 
 // Why: drop warmed standby CLI processes immediately once a probed binary or shim target upgrades.
 onCliBinaryFingerprintChanged(() => {
+  invalidateCodexStandbyLaunchCache()
   void sharedStandbyPrewarmPool.clear('cli-binary-changed')
 })
 // Why: Antigravity accounts share a login directory; any account or auth switch must immediately invalidate standby.
@@ -104,76 +112,96 @@ async function prewarmCodexStandby(
     return { started: false, reason: 'linux-spawn-token-required' }
   }
   const settings = context.getSettings()
-  const environment = await resolveHostStructuredAgentLaunchEnvironment('codex', settings)
-  const pathEnv = pathEnvRelativeTo(environment.PATH ?? environment.Path, workDir)
-  const homePath = environment.HOME ?? environment.USERPROFILE
-  const resolved = await resolveStructuredAgentCommandAsync('codex', settings, {
-    pathEnv,
-    ...(homePath ? { homePath } : {})
-  })
-  // Why: a custom wrapper command may depend on per-chat state; only prewarm standard Codex binaries.
-  if (resolved.configuredProgram) {
-    return { started: false, reason: 'custom-command' }
-  }
   const accountHome = await context.resolveAccountHome?.('codex').catch(() => null)
   const accountHomePath =
     accountHome && 'path' in accountHome && typeof accountHome.path === 'string'
       ? accountHome.path
       : ''
-  const codexHomePath = resolveCodexHomePath(accountHomePath, environment)
-  const { args } = await buildCodexAppServerArgs({
-    prefixArgs: resolved.prefixArgs,
-    codexHome: codexHomePath,
-    rawLaunchArgs: structuredAgentConfiguredArgs('codex', settings)
-  })
-  const rawEnv = buildCodexBaseLaunchEnv({ environment, accountHomePath })
-  const paired = await withCliRuntimeOnPathAsync(resolved.command, rawEnv, {
-    platform: process.platform
-  })
-  const sealed = sealSharedToolProcessChild(paired, [
-    ...buildCodexInheritedEnvToDelete({ hasVisuals: false }),
-    ...STANDBY_FORBIDDEN_CREDENTIAL_ENV_KEYS
-  ])
-  const launch = {
-    command: resolved.command,
-    args,
-    cwd: workDir,
-    env: sealed.env,
-    envToDelete: sealed.envToDelete
+  const cacheKey = buildCodexStandbySpecCacheKey({ workDir, accountHomePath, settings })
+  let cachedSpec = getCachedCodexStandbySpec(cacheKey)
+  if (!cachedSpec) {
+    const environment = await resolveHostStructuredAgentLaunchEnvironment('codex', settings)
+    const pathEnv = pathEnvRelativeTo(environment.PATH ?? environment.Path, workDir)
+    const homePath = environment.HOME ?? environment.USERPROFILE
+    const resolved = await resolveStructuredAgentCommandAsync('codex', settings, {
+      pathEnv,
+      ...(homePath ? { homePath } : {})
+    })
+    // Why: a custom wrapper command may depend on per-chat state; only prewarm standard Codex binaries.
+    if (resolved.configuredProgram) {
+      return { started: false, reason: 'custom-command' }
+    }
+    const codexHomePath = resolveCodexHomePath(accountHomePath, environment)
+    const { args } = await buildCodexAppServerArgs({
+      prefixArgs: resolved.prefixArgs,
+      codexHome: codexHomePath,
+      rawLaunchArgs: structuredAgentConfiguredArgs('codex', settings)
+    })
+    const rawEnv = buildCodexBaseLaunchEnv({ environment, accountHomePath })
+    const paired = await withCliRuntimeOnPathAsync(resolved.command, rawEnv, {
+      platform: process.platform
+    })
+    const sealed = sealSharedToolProcessChild(paired, [
+      ...buildCodexInheritedEnvToDelete({ hasVisuals: false }),
+      ...STANDBY_FORBIDDEN_CREDENTIAL_ENV_KEYS
+    ])
+    const launch = {
+      command: resolved.command,
+      args,
+      cwd: workDir,
+      env: sealed.env,
+      envToDelete: sealed.envToDelete
+    }
+    if (hasEffectiveStandbyCredentials(launch, process.env)) {
+      return { started: false, reason: 'session-credentials-present' }
+    }
+    const binaryFingerprint = await resolveCliBinaryFingerprint({
+      program: launch.command,
+      prefixArgs: launch.args,
+      cwd: launch.cwd,
+      env: launch.env
+    })
+    if (!binaryFingerprint) {
+      return { started: false, reason: 'unverified-binary' }
+    }
+    const key = buildStandbyLaunchKey({
+      kind: 'codex',
+      command: launch.command,
+      args: launch.args,
+      cwd: launch.cwd,
+      env: launch.env,
+      envToDelete: launch.envToDelete,
+      accountHomeKey: serializeStandbyPathKey(codexHomePath),
+      binaryFingerprint: binaryFingerprint.fingerprint
+    })
+    cachedSpec = {
+      launch,
+      codexHomePath,
+      binaryFingerprint: binaryFingerprint.fingerprint,
+      key
+    }
+    setCachedCodexStandbySpec(cacheKey, cachedSpec)
   }
-  if (hasEffectiveStandbyCredentials(launch, process.env)) {
-    return { started: false, reason: 'session-credentials-present' }
-  }
-  const binaryFingerprint = await resolveCliBinaryFingerprint({
-    program: launch.command,
-    prefixArgs: launch.args,
-    cwd: launch.cwd,
-    env: launch.env
-  })
-  if (!binaryFingerprint) {
-    return { started: false, reason: 'unverified-binary' }
-  }
-  const key = buildStandbyLaunchKey({
-    kind: 'codex',
-    command: launch.command,
-    args: launch.args,
-    cwd: launch.cwd,
-    env: launch.env,
-    envToDelete: launch.envToDelete,
-    accountHomeKey: serializeStandbyPathKey(codexHomePath),
-    binaryFingerprint: binaryFingerprint.fingerprint
-  })
+  const { launch, key } = cachedSpec
   const started = await sharedStandbyPrewarmPool.prewarm({
     key,
     kind: 'codex',
     agent: 'codex',
     create: (signal) =>
-      openCancellableStandbyHandle(() => openStandbyCodexAppServerConnection(launch), signal, {
-        isAlive: (standby) => !standby.connection.closed,
-        close: async (standby) => {
-          await standby.connection.close().catch(() => undefined)
+      openCancellableStandbyHandle(
+        async () => {
+          const standby = await openStandbyCodexAppServerConnection(launch)
+          prefetchCodexConfiguredLaunchDefaults(standby.connection, workDir)
+          return standby
+        },
+        signal,
+        {
+          isAlive: (standby) => !standby.connection.closed,
+          close: async (standby) => {
+            await standby.connection.close().catch(() => undefined)
+          }
         }
-      })
+      )
   })
   return { started }
 }
@@ -261,9 +289,11 @@ export async function prewarmStructuredAgentStandby(
 }
 
 export async function clearStructuredAgentStandby(reason?: string): Promise<void> {
+  invalidateCodexStandbyLaunchCache()
   await sharedStandbyPrewarmPool.clear(reason)
 }
 
 export async function disposeAllStandbyPrewarm(): Promise<void> {
+  invalidateCodexStandbyLaunchCache()
   await sharedStandbyPrewarmPool.disposeAll()
 }

@@ -15,6 +15,11 @@ import { planSidebarTeamCreation } from './coco-agent-migration'
 import { openCocoSettingsByTab } from './coco-api-tokens-client'
 import { useCocoCodexShellStore, type CocoRecentSession } from './coco-codex-shell-store'
 import { useCocoVisibleAgents } from './coco-agent-capability-routing'
+import { GEMINI_DESKTOP_AGENT_ID } from './coco-agent-catalog'
+import {
+  acceptDiscoveredSidebarAgents,
+  formatRemovedAgentNotice
+} from './coco-gemini-desktop-remediation'
 import { filterAvailableVaultSessions } from './coco-vault-session-actions'
 import { useCocoSidebarSelection } from './use-coco-sidebar-selection'
 import { CocoAddTeamBotModal } from './CocoAddTeamBotModal'
@@ -207,31 +212,26 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
                 shellActions.setActiveDrawer(null)
                 shellActions.setActiveAgentId(agentId)
               }}
-              onAcceptDiscoveredAgents={(agentIds) => {
-                const added = shellActions.addBuiltinAgents(agentIds)
-                if (added.length > 0) {
-                  toast.success(`已加入 ${added.length} 个新发现的本机代理`)
-                }
-              }}
-              onDismissDiscoveredAgents={(agentIds) => {
-                shellActions.dismissDiscoveredBuiltinAgents(agentIds)
-              }}
+              onAcceptDiscoveredAgents={(agentIds) =>
+                acceptDiscoveredSidebarAgents({
+                  agentIds,
+                  addBuiltinAgents: shellActions.addBuiltinAgents,
+                  onActivateGeminiDesktop: () => {
+                    shellActions.setActiveDrawer(null)
+                    shellActions.setActiveAgentId(GEMINI_DESKTOP_AGENT_ID)
+                  }
+                })
+              }
+              onDismissDiscoveredAgents={shellActions.dismissDiscoveredBuiltinAgents}
               onRemoveAgent={(agentId) => {
                 const target = agentMap.get(agentId)
                 shellActions.removeAgent(
                   agentId,
                   allAgents.map((item) => item.id)
                 )
-                if (!target) {
-                  return
+                if (target) {
+                  toast.info(formatRemovedAgentNotice(target))
                 }
-                toast.info(
-                  target.kind === 'api'
-                    ? `已从侧栏移除「${target.name}」（加密密钥仍保存在设置中，随时可重新添加）`
-                    : target.builtIn
-                      ? `已从侧栏移除「${target.name}」（不卸载本机工具，随时可重新添加）`
-                      : `已删除自定义代理「${target.name}」`
-                )
               }}
             />
 

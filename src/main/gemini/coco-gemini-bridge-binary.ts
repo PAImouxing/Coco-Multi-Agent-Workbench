@@ -182,7 +182,7 @@ export async function resolveCocoGeminiBridgeBinDir(options?: {
 
 /**
  * Verifies Windows .NET Framework 4.x availability, bridge manifest schema, and SHA-256 digests
- * before spawning the native UIA helper. Never throws so official Gemini API direct mode stays unaffected.
+ * before spawning the native UIA helper. Never throws so the host stays responsive.
  */
 export async function verifyCocoGeminiBridgeBinary(
   options: VerifyCocoGeminiBridgeBinaryOptions = {}
@@ -193,7 +193,7 @@ export async function verifyCocoGeminiBridgeBinary(
       ok: false,
       status: 'unsupported_platform',
       message: 'Gemini 桌面端原生无障碍桥接仅支持 Windows 10/11',
-      guidance: '当前系统不支持本机桌面端桥接，请继续使用 Google Gemini 官方 API 直连。'
+      guidance: '当前系统不支持本机桌面端桥接，请在 Windows 10/11 环境下使用。'
     }
   }
 
@@ -206,8 +206,7 @@ export async function verifyCocoGeminiBridgeBinary(
       ok: false,
       status: 'missing_dotnet_runtime',
       message: '未检测到系统内置 .NET Framework 4.x 运行时，桌面端桥接小组件已安全降级禁用',
-      guidance:
-        '请在 Windows 功能中启用 .NET Framework 4.8（或修复系统运行库）后重试；Google Gemini 官方 API 直连不受影响。'
+      guidance: '请在 Windows 功能中启用 .NET Framework 4.8（或修复系统运行库）后重试。'
     }
   }
 
@@ -234,7 +233,7 @@ export async function verifyCocoGeminiBridgeBinary(
       failedFile: COCO_GEMINI_BRIDGE_MANIFEST_NAME,
       message: '缺少桌面端桥接完整性校验清单，已拒绝启动本地小组件',
       guidance:
-        '小组件文件可能未完整安装或被安全软件隔离。请重新安装 Coco 或检查杀毒软件隔离区；Google Gemini 官方 API 直连不受影响。'
+        '小组件文件可能未完整安装或被安全软件隔离，请重新安装 Coco 或检查杀毒软件隔离区后重试。'
     }
   }
 
@@ -250,7 +249,7 @@ export async function verifyCocoGeminiBridgeBinary(
       manifestPath,
       failedFile: COCO_GEMINI_BRIDGE_MANIFEST_NAME,
       message: '桌面端桥接完整性校验清单损坏，已拒绝启动本地小组件',
-      guidance: '请重新安装 Coco 以恢复受信任的小组件校验清单；官方 Gemini API 直连不受影响。'
+      guidance: '请重新安装 Coco 以恢复受信任的小组件校验清单后重试。'
     }
   }
 
@@ -264,7 +263,7 @@ export async function verifyCocoGeminiBridgeBinary(
       manifestPath,
       failedFile: COCO_GEMINI_BRIDGE_MANIFEST_NAME,
       message: '桌面端桥接完整性校验清单格式无效，已拒绝启动本地小组件',
-      guidance: '请重新安装 Coco 以恢复受信任的小组件校验清单；官方 Gemini API 直连不受影响。'
+      guidance: '请重新安装 Coco 以恢复受信任的小组件校验清单后重试。'
     }
   }
 
@@ -283,8 +282,7 @@ export async function verifyCocoGeminiBridgeBinary(
         manifestPath,
         failedFile: fileName,
         message: `桌面端桥接组件缺失（${fileName}），可能被杀毒软件隔离或安装不完整`,
-        guidance:
-          '请检查 Windows 安全中心/杀毒软件隔离区恢复文件，或重新安装 Coco；官方 Gemini API 直连不受影响。'
+        guidance: '请检查 Windows 安全中心/杀毒软件隔离区恢复文件，或重新安装 Coco 后重试。'
       }
     }
 
@@ -298,8 +296,7 @@ export async function verifyCocoGeminiBridgeBinary(
         manifestPath,
         failedFile: fileName,
         message: `桌面端桥接组件 SHA-256 完整性校验未通过（${fileName}），已拦截启动`,
-        guidance:
-          '本地组件内容与发行版指纹不一致，为保障安全已禁止调用。请重新安装 Coco；官方 Gemini API 直连不受影响。'
+        guidance: '本地组件内容与发行版指纹不一致，为保障安全已禁止调用，请重新安装 Coco 恢复。'
       }
     }
     verifiedFiles[fileName] = actualHash

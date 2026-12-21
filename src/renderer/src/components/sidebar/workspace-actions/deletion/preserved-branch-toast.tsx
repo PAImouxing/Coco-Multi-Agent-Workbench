@@ -131,6 +131,14 @@ export function showPreservedBranchToast(
       />
     ),
     dismissible: true,
-    ...(expectedHead ? { duration: Infinity } : {})
+    ...(expectedHead
+      ? {
+          duration: Infinity,
+          cancel: {
+            label: translate('notifications.common.ignore', '忽略'),
+            onClick: () => {}
+          }
+        }
+      : {})
   })
 }

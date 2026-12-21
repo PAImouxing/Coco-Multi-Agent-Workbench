@@ -121,6 +121,21 @@ export function showClosedUnsavedFilesToast(
 ): void {
   const holder: { files: readonly ClosedUnsavedFile[] | null } = { files: closed }
   let reopening = false
+  let released = false
+  const releaseOnDismiss = (): void => {
+    if (released) {
+      return
+    }
+    released = true
+    const files = holder.files
+    holder.files = null
+    useAppStore.getState().releaseKeptEditorBuffers(notice)
+    if (files) {
+      console.warn('[editor] dropped unsaved edits from a removed workspace', {
+        filePaths: files.map((file) => file.filePath)
+      })
+    }
+  }
   const toastId = toast.warning(closedUnsavedFilesToastTitle(closed.length, workspaceLabel), {
     duration: Number.POSITIVE_INFINITY,
     action: {
@@ -144,15 +159,10 @@ export function showClosedUnsavedFilesToast(
         })
       }
     },
-    onDismiss: () => {
-      const files = holder.files
-      holder.files = null
-      useAppStore.getState().releaseKeptEditorBuffers(notice)
-      if (files) {
-        console.warn('[editor] dropped unsaved edits from a removed workspace', {
-          filePaths: files.map((file) => file.filePath)
-        })
-      }
-    }
+    cancel: {
+      label: translate('notifications.common.ignore', '忽略'),
+      onClick: releaseOnDismiss
+    },
+    onDismiss: releaseOnDismiss
   })
 }

@@ -14,6 +14,10 @@ import {
 } from '../../../shared/agent-status/contracts/agent-finish-drop-breadcrumb'
 import { TERMINAL_WEBGL_DIAGNOSTIC_BREADCRUMB } from '../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
 import {
+  recordCodexFirstPaint,
+  recordCodexSendClicked
+} from '../../codex/diagnostics/codex-timing-diagnostics'
+import {
   recordStructuredAgentFirstPaint,
   recordStructuredAgentSendClicked
 } from '../../runtime/agent-session/diagnostics/structured-agent-timing-diagnostics'
@@ -196,8 +200,14 @@ export function recordRendererBreadcrumbFromRenderer(
     const at = typeof raw?.at === 'number' && Number.isFinite(raw.at) ? raw.at : undefined
     if (args.name === STRUCTURED_TIMING_SEND_CLICKED_BREADCRUMB && agent) {
       recordStructuredAgentSendClicked({ agent, sessionId, correlationId, now: at })
+      if (agent === 'codex') {
+        recordCodexSendClicked({ sessionId, correlationId, now: at })
+      }
     } else if (args.name === STRUCTURED_TIMING_FIRST_PAINT_BREADCRUMB && sessionId) {
       recordStructuredAgentFirstPaint({ agent, sessionId, correlationId, now: at })
+      if (agent === 'codex' || agent === undefined) {
+        recordCodexFirstPaint({ sessionId, correlationId, now: at, onlyTracked: agent !== 'codex' })
+      }
     }
     return
   }

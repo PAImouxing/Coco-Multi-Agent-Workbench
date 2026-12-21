@@ -66,6 +66,7 @@ export const GEMINI_DESKTOP_DETECT_CHANNELS = [
   'geminiDesktop:listControls',
   'geminiDesktop:selectModel',
   'geminiDesktop:toggleDeepResearch',
+  'geminiDesktop:setMode',
   'geminiDesktop:clickCardAction'
 ] as const
 

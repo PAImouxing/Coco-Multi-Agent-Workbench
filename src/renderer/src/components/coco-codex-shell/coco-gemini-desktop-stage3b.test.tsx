@@ -17,6 +17,7 @@ import {
   clickGeminiDesktopCardAction,
   refreshGeminiDesktopControls,
   selectGeminiDesktopModel,
+  setGeminiDesktopMode,
   toggleGeminiDesktopDeepResearch
 } from './coco-gemini-desktop-controls-client'
 import {
@@ -31,6 +32,8 @@ import {
 import { CocoGeminiInteractiveCards } from './CocoGeminiInteractiveCards'
 import { CocoGeminiDesktopStatusBar } from './CocoGeminiDesktopStatusBar'
 import { CocoGeminiDesktopRiskModal } from './CocoGeminiDesktopRiskModal'
+import { CocoGeminiDesktopHealthCard } from './CocoGeminiDesktopHealthCard'
+import { resolveGeminiDesktopRemediation } from './coco-gemini-desktop-remediation'
 
 function buildControls(): GeminiDesktopControlsSnapshot {
   return {
@@ -389,7 +392,6 @@ describe('Stage 3B: 4 类镜面弹窗、非对话页去重与 RiskModal 旧版�
           onRecheck={vi.fn()}
           onRevokeConsent={vi.fn()}
           onStopGeneration={vi.fn()}
-          onSwitchToApi={vi.fn()}
           onOpenOfficialApp={onOpenOfficial}
         />
         <CocoGeminiInteractiveCards
@@ -448,7 +450,6 @@ describe('Stage 3B: 4 类镜面弹窗、非对话页去重与 RiskModal 旧版�
         onRecheck={vi.fn()}
         onRevokeConsent={vi.fn()}
         onStopGeneration={vi.fn()}
-        onSwitchToApi={vi.fn()}
         onOpenOfficialApp={onOpenOfficial}
       />
     )
@@ -478,8 +479,8 @@ describe('Stage 3B: 4 类镜面弹窗、非对话页去重与 RiskModal 旧版�
     )
   })
 
-  it('R1 回归 #3/#5/#6/#7：task 页禁卡片、option 保留卡片并同步重扫结果、旧会话 PID 不被覆盖且 frozen 清理、旧 checkedAt 不回滚 Deep research', async () => {
-    // #3: pageView === 'task' 或 'non_chat_page' 必须彻底屏蔽所有交互卡片
+  it('R1 回归 #3/#5/#6/#7：non_chat_page 禁卡片而 task 工作模式放通卡片、option 保留卡片并同步重扫结果、旧会话 PID 不被覆盖且 frozen 清理、旧 checkedAt 不回滚 Deep research', async () => {
+    // 1B 放通工作模式：仅 pageView === 'non_chat_page' 屏蔽交互卡片，pageView === 'task' 允许展示授权/问答卡
     const sampleCard: GeminiDesktopInteractiveCard = {
       fingerprint: 'fp-opt-1',
       kind: 'structured_question',
@@ -495,13 +496,24 @@ describe('Stage 3B: 4 类镜面弹窗、非对话页去重与 RiskModal 旧版�
     const { rerender } = render(
       <CocoGeminiInteractiveCards
         cards={[sampleCard]}
-        pageView="task"
+        pageView="non_chat_page"
         safetyState="ok"
         onClickCardAction={onClickCardAction}
         onOpenOfficialApp={vi.fn()}
       />
     )
     expect(screen.queryByTestId('gemini-structured-question-card')).toBeNull()
+
+    rerender(
+      <CocoGeminiInteractiveCards
+        cards={[sampleCard]}
+        pageView="task"
+        safetyState="ok"
+        onClickCardAction={onClickCardAction}
+        onOpenOfficialApp={vi.fn()}
+      />
+    )
+    expect(screen.getByTestId('gemini-structured-question-card')).not.toBeNull()
 
     // #5: 正常对话页渲染 option 的 data-selected/aria-pressed，并透传 actionKind: 'option'
     rerender(
@@ -615,7 +627,7 @@ describe('Stage 3B: 4 类镜面弹窗、非对话页去重与 RiskModal 旧版�
       useCocoGeminiDesktopBridgeStore.getState().interactiveCardsBySession[sess.id]
     ).toHaveLength(1)
 
-    // #6: session_frozen 必须同步清空该会话的卡片与 PID 绑定
+    // #6: session_frozen / send_unknown / error 均必须同步清空该会话的卡片与 PID 绑定
     handleGeminiDesktopBridgeEvent({
       type: 'session_frozen',
       sessionId: sess.id,
@@ -628,10 +640,51 @@ describe('Stage 3B: 4 类镜面弹窗、非对话页去重与 RiskModal 旧版�
       useCocoGeminiDesktopBridgeStore.getState().interactiveCardProcessBySession[sess.id]
     ).toBeUndefined()
 
-    // #7: 切换 Deep research=true 后，更旧 checkedAt 的体检快照绝不回滚覆盖 deepResearchEnabled
+    handleGeminiDesktopBridgeEvent({
+      type: 'interactive_cards',
+      sessionId: sess.id,
+      processInstanceId: '2026:100',
+      cards: [sampleCard]
+    })
+    handleGeminiDesktopBridgeEvent({
+      type: 'error',
+      requestId: 'req-err-1',
+      sessionId: sess.id,
+      code: 'confirm_card',
+      message: '检测到权限确认卡已熔断',
+      trippedCircuit: true
+    })
+    expect(
+      useCocoGeminiDesktopBridgeStore.getState().interactiveCardsBySession[sess.id]
+    ).toBeUndefined()
+    expect(
+      useCocoGeminiDesktopBridgeStore.getState().interactiveCardProcessBySession[sess.id]
+    ).toBeUndefined()
+
+    handleGeminiDesktopBridgeEvent({
+      type: 'interactive_cards',
+      sessionId: sess.id,
+      processInstanceId: '2026:100',
+      cards: [sampleCard]
+    })
+    handleGeminiDesktopBridgeEvent({
+      type: 'send_unknown',
+      requestId: 'req-unk-1',
+      sessionId: sess.id,
+      message: '结果未知'
+    })
+    expect(
+      useCocoGeminiDesktopBridgeStore.getState().interactiveCardsBySession[sess.id]
+    ).toBeUndefined()
+    expect(
+      useCocoGeminiDesktopBridgeStore.getState().interactiveCardProcessBySession[sess.id]
+    ).toBeUndefined()
+
+    // #7: 同实例切换 Deep research=true 后，更旧 checkedAt 的体检快照绝不回滚覆盖 deepResearchEnabled
     useCocoGeminiDesktopBridgeStore.setState({
       controls: buildControls(),
-      controlsUpdatedAt: 1_000
+      controlsUpdatedAt: 1_000,
+      controlsProcessId: '2026:100'
     })
     await toggleGeminiDesktopDeepResearch({ desiredEnabled: true })
     const updatedAtAfterToggle = useCocoGeminiDesktopBridgeStore.getState().controlsUpdatedAt
@@ -643,7 +696,7 @@ describe('Stage 3B: 4 类镜面弹窗、非对话页去重与 RiskModal 旧版�
           checkedAt: updatedAtAfterToggle - 10,
           allPassed: true,
           items: [],
-          processInstanceId: '2026:200',
+          processInstanceId: '2026:100',
           deepResearchEnabled: false,
           safetyState: 'ok',
           barState: 'ready',
@@ -653,14 +706,14 @@ describe('Stage 3B: 4 类镜面弹窗、非对话页去重与 RiskModal 旧版�
     )
     expect(useCocoGeminiDesktopBridgeStore.getState().controls?.deepResearchEnabled).toBe(true)
 
-    // 更新鲜 checkedAt 的体检快照才允许同步更新
+    // 同实例更新鲜 checkedAt 的体检快照才允许同步更新
     applyBridgeStatusSnapshot(
       buildStatus({
         lastHealth: {
           checkedAt: updatedAtAfterToggle + 100,
           allPassed: true,
           items: [],
-          processInstanceId: '2026:200',
+          processInstanceId: '2026:100',
           deepResearchEnabled: false,
           safetyState: 'ok',
           barState: 'ready',
@@ -669,5 +722,193 @@ describe('Stage 3B: 4 类镜面弹窗、非对话页去重与 RiskModal 旧版�
       })
     )
     expect(useCocoGeminiDesktopBridgeStore.getState().controls?.deepResearchEnabled).toBe(false)
+
+    // Codex R1 #7：桌面端重启更换新进程实例（2026:100 -> 2026:300）时立即清空旧模型与档位，
+    // 新实例读取返回空列表或失败时绝不残留旧实例模型
+    applyBridgeStatusSnapshot(
+      buildStatus({
+        lastHealth: {
+          checkedAt: updatedAtAfterToggle + 200,
+          allPassed: true,
+          items: [],
+          processInstanceId: '2026:300',
+          deepResearchEnabled: false,
+          safetyState: 'ok',
+          barState: 'ready',
+          summary: 'new instance'
+        }
+      })
+    )
+    expect(useCocoGeminiDesktopBridgeStore.getState().controls).toBeNull()
+    expect(useCocoGeminiDesktopBridgeStore.getState().controlsProcessId).toBe('2026:300')
+
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: {
+        geminiDesktop: {
+          listControls: vi.fn().mockResolvedValue({
+            ok: true,
+            controls: {
+              processInstanceId: '2026:300',
+              currentModel: '',
+              models: [],
+              thinkingLevels: [],
+              deepResearchEnabled: false,
+              deepResearchAvailable: false,
+              foregroundUnchanged: true
+            }
+          })
+        }
+      }
+    })
+    await refreshGeminiDesktopControls('2026:300')
+    expect(useCocoGeminiDesktopBridgeStore.getState().controls?.models).toEqual([])
+    expect(useCocoGeminiDesktopBridgeStore.getState().controls?.currentModel).toBe('')
+  })
+})
+
+describe('Stage 3: 真实模型列表、工作模式切换与折叠诊断详情', () => {
+  it('模型列表为空时不展示写死假模型，展示「重新读取模型」按钮，且切模型后回读确认', async () => {
+    const onRefresh = vi.fn()
+    render(
+      <CocoGeminiDesktopModelPicker
+        controls={null}
+        onRefreshControls={onRefresh}
+        onSelectModel={vi.fn()}
+      />
+    )
+    expect(screen.getByTestId('gemini-desktop-model-trigger').textContent).toContain('未读取模型')
+    fireEvent.click(screen.getByTestId('gemini-desktop-model-trigger'))
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('gemini-desktop-model-empty').textContent).toContain(
+      '未读取到桌面端模型'
+    )
+    expect(screen.queryByText('Helium')).toBeNull()
+    expect(screen.queryByText('Carbon')).toBeNull()
+    fireEvent.click(screen.getByTestId('gemini-desktop-reload-models'))
+    expect(onRefresh).toHaveBeenCalledTimes(2)
+
+    const selectModel = vi.fn().mockResolvedValue({
+      ok: true,
+      controls: { ...buildControls(), currentModel: 'Neon' },
+      foregroundUnchanged: true
+    })
+    const listControls = vi.fn().mockResolvedValue({
+      ok: true,
+      controls: { ...buildControls(), currentModel: 'Carbon' },
+      foregroundUnchanged: true
+    })
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: {
+        geminiDesktop: {
+          selectModel,
+          listControls,
+          getStatus: vi.fn().mockResolvedValue(buildStatus())
+        }
+      }
+    })
+    await selectGeminiDesktopModel({ modelLabel: 'Carbon', modelTier: 'carbon' })
+    expect(listControls).toHaveBeenCalledTimes(1)
+    expect(useCocoGeminiDesktopBridgeStore.getState().controls?.currentModel).toBe('Carbon')
+  })
+
+  it('独立对话/工作模式切换器可调用 setMode，生成期间锁定模式与模型切换', async () => {
+    const onSetMode = vi.fn()
+    const { rerender } = render(
+      <div>
+        <CocoGeminiDesktopLeftControls
+          uiMode="chat"
+          deepResearchEnabled={false}
+          isStreaming={false}
+          onPickTextFiles={vi.fn()}
+          onSetMode={onSetMode}
+          onToggleDeepResearch={vi.fn()}
+          onOpenOfficialApp={vi.fn()}
+        />
+        <CocoGeminiDesktopModelPicker
+          controls={buildControls()}
+          disabled={false}
+          onRefreshControls={vi.fn()}
+          onSelectModel={vi.fn()}
+        />
+      </div>
+    )
+    fireEvent.click(screen.getByTestId('gemini-desktop-mode-task'))
+    expect(onSetMode).toHaveBeenCalledWith('task')
+
+    rerender(
+      <div>
+        <CocoGeminiDesktopLeftControls
+          uiMode="task"
+          deepResearchEnabled={false}
+          isStreaming={true}
+          onPickTextFiles={vi.fn()}
+          onSetMode={onSetMode}
+          onToggleDeepResearch={vi.fn()}
+          onOpenOfficialApp={vi.fn()}
+        />
+        <CocoGeminiDesktopModelPicker
+          controls={buildControls()}
+          disabled={true}
+          onRefreshControls={vi.fn()}
+          onSelectModel={vi.fn()}
+        />
+      </div>
+    )
+    expect(screen.getByTestId('gemini-desktop-mode-chat')).toHaveProperty('disabled', true)
+    expect(screen.getByTestId('gemini-desktop-mode-task')).toHaveProperty('disabled', true)
+    expect(screen.getByTestId('gemini-desktop-model-trigger')).toHaveProperty('disabled', true)
+
+    const setMode = vi.fn().mockResolvedValue({
+      ok: true,
+      controls: { ...buildControls(), uiMode: 'task', pageView: 'task' },
+      foregroundUnchanged: true
+    })
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: {
+        geminiDesktop: {
+          setMode,
+          getStatus: vi.fn().mockResolvedValue(buildStatus())
+        }
+      }
+    })
+    const res = await setGeminiDesktopMode({ mode: 'task' })
+    expect(res.ok).toBe(true)
+    expect(useCocoGeminiDesktopBridgeStore.getState().controls?.uiMode).toBe('task')
+  })
+
+  it('7 项体检默认折叠为诊断详情，按失败原因精准给出单步可执行修复动作', () => {
+    const failReport = {
+      checkedAt: Date.now(),
+      allPassed: false,
+      items: [
+        {
+          id: 'editor_ready' as const,
+          label: '草稿检查',
+          status: 'fail' as const,
+          detail: '输入框存在草稿',
+          actionHint: '请清空或发送桌面端草稿'
+        }
+      ],
+      safetyState: 'ok' as const,
+      barState: 'tripped_or_not_ready' as const,
+      summary: '输入框存在草稿'
+    }
+    expect(resolveGeminiDesktopRemediation({ report: failReport })?.label).toBe('前往处理草稿')
+    const onOpenOfficial = vi.fn()
+    render(
+      <CocoGeminiDesktopHealthCard
+        report={failReport}
+        onRecheck={vi.fn()}
+        onOpenOfficialApp={onOpenOfficial}
+      />
+    )
+    expect(screen.queryByTestId('gemini-health-details-grid')).toBeNull()
+    fireEvent.click(screen.getByTestId('gemini-health-primary-action'))
+    expect(onOpenOfficial).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId('gemini-health-details-toggle'))
+    expect(screen.getByTestId('gemini-health-details-grid')).not.toBeNull()
   })
 })

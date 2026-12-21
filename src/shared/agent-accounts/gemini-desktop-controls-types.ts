@@ -1,5 +1,7 @@
 export type GeminiDesktopModelTier = 'auto' | 'helium' | 'neon' | 'carbon'
 
+export type GeminiDesktopUiMode = 'chat' | 'task'
+
 export type GeminiDesktopPageView = 'chat' | 'task' | 'non_chat_page' | 'unknown'
 
 export type GeminiDesktopModelOption = {
@@ -18,6 +20,8 @@ export type GeminiDesktopThinkingOption = {
 
 export type GeminiDesktopControlsSnapshot = {
   processInstanceId: string
+  uiMode?: GeminiDesktopUiMode
+  pageView?: GeminiDesktopPageView
   currentModel: string
   models: GeminiDesktopModelOption[]
   thinkingLevel?: string

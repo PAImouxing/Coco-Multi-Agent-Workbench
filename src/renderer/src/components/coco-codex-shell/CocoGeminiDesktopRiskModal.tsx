@@ -50,6 +50,7 @@ export type CocoGeminiDesktopRiskModalProps = {
   onRunHealthCheck?: (options?: {
     clearCircuit?: boolean
   }) => Promise<GeminiDesktopHealthReport | null>
+  onOpenOfficialApp?: () => void
   onRevokeConsent?: () => void
   onClose: () => void
   onConfirmRisk: () => void
@@ -84,6 +85,7 @@ function CocoGeminiDesktopRiskModalContent(
     checkingHealth = false,
     detectDesktopInstalled,
     onRunHealthCheck,
+    onOpenOfficialApp,
     onRevokeConsent,
     onClose,
     onConfirmRisk
@@ -237,6 +239,7 @@ function CocoGeminiDesktopRiskModalContent(
             report={effectiveReport}
             loading={isChecking}
             showRecheckButton={true}
+            onOpenOfficialApp={onOpenOfficialApp}
             onRecheck={() => void triggerHealthCheck(true)}
           />
         </div>
@@ -268,7 +271,7 @@ function CocoGeminiDesktopRiskModalContent(
               </button>
             ) : (
               <span className="coco-gemini-risk-footnote">
-                官方 Gemini API 直连永久默认且不受任何影响
+                仅作用于本机 Gemini 桌面端桥接，随时可在连接体检中撤销授权
               </span>
             )}
             <div className="coco-gemini-risk-btn-group">

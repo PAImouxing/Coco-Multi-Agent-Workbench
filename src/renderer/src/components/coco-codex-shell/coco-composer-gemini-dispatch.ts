@@ -65,7 +65,9 @@ export function tryDispatchGeminiChannelPrompt(params: {
   const shellState = useCocoCodexShellStore.getState()
   const geminiChannel = shellState.geminiChannel
   if (!isDesktopAgent && geminiChannel === 'cli') {
-    toast.info('Gemini CLI 通道已下线，请显式切换为官方 API 直连或改用 Antigravity 后新建对话')
+    toast.info(
+      'Gemini CLI 通道已下线，历史与草稿已只读保留，请在侧边栏选择已添加的独立代理新建对话'
+    )
     return true
   }
   if (isDesktopAgent || geminiChannel === 'desktop-bridge') {
@@ -155,7 +157,9 @@ export function checkGeminiPreSendGuard(params: {
   }
   const activeGeminiChannel = isDesktopAgent ? 'desktop-bridge' : preSendShell.geminiChannel
   if (!isDesktopAgent && activeGeminiChannel === 'cli') {
-    toast.info('Gemini CLI 通道已下线，请显式切换为官方 API 直连或改用 Antigravity 后新建对话')
+    toast.info(
+      'Gemini CLI 通道已下线，历史与草稿已只读保留，请在侧边栏选择已添加的独立代理新建对话'
+    )
     return { blocked: true }
   }
   const preSendSession =

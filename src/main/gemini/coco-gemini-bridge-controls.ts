@@ -4,7 +4,8 @@ import type {
   GeminiDesktopControlsSnapshot,
   GeminiDesktopHealthReport,
   GeminiDesktopSessionAnchor,
-  GeminiDesktopStatusSnapshot
+  GeminiDesktopStatusSnapshot,
+  GeminiDesktopUiMode
 } from '../../shared/agent-accounts/gemini-desktop-bridge-types'
 import {
   checkBridgeCardActionConcurrency,
@@ -56,19 +57,20 @@ export type BridgeToggleDeepResearchInput = {
   desiredEnabled?: boolean
 }
 
+export type BridgeSetModeInput = {
+  expectedProcessInstanceId?: string
+  mode: GeminiDesktopUiMode
+}
+
 type ControlPreconditionError = { ok: false; code: string; message: string }
 
 function isLastHealthBlockedForControls(health: GeminiDesktopHealthReport | null): boolean {
-  if (!health) {
-    return false
-  }
-  if (health.pageView === 'task') {
-    return true
-  }
-  return (
-    health.safetyState === 'captcha' ||
-    health.safetyState === 'auth_wall' ||
-    health.safetyState === 'rate_limited'
+  return Boolean(
+    health &&
+    (health.pageView === 'non_chat_page' ||
+      health.safetyState === 'captcha' ||
+      health.safetyState === 'auth_wall' ||
+      health.safetyState === 'rate_limited')
   )
 }
 
@@ -97,7 +99,7 @@ async function checkControlActionPreconditions(
     return {
       ok: false,
       code: 'safety_or_mode_blocked',
-      message: '当前桌面端处于非对话模式或安全拦截墙状态，禁止操作控件。'
+      message: '当前桌面端处于非交互页或安全拦截墙状态，禁止操作控件。'
     }
   }
   return null
@@ -159,26 +161,20 @@ async function runBridgeControlCall(
   }
 }
 
-export const executeBridgeListControls = (
-  deps: BridgeControlsEngineDeps,
-  expectedProcessInstanceId?: string
-): Promise<GeminiDesktopControlActionResult> =>
+export const executeBridgeListControls = (deps: BridgeControlsEngineDeps, id?: string) =>
   runBridgeControlCall(
     deps,
     '当前桥接传输层不支持控件查询。',
     'controls_query_failed',
     deps.transport.listControls
-      ? () =>
-          deps.transport.listControls!(
-            expectedProcessInstanceId ? { expectedProcessInstanceId } : undefined
-          )
+      ? () => deps.transport.listControls!(id ? { expectedProcessInstanceId: id } : undefined)
       : null
   )
 
 export const executeBridgeSelectModel = (
   deps: BridgeControlsEngineDeps,
   params: BridgeSelectModelInput
-): Promise<GeminiDesktopControlActionResult> =>
+) =>
   runBridgeControlCall(
     deps,
     '当前桥接传输层不支持切换模型。',
@@ -189,12 +185,20 @@ export const executeBridgeSelectModel = (
 export const executeBridgeToggleDeepResearch = (
   deps: BridgeControlsEngineDeps,
   params: BridgeToggleDeepResearchInput
-): Promise<GeminiDesktopControlActionResult> =>
+) =>
   runBridgeControlCall(
     deps,
     '当前桥接传输层不支持切换 Deep research。',
     'toggle_deep_research_failed',
     deps.transport.toggleDeepResearch ? () => deps.transport.toggleDeepResearch!(params) : null
+  )
+
+export const executeBridgeSetMode = (deps: BridgeControlsEngineDeps, params: BridgeSetModeInput) =>
+  runBridgeControlCall(
+    deps,
+    '当前桥接传输层不支持切换对话/工作模式。',
+    'set_mode_failed',
+    deps.transport.setMode ? () => deps.transport.setMode!(params) : null
   )
 
 export type BridgeControlsControllerHost = {
@@ -218,6 +222,7 @@ export type BridgeControlsController = {
   toggleDeepResearch: (
     p: BridgeToggleDeepResearchInput
   ) => Promise<GeminiDesktopControlActionResult>
+  setMode: (p: BridgeSetModeInput) => Promise<GeminiDesktopControlActionResult>
   clickCardAction: (p: BridgeClickCardActionInput) => Promise<GeminiDesktopCardActionResult>
 }
 
@@ -225,7 +230,7 @@ export function createBridgeControlsController(
   host: BridgeControlsControllerHost
 ): BridgeControlsController {
   const buildDeps = (
-    onDeferredHealth?: (nextHealth: GeminiDesktopHealthReport) => void
+    onDeferredHealth?: (h: GeminiDesktopHealthReport) => void
   ): BridgeControlsEngineDeps => {
     const state = host.getState()
     return {
@@ -242,26 +247,23 @@ export function createBridgeControlsController(
       getSessionAnchor: host.getSessionAnchor,
       getActiveRunForSession: (sessionId) => {
         const run = host.getState().activeRun
-        if (!run || run.sessionId !== sessionId) {
-          return null
-        }
-        return {
-          expectedInstanceId: run.expectedInstanceId,
-          baselineFingerprint: run.baselineFingerprint,
-          expectedPrompt: run.expectedPrompt,
-          baselineTail: run.baselineTail
-        }
+        return !run || run.sessionId !== sessionId
+          ? null
+          : {
+              expectedInstanceId: run.expectedInstanceId,
+              baselineFingerprint: run.baselineFingerprint,
+              expectedPrompt: run.expectedPrompt,
+              baselineTail: run.baselineTail
+            }
       },
       onControlsSynced: async (controls) => {
         const nextHealth = mergeControlsIntoHealth(host.getState().lastHealth, controls, host.now())
         if (!nextHealth) {
           return
         }
-        if (onDeferredHealth) {
-          onDeferredHealth(nextHealth)
-        } else {
-          await host.onHealthUpdated(nextHealth)
-        }
+        await (onDeferredHealth
+          ? Promise.resolve(onDeferredHealth(nextHealth))
+          : host.onHealthUpdated(nextHealth))
       }
     }
   }
@@ -298,6 +300,7 @@ export function createBridgeControlsController(
     selectModel: (p) => runWithControlLock((deps) => executeBridgeSelectModel(deps, p)),
     toggleDeepResearch: (p) =>
       runWithControlLock((deps) => executeBridgeToggleDeepResearch(deps, p)),
+    setMode: (p) => runWithControlLock((deps) => executeBridgeSetMode(deps, p)),
     clickCardAction: async (p) => {
       const blocked = checkBridgeCardActionConcurrency(host.getState(), p.sessionId)
       if (blocked) {

@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { recordPendingUpdateInstall } from '@/components/maintenance/update-card/update-version-verification'
 import { useAppStore } from '../../../store/index'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -85,6 +86,9 @@ export function GeneralUpdateSettingsSection({
   }, [])
 
   const handleRestartToUpdate = (): void => {
+    const targetVersion =
+      installTarget?.version ?? ('version' in updateStatus ? updateStatus.version : undefined)
+    recordPendingUpdateInstall(targetVersion)
     void window.api.updater.quitAndInstall().catch((error: unknown) => {
       setFailedRestartTarget(installTarget)
       // Read the status now, not when the click happened: macOS may have staged it meanwhile.

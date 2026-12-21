@@ -70,7 +70,12 @@ internal static partial class CocoGeminiBridge
     private static readonly string[] TaskBtnNames = { "任务", "Task", "Tasks" };
     private static readonly string[] ChatBtnNames = { "对话", "Chat" };
     private static readonly string[] SendBtnNames = { "发送", "发送消息", "Send", "Send message", "Send prompt", "Submit", "提交" };
-    private static readonly string[] StopBtnNames = { "停止", "停止回答", "停止生成", "Stop", "Stop response", "Stop generating" };
+    private static readonly string[] StopBtnNames = { "停止", "停止回答", "停止生成", "停止任务", "取消任务", "Stop", "Stop response", "Stop generating", "Stop task", "Cancel task" };
+    private static readonly string[] NonStopButtonClassHints = { "card-button", "suggestion", "prompt-chip", "starter", "zero-state", "chip" };
+    private static readonly string[] TaskCancelledMarkers = { "任务已取消", "已取消任务", "Task cancelled", "Task canceled", "Cancelled by user" };
+    private static readonly string[] TaskFailedMarkers = { "任务失败", "任务未能完成", "执行失败", "Task failed", "Could not complete task", "Unable to complete task" };
+    private static readonly string[] TaskCompletedMarkers = { "任务已完成", "已完成任务", "Task completed", "Task complete" };
+    private static readonly string[] TaskRunningMarkers = { "正在执行", "正在运行", "执行步骤", "Running task", "Working on", "Executing step" };
     private static readonly string[] TaskPlaceholders = { "描述任务", "Describe a task", "Describe your task" };
     private static readonly string[] ChatBlankPlaceholders = { "问问 Gemini", "Ask Gemini", "接着提问", "Ask a follow-up" };
     private static readonly string[] AllBlankPlaceholders = { "描述任务", "Describe a task", "Describe your task", "问问 Gemini", "Ask Gemini", "接着提问", "Ask a follow-up" };
@@ -300,8 +305,11 @@ internal static partial class CocoGeminiBridge
     private sealed class UiSnapshot
     {
         public IUIAutomationElement Editor;
+        public IUIAutomationElement ChatBtn;
+        public IUIAutomationElement TaskBtn;
         public IUIAutomationElement SendBtn;
         public IUIAutomationElement StopBtn;
+        public string BusySignalReason = "none";
         public bool EditorFound;
         public bool EditorEmpty;
         public string EditorPlaceholder;
@@ -324,6 +332,8 @@ internal static partial class CocoGeminiBridge
         public string PageView = "unknown";
         public string NonChatPageName = "";
         public bool DeepResearchEnabled;
+        public string TaskStatus = "none";
+        public string TaskProgress = "";
         public List<InteractiveCardInfo> InteractiveCards = new List<InteractiveCardInfo>();
     }
 
@@ -589,14 +599,16 @@ internal static partial class CocoGeminiBridge
             string text = GetDictString(req, "text");
             string expectedInstance = GetDictString(req, "expected_process_instance_id");
             string expectedFingerprint = GetDictString(req, "expected_transcript_fingerprint");
-            return HandlePrepareAndWrite(text, expectedInstance, expectedFingerprint);
+            string expectedUiMode = GetDictString(req, "expected_ui_mode");
+            return HandlePrepareAndWrite(text, expectedInstance, expectedFingerprint, expectedUiMode);
         }
         if (action == "invoke_send_once")
         {
             string expectedInstance = GetDictString(req, "expected_process_instance_id");
             string expectedFingerprint = GetDictString(req, "expected_transcript_fingerprint");
             string expectedTextDigest = GetDictString(req, "expected_text_digest");
-            return HandleInvokeSendOnce(expectedInstance, expectedFingerprint, expectedTextDigest);
+            string expectedUiMode = GetDictString(req, "expected_ui_mode");
+            return HandleInvokeSendOnce(expectedInstance, expectedFingerprint, expectedTextDigest, expectedUiMode);
         }
         if (action == "clear_editor")
         {
@@ -644,6 +656,12 @@ internal static partial class CocoGeminiBridge
             bool hasDesired;
             bool desired = GetDictBool(req, "desired_enabled", out hasDesired);
             return HandleToggleDeepResearch(expectedInstance, hasDesired, desired);
+        }
+        if (action == "set_mode")
+        {
+            string expectedInstance = GetDictString(req, "expected_process_instance_id");
+            string targetMode = GetDictString(req, "mode");
+            return HandleSetMode(expectedInstance, targetMode);
         }
         if (action == "click_card_action")
         {
@@ -1274,17 +1292,6 @@ internal static partial class CocoGeminiBridge
                         snap.SendBtn = el;
                         sendBtnEnabled = SafeCachedIsEnabled(el);
                     }
-                    if (snap.StopBtn == null)
-                    {
-                        for (int s = 0; s < StopBtnNames.Length; s++)
-                        {
-                            if (nm.IndexOf(StopBtnNames[s], StringComparison.OrdinalIgnoreCase) >= 0)
-                            {
-                                snap.StopBtn = el;
-                                break;
-                            }
-                        }
-                    }
                     if (ArrayContainsIgnoreCase(ConfirmPositiveButtons, nm) || ArrayContainsIgnoreCase(ConfirmNegativeButtons, nm))
                     {
                         if (SafeCachedIsEnabled(el) && seenConfirm.Add(nm))
@@ -1309,6 +1316,8 @@ internal static partial class CocoGeminiBridge
         }
 
         snap.Editor = edit;
+        snap.ChatBtn = chatBtn;
+        snap.TaskBtn = taskBtn;
         snap.EditorFound = (edit != null);
         string editorVal = ReadEditorValueCached(edit);
         snap.EditorPlaceholder = Truncate(editorVal, 80);
@@ -1320,8 +1329,11 @@ internal static partial class CocoGeminiBridge
         bool isTaskMode = (snap.TaskButtonState == "on") || IsTaskPlaceholder(editorVal) || IsTaskPlaceholder(editorName);
         bool isChatIndicator = (snap.ChatButtonState == "on") || IsChatBlankPlaceholder(editorVal) || IsChatBlankPlaceholder(editorName) || (snap.TaskButtonState == "off");
         snap.IsTaskMode = isTaskMode;
-        // Require explicit Chat Mode evidence; missing controls must fail closed on UI redesigns.
+        // Require explicit Chat or Task Mode evidence; missing controls must fail closed on UI redesigns.
         snap.InChatMode = snap.EditorFound && !isTaskMode && isChatIndicator;
+        string busyReason;
+        snap.StopBtn = SelectTrustedStopButtonFromList(uia, root, allButtons, edit, out busyReason);
+        snap.BusySignalReason = busyReason;
         snap.Busy = (snap.StopBtn != null);
         snap.SendButtonReady = (snap.SendBtn != null && sendBtnEnabled);
 
@@ -1364,6 +1376,7 @@ internal static partial class CocoGeminiBridge
         snap.SafetyReason = safetyReason;
 
         PopulatePageViewAndCards(uia, root, snap, allButtons, allEdits, textNodes, visibleText, nonChatSafetyText);
+        DetectTaskStatus(snap, visibleText, nonChatSafetyText);
 
         return snap;
     }
@@ -1454,7 +1467,7 @@ internal static partial class CocoGeminiBridge
         return BuildProbeJson(win, snap);
     }
 
-    private static string HandlePrepareAndWrite(string text, string expectedInstanceId, string expectedFingerprint)
+    private static string HandlePrepareAndWrite(string text, string expectedInstanceId, string expectedFingerprint, string expectedUiMode)
     {
         if (string.IsNullOrEmpty(text) || string.IsNullOrWhiteSpace(text))
         {
@@ -1480,7 +1493,7 @@ internal static partial class CocoGeminiBridge
             return BuildSimpleErrorJson("uia_root_unavailable", "Unable to bind UIA root element.");
         }
         UiSnapshot snap = InspectUiWithRetry(win.Hwnd, ref uia, ref root, false, "", "", "");
-        string uiErr = ValidateUiPreconditions(snap, true, expectedFingerprint);
+        string uiErr = ValidateUiPreconditions(snap, true, expectedFingerprint, expectedUiMode);
         if (uiErr != null)
         {
             return uiErr;
@@ -1548,7 +1561,7 @@ internal static partial class CocoGeminiBridge
             + "}";
     }
 
-    private static string HandleInvokeSendOnce(string expectedInstanceId, string expectedFingerprint, string expectedTextDigest)
+    private static string HandleInvokeSendOnce(string expectedInstanceId, string expectedFingerprint, string expectedTextDigest, string expectedUiMode)
     {
         IntPtr fgBefore = GetForegroundWindow();
         if (string.IsNullOrEmpty(expectedInstanceId) || string.IsNullOrEmpty(expectedFingerprint) || string.IsNullOrEmpty(expectedTextDigest))
@@ -1576,7 +1589,7 @@ internal static partial class CocoGeminiBridge
         UiSnapshot snap = InspectUiWithRetry(win.Hwnd, ref uia, ref root, false, "", "", "");
         string uiCode;
         string uiMsg;
-        if (!TryValidateUiPreconditions(snap, false, expectedFingerprint, out uiCode, out uiMsg))
+        if (!TryValidateUiPreconditions(snap, false, expectedFingerprint, expectedUiMode, out uiCode, out uiMsg))
         {
             return BuildInvokeFailureJson(uiCode, "not_invoked", uiMsg, GetForegroundWindow() == fgBefore);
         }
@@ -1608,12 +1621,16 @@ internal static partial class CocoGeminiBridge
             return BuildInvokeFailureJson("invoke_pattern_missing", "not_invoked", "Send button does not expose InvokePattern.", GetForegroundWindow() == fgBefore);
         }
 
-        // Final synchronous check immediately before Invoke() to prevent TOCTOU text/window swap.
+        // Final synchronous check immediately before Invoke() to prevent TOCTOU text/mode/window swap.
         string finalEditorVal = ReadEditorValue(snap.Editor);
         string finalDigest = ComputeSha256Hex(NormalizeLineEndings(finalEditorVal));
         if (!string.Equals(finalDigest, expectedTextDigest, StringComparison.OrdinalIgnoreCase))
         {
             return BuildInvokeFailureJson("editor_content_mismatch", "not_invoked", "Editor content changed immediately before click.", GetForegroundWindow() == fgBefore);
+        }
+        if (!string.IsNullOrEmpty(expectedUiMode) && !MatchesExpectedUiModeLive(snap, expectedUiMode))
+        {
+            return BuildInvokeFailureJson("ui_mode_mismatch", "not_invoked", "Gemini desktop UI mode changed immediately before click.", GetForegroundWindow() == fgBefore);
         }
 
         // Strict single-click send under pure foreground lock (fail-closed): zero automatic retries.
@@ -1659,8 +1676,9 @@ internal static partial class CocoGeminiBridge
                 }
             }
             bool stopEnabled;
-            IUIAutomationElement stopNow = FindButtonByNamesCached(uia, root, StopBtnNames, true, out stopEnabled);
-            if (stopNow != null)
+            string stopReason;
+            IUIAutomationElement stopNow = FindTrustedStopButton(uia, root, trackedEditor, out stopEnabled, out stopReason);
+            if (stopNow != null && stopEnabled)
             {
                 confirmed = true;
                 break;
@@ -1858,8 +1876,11 @@ internal static partial class CocoGeminiBridge
             + "\"prompt_observed\":" + JsonBool(snap.PromptObserved) + ","
             + "\"session_switched\":" + JsonBool(snap.SessionSwitched) + ","
             + "\"page_view\":" + JsonStr(snap.PageView ?? "unknown") + ","
+            + "\"ui_mode\":" + JsonStr(snap.IsTaskMode ? "task" : (snap.InChatMode ? "chat" : "")) + ","
             + "\"non_chat_page_name\":" + JsonStr(snap.NonChatPageName ?? "") + ","
             + "\"deep_research_enabled\":" + JsonBool(snap.DeepResearchEnabled) + ","
+            + "\"task_status\":" + JsonStr(snap.TaskStatus ?? "none") + ","
+            + "\"task_progress\":" + JsonStr(snap.TaskProgress ?? "") + ","
             + "\"interactive_cards\":" + BuildInteractiveCardsJson(snap.InteractiveCards) + ","
             + "\"text_length\":" + snap.TextLength.ToString(CultureInfo.InvariantCulture)
             + "}";
@@ -1912,7 +1933,8 @@ internal static partial class CocoGeminiBridge
         }
 
         bool stopEnabled = false;
-        IUIAutomationElement stopBtn = beforeSnap.StopBtn ?? FindButtonByNamesCached(uia, root, StopBtnNames, true, out stopEnabled);
+        string stopReason;
+        IUIAutomationElement stopBtn = beforeSnap.StopBtn ?? FindTrustedStopButton(uia, root, beforeSnap.Editor, out stopEnabled, out stopReason);
         bool hadStopBtn = (stopBtn != null);
         bool stopped = !hadStopBtn;
         if (stopBtn != null)
@@ -1929,7 +1951,8 @@ internal static partial class CocoGeminiBridge
             {
                 Thread.Sleep(100);
                 bool stillEnabled;
-                if (FindButtonByNamesCached(uia, root, StopBtnNames, true, out stillEnabled) == null)
+                string stillReason;
+                if (FindTrustedStopButton(uia, root, beforeSnap.Editor, out stillEnabled, out stillReason) == null)
                 {
                     stopped = true;
                     break;
@@ -1977,7 +2000,27 @@ internal static partial class CocoGeminiBridge
             : BuildSimpleErrorJson(code, error);
     }
 
-    private static bool TryValidateUiPreconditions(UiSnapshot snap, bool requireEmptyEditor, string expectedFingerprint, out string code, out string error)
+    private static bool MatchesExpectedUiModeLive(UiSnapshot snap, string expectedUiMode)
+    {
+        if (snap == null || string.IsNullOrEmpty(expectedUiMode)) return true;
+        string want = expectedUiMode.Trim().ToLowerInvariant();
+        string liveTaskState = snap.TaskBtn != null ? GetToggleState(snap.TaskBtn) : snap.TaskButtonState;
+        string liveChatState = snap.ChatBtn != null ? GetToggleState(snap.ChatBtn) : snap.ChatButtonState;
+        string liveEditorName = snap.Editor != null ? SafeName(snap.Editor) : "";
+        bool liveIsTask = (liveTaskState == "on") || IsTaskPlaceholder(liveEditorName) || (snap.TaskBtn == null && snap.IsTaskMode);
+        bool liveInChat = snap.EditorFound && !liveIsTask && ((liveChatState == "on") || (liveTaskState == "off") || IsChatBlankPlaceholder(liveEditorName) || snap.InChatMode);
+        if (want == "chat")
+        {
+            return liveInChat && !liveIsTask;
+        }
+        if (want == "task")
+        {
+            return liveIsTask;
+        }
+        return false;
+    }
+
+    private static bool TryValidateUiPreconditions(UiSnapshot snap, bool requireEmptyEditor, string expectedFingerprint, string expectedUiMode, out string code, out string error)
     {
         code = "";
         error = "";
@@ -1994,7 +2037,35 @@ internal static partial class CocoGeminiBridge
             return false;
         }
         if (!snap.EditorFound) { code = "editor_not_found"; error = "Gemini chat input editor not found."; return false; }
-        if (snap.IsTaskMode || !snap.InChatMode) { code = "not_in_chat_mode"; error = "Gemini desktop app must be in Chat Mode."; return false; }
+        if (!snap.InChatMode && !snap.IsTaskMode) { code = "not_in_chat_mode"; error = "Gemini desktop app must be in Chat or Task Mode."; return false; }
+        if (!string.IsNullOrEmpty(expectedUiMode))
+        {
+            string want = expectedUiMode.Trim().ToLowerInvariant();
+            if (want == "chat")
+            {
+                if (!snap.InChatMode || snap.IsTaskMode)
+                {
+                    code = "ui_mode_mismatch";
+                    error = "Gemini desktop app is not in expected Chat Mode.";
+                    return false;
+                }
+            }
+            else if (want == "task")
+            {
+                if (!snap.IsTaskMode)
+                {
+                    code = "ui_mode_mismatch";
+                    error = "Gemini desktop app is not in expected Task Mode.";
+                    return false;
+                }
+            }
+            else
+            {
+                code = "ui_mode_mismatch";
+                error = "Invalid expected_ui_mode value.";
+                return false;
+            }
+        }
         if (snap.Busy) { code = "window_busy"; error = "Gemini desktop app is currently generating."; return false; }
         if (requireEmptyEditor && !snap.EditorEmpty) { code = "editor_not_empty"; error = "Gemini input box is not empty."; return false; }
         if (!string.IsNullOrEmpty(expectedFingerprint) && !string.Equals(expectedFingerprint, snap.TranscriptFingerprint, StringComparison.Ordinal))
@@ -2006,11 +2077,11 @@ internal static partial class CocoGeminiBridge
         return true;
     }
 
-    private static string ValidateUiPreconditions(UiSnapshot snap, bool requireEmptyEditor, string expectedFingerprint)
+    private static string ValidateUiPreconditions(UiSnapshot snap, bool requireEmptyEditor, string expectedFingerprint, string expectedUiMode)
     {
         string code;
         string error;
-        return TryValidateUiPreconditions(snap, requireEmptyEditor, expectedFingerprint, out code, out error)
+        return TryValidateUiPreconditions(snap, requireEmptyEditor, expectedFingerprint, expectedUiMode, out code, out error)
             ? null
             : BuildSimpleErrorJson(code, error);
     }
@@ -2040,7 +2111,9 @@ internal static partial class CocoGeminiBridge
         sb.Append("\"chat_button_state\":").Append(JsonStr(snap != null ? snap.ChatButtonState : "missing")).Append(",");
         sb.Append("\"task_button_state\":").Append(JsonStr(snap != null ? snap.TaskButtonState : "missing")).Append(",");
         sb.Append("\"in_chat_mode\":").Append(JsonBool(snap != null && snap.InChatMode)).Append(",");
+        sb.Append("\"is_task_mode\":").Append(JsonBool(snap != null && snap.IsTaskMode)).Append(",");
         sb.Append("\"busy\":").Append(JsonBool(snap != null && snap.Busy)).Append(",");
+        sb.Append("\"busy_signal_reason\":").Append(JsonStr(snap != null ? (snap.BusySignalReason ?? "none") : "none")).Append(",");
         sb.Append("\"send_button_ready\":").Append(JsonBool(snap != null && snap.SendButtonReady)).Append(",");
         sb.Append("\"has_confirm_card\":").Append(JsonBool(snap != null && snap.HasConfirmCard)).Append(",");
         sb.Append("\"safety_state\":").Append(JsonStr(snap != null ? snap.SafetyState : "ok")).Append(",");
@@ -2048,8 +2121,11 @@ internal static partial class CocoGeminiBridge
         sb.Append("\"transcript_fingerprint\":").Append(JsonStr(snap != null ? snap.TranscriptFingerprint : "")).Append(",");
         sb.Append("\"detected_model\":").Append(JsonStr(snap != null ? snap.DetectedModel : "")).Append(",");
         sb.Append("\"page_view\":").Append(JsonStr(snap != null ? (snap.PageView ?? "unknown") : "unknown")).Append(",");
+        sb.Append("\"ui_mode\":").Append(JsonStr(snap != null ? (snap.IsTaskMode ? "task" : (snap.InChatMode ? "chat" : "")) : "")).Append(",");
         sb.Append("\"non_chat_page_name\":").Append(JsonStr(snap != null ? (snap.NonChatPageName ?? "") : "")).Append(",");
         sb.Append("\"deep_research_enabled\":").Append(JsonBool(snap != null && snap.DeepResearchEnabled)).Append(",");
+        sb.Append("\"task_status\":").Append(JsonStr(snap != null ? (snap.TaskStatus ?? "none") : "none")).Append(",");
+        sb.Append("\"task_progress\":").Append(JsonStr(snap != null ? (snap.TaskProgress ?? "") : "")).Append(",");
         sb.Append("\"interactive_cards\":").Append(BuildInteractiveCardsJson(snap != null ? snap.InteractiveCards : null)).Append(",");
         sb.AppendFormat(CultureInfo.InvariantCulture, "\"gemini_memory_mb\":{0:0.0},", win.TotalMemoryMb);
         sb.Append("\"process_count\":").Append(win.ProcessCount.ToString(CultureInfo.InvariantCulture));
@@ -2095,6 +2171,414 @@ internal static partial class CocoGeminiBridge
             }
         }
         return null;
+    }
+
+    private static bool IsTrustedStopGenerationButtonMetadata(
+        string name,
+        string className,
+        bool isEnabled,
+        bool hasEditorRect,
+        int btnLeft,
+        int btnTop,
+        int btnRight,
+        int btnBottom,
+        int editorLeft,
+        int editorTop,
+        int editorRight,
+        int editorBottom,
+        bool sharesComposerAncestor,
+        out string matchReason)
+    {
+        matchReason = "none";
+        if (!isEnabled)
+        {
+            return false;
+        }
+        string trimmed = (name ?? "").Trim();
+        if (string.IsNullOrEmpty(trimmed) || !ArrayContainsIgnoreCase(StopBtnNames, trimmed))
+        {
+            return false;
+        }
+        string cls = (className ?? "").Trim();
+        if (!string.IsNullOrEmpty(cls))
+        {
+            for (int i = 0; i < NonStopButtonClassHints.Length; i++)
+            {
+                if (cls.IndexOf(NonStopButtonClassHints[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return false;
+                }
+            }
+        }
+        bool hasBtnRect = btnRight > btnLeft && btnBottom > btnTop;
+        bool validEditorRect = hasEditorRect && editorRight > editorLeft && editorBottom > editorTop;
+        if (validEditorRect && hasBtnRect)
+        {
+            int verticalMin = editorTop - 160;
+            int verticalMax = editorBottom + 140;
+            bool overlapsComposerBand = btnBottom >= verticalMin && btnTop <= verticalMax;
+            int horizontalMin = editorLeft - 180;
+            int horizontalMax = editorRight + 240;
+            bool nearComposerHorizontally = btnRight >= horizontalMin && btnLeft <= horizontalMax;
+            if (!overlapsComposerBand || !nearComposerHorizontally)
+            {
+                return false;
+            }
+            matchReason = "composer_stop_button";
+            return true;
+        }
+        // Fail closed when bounding rectangles are unavailable: require verified composer ancestor evidence.
+        if (sharesComposerAncestor)
+        {
+            matchReason = "composer_stop_button_hierarchy";
+            return true;
+        }
+        return false;
+    }
+
+    private static bool HasNonComposerAncestorHint(string cls)
+    {
+        if (string.IsNullOrEmpty(cls)) return false;
+        if (ContainsAnySubstringIgnoreCase(cls, ChatBodyClassHints)) return true;
+        if (ContainsAnySubstringIgnoreCase(cls, NonStopButtonClassHints)) return true;
+        return false;
+    }
+
+    private static bool SharesComposerContainerHierarchyWithWalker(
+        IUIAutomation2 uia,
+        IUIAutomationTreeWalker walker,
+        IUIAutomationElement root,
+        IUIAutomationElement btn,
+        IUIAutomationElement editor)
+    {
+        if (uia == null || walker == null || btn == null || editor == null) return false;
+        int[] rootRid = SafeCurrentRuntimeId(root);
+        List<int[]> editorAncestors = new List<int[]>();
+        try
+        {
+            IUIAutomationElement cur = editor;
+            for (int depth = 0; depth < 4; depth++)
+            {
+                IUIAutomationElement parent = walker.GetParentElement(cur);
+                if (parent == null) break;
+                int[] pRid = SafeCurrentRuntimeId(parent);
+                if (pRid != null && rootRid != null && SafeCompareRuntimeIds(uia, pRid, rootRid))
+                {
+                    break;
+                }
+                int pType = SafeCurrentControlType(parent);
+                if (pType == UIA_ControlTypeIds.UIA_WindowControlTypeId || pType == UIA_ControlTypeIds.UIA_DocumentControlTypeId)
+                {
+                    break;
+                }
+                string pCls = SafeCurrentClass(parent);
+                if (HasNonComposerAncestorHint(pCls))
+                {
+                    break;
+                }
+                if (pRid != null)
+                {
+                    editorAncestors.Add(pRid);
+                }
+                cur = parent;
+            }
+        }
+        catch
+        {
+        }
+        if (editorAncestors.Count == 0) return false;
+
+        try
+        {
+            IUIAutomationElement cur = btn;
+            for (int depth = 0; depth < 4; depth++)
+            {
+                IUIAutomationElement parent = walker.GetParentElement(cur);
+                if (parent == null) break;
+                int[] pRid = SafeCurrentRuntimeId(parent);
+                if (pRid != null && rootRid != null && SafeCompareRuntimeIds(uia, pRid, rootRid))
+                {
+                    return false;
+                }
+                int pType = SafeCurrentControlType(parent);
+                if (pType == UIA_ControlTypeIds.UIA_WindowControlTypeId || pType == UIA_ControlTypeIds.UIA_DocumentControlTypeId)
+                {
+                    return false;
+                }
+                string pCls = SafeCurrentClass(parent);
+                if (HasNonComposerAncestorHint(pCls))
+                {
+                    return false;
+                }
+                if (pRid != null)
+                {
+                    for (int a = 0; a < editorAncestors.Count; a++)
+                    {
+                        if (SafeCompareRuntimeIds(uia, pRid, editorAncestors[a]))
+                        {
+                            return true;
+                        }
+                    }
+                }
+                cur = parent;
+            }
+        }
+        catch
+        {
+        }
+        return false;
+    }
+
+    private static bool SharesComposerContainerHierarchy(
+        IUIAutomation2 uia,
+        IUIAutomationElement root,
+        IUIAutomationElement btn,
+        IUIAutomationElement editor)
+    {
+        if (uia == null || root == null || btn == null || editor == null) return false;
+        if (SharesComposerContainerHierarchyWithWalker(uia, uia.ControlViewWalker, root, btn, editor))
+        {
+            return true;
+        }
+        return SharesComposerContainerHierarchyWithWalker(uia, uia.RawViewWalker, root, btn, editor);
+    }
+
+    private static bool TryGetCurrentBoundingRect(IUIAutomationElement el, out tagRECT rect)
+    {
+        rect = default(tagRECT);
+        if (el == null) return false;
+        try
+        {
+            rect = el.CurrentBoundingRectangle;
+            return rect.right > rect.left && rect.bottom > rect.top;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsCandidateStopButton(
+        IUIAutomation2 uia,
+        IUIAutomationElement root,
+        IUIAutomationElement btn,
+        IUIAutomationElement editor,
+        ref bool hasEditorRect,
+        ref tagRECT editorRect,
+        out bool enabled,
+        out string matchReason)
+    {
+        enabled = false;
+        matchReason = "none";
+        if (btn == null) return false;
+        string nm = SafeCachedName(btn).Trim();
+        if (string.IsNullOrEmpty(nm) || !ArrayContainsIgnoreCase(StopBtnNames, nm)) return false;
+        enabled = SafeCachedIsEnabled(btn);
+        if (!enabled) return false;
+        string cls = SafeCachedClass(btn);
+        if (!string.IsNullOrEmpty(cls))
+        {
+            for (int i = 0; i < NonStopButtonClassHints.Length; i++)
+            {
+                if (cls.IndexOf(NonStopButtonClassHints[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return false;
+                }
+            }
+        }
+        tagRECT btnRect;
+        bool hasBtnRect = TryGetValidBoundingRect(btn, out btnRect);
+        if ((!hasEditorRect || !hasBtnRect) && editor != null)
+        {
+            // Short re-sample for virtual desktop UIA rects before falling back to strict hierarchy proof.
+            Thread.Sleep(25);
+            if (!hasEditorRect)
+            {
+                hasEditorRect = TryGetCurrentBoundingRect(editor, out editorRect);
+            }
+            if (!hasBtnRect)
+            {
+                hasBtnRect = TryGetCurrentBoundingRect(btn, out btnRect);
+            }
+        }
+        bool sharesComposerAncestor = false;
+        if (!hasEditorRect || !hasBtnRect)
+        {
+            sharesComposerAncestor = SharesComposerContainerHierarchy(uia, root, btn, editor);
+        }
+        return IsTrustedStopGenerationButtonMetadata(
+            nm,
+            cls,
+            enabled,
+            hasEditorRect,
+            hasBtnRect ? btnRect.left : 0,
+            hasBtnRect ? btnRect.top : 0,
+            hasBtnRect ? btnRect.right : 0,
+            hasBtnRect ? btnRect.bottom : 0,
+            hasEditorRect ? editorRect.left : 0,
+            hasEditorRect ? editorRect.top : 0,
+            hasEditorRect ? editorRect.right : 0,
+            hasEditorRect ? editorRect.bottom : 0,
+            sharesComposerAncestor,
+            out matchReason);
+    }
+
+    private static IUIAutomationElement SelectTrustedStopButtonFromList(
+        IUIAutomation2 uia,
+        IUIAutomationElement root,
+        List<IUIAutomationElement> buttons,
+        IUIAutomationElement editor,
+        out string matchReason)
+    {
+        matchReason = "none";
+        if (buttons == null || buttons.Count == 0)
+        {
+            return null;
+        }
+        tagRECT editorRect;
+        bool hasEditorRect = TryGetValidBoundingRect(editor, out editorRect);
+        for (int i = 0; i < buttons.Count; i++)
+        {
+            bool enabled;
+            string reason;
+            if (IsCandidateStopButton(uia, root, buttons[i], editor, ref hasEditorRect, ref editorRect, out enabled, out reason))
+            {
+                matchReason = reason;
+                return buttons[i];
+            }
+        }
+        return null;
+    }
+
+    private static IUIAutomationElement FindTrustedStopButton(
+        IUIAutomation2 uia,
+        IUIAutomationElement root,
+        IUIAutomationElement editorHint,
+        out bool isEnabled,
+        out string matchReason)
+    {
+        isEnabled = false;
+        matchReason = "none";
+        IUIAutomationElement editor = editorHint ?? FindEditor(uia, root);
+        tagRECT editorRect;
+        bool hasEditorRect = TryGetValidBoundingRect(editor, out editorRect);
+
+        IUIAutomationCacheRequest cacheReq = uia.CreateCacheRequest();
+        cacheReq.TreeScope = TreeScope.TreeScope_Element;
+        cacheReq.AddProperty(UIA_PropertyIds.UIA_NamePropertyId);
+        cacheReq.AddProperty(UIA_PropertyIds.UIA_ClassNamePropertyId);
+        cacheReq.AddProperty(UIA_PropertyIds.UIA_IsEnabledPropertyId);
+        cacheReq.AddProperty(UIA_PropertyIds.UIA_BoundingRectanglePropertyId);
+
+        IUIAutomationCondition cond = uia.CreatePropertyCondition(UIA_PropertyIds.UIA_ControlTypePropertyId, UIA_ControlTypeIds.UIA_ButtonControlTypeId);
+        IUIAutomationElementArray btns = root.FindAllBuildCache(TreeScope.TreeScope_Descendants, cond, cacheReq);
+        if (btns == null) return null;
+        for (int i = 0; i < btns.Length; i++)
+        {
+            IUIAutomationElement el = btns.GetElement(i);
+            bool enabled;
+            string reason;
+            if (IsCandidateStopButton(uia, root, el, editor, ref hasEditorRect, ref editorRect, out enabled, out reason))
+            {
+                isEnabled = enabled;
+                matchReason = reason;
+                return el;
+            }
+        }
+        return null;
+    }
+
+    private static void DetectTaskStatus(UiSnapshot snap, string visibleText, string nonChatSafetyText)
+    {
+        if (snap == null) return;
+        snap.TaskStatus = "none";
+        snap.TaskProgress = "";
+        if (!snap.IsTaskMode) return;
+        if (string.Equals(snap.SafetyState, "captcha", StringComparison.Ordinal)
+            || string.Equals(snap.SafetyState, "auth_wall", StringComparison.Ordinal)
+            || string.Equals(snap.SafetyState, "rate_limited", StringComparison.Ordinal))
+        {
+            return;
+        }
+        bool hasApprovalCard = snap.HasConfirmCard;
+        if (!hasApprovalCard && snap.InteractiveCards != null)
+        {
+            for (int i = 0; i < snap.InteractiveCards.Count; i++)
+            {
+                string k = snap.InteractiveCards[i].Kind ?? "";
+                if (string.Equals(k, "sensitive_confirm", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(k, "unknown_dialog", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasApprovalCard = true;
+                    break;
+                }
+            }
+        }
+        if (hasApprovalCard)
+        {
+            snap.TaskStatus = "awaiting_approval";
+            snap.TaskProgress = "Waiting for user approval";
+            return;
+        }
+        string tailScope = !string.IsNullOrEmpty(nonChatSafetyText)
+            ? (nonChatSafetyText + "\n" + (visibleText ?? ""))
+            : (visibleText ?? "");
+        if (tailScope.Length > 2400)
+        {
+            tailScope = tailScope.Substring(tailScope.Length - 2400);
+        }
+        if (!snap.Busy && ContainsAnySubstringIgnoreCase(tailScope, TaskCancelledMarkers))
+        {
+            snap.TaskStatus = "cancelled";
+            snap.TaskProgress = "Task cancelled";
+            return;
+        }
+        if (!snap.Busy && ContainsAnySubstringIgnoreCase(tailScope, TaskFailedMarkers))
+        {
+            snap.TaskStatus = "failed";
+            snap.TaskProgress = "Task failed";
+            return;
+        }
+        if (snap.Busy)
+        {
+            snap.TaskStatus = "running";
+            snap.TaskProgress = ExtractSanitizedTaskProgressLabel(tailScope);
+            return;
+        }
+        if (ContainsAnySubstringIgnoreCase(tailScope, TaskCompletedMarkers))
+        {
+            snap.TaskStatus = "completed";
+            snap.TaskProgress = "Task completed";
+            return;
+        }
+        string runningLabel = ExtractSanitizedTaskProgressLabel(tailScope);
+        if (!string.IsNullOrEmpty(runningLabel))
+        {
+            snap.TaskStatus = "running";
+            snap.TaskProgress = runningLabel;
+            return;
+        }
+        if (snap.PromptObserved && !string.IsNullOrEmpty(snap.ReplyText))
+        {
+            snap.TaskStatus = "completed";
+            snap.TaskProgress = "Task completed";
+        }
+    }
+
+    private static string ExtractSanitizedTaskProgressLabel(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        string[] lines = text.Replace("\r\n", "\n").Split('\n');
+        for (int i = lines.Length - 1; i >= 0; i--)
+        {
+            string line = (lines[i] ?? "").Trim();
+            if (line.Length == 0 || line.Length > 100) continue;
+            if (ContainsAnySubstringIgnoreCase(line, TaskRunningMarkers))
+            {
+                return Truncate(line, 80);
+            }
+        }
+        return "";
     }
 
     private static IUIAutomationElement FindButtonByNamesCached(IUIAutomation2 uia, IUIAutomationElement root, string[] names, bool substringMatch, out bool isEnabled)

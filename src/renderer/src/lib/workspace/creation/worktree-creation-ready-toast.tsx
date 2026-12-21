@@ -71,6 +71,9 @@ function createWorktreeCreationReadyToast(
       })
   let retired = false
   const retire = (): void => {
+    if (retired) {
+      return
+    }
     retired = true
     unsubscribe()
   }
@@ -95,6 +98,10 @@ function createWorktreeCreationReadyToast(
       executionHostId: executionHostId ?? undefined,
       isFolder,
       onNavigate: retire
-    })
+    }),
+    cancel: {
+      label: translate('notifications.common.gotIt', '知道了'),
+      onClick: retire
+    }
   })
 }

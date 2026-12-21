@@ -28,22 +28,13 @@ export type CocoGeminiSlowAndErrorBarProps = {
   channel: CocoGeminiChannel
   errorText?: string | null
   hasGeminiApiToken: boolean
-  onSwitchToApi: () => void
-  onSwitchToAntigravity: () => void
-  onOpenDesktopRiskModal: () => void
+  onOpenApiTokenSettings: () => void
 }
 
 export function CocoGeminiSlowAndErrorBar(
   props: CocoGeminiSlowAndErrorBarProps
 ): React.JSX.Element | null {
-  const {
-    channel,
-    errorText,
-    hasGeminiApiToken,
-    onSwitchToApi,
-    onSwitchToAntigravity,
-    onOpenDesktopRiskModal
-  } = props
+  const { channel, errorText, hasGeminiApiToken, onOpenApiTokenSettings } = props
 
   const cleanedError = typeof errorText === 'string' ? errorText.trim().replace(/\s+/g, ' ') : ''
   const showMissingApiTokenNotice = channel === 'api' && !hasGeminiApiToken
@@ -65,14 +56,8 @@ export function CocoGeminiSlowAndErrorBar(
             <span>Gemini 官方接口报错：{cleanedError}</span>
           </span>
           <div className="coco-gemini-notice-actions">
-            <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToApi}>
+            <button type="button" className="coco-v2-pill-btn" onClick={onOpenApiTokenSettings}>
               {hasGeminiApiToken ? '检查 API 配置' : '配置 API 令牌'}
-            </button>
-            <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToAntigravity}>
-              切到 Antigravity
-            </button>
-            <button type="button" className="coco-v2-pill-btn" onClick={onOpenDesktopRiskModal}>
-              桌面端桥接
             </button>
           </div>
         </div>
@@ -86,20 +71,11 @@ export function CocoGeminiSlowAndErrorBar(
         >
           <span className="coco-gemini-notice-text">
             <Zap size={14} aria-hidden="true" />
-            <span>
-              官方 API 直连已就绪：配置 Google Gemini API 令牌即可零安装流式开聊；个人号也可改用
-              Antigravity
-            </span>
+            <span>官方 API 直连已就绪：配置 Google Gemini API 令牌即可零安装流式开聊</span>
           </span>
           <div className="coco-gemini-notice-actions">
-            <button type="button" className="coco-v2-btn-primary" onClick={onSwitchToApi}>
+            <button type="button" className="coco-v2-btn-primary" onClick={onOpenApiTokenSettings}>
               配置 API 令牌
-            </button>
-            <button type="button" className="coco-v2-pill-btn" onClick={onSwitchToAntigravity}>
-              改用 Antigravity
-            </button>
-            <button type="button" className="coco-v2-pill-btn" onClick={onOpenDesktopRiskModal}>
-              切换到桌面端桥接
             </button>
           </div>
         </div>

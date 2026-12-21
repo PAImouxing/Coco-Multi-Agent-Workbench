@@ -1,6 +1,9 @@
 import type React from 'react'
 import { Plus, ShieldCheck, Zap } from 'lucide-react'
-import { GEMINI_DESKTOP_BRIDGE_MAX_CHARS } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
+import {
+  GEMINI_DESKTOP_BRIDGE_MAX_CHARS,
+  type GeminiDesktopUiMode
+} from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import { CocoComposerRightControls } from './CocoComposerTray'
 import type { ComposerDropdownKind } from './CocoComposerMenus'
 import { CocoComposerMetricsStrip, type CocoQuotaPopoverTab } from './CocoQuotaPopoverContent'
@@ -18,6 +21,7 @@ export type CocoCodexComposerFooterProps = {
   modelOpts: ReturnType<typeof useCocoComposerModelOptions>
   isGeminiDesktopBridge: boolean
   isApiAgent: boolean
+  geminiDesktopUiMode: GeminiDesktopUiMode
   deepResearchEnabled: boolean
   bridgeTextareaDisabled: boolean
   bridgeSendDisabled: boolean
@@ -48,10 +52,13 @@ export function CocoCodexComposerFooter(props: CocoCodexComposerFooterProps): Re
         <div className="coco-v2-composer-left">
           {props.isGeminiDesktopBridge ? (
             <CocoGeminiDesktopLeftControls
+              uiMode={props.geminiDesktopUiMode}
               deepResearchEnabled={props.deepResearchEnabled}
               loadingControls={composerProps.geminiDesktopLoadingControls}
+              isStreaming={Boolean(composerProps.geminiDesktopStreaming)}
               disabled={props.bridgeTextareaDisabled}
               onPickTextFiles={props.onPickGeminiTextFiles}
+              onSetMode={(mode) => composerProps.onSetGeminiDesktopMode?.(mode)}
               onToggleDeepResearch={() => composerProps.onToggleGeminiDesktopDeepResearch?.()}
               onOpenOfficialApp={() => composerProps.onOpenOfficialGeminiDesktop?.()}
             />
@@ -123,6 +130,7 @@ export function CocoCodexComposerFooter(props: CocoCodexComposerFooterProps): Re
         {props.isGeminiDesktopBridge ? (
           <CocoGeminiDesktopFooterBar
             status={composerProps.geminiDesktopStatus}
+            uiMode={props.geminiDesktopUiMode}
             consentAccepted={props.geminiDesktopConsentAccepted}
             onOpenHealthModal={composerProps.onOpenGeminiDesktopHealthModal}
           />

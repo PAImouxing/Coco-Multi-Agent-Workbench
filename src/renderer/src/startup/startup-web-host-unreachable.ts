@@ -55,6 +55,10 @@ export function announceWebHostUnreachableAtStartup(signal: AbortSignal): void {
     action: {
       label: translate('auto.startup.webHostUnreachable.retry', 'Retry now'),
       onClick: reload
+    },
+    cancel: {
+      label: translate('notifications.common.gotIt', '知道了'),
+      onClick: () => {}
     }
   })
   let reloading = false

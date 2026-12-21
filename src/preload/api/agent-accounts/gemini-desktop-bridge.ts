@@ -7,7 +7,8 @@ import {
   type GeminiDesktopHealthReport,
   type GeminiDesktopSendResult,
   type GeminiDesktopSessionAnchor,
-  type GeminiDesktopStatusSnapshot
+  type GeminiDesktopStatusSnapshot,
+  type GeminiDesktopUiMode
 } from '../../../shared/agent-accounts/gemini-desktop-bridge-types'
 
 export type GeminiDesktopInstallProbeResult = {
@@ -20,6 +21,7 @@ export type GeminiDesktopSendParams = {
   sessionId: string
   text: string
   expectedAnchor?: GeminiDesktopSessionAnchor | null
+  expectedUiMode?: GeminiDesktopUiMode
 }
 
 export type GeminiDesktopSelectModelParams = {
@@ -32,6 +34,11 @@ export type GeminiDesktopSelectModelParams = {
 export type GeminiDesktopToggleDeepResearchParams = {
   expectedProcessInstanceId?: string
   desiredEnabled?: boolean
+}
+
+export type GeminiDesktopSetModeParams = {
+  expectedProcessInstanceId?: string
+  mode: GeminiDesktopUiMode
 }
 
 export type GeminiDesktopClickCardActionParams = {
@@ -59,6 +66,7 @@ export type GeminiDesktopApi = {
   toggleDeepResearch: (
     params?: GeminiDesktopToggleDeepResearchParams
   ) => Promise<GeminiDesktopControlActionResult>
+  setMode?: (params: GeminiDesktopSetModeParams) => Promise<GeminiDesktopControlActionResult>
   clickCardAction: (
     params: GeminiDesktopClickCardActionParams
   ) => Promise<GeminiDesktopCardActionResult>
@@ -255,7 +263,8 @@ export const geminiDesktopApi: GeminiDesktopApi = {
       sessionId: params.sessionId,
       text: params.text,
       gestureToken: tokenRes.token,
-      expectedAnchor: params.expectedAnchor ?? null
+      expectedAnchor: params.expectedAnchor ?? null,
+      ...(params.expectedUiMode ? { expectedUiMode: params.expectedUiMode } : {})
     })
   },
   stopGeneration: (sessionId) => ipcRenderer.invoke('geminiDesktop:stopGeneration', { sessionId }),
@@ -265,6 +274,7 @@ export const geminiDesktopApi: GeminiDesktopApi = {
   selectModel: (params) => ipcRenderer.invoke('geminiDesktop:selectModel', params),
   toggleDeepResearch: (params) =>
     ipcRenderer.invoke('geminiDesktop:toggleDeepResearch', params ?? {}),
+  setMode: (params) => ipcRenderer.invoke('geminiDesktop:setMode', params),
   clickCardAction: async (params) => {
     ensureTrustedGestureListeners()
     if (!consumeFreshHumanCardClickGesture()) {

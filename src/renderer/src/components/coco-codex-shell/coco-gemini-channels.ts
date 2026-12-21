@@ -237,7 +237,7 @@ export const COCO_GEMINI_CHANNELS: readonly CocoGeminiChannelMeta[] = [
     shortLabel: '官方 API 直连',
     badge: '默认 · 极速',
     badgeTone: 'ok',
-    desc: '零安装、原生流式直连官方接口；永久默认且不受桌面端状态与配额影响。'
+    desc: '零安装、原生流式直连 Google Gemini 官方接口。'
   },
   {
     id: 'desktop-bridge',

@@ -8,6 +8,7 @@ import {
   recordCodexConnectDone,
   type CodexConnectionPath
 } from '../diagnostics/codex-timing-diagnostics'
+import type { CodexAppServerRelayAs, OpenedCodexRelay } from './codex-app-server-relay'
 
 export type CodexConnectionTimingSlot = {
   launchPath?: CodexConnectionPath
@@ -151,6 +152,78 @@ export async function attemptCodexStandbyTake<
     })
   }
   return { taken, ...(standbyMissReason ? { standbyMissReason } : {}) }
+}
+
+export async function resolveRelayedOrStandbyCodexConnection<
+  T extends { readonly connection: CodexAppServerConnection }
+>(params: {
+  relayAs?: CodexAppServerRelayAs
+  initialize: boolean
+  isDefaultSpawn: boolean
+  allowStandby: boolean
+  frontPinned: boolean
+  connectStartedAt: number
+  onStandbyMiss?: (reason: string) => void
+  openRelayed: (relayAs: CodexAppServerRelayAs) => Promise<OpenedCodexRelay | null>
+  takeStandby: (onStandbyMiss: (reason: string) => void) => Promise<T | null>
+}): Promise<{
+  relayed: OpenedCodexRelay | null
+  taken: T | null
+  standbyMissReason?: string
+}> {
+  const { relayAs } = params
+  // Why: on Windows each chat owns an isolated app-server via relayAs; reattach existing kept
+  // sessions first, then let brand-new chats claim a zero-credential standby before relay spawn.
+  const preferStandbyOverRelaySpawn =
+    Boolean(relayAs) &&
+    !params.initialize &&
+    params.isDefaultSpawn &&
+    params.allowStandby &&
+    !relayAs?.attach &&
+    !relayAs?.markers &&
+    !params.frontPinned
+
+  if (relayAs && preferStandbyOverRelaySpawn) {
+    if (relayAs.only !== 'spawn') {
+      const reattached = await params.openRelayed({ ...relayAs, only: 'reattach' })
+      if (reattached) {
+        return { relayed: reattached, taken: null }
+      }
+    }
+    if (relayAs.only === 'reattach') {
+      return { relayed: null, taken: null }
+    }
+    const { taken, standbyMissReason } = await attemptCodexStandbyTake({
+      eligible: true,
+      sessionId: relayAs.chatKey,
+      connectStartedAt: params.connectStartedAt,
+      onStandbyMiss: params.onStandbyMiss,
+      take: params.takeStandby
+    })
+    if (taken) {
+      return { relayed: null, taken }
+    }
+    const spawnedRelay = await params.openRelayed({ ...relayAs, only: 'spawn' })
+    return {
+      relayed: spawnedRelay,
+      taken: null,
+      ...(standbyMissReason ? { standbyMissReason } : {})
+    }
+  }
+
+  const relayed = relayAs ? await params.openRelayed(relayAs) : null
+  const { taken, standbyMissReason } = await attemptCodexStandbyTake({
+    eligible: !relayed && !params.initialize && params.isDefaultSpawn,
+    sessionId: relayAs?.chatKey,
+    connectStartedAt: params.connectStartedAt,
+    onStandbyMiss: params.onStandbyMiss,
+    take: params.takeStandby
+  })
+  return {
+    relayed,
+    taken,
+    ...(standbyMissReason ? { standbyMissReason } : {})
+  }
 }
 
 export function finalizeCodexConnectionLaunch(params: {

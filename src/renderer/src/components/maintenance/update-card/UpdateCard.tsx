@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import type { RetainedUpdateTarget } from '../../../store/slices/ui/retained-update-target'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useAppStore } from '../../../store/index'
 import { Card } from '../../ui/card'
-import { Button } from '../../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
 import { UpdateCardStateContent } from './UpdateCardStateContent'
 import { buildUpdateCardErrorModel } from './update-card-error-model'
 import { getUpdateCardAriaLabel, isUpdateCardVisible } from './update-card-visibility'
+import {
+  clearIgnoredUpdateVersion,
+  isUpdateVersionIgnored,
+  readIgnoredUpdateVersion,
+  recordPendingUpdateInstall,
+  saveIgnoredUpdateVersion
+} from './update-version-verification'
 
 export function UpdateCard(): React.JSX.Element | null {
   const t = useTranslate()
@@ -21,12 +25,13 @@ export function UpdateCard(): React.JSX.Element | null {
   const dismissedVersion = useAppStore((state) => state.dismissedUpdateVersion)
   const dismissUpdate = useAppStore((state) => state.dismissUpdate)
   const collapsed = useAppStore((state) => state.updateCardCollapsed)
-  const setCollapsed = useAppStore((state) => state.setUpdateCardCollapsed)
   const reassuranceSeen = useAppStore((state) => state.updateReassuranceSeen)
   const markReassuranceSeen = useAppStore((state) => state.markUpdateReassuranceSeen)
   const hasStartedDownload = useRef(false)
   const dismissAnimationTimerRef = useRef<number | null>(null)
-  const collapseAnimationTimerRef = useRef<number | null>(null)
+  const [ignoredVersion, setIgnoredVersion] = useState<string | null>(() =>
+    readIgnoredUpdateVersion()
+  )
   const [mediaFailed, setMediaFailed] = useState(false)
   const [mediaLoaded, setMediaLoaded] = useState(false)
   const installTarget = useAppStore((state) => state.retainedUpdateTarget)
@@ -39,6 +44,7 @@ export function UpdateCard(): React.JSX.Element | null {
   const [compatibilitySetupError, setCompatibilitySetupError] = useState<string | null>(null)
   const [autoDismissed, setAutoDismissed] = useState(false)
   const [exiting, setExiting] = useState(false)
+  const prevManualCycleRef = useRef(false)
   const isLocalBuild = status.source === 'local'
   const versionRef = useRef<string | null>(null)
   if ('version' in status && status.version) {
@@ -68,6 +74,16 @@ export function UpdateCard(): React.JSX.Element | null {
     }
   }
 
+  // Why: clear ignored version only when entering a fresh user-initiated check, never when the user just clicked "ignore" during the same cycle.
+  useEffect(() => {
+    const enteringManualCycle = updateUserInitiatedCycle && !prevManualCycleRef.current
+    prevManualCycleRef.current = updateUserInitiatedCycle
+    if (enteringManualCycle) {
+      clearIgnoredUpdateVersion()
+      setIgnoredVersion(null)
+    }
+  }, [updateUserInitiatedCycle])
+
   const shouldAutoDismissLatest =
     status.state === 'not-available' && 'userInitiated' in status && Boolean(status.userInitiated)
   useEffect(() => {
@@ -77,6 +93,7 @@ export function UpdateCard(): React.JSX.Element | null {
     const timer = window.setTimeout(() => setAutoDismissed(true), 3000)
     return () => window.clearTimeout(timer)
   }, [shouldAutoDismissLatest])
+
   const installRequestPending = useRef(false)
   const requestInstall = useCallback((target: RetainedUpdateTarget | null): void => {
     if (installRequestPending.current) {
@@ -84,6 +101,8 @@ export function UpdateCard(): React.JSX.Element | null {
     }
     installRequestPending.current = true
     setInstallFailure(null)
+    const targetVersion = target?.version ?? versionRef.current ?? undefined
+    recordPendingUpdateInstall(targetVersion)
     void window.api.updater
       .quitAndInstall()
       .catch((error: unknown) => {
@@ -98,25 +117,12 @@ export function UpdateCard(): React.JSX.Element | null {
         installRequestPending.current = false
       })
   }, [])
-  useEffect(() => {
-    if (status.state !== 'downloaded' || !hasStartedDownload.current) {
-      return
-    }
-    hasStartedDownload.current = false
-    if (!status.installing && !status.automaticDownload && !status.requiredByTeam) {
-      requestInstall(installTarget)
-    }
-  }, [status, installTarget, requestInstall])
 
   const prefersReducedMotion = usePrefersReducedMotion()
   const clearAnimationTimers = useCallback(() => {
     if (dismissAnimationTimerRef.current !== null) {
       window.clearTimeout(dismissAnimationTimerRef.current)
       dismissAnimationTimerRef.current = null
-    }
-    if (collapseAnimationTimerRef.current !== null) {
-      window.clearTimeout(collapseAnimationTimerRef.current)
-      collapseAnimationTimerRef.current = null
     }
   }, [])
   const cardRootRef = useCallback(
@@ -128,7 +134,16 @@ export function UpdateCard(): React.JSX.Element | null {
     [clearAnimationTimers]
   )
   const cachedVersion = versionRef.current
+  const isRequiredUpdate =
+    (status.state === 'downloaded' &&
+      Boolean(status.requiredByTeam || status.requiredByOrca || status.teamRestart)) ||
+    (status.state === 'error' && Boolean(status.requiredByTeam || status.requiredByOrca))
+  const ignoredAvailable =
+    status.state === 'available' &&
+    !updateUserInitiatedCycle &&
+    isUpdateVersionIgnored(status.version, ignoredVersion)
   if (
+    ignoredAvailable ||
     !isUpdateCardVisible({
       status,
       dismissedVersion,
@@ -149,7 +164,19 @@ export function UpdateCard(): React.JSX.Element | null {
     void window.api.updater.download()
   }
   const handleClose = (): void => {
-    dismissUpdate()
+    if (isRequiredUpdate) {
+      return
+    }
+    setExiting(false)
+    dismissUpdate(cachedVersion ?? undefined)
+  }
+  const handleIgnoreVersion = (): void => {
+    const targetVersion = 'version' in status && status.version ? status.version : cachedVersion
+    if (targetVersion) {
+      saveIgnoredUpdateVersion(targetVersion)
+      setIgnoredVersion(targetVersion)
+    }
+    handleDismissWithAnimation()
   }
   const handleEnableHttp1Compatibility = (): void => {
     if (compatibilityRelaunching) {
@@ -210,36 +237,12 @@ export function UpdateCard(): React.JSX.Element | null {
       handleClose()
     }, 150)
   }
-  const handleCollapseWithAnimation = (): void => {
-    if (prefersReducedMotion) {
-      setCollapsed(true)
-      return
-    }
-    setExiting(true)
-    if (collapseAnimationTimerRef.current !== null) {
-      window.clearTimeout(collapseAnimationTimerRef.current)
-    }
-    collapseAnimationTimerRef.current = window.setTimeout(() => {
-      collapseAnimationTimerRef.current = null
-      setCollapsed(true)
-      setExiting(false)
-    }, 150)
-  }
   const handleKeyDown = (event: React.KeyboardEvent): void => {
-    if (event.key !== 'Escape' || (status.state === 'downloaded' && status.requiredByTeam)) {
+    if (event.key !== 'Escape' || isRequiredUpdate) {
       return
     }
     event.preventDefault()
-    if (
-      status.state === 'available' ||
-      status.state === 'downloading' ||
-      status.state === 'downloaded' ||
-      status.state === 'error'
-    ) {
-      handleCollapseWithAnimation()
-    } else {
-      handleDismissWithAnimation()
-    }
+    handleDismissWithAnimation()
   }
 
   const cardContent = (
@@ -249,7 +252,6 @@ export function UpdateCard(): React.JSX.Element | null {
       errorCard={errorCard}
       linuxPackageRecovery={linuxPackageRecovery}
       isLocalBuild={isLocalBuild}
-      hasStartedDownload={hasStartedDownload.current}
       prefersReducedMotion={prefersReducedMotion}
       mediaFailed={mediaFailed}
       mediaLoaded={mediaLoaded}
@@ -258,7 +260,8 @@ export function UpdateCard(): React.JSX.Element | null {
       onUpdate={handleUpdate}
       onInstallRetry={handleInstallRetry}
       onDismiss={handleDismissWithAnimation}
-      onCollapse={handleCollapseWithAnimation}
+      onIgnoreVersion={handleIgnoreVersion}
+      canDismissError={!isRequiredUpdate}
     />
   )
 
@@ -271,47 +274,15 @@ export function UpdateCard(): React.JSX.Element | null {
     : exiting
       ? 'animate-update-card-exit'
       : 'animate-update-card-enter'
-  const showReassurance =
-    !reassuranceSeen &&
-    ((status.state === 'available' && !status.externallyManaged) || status.state === 'downloading')
   return (
-    <div ref={cardRootRef} className="flex flex-col gap-2">
-      {showReassurance && (
-        <Card className={`py-0 gap-0 ${animationClass}`}>
-          <div className="flex items-center gap-3 p-3">
-            <div className="flex-1 min-w-0">
-              <p className="text-xs text-muted-foreground">
-                {/* Chats are kept through an update only where the terminal host keeps their agents. */}
-                {isWindowsUserAgent()
-                  ? t(
-                      'auto.components.UpdateCard.b1d867f4fb',
-                      "Your terminal sessions won't be interrupted during the update."
-                    )
-                  : t(
-                      'auto.components.UpdateCard.2d6c3703a9',
-                      "Your terminal sessions and most chats won't be interrupted during the update."
-                    )}
-              </p>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7 shrink-0"
-              onClick={markReassuranceSeen}
-              aria-label={t('auto.components.UpdateCard.7274ef6e59', 'Dismiss tip')}
-            >
-              <X className="size-3.5" />
-            </Button>
-          </div>
-        </Card>
-      )}
+    <div ref={cardRootRef} className={`flex flex-col gap-2 ${animationClass}`}>
       <Card
+        size="notice"
         role="complementary"
         aria-label={getUpdateCardAriaLabel(status, t)}
         aria-live="polite"
         tabIndex={-1}
         onKeyDown={handleKeyDown}
-        className={`py-0 gap-0 !border-border/25 ${animationClass}`}
       >
         {cardContent}
       </Card>

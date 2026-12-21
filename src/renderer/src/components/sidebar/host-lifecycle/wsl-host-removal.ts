@@ -57,7 +57,13 @@ export function warnWslHostServerStop(serverStop: WslHostServerStop | undefined)
         'Removed the host from Orca without stopping its server, which may still be running in the distro: {{value0}}',
         { value0: wslHostStopReasonMessage(serverStop) }
       ),
-      { duration: Infinity }
+      {
+        duration: Infinity,
+        cancel: {
+          label: translate('notifications.common.gotIt', '知道了'),
+          onClick: () => {}
+        }
+      }
     )
     return true
   }
@@ -69,7 +75,13 @@ export function warnWslHostServerStop(serverStop: WslHostServerStop | undefined)
         'Orca didn’t remove the host yet: {{value0}} Remove it again to retry; if Orca still can’t stop its server, it removes the host anyway. Or connect it to keep it.',
         { value0: wslHostStopReasonMessage(serverStop) }
       ),
-      { duration: Infinity }
+      {
+        duration: Infinity,
+        cancel: {
+          label: translate('notifications.common.gotIt', '知道了'),
+          onClick: () => {}
+        }
+      }
     )
     return true
   }
@@ -80,7 +92,13 @@ export function warnWslHostServerStop(serverStop: WslHostServerStop | undefined)
       'The host was removed, but something in the distro is still running: {{value0}}',
       { value0: wslHostStopReasonMessage(serverStop) }
     ),
-    { duration: Infinity }
+    {
+      duration: Infinity,
+      cancel: {
+        label: translate('notifications.common.gotIt', '知道了'),
+        onClick: () => {}
+      }
+    }
   )
   return true
 }

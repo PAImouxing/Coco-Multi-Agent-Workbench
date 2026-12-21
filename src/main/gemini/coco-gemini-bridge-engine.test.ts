@@ -289,10 +289,16 @@ describe('coco-gemini-bridge-engine 离线仿真三组测谎仪', () => {
       expect(longRes.code).toBe('text_too_long')
     }
 
-    // 3. 7 项体检关键失败用例（固定所有桌面 / 非对话模式 / 签名无效 / 确认卡）一律拒绝
+    // 3. 7 项体检关键失败用例（固定所有桌面 / 非交互页 / 签名无效 / 确认卡）一律拒绝
     const failingCases: Partial<BridgeProbePayload>[] = [
       { on_current_virtual_desktop: true, isolated_other_desktop: false },
-      { in_chat_mode: false, task_button_state: 'on' },
+      {
+        in_chat_mode: false,
+        is_task_mode: false,
+        task_button_state: 'off',
+        page_view: 'non_chat_page',
+        editor_found: false
+      },
       { signature_valid: false, signature_error: 'unexpected_signer' },
       { multiple_windows: true },
       { editor_empty: false },
@@ -304,6 +310,18 @@ describe('coco-gemini-bridge-engine 离线仿真三组测谎仪', () => {
       expect(report.allPassed).toBe(false)
       expect(report.items).toHaveLength(7)
     }
+
+    // 3b. 工作模式（1B 放通）体检应全部通过并准确标明 pageView='task'
+    probePayload = makeHealthyProbe({
+      in_chat_mode: false,
+      is_task_mode: true,
+      chat_button_state: 'off',
+      task_button_state: 'on',
+      page_view: 'task'
+    })
+    const taskModeReport = await engine.runHealthCheck()
+    expect(taskModeReport.allPassed).toBe(true)
+    expect(taskModeReport.pageView).toBe('task')
 
     // 4. 撤销授权后立即恢复未授权态，绝不放行
     await engine.revokeConsent()

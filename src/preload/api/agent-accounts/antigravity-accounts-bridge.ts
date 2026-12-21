@@ -2,7 +2,8 @@ import { ipcRenderer } from 'electron'
 import type { AntigravityAccountSelectionChange } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type {
   AntigravityOrchestratorSettingsPatch,
-  AntigravityOrchestratorSettingsSnapshot
+  AntigravityOrchestratorSettingsSnapshot,
+  AntigravityOrchestratorSettingsUpdateOptions
 } from '../../../shared/agent-accounts/antigravity/antigravity-orchestrator-settings'
 import type { AntigravityAccountsApi } from './agent-account-api'
 
@@ -18,7 +19,10 @@ export const antigravityAccountsApi = {
   readOrchestratorSettings: (): Promise<AntigravityOrchestratorSettingsSnapshot> =>
     ipcRenderer.invoke('antigravityOrchestratorSettings:read'),
   updateOrchestratorSettings: (
-    patch: AntigravityOrchestratorSettingsPatch
+    patch: AntigravityOrchestratorSettingsPatch,
+    options?: AntigravityOrchestratorSettingsUpdateOptions
   ): Promise<AntigravityOrchestratorSettingsSnapshot> =>
-    ipcRenderer.invoke('antigravityOrchestratorSettings:update', patch)
+    options
+      ? ipcRenderer.invoke('antigravityOrchestratorSettings:update', patch, options)
+      : ipcRenderer.invoke('antigravityOrchestratorSettings:update', patch)
 } satisfies AntigravityAccountsApi

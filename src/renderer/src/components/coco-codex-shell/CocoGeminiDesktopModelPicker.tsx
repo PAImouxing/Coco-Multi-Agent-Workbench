@@ -1,18 +1,8 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, RefreshCw } from 'lucide-react'
-import type {
-  GeminiDesktopControlsSnapshot,
-  GeminiDesktopModelOption
-} from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
+import type { GeminiDesktopControlsSnapshot } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import type { GeminiDesktopSelectModelParams } from '../../../../preload/api/agent-accounts/gemini-desktop-bridge'
-
-const FALLBACK_MODEL_OPTIONS: readonly GeminiDesktopModelOption[] = [
-  { id: 'auto', label: 'Auto', tier: 'auto', selected: false },
-  { id: 'helium', label: 'Helium', description: '日常快速', tier: 'helium', selected: false },
-  { id: 'neon', label: 'Neon', description: '深度分析', tier: 'neon', selected: false },
-  { id: 'carbon', label: 'Carbon', description: '代码与复杂任务', tier: 'carbon', selected: false }
-]
 
 export function CocoGeminiDesktopModelPicker(props: {
   controls: GeminiDesktopControlsSnapshot | null
@@ -61,12 +51,16 @@ export function CocoGeminiDesktopModelPicker(props: {
     }
   }, [open])
 
-  const activeModel = controls?.currentModel?.trim() || detectedModel?.trim() || 'Auto'
+  const activeModel =
+    controls?.currentModel?.trim() ||
+    detectedModel?.trim() ||
+    (loadingControls ? '读取模型中…' : '未读取模型')
   const thinkingSuffix = controls?.thinkingLevel?.trim()
     ? ` · ${controls.thinkingLevel.trim()}`
     : ''
-  const models = controls && controls.models.length > 0 ? controls.models : FALLBACK_MODEL_OPTIONS
+  const models = controls?.models ?? []
   const thinkingLevels = controls?.thinkingLevels ?? []
+  const triggerDisabled = disabled || loadingControls
 
   const handleToggle = (target: HTMLElement): void => {
     if (open) {
@@ -92,8 +86,12 @@ export function CocoGeminiDesktopModelPicker(props: {
         className="coco-v2-select-trigger"
         data-testid="gemini-desktop-model-trigger"
         data-open={open ? 'true' : 'false'}
-        disabled={disabled}
-        title="切换官方 Gemini 桌面端模型与思考深度（零抢焦）"
+        disabled={triggerDisabled}
+        title={
+          triggerDisabled
+            ? '生成或同步桌面端状态期间暂不可切换模型'
+            : '切换官方 Gemini 桌面端模型与思考深度（零抢焦）'
+        }
         onClick={(e) => handleToggle(e.currentTarget)}
       >
         <span>
@@ -123,32 +121,50 @@ export function CocoGeminiDesktopModelPicker(props: {
               </button>
             ) : null}
           </div>
-          {models.map((opt) => {
-            const isSelected = opt.selected || opt.label.toLowerCase() === activeModel.toLowerCase()
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                className={`coco-v2-popover-btn${isSelected ? ' coco-gemini-model-item-active' : ''}`}
-                disabled={loadingControls}
-                onClick={() => {
-                  setOpen(false)
-                  onSelectModel?.({
-                    modelLabel: opt.label,
-                    ...(opt.tier ? { modelTier: opt.tier } : {})
-                  })
-                }}
-              >
-                <span className="coco-gemini-model-opt-text">
-                  <span>{opt.label}</span>
-                  {opt.description ? (
-                    <span className="coco-gemini-model-opt-desc">{opt.description}</span>
-                  ) : null}
-                </span>
-                {isSelected ? <Check size={13} /> : null}
-              </button>
-            )
-          })}
+          {models.length > 0 ? (
+            models.map((opt) => {
+              const isSelected =
+                opt.selected || opt.label.toLowerCase() === activeModel.toLowerCase()
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`coco-v2-popover-btn${isSelected ? ' coco-gemini-model-item-active' : ''}`}
+                  disabled={loadingControls}
+                  onClick={() => {
+                    setOpen(false)
+                    onSelectModel?.({
+                      modelLabel: opt.label,
+                      ...(opt.tier ? { modelTier: opt.tier } : {})
+                    })
+                  }}
+                >
+                  <span className="coco-gemini-model-opt-text">
+                    <span>{opt.label}</span>
+                    {opt.description ? (
+                      <span className="coco-gemini-model-opt-desc">{opt.description}</span>
+                    ) : null}
+                  </span>
+                  {isSelected ? <Check size={13} /> : null}
+                </button>
+              )
+            })
+          ) : (
+            <div className="coco-gemini-model-empty" data-testid="gemini-desktop-model-empty">
+              <span>{loadingControls ? '正在读取桌面端模型…' : '未读取到桌面端模型'}</span>
+              {onRefreshControls ? (
+                <button
+                  type="button"
+                  className="coco-v2-pill-btn"
+                  data-testid="gemini-desktop-reload-models"
+                  disabled={loadingControls}
+                  onClick={onRefreshControls}
+                >
+                  {loadingControls ? '读取中…' : '重新读取模型'}
+                </button>
+              ) : null}
+            </div>
+          )}
           {thinkingLevels.length > 0 ? (
             <div className="coco-gemini-thinking-section">
               <div className="coco-gemini-thinking-label">Thinking level</div>

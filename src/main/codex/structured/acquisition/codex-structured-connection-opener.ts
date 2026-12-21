@@ -61,7 +61,7 @@ export function codexConnectionOpener(
   const own = spawnRelayedCodexAppServerConnection(
     {
       chatKey: sessionId,
-      ...(launch.appBoundGrants ? { only: 'reattach' as const } : {}),
+      ...(launch.appBoundGrants ? { only: 'reattach' as const, appBoundGrants: true } : {}),
       toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
     },
     { signal: startup.signal, allowStandby: !launch.appBoundGrants }
