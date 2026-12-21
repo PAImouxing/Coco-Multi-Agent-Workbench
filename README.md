@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.34-2563EB?style=flat" alt="Latest Release: v1.2.34" /></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.35-2563EB?style=flat" alt="Latest Release: v1.2.35" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-4493F8?style=flat" alt="Platform: Windows x64" />
   <img src="https://img.shields.io/badge/ToS-2026%20Compliant-10B981?style=flat" alt="2026 ToS Compliant" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>Download Windows Installer (v1.2.34)</ins></a>
+  <a href="https://github.com/PAImouxing/Coco-Releases/releases/latest"><ins>Download Windows Installer (v1.2.35)</ins></a>
   &nbsp;·&nbsp;
   <a href="#what-it-does">Features</a>
   &nbsp;·&nbsp;
