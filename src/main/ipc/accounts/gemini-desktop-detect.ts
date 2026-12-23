@@ -1,16 +1,15 @@
-import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   GeminiDesktopBridgeEvent,
   GeminiDesktopSessionAnchor
 } from '../../../shared/agent-accounts/gemini-desktop-bridge-types'
-import { detectWindowsGeminiDesktopInstalled } from '../../gemini/gemini-cli-proxy-and-diagnostics'
-import { GeminiDesktopBridgeEngine } from '../../gemini/coco-gemini-bridge-engine'
-import { isPlainRecord } from '../../gemini/coco-gemini-bridge-state-schema'
+import { isPlainRecord } from '../../gemini/web/ws-protocol'
+import { GeminiWebIpcAdapter } from './gemini-web-ipc-adapter'
 
 export const GEMINI_DESKTOP_EVENT_CHANNEL = 'geminiDesktop:event'
 
-let sharedEngine: GeminiDesktopBridgeEngine | null = null
+let sharedAdapter: GeminiWebIpcAdapter | null = null
 
 function broadcastBridgeEvent(event: GeminiDesktopBridgeEvent): void {
   for (const win of BrowserWindow.getAllWindows()) {
@@ -24,19 +23,23 @@ function broadcastBridgeEvent(event: GeminiDesktopBridgeEvent): void {
   }
 }
 
-function getSharedGeminiDesktopBridgeEngine(): GeminiDesktopBridgeEngine {
-  if (!sharedEngine) {
-    sharedEngine = new GeminiDesktopBridgeEngine({
+function getDefaultAdapter(): GeminiWebIpcAdapter {
+  if (!sharedAdapter) {
+    sharedAdapter = new GeminiWebIpcAdapter({
       userDataDir: app.getPath('userData'),
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
       onEvent: broadcastBridgeEvent
     })
     if (typeof app?.once === 'function') {
       app.once('before-quit', () => {
-        sharedEngine?.dispose()
+        const target = sharedAdapter
+        sharedAdapter = null
+        void target?.dispose()
       })
     }
   }
-  return sharedEngine
+  return sharedAdapter
 }
 
 function isSenderWindowVisible(event: IpcMainInvokeEvent): boolean {
@@ -47,46 +50,62 @@ function isSenderWindowVisible(event: IpcMainInvokeEvent): boolean {
   return win.isVisible() && !win.isMinimized()
 }
 
+function parseAttachments(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) {
+    return undefined
+  }
+  const paths = raw
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter(Boolean)
+  return paths.length > 0 ? paths : undefined
+}
+
+function parseExpectedAnchor(raw: unknown): GeminiDesktopSessionAnchor | null | undefined {
+  if (raw === null) {
+    return null
+  }
+  if (!isPlainRecord(raw)) {
+    return undefined
+  }
+  const processInstanceId =
+    typeof raw.processInstanceId === 'string' ? raw.processInstanceId.trim() : ''
+  const transcriptFingerprint =
+    typeof raw.transcriptFingerprint === 'string' ? raw.transcriptFingerprint.trim() : ''
+  if (!processInstanceId && !transcriptFingerprint) {
+    return null
+  }
+  return {
+    processInstanceId,
+    transcriptFingerprint,
+    boundAt: typeof raw.boundAt === 'number' && Number.isFinite(raw.boundAt) ? raw.boundAt : 0
+  }
+}
+
 export function registerGeminiDesktopDetectHandlers(
   ipc: IpcHandleRegistrar = ipcMain,
-  engineFactory: () => GeminiDesktopBridgeEngine = getSharedGeminiDesktopBridgeEngine
+  adapterFactory: () => GeminiWebIpcAdapter = getDefaultAdapter
 ): void {
-  ipc.handle('geminiDesktop:detectInstalled', () => detectWindowsGeminiDesktopInstalled())
+  ipc.handle('geminiDesktop:detectInstalled', () => adapterFactory().detectInstalled())
 
-  ipc.handle('geminiDesktop:openOfficialApp', async () => {
-    const probe = await detectWindowsGeminiDesktopInstalled()
-    if (!probe.installed || !probe.detectedPath) {
-      return {
-        ok: false,
-        message: '未检测到本机官方 Gemini 桌面端，请先从开始菜单启动或切到桌面 2 打开。'
-      }
-    }
-    try {
-      const err = await shell.openPath(probe.detectedPath)
-      return err ? { ok: false, message: `无法打开官方 Gemini 桌面端：${err}` } : { ok: true }
-    } catch {
-      return { ok: false, message: '打开官方 Gemini 桌面端失败，请手动从开始菜单或桌面 2 打开。' }
-    }
-  })
+  ipc.handle('geminiDesktop:openOfficialApp', () => adapterFactory().openOfficialApp())
 
-  ipc.handle('geminiDesktop:getStatus', () => engineFactory().getStatus())
+  ipc.handle('geminiDesktop:getStatus', () => adapterFactory().getStatus())
 
   ipc.handle('geminiDesktop:runHealthCheck', (_event, rawOptions: unknown) => {
     const clearCircuit = isPlainRecord(rawOptions) && rawOptions.clearCircuit === true
-    return engineFactory().runHealthCheck({ clearCircuit })
+    return adapterFactory().runHealthCheck({ clearCircuit })
   })
 
-  ipc.handle('geminiDesktop:acceptConsent', () => engineFactory().acceptConsent())
+  ipc.handle('geminiDesktop:acceptConsent', () => adapterFactory().acceptConsent())
 
-  ipc.handle('geminiDesktop:revokeConsent', () => engineFactory().revokeConsent())
+  ipc.handle('geminiDesktop:revokeConsent', () => adapterFactory().revokeConsent())
 
   ipc.handle('geminiDesktop:issueHumanGestureToken', (event, rawParams: unknown) => {
     const record = isPlainRecord(rawParams) ? rawParams : {}
-    const sessionId = typeof record.sessionId === 'string' ? record.sessionId : ''
-    const textDigest = typeof record.textDigest === 'string' ? record.textDigest : ''
-    return engineFactory().issueHumanGestureToken({
-      sessionId,
-      textDigest,
+    return adapterFactory().issueHumanGestureToken({
+      sessionId: typeof record.sessionId === 'string' ? record.sessionId : '',
+      textDigest: typeof record.textDigest === 'string' ? record.textDigest : '',
       windowVisible: isSenderWindowVisible(event),
       senderId: event.sender.id
     })
@@ -94,64 +113,43 @@ export function registerGeminiDesktopDetectHandlers(
 
   ipc.handle('geminiDesktop:sendMessage', (event, rawParams: unknown) => {
     const record = isPlainRecord(rawParams) ? rawParams : {}
-    const sessionId = typeof record.sessionId === 'string' ? record.sessionId : ''
-    const text = typeof record.text === 'string' ? record.text : ''
-    const gestureToken = typeof record.gestureToken === 'string' ? record.gestureToken : ''
-    const rawAnchor = record.expectedAnchor
-    const expectedAnchor: GeminiDesktopSessionAnchor | null =
-      isPlainRecord(rawAnchor) &&
-      typeof rawAnchor.processInstanceId === 'string' &&
-      typeof rawAnchor.transcriptFingerprint === 'string' &&
-      typeof rawAnchor.boundAt === 'number'
-        ? {
-            processInstanceId: rawAnchor.processInstanceId,
-            transcriptFingerprint: rawAnchor.transcriptFingerprint,
-            boundAt: rawAnchor.boundAt
-          }
-        : null
     const expectedUiMode =
       record.expectedUiMode === 'task'
         ? 'task'
         : record.expectedUiMode === 'chat'
           ? 'chat'
           : undefined
-    return engineFactory().sendMessage({
-      sessionId,
-      text,
-      gestureToken,
+    const expectedAnchor = parseExpectedAnchor(record.expectedAnchor)
+    const attachments = parseAttachments(record.attachments)
+    return adapterFactory().sendMessage({
+      sessionId: typeof record.sessionId === 'string' ? record.sessionId : '',
+      text: typeof record.text === 'string' ? record.text : '',
+      gestureToken: typeof record.gestureToken === 'string' ? record.gestureToken : '',
       windowVisible: isSenderWindowVisible(event),
       senderId: event.sender.id,
-      expectedAnchor,
-      ...(expectedUiMode ? { expectedUiMode } : {})
+      ...(expectedAnchor !== undefined ? { expectedAnchor } : {}),
+      ...(expectedUiMode ? { expectedUiMode } : {}),
+      ...(attachments ? { attachments } : {})
     })
   })
 
   ipc.handle('geminiDesktop:stopGeneration', (_event, rawParams: unknown) => {
     const sessionId =
       isPlainRecord(rawParams) && typeof rawParams.sessionId === 'string' ? rawParams.sessionId : ''
-    return engineFactory().stopGeneration(sessionId)
+    return adapterFactory().stopGeneration(sessionId)
   })
 
   ipc.handle('geminiDesktop:cancelSessionWait', (_event, rawParams: unknown) => {
     const sessionId =
       isPlainRecord(rawParams) && typeof rawParams.sessionId === 'string' ? rawParams.sessionId : ''
-    return engineFactory().cancelSessionWait(sessionId)
+    return adapterFactory().cancelSessionWait(sessionId)
   })
 
-  ipc.handle('geminiDesktop:listControls', (_event, rawParams: unknown) => {
-    const expectedProcessInstanceId =
-      isPlainRecord(rawParams) && typeof rawParams.expectedProcessInstanceId === 'string'
-        ? rawParams.expectedProcessInstanceId
-        : undefined
-    return engineFactory().listControls(expectedProcessInstanceId)
-  })
+  ipc.handle('geminiDesktop:listControls', () => adapterFactory().listControls())
 
   ipc.handle('geminiDesktop:selectModel', (_event, rawParams: unknown) => {
     const record = isPlainRecord(rawParams) ? rawParams : {}
-    return engineFactory().selectModel({
-      ...(typeof record.expectedProcessInstanceId === 'string'
-        ? { expectedProcessInstanceId: record.expectedProcessInstanceId }
-        : {}),
+    return adapterFactory().selectModel({
       ...(typeof record.modelLabel === 'string' ? { modelLabel: record.modelLabel } : {}),
       ...(typeof record.modelTier === 'string' ? { modelTier: record.modelTier } : {}),
       ...(typeof record.thinkingLevel === 'string' ? { thinkingLevel: record.thinkingLevel } : {})
@@ -160,14 +158,9 @@ export function registerGeminiDesktopDetectHandlers(
 
   ipc.handle('geminiDesktop:toggleDeepResearch', (_event, rawParams: unknown) => {
     const record = isPlainRecord(rawParams) ? rawParams : {}
-    return engineFactory().toggleDeepResearch({
-      ...(typeof record.expectedProcessInstanceId === 'string'
-        ? { expectedProcessInstanceId: record.expectedProcessInstanceId }
-        : {}),
-      ...(typeof record.desiredEnabled === 'boolean'
-        ? { desiredEnabled: record.desiredEnabled }
-        : {})
-    })
+    return adapterFactory().toggleDeepResearch(
+      typeof record.desiredEnabled === 'boolean' ? { desiredEnabled: record.desiredEnabled } : {}
+    )
   })
 
   ipc.handle('geminiDesktop:setMode', (_event, rawParams: unknown) => {
@@ -180,12 +173,7 @@ export function registerGeminiDesktopDetectHandlers(
         message: '目标模式必须为对话模式或工作模式。'
       }
     }
-    return engineFactory().setMode({
-      ...(typeof record.expectedProcessInstanceId === 'string'
-        ? { expectedProcessInstanceId: record.expectedProcessInstanceId }
-        : {}),
-      mode
-    })
+    return adapterFactory().setMode({ mode })
   })
 
   ipc.handle('geminiDesktop:clickCardAction', (event, rawParams: unknown) => {
@@ -194,11 +182,7 @@ export function registerGeminiDesktopDetectHandlers(
       typeof record.sessionId === 'string' && record.sessionId.trim()
         ? record.sessionId.trim()
         : undefined
-    return engineFactory().clickCardAction({
-      expectedProcessInstanceId:
-        typeof record.expectedProcessInstanceId === 'string'
-          ? record.expectedProcessInstanceId
-          : '',
+    return adapterFactory().clickCardAction({
       expectedCardFingerprint:
         typeof record.expectedCardFingerprint === 'string' ? record.expectedCardFingerprint : '',
       buttonName: typeof record.buttonName === 'string' ? record.buttonName : '',
@@ -209,4 +193,12 @@ export function registerGeminiDesktopDetectHandlers(
       windowVisible: isSenderWindowVisible(event)
     })
   })
+
+  ipc.handle('geminiDesktop:getOfficialUsage', () => adapterFactory().getOfficialUsage())
+
+  ipc.handle('geminiDesktop:openUsagePopover', () => adapterFactory().openUsagePopover())
+
+  ipc.handle('geminiDesktop:refreshOfficialUsage', () => adapterFactory().refreshOfficialUsage())
+
+  ipc.handle('geminiDesktop:checkRecovery', () => adapterFactory().checkRecovery())
 }

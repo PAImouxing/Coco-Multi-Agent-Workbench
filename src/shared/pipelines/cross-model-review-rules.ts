@@ -51,7 +51,7 @@ export function getModelEngineFamily(model: PipelineModelOption): string {
   )
 }
 
-const DESKTOP_BRIDGE_MODEL_PATTERN = /(?:desktop[-_]?bridge|gemini[-_:]?desktop)/i
+const DESKTOP_BRIDGE_MODEL_PATTERN = /(?:desktop[-_]?bridge|gemini[-_:]?desktop|gemini[-_:]?web)/i
 
 export function isDesktopBridgeReviewIdentifier(raw: string | undefined | null): boolean {
   const value = (raw ?? '').trim()

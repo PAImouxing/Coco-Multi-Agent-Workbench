@@ -28,10 +28,21 @@ export type CocoAgentTokenSummary = {
 export function mergeLiveContextIntoOverview(
   overview: ActiveSessionContextOverview,
   liveUsage: NativeChatContextUsageSummary | null | undefined,
-  agentLabel: string
+  agentLabel: string,
+  localMessageCount = 0
 ): ActiveSessionContextOverview {
+  const normalizedLocalCount =
+    Number.isFinite(localMessageCount) && localMessageCount > 0 ? Math.floor(localMessageCount) : 0
+  const baseOverview: ActiveSessionContextOverview =
+    normalizedLocalCount > overview.messageCount
+      ? {
+          ...overview,
+          hasSession: true,
+          messageCount: normalizedLocalCount
+        }
+      : overview
   if (!liveUsage || liveUsage.windowTokens <= 0) {
-    return overview
+    return baseOverview
   }
   const usagePercent = Math.min(100, Math.round(liveUsage.percentage * 10) / 10)
   const level: ActiveSessionContextOverview['level'] =
@@ -41,10 +52,10 @@ export function mergeLiveContextIntoOverview(
       ? `省额提示：当前对话上下文已达 ${formatCompactTokens(liveUsage.usedTokens)}（${usagePercent}%），建议阶段收尾后复制「交接简报」换新对话。`
       : null
   return {
-    ...overview,
+    ...baseOverview,
     hasSession: true,
     tokensReported: true,
-    sessionTitle: overview.hasSession ? overview.sessionTitle : `${agentLabel} · 当前对话`,
+    sessionTitle: baseOverview.hasSession ? baseOverview.sessionTitle : `${agentLabel} · 当前对话`,
     usedTokens: liveUsage.usedTokens,
     windowTokens: liveUsage.windowTokens,
     usagePercent,
@@ -53,32 +64,53 @@ export function mergeLiveContextIntoOverview(
   }
 }
 
+function formatChipTokens(value: number): string {
+  const safe = Number.isFinite(value) && value > 0 ? value : 0
+  if (safe >= 1_000_000) {
+    const scaled = (safe / 1_000_000).toFixed(1).replace(/\.0$/, '')
+    return `${scaled}m`
+  }
+  if (safe >= 1_000) {
+    const scaled = (safe / 1_000).toFixed(1).replace(/\.0$/, '')
+    return `${scaled}k`
+  }
+  return String(Math.round(safe))
+}
+
 export function buildComposerContextChip(params: {
   overview: ActiveSessionContextOverview
   diagnostics: ContextDiagnosticsSnapshot | null
 }): CocoComposerContextChip {
   const { overview, diagnostics } = params
+  const windowTokens = overview.windowTokens > 0 ? overview.windowTokens : 200_000
   if (overview.tokensReported) {
     const tone: CocoQuotaTone =
       overview.level === 'critical' ? 'danger' : overview.level === 'warning' ? 'warn' : 'ok'
     return {
-      label: `上下文 ${overview.usagePercent}%`,
+      label: `上下文 ${overview.usagePercent}% · ${formatChipTokens(overview.usedTokens)}/${formatChipTokens(windowTokens)}`,
       tone,
       tooltip: `当前对话上下文 ${formatCompactTokens(overview.usedTokens)} / ${formatCompactTokens(overview.windowTokens)}（${overview.usagePercent}%），点击查看当前对话上下文诊断`
     }
   }
   const savings = diagnostics?.agyDartInstalled ? diagnostics.savings : null
-  if (savings && savings.savingsPercent > 0) {
+  if (savings && savings.sessionMatched !== false && savings.savingsPercent > 0) {
     return {
       label: `上下文 · 省 ${savings.savingsPercent}%`,
       tone: 'ok',
       tooltip: `本对话上下文已节省 ${savings.savingsPercent}%（约 ${formatCompactTokens(savings.savedTokens)} tok），点击查看详情与护栏`
     }
   }
+  if (overview.messageCount > 0 || overview.cumulativeTokens > 0) {
+    return {
+      label: '上下文',
+      tone: 'ok',
+      tooltip: '查看当前对话上下文占用、缓存 TTL 与护栏'
+    }
+  }
   return {
-    label: '上下文',
+    label: `上下文 0% · 0/${formatChipTokens(windowTokens)}`,
     tone: 'ok',
-    tooltip: '查看当前对话上下文占用、缓存 TTL 与护栏'
+    tooltip: `当前对话尚未开始（0 / ${formatChipTokens(windowTokens)}），点击查看上下文诊断、缓存 TTL 与护栏`
   }
 }
 

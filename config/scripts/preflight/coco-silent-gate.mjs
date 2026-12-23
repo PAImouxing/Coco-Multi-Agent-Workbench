@@ -1,7 +1,17 @@
 #!/usr/bin/env node
 // Serial silent preflight gate for Coco: emits a compact 1-line summary per check and error-only snippets on failure.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  writeFileSync
+} from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
@@ -237,14 +247,19 @@ export function writeGateReceipt(root, payload) {
     exitCode: passed ? 0 : payload.exitCode || 1,
     passed,
     totalElapsedSec: payload.totalElapsedSec ?? null,
-    steps: (payload.steps || []).map(({ name, status, elapsedSec = '0.0' }) => ({
+    steps: (payload.steps || []).map(({ name, status, suites, projects, elapsedSec = '0.0' }) => ({
       name,
       status,
-      elapsedSec
+      elapsedSec,
+      ...(suites ? { suites } : {}),
+      ...(projects ? { projects } : {})
     })),
     createdAt: new Date().toISOString()
   }
   mkdirSync(dir, { recursive: true })
+  if (passed && payload.seal) {
+    receipt.reuse = payload.seal(receipt)
+  }
   const tmpPath = path.join(dir, `.gate-receipt.${process.pid}.${Date.now()}.tmp`)
   writeFileSync(tmpPath, `${JSON.stringify(receipt, null, 2)}\n`, 'utf8')
   renameSync(tmpPath, path.join(dir, '.gate-receipt.json'))
@@ -295,7 +310,17 @@ async function runCuratedGuards(root, allChangedFiles, options) {
 
 async function runGate(argv) {
   const root = path.resolve(import.meta.dirname, '..', '..', '..')
-  const options = parseGateArgs(argv)
+  const brief = argv.includes('--brief')
+  argv = argv.filter((a) => a !== '--brief')
+  const focus = argv.includes('--focus')
+  const reuse = argv.includes('--reuse')
+  if (
+    (focus || reuse) &&
+    ((focus && reuse) || argv.some((a) => !/^--(focus$|reuse$|tests=)/.test(a)))
+  ) {
+    throw new Error('Use --focus or --reuse only with --tests')
+  }
+  const options = parseGateArgs(argv.filter((a) => a !== '--focus' && a !== '--reuse'))
   const startedAt = performance.now()
   let existingFiles
   let allChangedFiles
@@ -331,8 +356,40 @@ async function runGate(argv) {
       return
     }
     const vitestArgs = ['run', '--maxWorkers=1', '-c', 'config/vitest.config.ts', ...targets]
-    const run = runOxc('vitest', vitestArgs)
-    record('vitest', run, `${run.elapsedSec}s, ${targets.length} targets`)
+    const dir = mkdtempSync(path.join(tmpdir(), 'coco-vitest-'))
+    const report = path.join(dir, 'results.json')
+    try {
+      const run = runOxc('vitest', [
+        ...vitestArgs,
+        '--reporter=default',
+        '--reporter=json',
+        `--outputFile.json=${report}`
+      ])
+      let suites = []
+      if (run.ok || existsSync(report)) {
+        try {
+          const data = JSON.parse(readFileSync(report, 'utf8'))
+          suites = data.testResults.map((r) => ({
+            file: normalizeRel(r.name, root),
+            passed: r.assertionResults.filter((a) => a.status === 'passed').length,
+            skipped: r.assertionResults.filter((a) => !['passed', 'failed'].includes(a.status))
+              .length,
+            failed: r.assertionResults.filter((a) => a.status === 'failed').length,
+            failures: r.assertionResults.filter((a) => a.status === 'failed').map((a) => a.fullName)
+          }))
+          if (!suites.length) {
+            throw new Error('未执行测试')
+          }
+        } catch (err) {
+          run.ok = false
+          run.output += `\nVitest 验收报告异常 ${err.message}`
+        }
+      }
+      record('vitest', run, `${targets.length} targets`)
+      results.at(-1).suites = suites
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   }
   const runHookTests = () => {
     const hooksDir = path.join(root, '.agents', 'hooks')
@@ -350,27 +407,24 @@ async function runGate(argv) {
     record('hook-tests', run, `${run.elapsedSec}s, ${hookTests.length} files`)
   }
 
-  if (options.harness) {
+  const cache = focus || reuse ? await import('./coco-gate-reuse.mjs') : null
+  const plan = cache?.planGate(root, allChangedFiles, options, startFp, discoverSiblingTests)
+  const hit = reuse && plan.hit
+  if (focus) {
+    runVitest(await plan.diagnostic())
+    plan.finish(results, startedAt, formatGateReport, computeRepoFp)
+    return
+  }
+  if (hit) {
+    results.push(...plan.steps)
+  } else if (options.harness) {
     runHookTests()
     runVitest(['config/scripts/preflight/coco-silent-gate.test.mjs'])
   } else {
-    const formattable = []
-    const lintable = []
-    const rendererLintable = []
-    for (const file of existingFiles) {
-      if (file.startsWith('cloud/')) {
-        continue
-      }
-      if (FORMATTABLE_EXT.test(file)) {
-        formattable.push(file)
-      }
-      if (LINTABLE_EXT.test(file)) {
-        lintable.push(file)
-        if (file.startsWith('src/renderer/')) {
-          rendererLintable.push(file)
-        }
-      }
-    }
+    const local = existingFiles.filter((f) => !f.startsWith('cloud/'))
+    const formattable = local.filter((f) => FORMATTABLE_EXT.test(f))
+    const lintable = local.filter((f) => LINTABLE_EXT.test(f))
+    const rendererLintable = lintable.filter((f) => f.startsWith('src/renderer/'))
 
     // 1. oxfmt --check
     if (formattable.length === 0) {
@@ -409,67 +463,73 @@ async function runGate(argv) {
       record('design-system', run, `${run.elapsedSec}s, ${rendererLintable.length} files`)
     }
 
-    // 4. typecheck (single-target in iteration, full when both ends touched or --typecheck=all)
-    const tcProjects = planTypecheckProjects(options.typecheck, allChangedFiles)
-    if (tcProjects.length === 0) {
-      skip('typecheck', `mode=${options.typecheck}, no ts scope`)
-    } else {
-      const tcStarted = performance.now()
-      const tcRuns = []
-      const labels = []
-      const hasAll = tcProjects.includes('ALL')
-      const specificProjects = hasAll ? [] : tcProjects.filter((p) => p !== 'E2E')
-      if (hasAll || specificProjects.length > 0) {
-        const tcScript = path.join(
-          root,
-          'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
-        )
-        const tcArgs = hasAll
-          ? [tcScript]
-          : [tcScript, ...specificProjects.map((p) => `--project=${p}`)]
-        tcRuns.push(runSubprocess(process.execPath, tcArgs, root))
-        labels.push(
-          hasAll ? 'all projects' : specificProjects.map((p) => path.basename(p)).join('+')
-        )
+    // Fast failure is never a receipt for acceptance. Full checks still collect all diagnostics.
+    if (!options.full && results.some((s) => s.status === 'FAIL')) {
+      for (const name of ['typecheck', 'vitest', 'hook-tests', 'coco-guards']) {
+        skip(name, 'blocked by static errors; rerun after fixing')
       }
-      if (tcProjects.includes('E2E')) {
-        const e2eScript = path.join(
-          root,
-          'config/scripts/typecheck/e2e-admission/run-e2e-typecheck.mjs'
-        )
-        tcRuns.push(runSubprocess(process.execPath, [e2eScript], root))
-        labels.push('e2e')
-      }
-      const elapsedSec = ((performance.now() - tcStarted) / 1000).toFixed(1)
-      const combined = {
-        ok: tcRuns.every((r) => r.ok),
-        elapsedSec,
-        output: tcRuns
-          .map((r) => r.output)
-          .filter(Boolean)
-          .join('\n')
-      }
-      record('typecheck', combined, `${elapsedSec}s, ${labels.join('+')}`)
-    }
-
-    // 5. targeted vitest (--maxWorkers=1 to avoid host overload)
-    runVitest(discoverSiblingTests(allChangedFiles, root, options.tests))
-
-    // 6. hook tests (node --test on .agents/hooks/*.test.mjs)
-    if (options.full || allChangedFiles.some((file) => file.startsWith('.agents/hooks/'))) {
-      runHookTests()
     } else {
-      skip('hook-tests', 'no .agents/hooks changes')
-    }
+      const tcProjects = planTypecheckProjects(options.typecheck, allChangedFiles)
+      if (tcProjects.length === 0) {
+        skip('typecheck', `mode=${options.typecheck}, no ts scope`)
+      } else {
+        const tcStarted = performance.now()
+        const tcRuns = []
+        const labels = []
+        const hasAll = tcProjects.includes('ALL')
+        const specificProjects = hasAll ? [] : tcProjects.filter((p) => p !== 'E2E')
+        if (hasAll || specificProjects.length > 0) {
+          const tcScript = path.join(
+            root,
+            'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
+          )
+          const tcArgs = hasAll
+            ? [tcScript]
+            : [tcScript, ...specificProjects.map((p) => `--project=${p}`)]
+          tcRuns.push(runSubprocess(process.execPath, tcArgs, root))
+          labels.push(
+            hasAll ? 'all projects' : specificProjects.map((p) => path.basename(p)).join('+')
+          )
+        }
+        if (tcProjects.includes('E2E')) {
+          const e2eScript = path.join(
+            root,
+            'config/scripts/typecheck/e2e-admission/run-e2e-typecheck.mjs'
+          )
+          tcRuns.push(runSubprocess(process.execPath, [e2eScript], root))
+          labels.push('e2e')
+        }
+        const elapsedSec = ((performance.now() - tcStarted) / 1000).toFixed(1)
+        const combined = {
+          ok: tcRuns.every((r) => r.ok),
+          elapsedSec,
+          output: tcRuns
+            .map((r) => r.output)
+            .filter(Boolean)
+            .join('\n')
+        }
+        record('typecheck', combined, `${elapsedSec}s, ${labels.join('+')}`)
+        results.at(-1).projects = tcProjects
+      }
 
-    // 7. curated Coco engineering guards (scoped by changed paths, bounded concurrency)
-    if (!options.guards) {
-      skip('coco-guards', 'pass --guards or --full')
-    } else {
-      results.push(...(await runCuratedGuards(root, allChangedFiles, options)))
+      // 5. targeted vitest (--maxWorkers=1 to avoid host overload)
+      runVitest(discoverSiblingTests(allChangedFiles, root, options.tests))
+
+      // 6. hook tests (node --test on .agents/hooks/*.test.mjs)
+      if (options.full || allChangedFiles.some((file) => file.startsWith('.agents/hooks/'))) {
+        runHookTests()
+      } else {
+        skip('hook-tests', 'no .agents/hooks changes')
+      }
+
+      // 7. curated Coco engineering guards (scoped by changed paths, bounded concurrency)
+      if (!options.guards) {
+        skip('coco-guards', 'pass --guards or --full')
+      } else {
+        results.push(...(await runCuratedGuards(root, allChangedFiles, options)))
+      }
     }
   }
-
   // 8. compliance check (enabled with --compliance, --online, --full, --harness, or risk map)
   if (!options.compliance) {
     skip('compliance', 'pass --compliance or --full')
@@ -521,6 +581,10 @@ async function runGate(argv) {
     })
   }
 
+  const stable = plan?.stable()
+  if (hit && !stable) {
+    throw new Error('Gate evidence changed, retry without --reuse')
+  }
   const totalElapsedSec = ((performance.now() - startedAt) / 1000).toFixed(1)
   const gitAllFiles = options.files.length > 0 ? collectGitChanges(root).all : allChangedFiles
   const receiptMode = resolveReceiptMode(options, allChangedFiles, gitAllFiles)
@@ -531,8 +595,12 @@ async function runGate(argv) {
     results,
     options.maxErrLines
   )
-  process.stdout.write(`${report}\n`)
   const hasFailure = results.some((step) => step.status === 'FAIL')
+  console.log(brief && !hasFailure ? report.split('\n')[0] : report)
+  if (hit && !hasFailure) {
+    process.stdout.write(`[REUSED] ${plan.at}\n`)
+    return
+  }
   const exitCode = hasFailure ? 1 : 0
   if (isInternalDevRepo(root)) {
     if (!existsSync(path.join(root, '.agents', 'hooks'))) {
@@ -541,6 +609,7 @@ async function runGate(argv) {
       )
     }
     const receipt = writeGateReceipt(root, {
+      seal: stable ? plan.seal : undefined,
       mode: receiptMode,
       repoFingerprint: endFp || null,
       passed: !hasFailure,
@@ -558,12 +627,11 @@ const isMainModule =
   Boolean(process.argv[1]) && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
 
 if (isMainModule) {
-  try {
-    await runGate(process.argv.slice(2))
-  } catch (error) {
+  // Impact analysis imports this module back for sibling discovery.
+  runGate(process.argv.slice(2)).catch((error) => {
     process.stderr.write(
       `[COCO-GATE] ERROR: ${error instanceof Error ? error.message : String(error)}\n`
     )
     process.exitCode = 1
-  }
+  })
 }

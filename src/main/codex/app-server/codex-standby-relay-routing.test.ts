@@ -272,6 +272,50 @@ describe('Windows relayed Codex connection standby routing', () => {
     expect(request).toHaveBeenCalledTimes(2)
   })
 
+  it('deduplicates repeated prefetchCodexConfiguredLaunchDefaults for the same cwd and re-prefetches on cwd change', async () => {
+    const request = vi.fn(async (_method: string, params?: unknown) => {
+      const cwd =
+        typeof params === 'object' &&
+        params !== null &&
+        'cwd' in params &&
+        typeof params.cwd === 'string'
+          ? params.cwd
+          : ''
+      return {
+        config: {
+          model: cwd.toLowerCase().includes('projb') ? 'gpt-5.4-codex' : 'gpt-5.3-codex',
+          model_reasoning_effort: 'high',
+          service_tier: 'fast'
+        }
+      }
+    })
+    const conn = { request }
+
+    prefetchCodexConfiguredLaunchDefaults(conn, 'C:\\Work\\ProjA')
+    prefetchCodexConfiguredLaunchDefaults(conn, 'c:\\work\\proja')
+    expect(request).toHaveBeenCalledTimes(1)
+
+    const cachedA = await readCodexConfiguredLaunchDefaults(conn, 3_000, 'C:\\Work\\ProjA')
+    expect(cachedA).toEqual({
+      model: 'gpt-5.3-codex',
+      effort: 'high',
+      serviceTier: 'fast'
+    })
+    expect(request).toHaveBeenCalledTimes(1)
+
+    prefetchCodexConfiguredLaunchDefaults(conn, 'C:\\Work\\ProjA')
+    prefetchCodexConfiguredLaunchDefaults(conn, 'C:\\Work\\ProjB')
+    expect(request).toHaveBeenCalledTimes(3)
+
+    const cachedB = await readCodexConfiguredLaunchDefaults(conn, 3_000, 'c:\\work\\projb')
+    expect(cachedB).toEqual({
+      model: 'gpt-5.4-codex',
+      effort: 'high',
+      serviceTier: 'fast'
+    })
+    expect(request).toHaveBeenCalledTimes(3)
+  })
+
   it('invalidates Codex standby launch spec cache on settings/account change and explicit invalidation', () => {
     const baseSettings: LaunchEnvironmentSettings = {
       agentDefaultEnv: {},

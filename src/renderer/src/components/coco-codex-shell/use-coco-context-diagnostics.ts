@@ -48,6 +48,9 @@ export function useCocoContextDiagnostics(params: {
   const setVaultSessions = useCocoCodexShellStore((s) => s.setVaultSessions)
   const activeSessionId = useCocoCodexShellStore((s) => s.activeSessionId)
   const recentSessions = useCocoCodexShellStore((s) => s.recentSessions)
+  const localMessageCount = useCocoCodexShellStore((s) =>
+    s.activeSessionId ? (s.messagesBySession[s.activeSessionId]?.length ?? 0) : 0
+  )
 
   const activeConversation = useMemo<ActiveConversationRef>(() => {
     const tabConv = resolveActiveConversationFromTab(frontTab)
@@ -95,7 +98,8 @@ export function useCocoContextDiagnostics(params: {
     try {
       const snap = await window.api.rateLimits?.getContextDiagnostics?.({
         scope: FIXED_SCOPE,
-        sessionIds: [...activeConversation.sessionIds]
+        sessionIds: [...activeConversation.sessionIds],
+        includeSafety: true
       })
       if (snap) {
         setSnapshot(snap)
@@ -176,8 +180,8 @@ export function useCocoContextDiagnostics(params: {
       scope: FIXED_SCOPE,
       activeConversation
     })
-    return mergeLiveContextIntoOverview(base, liveContextUsage, agentId)
-  }, [vaultSessions, nowMs, activeConversation, liveContextUsage, agentId])
+    return mergeLiveContextIntoOverview(base, liveContextUsage, agentId, localMessageCount)
+  }, [vaultSessions, nowMs, activeConversation, liveContextUsage, agentId, localMessageCount])
 
   const compactNow = useCallback(async () => {
     if (compacting || !canCompact || !onCompact) {

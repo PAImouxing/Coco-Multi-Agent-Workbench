@@ -6,8 +6,11 @@ import {
   discardGeminiDesktopBridgeSession,
   ensureGeminiDesktopBridgeListener,
   handleGeminiDesktopBridgeEvent,
+  hydrateGeminiOfficialUsage,
   isAnyGeminiDesktopBridgeStreaming,
+  openGeminiOfficialUsagePopover,
   refreshGeminiDesktopBridgeStatus,
+  refreshGeminiOfficialUsage,
   revokeGeminiDesktopBridgeConsent,
   runGeminiDesktopBridgeHealthCheck,
   sendGeminiDesktopBridgePrompt,
@@ -31,10 +34,13 @@ export {
   discardGeminiDesktopBridgeSession,
   ensureGeminiDesktopBridgeListener,
   handleGeminiDesktopBridgeEvent,
+  hydrateGeminiOfficialUsage,
   isAnyGeminiDesktopBridgeStreaming,
+  openGeminiOfficialUsagePopover,
   openOfficialGeminiDesktopApp,
   refreshGeminiDesktopBridgeStatus,
   refreshGeminiDesktopControls,
+  refreshGeminiOfficialUsage,
   revokeGeminiDesktopBridgeConsent,
   runGeminiDesktopBridgeHealthCheck,
   selectGeminiDesktopModel,
@@ -58,6 +64,7 @@ export function useCocoGeminiDesktopBridge(params: {
 }) {
   const { enabled, activeSessionId } = params
   const status = useCocoGeminiDesktopBridgeStore((s) => s.status)
+  const officialUsage = useCocoGeminiDesktopBridgeStore((s) => s.officialUsage)
   const checkingHealth = useCocoGeminiDesktopBridgeStore((s) => s.checkingHealth)
   const controls = useCocoGeminiDesktopBridgeStore((s) => s.controls)
   const loadingControls = useCocoGeminiDesktopBridgeStore((s) => s.loadingControls)
@@ -84,6 +91,7 @@ export function useCocoGeminiDesktopBridge(params: {
       return
     }
     void refreshGeminiDesktopBridgeStatus()
+    void hydrateGeminiOfficialUsage()
   }, [enabled])
 
   useEffect(() => {
@@ -156,6 +164,7 @@ export function useCocoGeminiDesktopBridge(params: {
 
   return {
     status,
+    officialUsage,
     checkingHealth,
     controls,
     loadingControls,

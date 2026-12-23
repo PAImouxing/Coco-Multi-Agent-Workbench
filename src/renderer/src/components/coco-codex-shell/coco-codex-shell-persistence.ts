@@ -1,4 +1,9 @@
-import { DEFAULT_MODEL_SENTINEL, sanitizeAddedApiTokenIds } from './coco-agent-catalog'
+import {
+  DEFAULT_MODEL_SENTINEL,
+  GEMINI_DESKTOP_AGENT_ID,
+  isGeminiDesktopAgentId,
+  sanitizeAddedApiTokenIds
+} from './coco-agent-catalog'
 import { resolveOnboardingMigrationSlice } from './coco-agent-migration'
 import {
   clampCocoSidebarWidth,
@@ -99,7 +104,7 @@ export function migratePersistedAgentId(agentId: unknown): string | undefined {
     return undefined
   }
   const clean = agentId.trim()
-  return clean === 'gemini-web' ? 'gemini' : clean
+  return isGeminiDesktopAgentId(clean) ? GEMINI_DESKTOP_AGENT_ID : clean
 }
 
 export function readPersistedState(): Partial<PersistedShellState> {

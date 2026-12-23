@@ -1,10 +1,25 @@
 import type { StandbyKind } from './standby-launch-key'
+import {
+  buildStandbyPoolSnapshot,
+  clearStandbySlotTimer,
+  createActiveStandbySlot,
+  disposeStandbySlotAndCleanups,
+  disposeStandbySlotHandleOnce,
+  evictSlotForInsert,
+  isStandbySlotReusable,
+  normalizeStandbyMaxSlots,
+  notifyStandbySlotTaken,
+  registerStandbySlotCleanup,
+  resolveFailedClaimMissReason,
+  selectStandbySlotForTake
+} from './standby-prewarm-slot-utils'
 import type {
   ActiveStandbySlot,
+  StandbyCreateFn,
   StandbyHandle,
   StandbyPoolSnapshot,
-  StandbyTakeMissReason,
-  StandbyTakeResult
+  StandbyTakeResult,
+  StandbyTakenMeta
 } from './standby-prewarm-types'
 
 export {
@@ -16,45 +31,50 @@ export type {
   StandbyHandle,
   StandbyPoolSnapshot,
   StandbyTakeMissReason,
-  StandbyTakeResult
+  StandbyTakeResult,
+  StandbyTakenMeta
 } from './standby-prewarm-types'
 
-export const DEFAULT_STANDBY_IDLE_TTL_MS = 60_000
+export const DEFAULT_STANDBY_IDLE_TTL_MS = 300_000
 export const DEFAULT_STANDBY_FAILURE_COOLDOWN_MS = 60_000
+export const DEFAULT_STANDBY_MAX_SLOTS = 2
 
 /**
- * Single-slot, zero-token standby pool shared by Codex App-Server and ACP agents.
- * Why: keeps at most one pre-initialized child alive (peak <= 1) so taking it transfers
- * 100% exclusive process ownership to the chat (preserving Windows Stop and crash isolation).
+ * Bounded-slot, zero-token standby pool shared by Codex App-Server and ACP agents.
+ * Why: keeps at most `maxSlots` pre-initialized children alive (LRU eviction when full) so taking
+ * a slot transfers 100% exclusive process ownership to the chat without cross-agent thrashing.
  */
 export class SingleSlotStandbyPool {
-  private slot: ActiveStandbySlot | null = null
+  private readonly maxSlots: number
+  private readonly slots = new Map<string, ActiveStandbySlot>()
   private readonly inFlightTakes = new Set<ActiveStandbySlot>()
   private readonly retiringDisposes = new Set<Promise<void>>()
   private retirementTail: Promise<void> = Promise.resolve()
   private readonly failureCooldownUntil = new Map<string, number>()
+  private readonly slotTakenListeners = new Set<(meta: StandbyTakenMeta) => void>()
   private disposed = false
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    maxSlots = 1
+  ) {
+    this.maxSlots = normalizeStandbyMaxSlots(maxSlots)
+  }
 
   peekState(): StandbyPoolSnapshot {
-    if (!this.slot) {
-      return { hasSlot: false, key: null, kind: null, agent: null, settled: false }
-    }
-    return {
-      hasSlot: true,
-      key: this.slot.key,
-      kind: this.slot.kind,
-      agent: this.slot.agent,
-      settled: this.slot.settled
-    }
+    return buildStandbyPoolSnapshot(this.slots)
+  }
+
+  onSlotTaken(listener: (meta: StandbyTakenMeta) => void): () => void {
+    this.slotTakenListeners.add(listener)
+    return () => this.slotTakenListeners.delete(listener)
   }
 
   async prewarm<T>(args: {
     key: string
     kind: StandbyKind
     agent: string
-    create: (signal: AbortSignal) => Promise<StandbyHandle<T>>
+    create: StandbyCreateFn<T>
     idleTtlMs?: number
     cooldownMs?: number
   }): Promise<boolean> {
@@ -69,39 +89,28 @@ export class SingleSlotStandbyPool {
     const idleTtlMs = args.idleTtlMs ?? DEFAULT_STANDBY_IDLE_TTL_MS
     const cooldownMs = args.cooldownMs ?? DEFAULT_STANDBY_FAILURE_COOLDOWN_MS
 
-    if (
-      this.slot &&
-      this.slot.key === args.key &&
-      !this.slot.failed &&
-      (!this.slot.settled || this.slot.handle?.isAlive() === true)
-    ) {
-      this.refreshTimer(this.slot, idleTtlMs)
+    const existing = this.slots.get(args.key)
+    if (existing && isStandbySlotReusable(existing)) {
+      existing.lastUsedAt = nowMs
+      this.slots.delete(args.key)
+      this.slots.set(args.key, existing)
+      this.refreshTimer(existing, idleTtlMs)
       return true
     }
 
-    // Synchronously swap the single slot and serialize creation behind previous slot retirement
-    // so peak live standby handles never exceed 1 even under rapid concurrent prewarm() calls.
-    const previous = this.slot
-    const abort = new AbortController()
-    const slot: ActiveStandbySlot = {
+    const evicted = evictSlotForInsert(this.slots, args.key, this.maxSlots)
+    const slot = createActiveStandbySlot({
       key: args.key,
       kind: args.kind,
       agent: args.agent,
-      createdAt: nowMs,
-      settled: false,
-      failed: false,
-      handle: null,
-      disposePromise: null,
-      abort,
-      timer: null,
-      ready: Promise.resolve(null)
-    }
+      nowMs
+    })
     slot.timer = this.scheduleExpiry(slot, idleTtlMs)
-    this.slot = slot
+    this.slots.set(slot.key, slot)
 
-    const waitBeforeCreate = previous
-      ? this.retireSlot(previous)
-      : this.retiringDisposes.size > 0
+    const waitBeforeCreate = evicted
+      ? this.retireSlot(evicted)
+      : this.slots.size + this.retiringDisposes.size > this.maxSlots
         ? this.retirementTail
         : null
 
@@ -109,21 +118,22 @@ export class SingleSlotStandbyPool {
       if (waitBeforeCreate) {
         await waitBeforeCreate.catch(() => undefined)
       }
-      const stillOwnedBeforeCreate = this.slot === slot || this.inFlightTakes.has(slot)
-      if (this.disposed || abort.signal.aborted || !stillOwnedBeforeCreate) {
-        if (this.slot === slot) {
-          this.dropSlot(slot)
-        }
+      if (this.disposed || slot.abort.signal.aborted || !this.isSlotOwned(slot)) {
+        this.dropSlot(slot)
         return null
       }
       try {
-        const handle = await args.create(abort.signal)
-        const stillOwned = this.slot === slot || this.inFlightTakes.has(slot)
-        if (this.disposed || abort.signal.aborted || !stillOwned || !handle.isAlive()) {
-          await this.disposeSlotHandleOnce(slot, handle)
-          if (this.slot === slot) {
-            this.dropSlot(slot)
-          }
+        const handle = await args.create(slot.abort.signal, (task) =>
+          registerStandbySlotCleanup(slot, task)
+        )
+        if (
+          this.disposed ||
+          slot.abort.signal.aborted ||
+          !this.isSlotOwned(slot) ||
+          !handle.isAlive()
+        ) {
+          await disposeStandbySlotHandleOnce(slot, handle)
+          this.dropSlot(slot)
           return null
         }
         slot.handle = handle
@@ -132,12 +142,10 @@ export class SingleSlotStandbyPool {
       } catch {
         slot.failed = true
         slot.settled = true
-        if (!abort.signal.aborted && !this.disposed) {
+        if (!slot.abort.signal.aborted && !this.disposed) {
           this.failureCooldownUntil.set(args.key, this.now() + cooldownMs)
         }
-        if (this.slot === slot) {
-          this.dropSlot(slot)
-        }
+        this.dropSlot(slot)
         return null
       }
     })()
@@ -160,29 +168,75 @@ export class SingleSlotStandbyPool {
     if (signal?.aborted) {
       return { handle: null, missReason: 'aborted' }
     }
-    const current = this.slot
-    if (!current) {
+    if (this.slots.size === 0) {
       return { handle: null, missReason: 'no_slot' }
     }
-    if (current.kind !== kind) {
-      this.slot = null
-      void this.retireSlot(current)
-      return { handle: null, missReason: 'kind_mismatch' }
+
+    const selected = selectStandbySlotForTake(this.slots, key, kind, this.maxSlots)
+    if (!selected.slot) {
+      if (selected.retire) {
+        void this.retireSlot(selected.retire)
+      }
+      return { handle: null, missReason: selected.missReason }
     }
-    if (current.key !== key) {
-      this.slot = null
-      void this.retireSlot(current)
-      return { handle: null, missReason: 'key_mismatch' }
+    return this.claimSlot<T>(selected.slot, signal)
+  }
+
+  async take<T>(
+    key: string,
+    kind: StandbyKind,
+    signal?: AbortSignal
+  ): Promise<StandbyHandle<T> | null> {
+    return (await this.takeWithReason<T>(key, kind, signal)).handle
+  }
+
+  async clear(_reason?: string): Promise<void> {
+    if (this.slots.size === 0) {
+      return
     }
-    this.slot = null
-    if (current.timer) {
-      clearTimeout(current.timer)
-      current.timer = null
+    const active = [...this.slots.values()]
+    this.slots.clear()
+    await Promise.all(active.map((slot) => this.retireSlot(slot)))
+  }
+
+  async disposeAll(): Promise<void> {
+    this.disposed = true
+    const active = [...this.slots.values()]
+    this.slots.clear()
+    const tasks: Promise<void>[] = active.map((slot) => this.retireSlot(slot))
+    for (const taking of this.inFlightTakes) {
+      tasks.push(this.retireSlot(taking))
     }
+    for (const retiring of this.retiringDisposes) {
+      tasks.push(retiring)
+    }
+    await Promise.all(tasks)
+    this.failureCooldownUntil.clear()
+  }
+
+  /** Test-only helper to clear timers, handles, and cooldowns between cases. */
+  async resetForTests(): Promise<void> {
+    await this.disposeAll()
+    this.disposed = false
+  }
+
+  private async claimSlot<T>(
+    current: ActiveStandbySlot,
+    signal?: AbortSignal
+  ): Promise<StandbyTakeResult<T>> {
+    this.slots.delete(current.key)
+    clearStandbySlotTimer(current)
     this.inFlightTakes.add(current)
 
+    let retiredTask: Promise<void> | null = null
+    const ensureRetired = (): Promise<void> => {
+      if (!retiredTask) {
+        retiredTask = this.retireSlot(current)
+      }
+      return retiredTask
+    }
     const onSignalAbort = (): void => {
-      current.abort.abort()
+      void ensureRetired()
     }
     signal?.addEventListener('abort', onSignalAbort, { once: true })
     if (signal?.aborted) {
@@ -205,95 +259,49 @@ export class SingleSlotStandbyPool {
       !handle ||
       !handle.isAlive()
     ) {
-      await this.disposeSlotHandleOnce(current, handle)
-      const missReason: StandbyTakeMissReason = this.disposed
-        ? 'disposed'
-        : signal?.aborted || current.abort.signal.aborted
-          ? 'aborted'
-          : 'dead_handle'
+      const missReason = resolveFailedClaimMissReason({
+        disposed: this.disposed,
+        signalAborted: Boolean(signal?.aborted),
+        slotAborted: current.abort.signal.aborted
+      })
+      if (handle && !current.handle) {
+        current.handle = handle
+      }
+      // Why: keep failed/aborted take cleanup (including late open background cleanups) on the
+      // retirement chain so subsequent prewarms honor maxSlots and disposeAll() awaits completion.
+      const retiring = ensureRetired()
+      if (missReason !== 'aborted' && missReason !== 'disposed') {
+        await retiring
+      }
       return { handle: null, missReason }
     }
     current.handle = null
+    notifyStandbySlotTaken(this.slotTakenListeners, {
+      key: current.key,
+      kind: current.kind,
+      agent: current.agent
+    })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callers partition standby handles by distinct kind + key signature
     return { handle: handle as StandbyHandle<T> }
   }
 
-  async take<T>(
-    key: string,
-    kind: StandbyKind,
-    signal?: AbortSignal
-  ): Promise<StandbyHandle<T> | null> {
-    return (await this.takeWithReason<T>(key, kind, signal)).handle
-  }
-
-  async clear(_reason?: string): Promise<void> {
-    const current = this.slot
-    if (!current) {
-      return
-    }
-    this.slot = null
-    await this.retireSlot(current)
-  }
-
-  async disposeAll(): Promise<void> {
-    this.disposed = true
-    const current = this.slot
-    this.slot = null
-    const tasks: Promise<void>[] = []
-    if (current) {
-      tasks.push(this.retireSlot(current))
-    }
-    for (const taking of this.inFlightTakes) {
-      tasks.push(this.retireSlot(taking))
-    }
-    for (const retiring of this.retiringDisposes) {
-      tasks.push(retiring)
-    }
-    await Promise.all(tasks)
-    this.failureCooldownUntil.clear()
-  }
-
-  /** Test-only helper to clear timers, handles, and cooldowns between cases. */
-  async resetForTests(): Promise<void> {
-    await this.disposeAll()
-    this.disposed = false
-  }
-
-  private disposeSlotHandleOnce(
-    slot: ActiveStandbySlot,
-    handle: StandbyHandle<unknown> | null
-  ): Promise<void> {
-    if (slot.disposePromise) {
-      return slot.disposePromise
-    }
-    const target = handle ?? slot.handle
-    slot.handle = null
-    if (!target) {
-      return Promise.resolve()
-    }
-    const task = target.dispose().catch(() => undefined)
-    slot.disposePromise = task
-    return task
+  private isSlotOwned(slot: ActiveStandbySlot): boolean {
+    return this.slots.get(slot.key) === slot || this.inFlightTakes.has(slot)
   }
 
   private retireSlot(slot: ActiveStandbySlot): Promise<void> {
-    if (slot.timer) {
-      clearTimeout(slot.timer)
-      slot.timer = null
-    }
+    clearStandbySlotTimer(slot)
     slot.abort.abort()
     const task = (async () => {
       const handle = slot.handle ?? (await slot.ready.catch(() => null))
-      await this.disposeSlotHandleOnce(slot, handle)
+      await disposeStandbySlotAndCleanups(slot, handle)
     })()
     this.retiringDisposes.add(task)
     this.retirementTail = this.retirementTail.then(
       () => task,
       () => task
     )
-    void task.finally(() => {
-      this.retiringDisposes.delete(task)
-    })
+    void task.finally(() => this.retiringDisposes.delete(task))
     return task
   }
 
@@ -302,8 +310,8 @@ export class SingleSlotStandbyPool {
     idleTtlMs: number
   ): ReturnType<typeof setTimeout> {
     const timer = setTimeout(() => {
-      if (this.slot === slot) {
-        this.slot = null
+      if (this.slots.get(slot.key) === slot) {
+        this.slots.delete(slot.key)
         void this.retireSlot(slot)
       }
     }, idleTtlMs)
@@ -312,21 +320,19 @@ export class SingleSlotStandbyPool {
   }
 
   private refreshTimer(slot: ActiveStandbySlot, idleTtlMs: number): void {
-    if (slot.timer) {
-      clearTimeout(slot.timer)
-    }
+    clearStandbySlotTimer(slot)
     slot.timer = this.scheduleExpiry(slot, idleTtlMs)
   }
 
   private dropSlot(slot: ActiveStandbySlot): void {
-    if (slot.timer) {
-      clearTimeout(slot.timer)
-      slot.timer = null
-    }
-    if (this.slot === slot) {
-      this.slot = null
+    clearStandbySlotTimer(slot)
+    if (this.slots.get(slot.key) === slot) {
+      this.slots.delete(slot.key)
     }
   }
 }
 
-export const sharedStandbyPrewarmPool = new SingleSlotStandbyPool()
+export const sharedStandbyPrewarmPool = new SingleSlotStandbyPool(
+  Date.now,
+  DEFAULT_STANDBY_MAX_SLOTS
+)

@@ -1,4 +1,5 @@
 import { realpath, stat } from 'node:fs/promises'
+import { isAbsolute } from 'node:path'
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
 import { claudeVersionReaches, probeClaudeCliVersion } from './claude-hook-event-versions'
 
@@ -130,11 +131,21 @@ export type ClaudeCliFlagSupport = {
   ) => void
 }
 
-// Key by resolved file, mtime and cwd to handle self-updates and project-specific shims.
-async function claudeBinaryKey(command: string, cwd: string): Promise<string | null> {
+const SHIM_PATH_SEGMENT = /(?:^|[\\/])(?:shims?|volta|asdf|mise|nodenv|anyenv)(?:[\\/]|$)/i
+
+// Key by resolved file and mtime to share across worktrees; keep cwd for relative or shim paths.
+export async function claudeBinaryKey(command: string, cwd: string): Promise<string | null> {
   try {
     const target = await realpath(command)
-    return `${target}\n${(await stat(target)).mtimeMs}\n${cwd}`
+    const { mtimeMs } = await stat(target)
+    if (
+      isAbsolute(command) &&
+      !SHIM_PATH_SEGMENT.test(command) &&
+      !SHIM_PATH_SEGMENT.test(target)
+    ) {
+      return `${target}\n${mtimeMs}`
+    }
+    return `${target}\n${mtimeMs}\n${cwd}`
   } catch {
     return null
   }

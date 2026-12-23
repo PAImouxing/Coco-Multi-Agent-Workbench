@@ -132,6 +132,9 @@ export function CocoCodexComposerFooter(props: CocoCodexComposerFooterProps): Re
             status={composerProps.geminiDesktopStatus}
             uiMode={props.geminiDesktopUiMode}
             consentAccepted={props.geminiDesktopConsentAccepted}
+            limitLabel={props.limitLabel}
+            activeQuotaTab={props.activeQuotaTab}
+            onOpenQuotaPopover={(target) => props.onOpenPopover('quota', target, 'quota')}
             onOpenHealthModal={composerProps.onOpenGeminiDesktopHealthModal}
           />
         ) : (

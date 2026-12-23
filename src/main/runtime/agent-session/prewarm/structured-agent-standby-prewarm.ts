@@ -42,19 +42,33 @@ import {
   invalidateCodexStandbyLaunchCache,
   setCachedCodexStandbySpec
 } from './codex-standby-launch-cache'
+import { StandbyRewarmScheduler } from './standby-rewarm-scheduler'
 
 export { openCancellableStandbyHandle } from './acp-standby-prewarm'
 
+const standbyRewarmScheduler = new StandbyRewarmScheduler<
+  StandbyPrewarmRequest,
+  StandbyPrewarmHostContext
+>((request, context) => prewarmStructuredAgentStandby(request, context))
+
+// Why: replenish the exact taken standby slot shortly after send takes ownership of it.
+sharedStandbyPrewarmPool.onSlotTaken(({ key }) => {
+  standbyRewarmScheduler.scheduleForKey(key)
+})
+
 // Why: drop warmed standby CLI processes immediately once a probed binary or shim target upgrades.
 onCliBinaryFingerprintChanged(() => {
+  standbyRewarmScheduler.cancelAll()
   invalidateCodexStandbyLaunchCache()
   void sharedStandbyPrewarmPool.clear('cli-binary-changed')
 })
 // Why: Antigravity accounts share a login directory; any account or auth switch must immediately invalidate standby.
 AGY_HOST_SELECTION.onChanged(() => {
+  standbyRewarmScheduler.cancelAll()
   void sharedStandbyPrewarmPool.clear('antigravity-account-changed')
 })
 onAntigravityAgyOrcaHomeChanged(() => {
+  standbyRewarmScheduler.cancelAll()
   void sharedStandbyPrewarmPool.clear('antigravity-auth-changed')
 })
 
@@ -105,8 +119,9 @@ async function isCatalogMarkedUnavailable(
 
 async function prewarmCodexStandby(
   workDir: string,
-  context: StandbyPrewarmHostContext
-): Promise<StandbyPrewarmResult> {
+  context: StandbyPrewarmHostContext,
+  isStale: () => boolean
+): Promise<StandbyPrewarmResult & { slotKey?: string }> {
   // Linux reads /proc/<pid>/environ for ORCA_AGENT_SESSION_SPAWN_TOKEN, which requires per-chat spawn env.
   if (process.platform === 'linux') {
     return { started: false, reason: 'linux-spawn-token-required' }
@@ -180,15 +195,25 @@ async function prewarmCodexStandby(
       binaryFingerprint: binaryFingerprint.fingerprint,
       key
     }
+    // Why: never repopulate the launch spec cache after a security clear or binary change invalidated this epoch.
+    if (isStale()) {
+      return { started: false, reason: 'invalidated' }
+    }
     setCachedCodexStandbySpec(cacheKey, cachedSpec)
   }
   const { launch, key } = cachedSpec
+  if (isStale()) {
+    return { started: false, reason: 'invalidated' }
+  }
   const started = await sharedStandbyPrewarmPool.prewarm({
     key,
     kind: 'codex',
     agent: 'codex',
-    create: (signal) =>
-      openCancellableStandbyHandle(
+    create: async (signal, registerCleanup) => {
+      if (isStale()) {
+        throw new Error('standby invalidated')
+      }
+      return openCancellableStandbyHandle(
         async () => {
           const standby = await openStandbyCodexAppServerConnection(launch)
           prefetchCodexConfiguredLaunchDefaults(standby.connection, workDir)
@@ -199,11 +224,13 @@ async function prewarmCodexStandby(
           isAlive: (standby) => !standby.connection.closed,
           close: async (standby) => {
             await standby.connection.close().catch(() => undefined)
-          }
+          },
+          onBackgroundCleanup: registerCleanup
         }
       )
+    }
   })
-  return { started }
+  return started ? { started, slotKey: key } : { started }
 }
 
 /**
@@ -214,7 +241,6 @@ async function prewarmClaudeStandby(
   workDir: string,
   context: StandbyPrewarmHostContext
 ): Promise<StandbyPrewarmResult> {
-  await sharedStandbyPrewarmPool.clear('claude-preflight')
   const settings = context.getSettings()
   // Why: Claude prewarm must stay strictly zero-subprocess even on cold shell-env cache.
   const environment = await resolveHostStructuredAgentLaunchEnvironment('claude', settings, {
@@ -255,45 +281,50 @@ export async function prewarmStructuredAgentStandby(
   context: StandbyPrewarmHostContext
 ): Promise<StandbyPrewarmResult> {
   try {
+    const startEpoch = standbyRewarmScheduler.currentEpoch()
+    const isStale = (): boolean => standbyRewarmScheduler.currentEpoch() !== startEpoch
     const agent = request.agent?.trim().toLowerCase() ?? ''
     if (!agent || !(await isExistingDirectory(request.workDir))) {
-      await sharedStandbyPrewarmPool.clear('invalid-target')
       return { started: false, reason: 'invalid-target' }
     }
     const isCodex = agent === 'codex'
     const isClaude = agent === 'claude'
     const isAcp = !isCodex && !isClaude && acpLaunchSpecFor(agent) !== null
     if (!isCodex && !isClaude && !isAcp) {
-      await sharedStandbyPrewarmPool.clear('unsupported')
       return { started: false, reason: 'unsupported' }
     }
     if (await isCatalogMarkedUnavailable(context, agent)) {
-      await sharedStandbyPrewarmPool.clear('unavailable')
       return { started: false, reason: 'unavailable' }
-    }
-    if (isCodex) {
-      return await prewarmCodexStandby(request.workDir, context)
     }
     if (isClaude) {
       return await prewarmClaudeStandby(request.workDir, context)
     }
-    return await prewarmAcpStandby(
-      agent,
-      request.workDir,
-      request.permissionMode === 'auto' ? 'auto' : 'ask',
-      context
-    )
+    const permissionMode: 'ask' | 'auto' = request.permissionMode === 'auto' ? 'auto' : 'ask'
+    const recordedRequest: StandbyPrewarmRequest = isCodex
+      ? { ...request, agent }
+      : { agent, workDir: request.workDir, permissionMode }
+    const result = isCodex
+      ? await prewarmCodexStandby(request.workDir, context, isStale)
+      : await prewarmAcpStandby(agent, request.workDir, permissionMode, context, isStale)
+    if (result.started && result.slotKey && !isStale()) {
+      standbyRewarmScheduler.recordTarget(result.slotKey, recordedRequest, context, startEpoch)
+    }
+    return result.reason !== undefined
+      ? { started: result.started, reason: result.reason }
+      : { started: result.started }
   } catch {
     return { started: false, reason: 'not-ready' }
   }
 }
 
 export async function clearStructuredAgentStandby(reason?: string): Promise<void> {
+  standbyRewarmScheduler.cancelAll()
   invalidateCodexStandbyLaunchCache()
   await sharedStandbyPrewarmPool.clear(reason)
 }
 
 export async function disposeAllStandbyPrewarm(): Promise<void> {
+  standbyRewarmScheduler.cancelAll()
   invalidateCodexStandbyLaunchCache()
   await sharedStandbyPrewarmPool.disposeAll()
 }

@@ -2,6 +2,7 @@ import type { StoreApi } from 'zustand'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
+  GEMINI_DESKTOP_AGENT_ID,
   listSupportedBuiltinCatalogAgents,
   normalizeBuiltinAgentId,
   resolveNextActiveAgentAfterRemoval,
@@ -210,11 +211,22 @@ export function createCocoShellAgentActions(
       }
       const existingSet = new Set(state.addedBuiltinAgentIds)
       const removedSet = new Set(state.removedBuiltinAgentIds)
+      const hasExplicitLegacyCliIntent =
+        state.geminiChannel === 'cli' ||
+        state.recentSessions.some((s) => s.agentId === 'gemini' && s.geminiChannel === 'cli')
+      const normalizedDetected = detectedIds
+        .map((raw) => normalizeBuiltinAgentId(raw))
+        .filter((id): id is NonNullable<typeof id> => id !== null)
+      const skipLegacyGeminiCli =
+        !hasExplicitLegacyCliIntent &&
+        (existingSet.has(GEMINI_DESKTOP_AGENT_ID) ||
+          normalizedDetected.includes(GEMINI_DESKTOP_AGENT_ID))
       const extras: string[] = []
-      for (const rawId of detectedIds) {
-        const id = normalizeBuiltinAgentId(rawId)
+      for (const id of normalizedDetected) {
+        if (id === 'gemini' && skipLegacyGeminiCli) {
+          continue
+        }
         if (
-          id &&
           !existingSet.has(id) &&
           !removedSet.has(id) &&
           (!isTuiAgent(id) || isTuiAgentEnabled(id, disabledTuiAgents))
@@ -223,11 +235,19 @@ export function createCocoShellAgentActions(
           extras.push(id)
         }
       }
-      set((s) => ({
-        addedBuiltinAgentIds:
-          extras.length > 0 ? [...s.addedBuiltinAgentIds, ...extras] : s.addedBuiltinAgentIds,
-        pendingLegacyDetectedSync: false
-      }))
+      set((s) => {
+        const base = skipLegacyGeminiCli
+          ? s.addedBuiltinAgentIds.filter((id) => id !== 'gemini')
+          : s.addedBuiltinAgentIds
+        return {
+          addedBuiltinAgentIds: extras.length > 0 ? [...base, ...extras] : base,
+          activeAgentId:
+            skipLegacyGeminiCli && s.activeAgentId === 'gemini' && !s.activeSessionId
+              ? GEMINI_DESKTOP_AGENT_ID
+              : s.activeAgentId,
+          pendingLegacyDetectedSync: false
+        }
+      })
       persistSnapshot(get())
     },
     reconcileAutoDetectedAgents: (detectedIds, disabledTuiAgents, platform) => {
@@ -280,18 +300,10 @@ export function createCocoShellAgentActions(
         return
       }
       const cleanSet = new Set<string>(cleanIds)
-      set((s) => {
-        const nextRemoved = [...s.removedBuiltinAgentIds]
-        for (const id of cleanIds) {
-          if (!nextRemoved.includes(id)) {
-            nextRemoved.push(id)
-          }
-        }
-        return {
-          removedBuiltinAgentIds: nextRemoved,
-          discoveredBuiltinAgentIds: s.discoveredBuiltinAgentIds.filter((id) => !cleanSet.has(id))
-        }
-      })
+      set((s) => ({
+        removedBuiltinAgentIds: [...new Set([...s.removedBuiltinAgentIds, ...cleanIds])],
+        discoveredBuiltinAgentIds: s.discoveredBuiltinAgentIds.filter((id) => !cleanSet.has(id))
+      }))
       persistSnapshot(get())
     }
   }

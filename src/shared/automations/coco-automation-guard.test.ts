@@ -96,7 +96,11 @@ describe('coco-automation-guard', () => {
       'desktop-bridge',
       'gemini-desktop-bridge',
       'desktop-bridge:local',
-      'GEMINI_DESKTOP_BRIDGE'
+      'GEMINI_DESKTOP_BRIDGE',
+      'gemini-web',
+      'gemini_web',
+      'gemini:web',
+      'GEMINI_WEB'
     ]) {
       expect(isForbiddenAutomationAgent(forbidden)).toBe(true)
       const resNoGuard = evaluateCocoAutomationLaunchGuard({

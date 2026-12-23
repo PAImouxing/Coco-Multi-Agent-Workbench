@@ -1,7 +1,4 @@
 import { useContext } from 'react'
-import { ShieldCheck } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { NativeChatCrossModelReviewContext } from '../actions/native-chat-cross-review-context'
 import {
   formatDispatchedEffortBadge,
   NativeChatDispatchedEffortContext,
@@ -151,14 +148,7 @@ export function NativeChatAssistantMessageRow({
               ? '客户端实际下发给 Codex 的推理档位（不篡改模型回复，不注入系统提示词）'
               : undefined
           }
-          action={
-            <NativeChatAssistantExtraActions
-              messageId={message.id}
-              words={words}
-              authorModel={message.model}
-              forkNode={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
-            />
-          }
+          action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
           className={cn(
             'w-fit select-none',
             !latestResponse &&
@@ -171,47 +161,6 @@ export function NativeChatAssistantMessageRow({
         />
       ) : null}
     </div>
-  )
-}
-
-function NativeChatAssistantExtraActions(props: {
-  messageId: string
-  words: string
-  authorModel?: string
-  forkNode: React.ReactNode
-}): React.JSX.Element | null {
-  const onCrossModelReview = useContext(NativeChatCrossModelReviewContext)
-  const canReview = Boolean(onCrossModelReview && props.words.trim().length > 0)
-  if (!props.forkNode && !canReview) {
-    return null
-  }
-  return (
-    <>
-      {props.forkNode}
-      {canReview ? (
-        <Tooltip>
-          <TooltipTrigger asChild aria-describedby={undefined}>
-            <button
-              type="button"
-              onClick={() =>
-                onCrossModelReview?.({
-                  messageId: props.messageId,
-                  assistantMarkdown: props.words,
-                  authorModel: props.authorModel
-                })
-              }
-              aria-label="跨模型只读评审"
-              className="flex size-6 shrink-0 items-center justify-center rounded-md text-chat-foreground-faint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <ShieldCheck className="size-3.5" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            跨模型只读评审
-          </TooltipContent>
-        </Tooltip>
-      ) : null}
-    </>
   )
 }
 

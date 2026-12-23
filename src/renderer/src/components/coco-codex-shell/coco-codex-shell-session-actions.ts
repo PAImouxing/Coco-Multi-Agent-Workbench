@@ -74,7 +74,7 @@ export function createCocoShellSessionActions(
         ? 'desktop-bridge'
         : (input?.geminiChannel ?? state.geminiChannel)
       const inheritedModel = isDesktopBridgeAgent
-        ? input?.modelId?.trim() || '跟随桌面端当前模型'
+        ? input?.modelId?.trim() || '跟随网页端当前模型'
         : input?.modelId?.trim() || state.selectedModelByAgent[agentId] || DEFAULT_MODEL_SENTINEL
       const geminiAccountRef = isDesktopBridgeAgent
         ? 'desktop-bridge:local'
@@ -249,7 +249,7 @@ export function createCocoShellSessionActions(
         () =>
           set((s) => ({
             recentSessions: patchRecentSession(s.recentSessions, sessionId, {
-              geminiDesktopFrozenReason: reason.trim() || '检测到桌面 2 会话已切换或重启'
+              geminiDesktopFrozenReason: reason.trim() || '检测到官方网页端会话已切换或重启'
             })
           })),
         get

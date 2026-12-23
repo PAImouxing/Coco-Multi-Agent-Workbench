@@ -67,7 +67,11 @@ export const GEMINI_DESKTOP_DETECT_CHANNELS = [
   'geminiDesktop:selectModel',
   'geminiDesktop:toggleDeepResearch',
   'geminiDesktop:setMode',
-  'geminiDesktop:clickCardAction'
+  'geminiDesktop:clickCardAction',
+  'geminiDesktop:getOfficialUsage',
+  'geminiDesktop:openUsagePopover',
+  'geminiDesktop:refreshOfficialUsage',
+  'geminiDesktop:checkRecovery'
 ] as const
 
 export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimitService): void {

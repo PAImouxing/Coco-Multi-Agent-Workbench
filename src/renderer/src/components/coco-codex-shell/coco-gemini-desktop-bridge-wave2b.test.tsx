@@ -549,6 +549,7 @@ describe('Wave 2B UI 状态条、7 项体检弹窗与控件隔离', () => {
     )
     expect(screen.getByTestId('gemini-unknown-send-notice').textContent).toContain('严禁自动重发')
 
+    // 残留 quota_exhausted 已归并回 ready，不再展示硬限流拦截条
     rerender(
       <CocoGeminiDesktopStatusBar
         status={buildStatusSnapshot({ barState: 'quota_exhausted' })}
@@ -561,15 +562,13 @@ describe('Wave 2B UI 状态条、7 项体检弹窗与控件隔离', () => {
         {...handlers}
       />
     )
-    expect(screen.getByTestId('gemini-bridge-bar').getAttribute('data-bar-state')).toBe(
-      'quota_exhausted'
-    )
+    expect(screen.queryByTestId('gemini-bridge-bar')).toBeNull()
     expect(screen.queryByText(/改用官方 API/)).toBeNull()
-    expect(screen.getByTestId('gemini-bridge-bar').textContent).not.toContain('官方 API')
   })
 
-  it('CocoGeminiDesktopRiskModal 的 risk 模式未勾选禁用、手动勾选可确认；探针抛错优雅降级', async () => {
+  it('CocoGeminiDesktopRiskModal 的 risk 模式未勾选禁用、手动勾选可确认、不自动触发体检；探针抛错优雅降级', async () => {
     const onConfirmRisk = vi.fn()
+    const onRunHealthCheck = vi.fn().mockResolvedValue(buildHealthReport(true))
     const detectDesktopInstalled = vi
       .fn()
       .mockResolvedValue({ installed: false, platform: 'win32' })
@@ -577,6 +576,7 @@ describe('Wave 2B UI 状态条、7 项体检弹窗与控件隔离', () => {
       <CocoGeminiDesktopRiskModal
         open={true}
         detectDesktopInstalled={detectDesktopInstalled}
+        onRunHealthCheck={onRunHealthCheck}
         onClose={vi.fn()}
         onConfirmRisk={onConfirmRisk}
       />
@@ -584,6 +584,9 @@ describe('Wave 2B UI 状态条、7 项体检弹窗与控件隔离', () => {
     await waitFor(() => {
       expect(screen.getByTestId('gemini-desktop-probe-status').textContent).toContain('未检测到')
     })
+    // F01: risk confirmation mode must never auto-launch web bridge health probe before web-v1 consent.
+    expect(onRunHealthCheck).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('gemini-health-recheck')).toBeNull()
     const modalBody = screen.getByTestId('gemini-risk-modal-body')
     const modalFoot = screen.getByTestId('gemini-risk-modal-foot')
     const confirmBtn = screen.getByTestId('gemini-risk-confirm')
@@ -819,5 +822,190 @@ describe('Wave 2B 全链路防绕过：定时任务与跨模型评审硬拦截',
     expect(resolveSupportedNativeBotAgent(GEMINI_DESKTOP_AGENT_ID)).toBeNull()
     expect(resolveSupportedNativeBotAgent(desktopEntry)).toBeNull()
     expect(resolveSupportedNativeBotAgent('codex')).toBe('codex')
+  })
+
+  it('修复 #1 & #2：真实 sendGeminiDesktopBridgePrompt + handleGeminiDesktopBridgeEvent 首发/续聊顺序与断流保正文防重复', async () => {
+    resetStores()
+    let callIdx = 0
+    Object.defineProperty(window, 'api', {
+      value: {
+        geminiDesktop: {
+          getStatus: vi.fn().mockResolvedValue(buildStatusSnapshot()),
+          onBridgeEvent: vi.fn(() => vi.fn()),
+          sendMessage: vi.fn(async (req: { sessionId: string; text: string }) => {
+            callIdx += 1
+            const requestId = `req-live-${callIdx}`
+            const sessionId = req.sessionId
+            // Simulate deferred next-tick stream + terminal emission AFTER IPC returns ok.
+            setTimeout(() => {
+              if (callIdx === 1) {
+                handleGeminiDesktopBridgeEvent({
+                  type: 'completed',
+                  sessionId,
+                  requestId,
+                  replyText: '首发快速回复',
+                  anchor: {
+                    processInstanceId: 'gemini-web',
+                    transcriptFingerprint: 'conv-1',
+                    boundAt: 100
+                  }
+                })
+              } else {
+                handleGeminiDesktopBridgeEvent({
+                  type: 'reply_chunk',
+                  sessionId,
+                  requestId,
+                  replyText: '续聊前半',
+                  busy: true
+                })
+                handleGeminiDesktopBridgeEvent({
+                  type: 'completed',
+                  sessionId,
+                  requestId,
+                  replyText: '续聊前半+后半长回复',
+                  anchor: {
+                    processInstanceId: 'gemini-web',
+                    transcriptFingerprint: 'conv-1',
+                    boundAt: 200
+                  }
+                })
+              }
+            }, 0)
+            return {
+              ok: true,
+              requestId,
+              sessionId,
+              anchor: {
+                processInstanceId: 'gemini-web',
+                transcriptFingerprint: 'conv-1',
+                boundAt: 90
+              },
+              clearDraft: true,
+              quota: buildStatusSnapshot().quota
+            }
+          })
+        }
+      },
+      configurable: true
+    })
+
+    // #1 First-send + follow-up: strict [user, assistant, user, assistant] order and zero leftover stream.
+    const first = await sendGeminiDesktopBridgePrompt({ session: null, text: '首发问题' })
+    expect(first.ok).toBe(true)
+    const sid = first.sessionId!
+    await new Promise((r) => setTimeout(r, 15))
+    expect(useCocoGeminiDesktopBridgeStore.getState().activeStreamBySession[sid]).toBeUndefined()
+    const createdSession = useCocoCodexShellStore
+      .getState()
+      .recentSessions.find((s) => s.id === sid)!
+    const second = await sendGeminiDesktopBridgePrompt({
+      session: createdSession,
+      text: '续聊问题'
+    })
+    expect(second.ok).toBe(true)
+    await new Promise((r) => setTimeout(r, 15))
+    expect(useCocoGeminiDesktopBridgeStore.getState().activeStreamBySession[sid]).toBeUndefined()
+    const msgs = useCocoCodexShellStore.getState().messagesBySession[sid] ?? []
+    expect(msgs.map((m) => [m.role, m.content])).toEqual([
+      ['user', '首发问题'],
+      ['assistant', '首发快速回复'],
+      ['user', '续聊问题'],
+      ['assistant', '续聊前半+后半长回复']
+    ])
+
+    // #2 Disconnect partial text: (a) terminal-only text, (b) terminal longer than stream, (c) no-text unknown.
+    const sPartialOnly = useCocoCodexShellStore
+      .getState()
+      .recordUserMessage('仅终态正文', { sessionId: 'sess-p1', strictSessionTarget: true })!
+    useCocoGeminiDesktopBridgeStore.setState({
+      activeStreamBySession: {
+        [sPartialOnly.id]: {
+          requestId: 'req-p1',
+          sessionId: sPartialOnly.id,
+          agentId: 'gemini',
+          tokenId: 'desktop-bridge:local',
+          modelId: GEMINI_DESKTOP_FIXED_MODEL_LABEL,
+          text: '',
+          reasoning: '',
+          startedAt: Date.now()
+        }
+      },
+      requestToSession: { 'req-p1': sPartialOnly.id }
+    })
+    handleGeminiDesktopBridgeEvent({
+      type: 'error',
+      sessionId: sPartialOnly.id,
+      requestId: 'req-p1',
+      code: 'stream_idle_timeout',
+      message: '断流',
+      replyText: '终态携带的半截正文'
+    })
+    handleGeminiDesktopBridgeEvent({
+      type: 'session_frozen',
+      sessionId: sPartialOnly.id,
+      reason: '断流冻结'
+    })
+    const p1Assistants = (
+      useCocoCodexShellStore.getState().messagesBySession[sPartialOnly.id] ?? []
+    ).filter((m) => m.role === 'assistant')
+    expect(p1Assistants).toHaveLength(1)
+    expect(p1Assistants[0]?.content).toBe('终态携带的半截正文')
+
+    // (b) Terminal longer than cached stream -> keep longer terminal text once, freeze session.
+    const sLonger = useCocoCodexShellStore
+      .getState()
+      .recordUserMessage('终态更长', { sessionId: 'sess-p2', strictSessionTarget: true })!
+    useCocoGeminiDesktopBridgeStore.setState({
+      activeStreamBySession: {
+        [sLonger.id]: {
+          requestId: 'req-p2',
+          sessionId: sLonger.id,
+          agentId: 'gemini',
+          tokenId: 'desktop-bridge:local',
+          modelId: GEMINI_DESKTOP_FIXED_MODEL_LABEL,
+          text: '短缓存',
+          reasoning: '',
+          startedAt: Date.now()
+        }
+      },
+      requestToSession: { 'req-p2': sLonger.id }
+    })
+    handleGeminiDesktopBridgeEvent({
+      type: 'send_unknown',
+      sessionId: sLonger.id,
+      requestId: 'req-p2',
+      message: '未知结果',
+      replyText: '更完整的终态保留正文'
+    })
+    const p2Assistants = (
+      useCocoCodexShellStore.getState().messagesBySession[sLonger.id] ?? []
+    ).filter((m) => m.role === 'assistant')
+    expect(p2Assistants).toHaveLength(1)
+    expect(p2Assistants[0]?.content).toBe('更完整的终态保留正文')
+    expect(
+      useCocoCodexShellStore.getState().recentSessions.find((s) => s.id === sLonger.id)
+        ?.geminiDesktopUnknownSend
+    ).toBe(true)
+
+    // (c) No-text send_unknown -> marks unknownSend and records error notice without fabricated text.
+    const sEmpty = useCocoCodexShellStore
+      .getState()
+      .recordUserMessage('无正文未知结果', { sessionId: 'sess-p3', strictSessionTarget: true })!
+    handleGeminiDesktopBridgeEvent({
+      type: 'send_unknown',
+      sessionId: sEmpty.id,
+      requestId: 'req-p3',
+      message: '发送结果未知'
+    })
+    const p3Assistants = (
+      useCocoCodexShellStore.getState().messagesBySession[sEmpty.id] ?? []
+    ).filter((m) => m.role === 'assistant')
+    expect(p3Assistants).toHaveLength(1)
+    expect(p3Assistants[0]?.content).toBe('')
+    expect(p3Assistants[0]?.error).toBe('发送结果未知')
+    expect(
+      useCocoCodexShellStore.getState().recentSessions.find((s) => s.id === sEmpty.id)
+        ?.geminiDesktopUnknownSend
+    ).toBe(true)
   })
 })

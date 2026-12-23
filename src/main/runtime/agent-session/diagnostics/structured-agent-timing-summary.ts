@@ -16,6 +16,7 @@ function percentile(values: readonly number[], p: number): number | null {
 export function summarizeStructuredAgentTimingSamples(
   filtered: readonly StructuredAgentTimingSample[]
 ): StructuredAgentTimingSummary {
+  const clickToPrepareValues: number[] = []
   const prepareValues: number[] = []
   const connectValues: number[] = []
   const handshakeValues: number[] = []
@@ -33,6 +34,9 @@ export function summarizeStructuredAgentTimingSamples(
     if (sample.stage === 'prepare_done') {
       if (sample.prepareMs !== undefined) {
         prepareValues.push(sample.prepareMs)
+      }
+      if (sample.sinceClickMs !== undefined) {
+        clickToPrepareValues.push(sample.sinceClickMs)
       }
     } else if (sample.stage === 'connect_done') {
       if (sample.connectMs !== undefined) {
@@ -61,6 +65,8 @@ export function summarizeStructuredAgentTimingSamples(
 
   return {
     count: filtered.length,
+    clickToPrepareMsP50: percentile(clickToPrepareValues, 50),
+    clickToPrepareMsP95: percentile(clickToPrepareValues, 95),
     prepareMsP50: percentile(prepareValues, 50),
     prepareMsP95: percentile(prepareValues, 95),
     connectMsP50: percentile(connectValues, 50),

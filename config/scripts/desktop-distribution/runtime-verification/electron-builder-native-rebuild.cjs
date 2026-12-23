@@ -31,10 +31,18 @@ function runElectronBuilderNativeRebuild(context, runner = execFileSync, runtime
       ],
       { cwd: projectDir, stdio: 'inherit' }
     )
-    runner(process.execPath, ['config/scripts/native-build/windows/build-coco-gemini-bridge.mjs'], {
-      cwd: projectDir,
-      stdio: 'inherit'
-    })
+    runner(
+      process.execPath,
+      [
+        'config/scripts/native-build/windows/build-coco-window-host.mjs',
+        '--arch',
+        readArchName(context?.arch)
+      ],
+      {
+        cwd: projectDir,
+        stdio: 'inherit'
+      }
+    )
   }
   const args = buildNativeRebuildArgs(context, runtime)
   runner(process.execPath, args, {

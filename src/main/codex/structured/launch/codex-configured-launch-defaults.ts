@@ -73,6 +73,9 @@ export function prefetchCodexConfiguredLaunchDefaults(
   cwd: string
 ): void {
   const cwdKey = serializeStandbyPathKey(cwd)
+  if (prefetchedLaunchDefaultsByConnection.get(connection)?.cwdKey === cwdKey) {
+    return
+  }
   const promise = fetchCodexConfiguredLaunchDefaults(connection, CONFIG_READ_TIMEOUT_MS, cwd).catch(
     () => null
   )

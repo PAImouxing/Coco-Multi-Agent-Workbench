@@ -1,4 +1,5 @@
 import { BROWSER_EXTENSION_API_CUSTOM_SCHEME } from '../../browser/extensions/api-runtime/browser-extension-api-scheme'
+import { GEMINI_IMAGE_CUSTOM_SCHEME } from '../../gemini/web/gemini-image-protocol'
 import { CONNECTOR_AVATAR_SCHEME } from '../../../shared/connector-avatar-scheme'
 import { JIRA_IMAGE_SCHEME } from '../../../shared/jira/jira-attachment-image'
 import { MEDIA_PREVIEW_SCHEME } from '../../../shared/file-preview/media-preview-scheme'
@@ -28,5 +29,6 @@ export const PRIVILEGED_CUSTOM_SCHEMES: Electron.CustomScheme[] = [
   BROWSER_EXTENSION_API_CUSTOM_SCHEME,
   PLUGIN_IMAGE_CUSTOM_SCHEME,
   PLUGIN_FRAME_CUSTOM_SCHEME,
-  CONNECTOR_AVATAR_CUSTOM_SCHEME
+  CONNECTOR_AVATAR_CUSTOM_SCHEME,
+  GEMINI_IMAGE_CUSTOM_SCHEME
 ]

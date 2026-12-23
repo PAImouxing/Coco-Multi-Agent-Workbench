@@ -155,7 +155,8 @@ export async function readStorageAndGuardrails(
     watchdogLockedByConfig,
     guardrailTargetScope,
     inlineCapKb,
-    cutoffKb
+    cutoffKb,
+    readGuardMode: config.readGuardMode
   }
 }
 

@@ -5,8 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   buildStandbyLaunchKey,
   DEFAULT_STANDBY_IDLE_TTL_MS,
+  DEFAULT_STANDBY_MAX_SLOTS,
+  sharedStandbyPrewarmPool,
   SingleSlotStandbyPool,
-  type StandbyHandle
+  type StandbyHandle,
+  type StandbyTakenMeta
 } from './standby-prewarm'
 import {
   hasCallerSessionCredentials,
@@ -23,9 +26,12 @@ import {
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../runtime/agent-session/environment/structured-session-child-env'
 import {
+  clearStructuredAgentStandby,
+  disposeAllStandbyPrewarm,
   openCancellableStandbyHandle,
   prewarmStructuredAgentStandby
 } from '../runtime/agent-session/prewarm/structured-agent-standby-prewarm'
+import { DEFAULT_STANDBY_REWARM_DELAY_MS } from '../runtime/agent-session/prewarm/standby-rewarm-scheduler'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import {
   acpPrivateTempConnect,
@@ -49,6 +55,15 @@ function createFakeHandle(label: string) {
       alive = false
     }
   }
+}
+
+async function writeStubBinary(dir: string, name: string): Promise<string> {
+  const filePath = join(dir, process.platform === 'win32' ? `${name}.exe` : name)
+  await writeFile(filePath, `stub-${name}-binary`, 'utf8')
+  if (process.platform !== 'win32') {
+    await chmod(filePath, 0o755)
+  }
+  return filePath
 }
 
 const MINIMAL_SETTINGS: LaunchEnvironmentSettings = {
@@ -258,11 +273,7 @@ describe('SingleSlotStandbyPool & buildStandbyLaunchKey', () => {
         )
       ).toEqual({ started: false, reason: 'unverified-binary' })
 
-      const fakeClaude = join(tempDir, process.platform === 'win32' ? 'claude.exe' : 'claude')
-      await writeFile(fakeClaude, 'stub-claude-binary', 'utf8')
-      if (process.platform !== 'win32') {
-        await chmod(fakeClaude, 0o755)
-      }
+      await writeStubBinary(tempDir, 'claude')
       // Claude prewarm caches executable lookup only and must never spawn `claude --version` or a login shell subprocess.
       const loginEnvSpy = vi.spyOn(loginShellEnvironment, 'resolveLoginShellEnvironment')
       const spawnSpy = vi.spyOn(processHost, 'spawnProcess')
@@ -897,5 +908,347 @@ describe('SingleSlotStandbyPool & buildStandbyLaunchKey', () => {
       handle: null,
       missReason: 'disposed'
     })
+  })
+
+  it('defaults idle TTL to 5 minutes (300_000ms) and expires idle slots after 5 minutes', async () => {
+    expect(DEFAULT_STANDBY_IDLE_TTL_MS).toBe(300_000)
+    expect(DEFAULT_STANDBY_MAX_SLOTS).toBe(2)
+
+    vi.useFakeTimers()
+    const pool = new SingleSlotStandbyPool(() => Date.now(), DEFAULT_STANDBY_MAX_SLOTS)
+    const handle = createFakeHandle('five-min-ttl')
+    await pool.prewarm({
+      key: 'codex:ttl',
+      kind: 'codex',
+      agent: 'codex',
+      create: async () => handle
+    })
+    await Promise.resolve()
+
+    await vi.advanceTimersByTimeAsync(299_000)
+    expect(handle.dispose).not.toHaveBeenCalled()
+    expect(pool.peekState()).toMatchObject({ hasSlot: true, key: 'codex:ttl', slotCount: 1 })
+
+    await vi.advanceTimersByTimeAsync(1_500)
+    await vi.waitFor(() => {
+      expect(handle.dispose).toHaveBeenCalledTimes(1)
+    })
+    expect(pool.peekState()).toMatchObject({ hasSlot: false, slotCount: 0 })
+    await pool.disposeAll()
+  })
+
+  it('supports maxSlots=2 dual-slot coexistence, same-key LRU renewal, and evicts only the oldest slot on 3rd key', async () => {
+    let clock = 1_000
+    const pool = new SingleSlotStandbyPool(() => clock, 2)
+    let live = 0
+    let peak = 0
+    const hCodex = createFakeHandle('codex-slot')
+    const hAcp = createFakeHandle('acp-slot')
+    const hThird = createFakeHandle('third-slot')
+
+    const wrapDispose = (h: ReturnType<typeof createFakeHandle>) => {
+      const orig = h.dispose
+      h.dispose = vi.fn(async () => {
+        live -= 1
+        await orig()
+      })
+    }
+    wrapDispose(hCodex)
+    wrapDispose(hAcp)
+    wrapDispose(hThird)
+
+    await pool.prewarm({
+      key: 'codex:k1',
+      kind: 'codex',
+      agent: 'codex',
+      create: async () => {
+        live += 1
+        peak = Math.max(peak, live)
+        return hCodex
+      }
+    })
+    clock += 100
+    await pool.prewarm({
+      key: 'acp:k2',
+      kind: 'acp',
+      agent: 'antigravity',
+      create: async () => {
+        live += 1
+        peak = Math.max(peak, live)
+        return hAcp
+      }
+    })
+    await vi.waitFor(() => {
+      expect(live).toBe(2)
+    })
+    expect(pool.peekState()).toMatchObject({
+      hasSlot: true,
+      key: 'acp:k2',
+      agent: 'antigravity',
+      slotCount: 2
+    })
+
+    // Same-key prewarm renews codex:k1 and promotes its LRU timestamp without recreating.
+    clock += 100
+    const recreateSpy = vi.fn(async () => createFakeHandle('should-not-create'))
+    expect(
+      await pool.prewarm({
+        key: 'codex:k1',
+        kind: 'codex',
+        agent: 'codex',
+        create: recreateSpy
+      })
+    ).toBe(true)
+    expect(recreateSpy).not.toHaveBeenCalled()
+    expect(pool.peekState()).toMatchObject({ key: 'codex:k1', slotCount: 2 })
+
+    // 3rd distinct key evicts only the LRU slot (acp:k2), keeping codex:k1 alive and peak <= 2.
+    clock += 100
+    await pool.prewarm({
+      key: 'acp:k3',
+      kind: 'acp',
+      agent: 'opencode',
+      create: async () => {
+        live += 1
+        peak = Math.max(peak, live)
+        return hThird
+      }
+    })
+    await vi.waitFor(() => {
+      expect(hAcp.dispose).toHaveBeenCalledTimes(1)
+      expect(pool.peekState()).toMatchObject({ key: 'acp:k3', settled: true, slotCount: 2 })
+    })
+    expect(hCodex.dispose).not.toHaveBeenCalled()
+    expect(peak).toBe(2)
+
+    const takenCodex = await pool.take<{ label: string }>('codex:k1', 'codex')
+    const takenThird = await pool.take<{ label: string }>('acp:k3', 'acp')
+    expect(takenCodex?.value.label).toBe('codex-slot')
+    expect(takenThird?.value.label).toBe('third-slot')
+    expect(pool.peekState().slotCount).toBe(0)
+    await pool.disposeAll()
+  })
+
+  it('preserves unrelated agent slots on multi-slot take miss and supports direct in-flight takeover', async () => {
+    const pool = new SingleSlotStandbyPool(() => Date.now(), 2)
+    const takenEvents: StandbyTakenMeta[] = []
+    const unsubscribe = pool.onSlotTaken((meta) => {
+      takenEvents.push(meta)
+    })
+    // Listener errors must never break ownership transfer.
+    const unsubscribeThrowing = pool.onSlotTaken(() => {
+      throw new Error('listener boom')
+    })
+
+    const hCodex = createFakeHandle('codex-live')
+    await pool.prewarm({
+      key: 'codex:k1',
+      kind: 'codex',
+      agent: 'codex',
+      create: async () => hCodex
+    })
+    await vi.waitFor(() => {
+      expect(pool.peekState().settled).toBe(true)
+    })
+
+    // Unrelated kind miss returns kind_mismatch without evicting codex:k1.
+    expect(await pool.takeWithReason('acp:other', 'acp')).toEqual({
+      handle: null,
+      missReason: 'kind_mismatch'
+    })
+    expect(hCodex.dispose).not.toHaveBeenCalled()
+    expect(pool.peekState().slotCount).toBe(1)
+
+    // Same-kind different-key miss returns key_mismatch without evicting codex:k1.
+    expect(await pool.takeWithReason('codex:other', 'codex')).toEqual({
+      handle: null,
+      missReason: 'key_mismatch'
+    })
+    expect(hCodex.dispose).not.toHaveBeenCalled()
+    expect(pool.peekState().slotCount).toBe(1)
+
+    // In-flight ACP slot can be taken directly while still creating.
+    const hAcpInFlight = createFakeHandle('acp-inflight')
+    let resolveAcp!: (handle: typeof hAcpInFlight) => void
+    await pool.prewarm({
+      key: 'acp:inflight',
+      kind: 'acp',
+      agent: 'antigravity',
+      create: () =>
+        new Promise<StandbyHandle<{ label: string }>>((resolve) => {
+          resolveAcp = resolve
+        })
+    })
+    expect(pool.peekState().slotCount).toBe(2)
+
+    const takePromise = pool.takeWithReason<{ label: string }>('acp:inflight', 'acp')
+    resolveAcp(hAcpInFlight)
+    const takeResult = await takePromise
+    expect(takeResult.handle?.value.label).toBe('acp-inflight')
+    expect(takenEvents).toEqual([{ key: 'acp:inflight', kind: 'acp', agent: 'antigravity' }])
+
+    // codex:k1 remains intact and claimable.
+    const codexResult = await pool.takeWithReason<{ label: string }>('codex:k1', 'codex')
+    expect(codexResult.handle?.value.label).toBe('codex-live')
+    expect(takenEvents).toHaveLength(2)
+
+    unsubscribe()
+    unsubscribeThrowing()
+    await pool.disposeAll()
+  })
+
+  it('does not evict an existing codex standby slot when switching to claude, unsupported, invalid-target, or unavailable', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'coco-standby-no-evict-'))
+    const codexHandle = createFakeHandle('shared-codex')
+    try {
+      await sharedStandbyPrewarmPool.resetForTests()
+      await sharedStandbyPrewarmPool.prewarm({
+        key: 'codex:preserved',
+        kind: 'codex',
+        agent: 'codex',
+        create: async () => codexHandle
+      })
+      await vi.waitFor(() => {
+        expect(sharedStandbyPrewarmPool.peekState().settled).toBe(true)
+      })
+
+      await writeStubBinary(tempDir, 'claude')
+
+      expect(
+        await prewarmStructuredAgentStandby(
+          { agent: 'claude', workDir: tempDir },
+          {
+            getSettings: () => ({
+              ...MINIMAL_SETTINGS,
+              agentDefaultEnv: { claude: { PATH: tempDir } }
+            })
+          }
+        )
+      ).toEqual({ started: true, reason: 'preflight-cached' })
+
+      expect(
+        await prewarmStructuredAgentStandby(
+          { agent: 'custom-web-agent', workDir: tempDir },
+          { getSettings: () => MINIMAL_SETTINGS }
+        )
+      ).toEqual({ started: false, reason: 'unsupported' })
+
+      expect(
+        await prewarmStructuredAgentStandby(
+          { agent: 'codex', workDir: join(tempDir, 'missing-dir') },
+          { getSettings: () => MINIMAL_SETTINGS }
+        )
+      ).toEqual({ started: false, reason: 'invalid-target' })
+
+      expect(
+        await prewarmStructuredAgentStandby(
+          { agent: 'gemini', workDir: tempDir },
+          {
+            getSettings: () => MINIMAL_SETTINGS,
+            getModelCatalog: async () => ({
+              read: async () => ({
+                origin: 'unknown' as const,
+                unavailable: { reason: 'notSignedIn' as const }
+              })
+            })
+          }
+        )
+      ).toEqual({ started: false, reason: 'unavailable' })
+
+      // Existing codex slot must survive all non-destructive prewarm switches.
+      expect(codexHandle.dispose).not.toHaveBeenCalled()
+      expect(sharedStandbyPrewarmPool.peekState()).toMatchObject({
+        hasSlot: true,
+        key: 'codex:preserved',
+        agent: 'codex',
+        slotCount: 1
+      })
+    } finally {
+      await clearStructuredAgentStandby('test-cleanup')
+      await sharedStandbyPrewarmPool.resetForTests()
+      await rm(tempDir, { recursive: true, force: true })
+    }
+  })
+
+  it('schedules short-delay async rewarm after shared pool takeover and cancels pending rewarm on clear/dispose', async () => {
+    if (process.platform === 'linux') {
+      return
+    }
+    vi.useFakeTimers()
+    const tempDir = await mkdtemp(join(tmpdir(), 'coco-standby-rewarm-'))
+    await writeStubBinary(tempDir, 'codex')
+
+    let handleIndex = 0
+    const capturedKeys: string[] = []
+    const originalPrewarm = SingleSlotStandbyPool.prototype.prewarm
+    const prewarmSpy = vi.spyOn(sharedStandbyPrewarmPool, 'prewarm').mockImplementation(function (
+      this: SingleSlotStandbyPool,
+      args
+    ) {
+      capturedKeys.push(args.key)
+      const fake = createFakeHandle(`codex-rewarm-${++handleIndex}`)
+      return originalPrewarm.call(this, {
+        ...args,
+        create: async () => fake
+      })
+    })
+
+    const hostContext = {
+      getSettings: () => ({
+        ...MINIMAL_SETTINGS,
+        agentDefaultEnv: { codex: { PATH: tempDir } }
+      })
+    }
+
+    try {
+      await sharedStandbyPrewarmPool.resetForTests()
+      const first = await prewarmStructuredAgentStandby(
+        { agent: 'codex', workDir: tempDir },
+        hostContext
+      )
+      expect(first).toEqual({ started: true })
+      expect(prewarmSpy).toHaveBeenCalledTimes(1)
+      const key = capturedKeys[0]
+      expect(key).toBeTruthy()
+
+      // Taking the slot triggers an async rewarm after DEFAULT_STANDBY_REWARM_DELAY_MS.
+      const taken1 = await sharedStandbyPrewarmPool.takeWithReason<{ label: string }>(key, 'codex')
+      expect(taken1.handle?.value.label).toBe('codex-rewarm-1')
+      expect(prewarmSpy).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(DEFAULT_STANDBY_REWARM_DELAY_MS + 20)
+      await vi.waitFor(() => {
+        expect(prewarmSpy).toHaveBeenCalledTimes(2)
+      })
+      expect(sharedStandbyPrewarmPool.peekState()).toMatchObject({
+        hasSlot: true,
+        key,
+        agent: 'codex',
+        slotCount: 1
+      })
+
+      // Taking again and immediately calling clearStructuredAgentStandby cancels the pending rewarm.
+      const taken2 = await sharedStandbyPrewarmPool.takeWithReason<{ label: string }>(key, 'codex')
+      expect(taken2.handle?.value.label).toBe('codex-rewarm-2')
+      await clearStructuredAgentStandby('cancel-pending-rewarm')
+      await vi.advanceTimersByTimeAsync(DEFAULT_STANDBY_REWARM_DELAY_MS * 3)
+      expect(prewarmSpy).toHaveBeenCalledTimes(2)
+
+      // Taking again and calling disposeAllStandbyPrewarm also cancels pending rewarm without leaking.
+      expect(
+        await prewarmStructuredAgentStandby({ agent: 'codex', workDir: tempDir }, hostContext)
+      ).toEqual({ started: true })
+      expect(prewarmSpy).toHaveBeenCalledTimes(3)
+      const taken3 = await sharedStandbyPrewarmPool.takeWithReason<{ label: string }>(key, 'codex')
+      expect(taken3.handle?.value.label).toBe('codex-rewarm-3')
+      await disposeAllStandbyPrewarm()
+      await vi.advanceTimersByTimeAsync(DEFAULT_STANDBY_REWARM_DELAY_MS * 3)
+      expect(prewarmSpy).toHaveBeenCalledTimes(3)
+    } finally {
+      prewarmSpy.mockRestore()
+      await clearStructuredAgentStandby('test-cleanup')
+      await sharedStandbyPrewarmPool.resetForTests()
+      await rm(tempDir, { recursive: true, force: true })
+    }
   })
 })

@@ -1,8 +1,11 @@
 export type ContextDiagnosticsScope = 'current' | 'global'
 
+export type ContextReadGuardMode = 'soft' | 'strict' | 'off'
+
 export type ContextDiagnosticsQuery = {
   scope?: ContextDiagnosticsScope
   sessionIds?: string[]
+  includeSafety?: boolean
 }
 
 export type ContextDiagnosticsSavingsBreakdown = {
@@ -11,6 +14,16 @@ export type ContextDiagnosticsSavingsBreakdown = {
   diffReads: number
   fastTools: number
   interceptions: number
+  commandGuards?: number
+  executions?: number
+  indexes?: number
+  bypasses?: number
+  guardRetries?: number
+  legacyCalls?: number
+  requestedBytes?: number
+  hintBytes?: number
+  indexedBytes?: number
+  retrievedBytes?: number
 }
 
 export type ContextDiagnosticsSavings = {
@@ -23,6 +36,8 @@ export type ContextDiagnosticsSavings = {
   indexedSources: number
   interceptionsCount: number
   breakdown?: ContextDiagnosticsSavingsBreakdown
+  ledgerMode?: 'v2_output_ledger' | 'legacy'
+  sessionMatched?: boolean
 }
 
 export type ContextDiagnosticsSafety = {
@@ -52,6 +67,7 @@ export type ContextDiagnosticsStorage = {
   guardrailTargetScope: ContextDiagnosticsScope
   inlineCapKb: number
   cutoffKb: number
+  readGuardMode?: ContextReadGuardMode
 }
 
 export type ContextGuardrailKind = 'cliFilter' | 'readDedup' | 'watchdog'

@@ -15,7 +15,6 @@ import { planSidebarTeamCreation } from './coco-agent-migration'
 import { openCocoSettingsByTab } from './coco-api-tokens-client'
 import { useCocoCodexShellStore, type CocoRecentSession } from './coco-codex-shell-store'
 import { useCocoVisibleAgents } from './coco-agent-capability-routing'
-import { GEMINI_DESKTOP_AGENT_ID } from './coco-agent-catalog'
 import {
   acceptDiscoveredSidebarAgents,
   formatRemovedAgentNotice
@@ -215,11 +214,7 @@ export function CocoCodexSidebar(props: { widthOverride?: number } = {}): React.
               onAcceptDiscoveredAgents={(agentIds) =>
                 acceptDiscoveredSidebarAgents({
                   agentIds,
-                  addBuiltinAgents: shellActions.addBuiltinAgents,
-                  onActivateGeminiDesktop: () => {
-                    shellActions.setActiveDrawer(null)
-                    shellActions.setActiveAgentId(GEMINI_DESKTOP_AGENT_ID)
-                  }
+                  addBuiltinAgents: shellActions.addBuiltinAgents
                 })
               }
               onDismissDiscoveredAgents={shellActions.dismissDiscoveredBuiltinAgents}

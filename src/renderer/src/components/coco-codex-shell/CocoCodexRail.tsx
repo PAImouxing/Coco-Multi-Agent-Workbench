@@ -5,6 +5,11 @@ import { useCocoVisibleAgents } from './coco-agent-capability-routing'
 import { openCocoAgentSettings, openCocoGeneralSettings } from './coco-api-tokens-client'
 import { useCocoCodexShellStore, type CocoShellSection } from './coco-codex-shell-store'
 import { resolveCocoAgentQuota } from './coco-codex-quota-helper'
+import { isGeminiDesktopAgentId } from './coco-agent-catalog'
+import {
+  openGeminiOfficialUsagePopover,
+  useCocoGeminiDesktopBridgeStore
+} from './coco-gemini-desktop-bridge-client'
 import { CocoQuotaPopoverContent, useCocoQuotaActions } from './CocoQuotaPopoverContent'
 
 type RailPopoverKind = 'usage' | 'account' | null
@@ -20,6 +25,7 @@ export function CocoCodexRail(): React.JSX.Element {
 
   const rateLimits = useAppStore((s) => s.rateLimits)
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
+  const geminiOfficialUsage = useCocoGeminiDesktopBridgeStore((s) => s.officialUsage)
 
   const [openPopover, setOpenPopover] = useState<RailPopoverKind>(null)
   const [appVersion, setAppVersion] = useState('')
@@ -49,8 +55,16 @@ export function CocoCodexRail(): React.JSX.Element {
   )
 
   const usageInfo = useMemo(
-    () => (currentAgent ? resolveCocoAgentQuota(currentAgent, rateLimits) : null),
-    [currentAgent, rateLimits]
+    () =>
+      currentAgent
+        ? resolveCocoAgentQuota(
+            currentAgent,
+            rateLimits,
+            undefined,
+            isGeminiDesktopAgentId(currentAgent.id) ? { geminiOfficialUsage } : undefined
+          )
+        : null,
+    [currentAgent, rateLimits, geminiOfficialUsage]
   )
 
   // 收起/展开侧栏时同步关闭已打开的浮层
@@ -105,8 +119,12 @@ export function CocoCodexRail(): React.JSX.Element {
   const handleToggleUsage = (): void => {
     const next = openPopover === 'usage' ? null : 'usage'
     setOpenPopover(next)
-    if (next === 'usage' && currentAgent && currentAgent.kind === 'cli') {
-      void fetchRateLimits()
+    if (next === 'usage' && currentAgent) {
+      if (isGeminiDesktopAgentId(currentAgent.id)) {
+        void openGeminiOfficialUsagePopover()
+      } else if (currentAgent.kind === 'cli') {
+        void fetchRateLimits()
+      }
     }
   }
 
@@ -221,10 +239,6 @@ export function CocoCodexRail(): React.JSX.Element {
               activeTab="quota"
               refreshing={refreshing}
               onRefresh={() => void refreshQuota()}
-              onOpenAgentSettings={() => {
-                setOpenPopover(null)
-                openAgentSettings()
-              }}
             />
           ) : (
             <>

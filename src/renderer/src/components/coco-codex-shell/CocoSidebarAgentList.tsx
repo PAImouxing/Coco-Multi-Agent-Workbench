@@ -123,7 +123,7 @@ export function CocoSidebarAgentList(props: {
                 : agent.kind === 'api'
                   ? 'API 直连 · 加密令牌存储'
                   : agent.kind === 'desktop'
-                    ? 'Gemini 桌面端 · 本地人工桥接'
+                    ? 'Gemini 网页端 · 隔离通道'
                     : cliInstalled === true
                       ? '本机 CLI 已就绪'
                       : cliInstalled === false
@@ -153,7 +153,7 @@ export function CocoSidebarAgentList(props: {
                     ) : agent.kind === 'api' ? (
                       <span className="coco-v2-item-meta">API</span>
                     ) : agent.kind === 'desktop' ? (
-                      <span className="coco-v2-item-meta">桌面端</span>
+                      <span className="coco-v2-item-meta">网页端</span>
                     ) : cliInstalled === false ? (
                       <span className="coco-v2-item-meta">未安装</span>
                     ) : cliInstalled === true ? (

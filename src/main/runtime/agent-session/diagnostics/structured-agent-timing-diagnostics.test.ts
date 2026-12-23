@@ -4,11 +4,13 @@ import {
   getStructuredAgentTimingSummary,
   markStructuredAgentPromptDispatched,
   recordStructuredAgentConnectDone,
+  recordStructuredAgentCreateDispatched,
   recordStructuredAgentFirstPaint,
   recordStructuredAgentFirstTextDelta,
   recordStructuredAgentHandshakeDone,
   recordStructuredAgentPrepareDone,
   recordStructuredAgentSendClicked,
+  recordStructuredAgentTabOpened,
   recordStructuredAgentTurnCompleted,
   resetStructuredAgentTimingDiagnostics,
   sanitizeTimingCorrelationId
@@ -176,6 +178,8 @@ describe('structured-agent timing diagnostics', () => {
     // Empty summary returns nulls and zeroed path counters.
     expect(getStructuredAgentTimingSummary()).toEqual({
       count: 0,
+      clickToPrepareMsP50: null,
+      clickToPrepareMsP95: null,
       prepareMsP50: null,
       prepareMsP95: null,
       connectMsP50: null,
@@ -270,6 +274,8 @@ describe('structured-agent timing diagnostics', () => {
     const geminiSummary = getStructuredAgentTimingSummary('gemini')
     expect(geminiSummary).toEqual({
       count: 10,
+      clickToPrepareMsP50: null,
+      clickToPrepareMsP95: null,
       prepareMsP50: 20,
       prepareMsP95: 80,
       connectMsP50: 10,
@@ -580,5 +586,87 @@ describe('structured-agent timing diagnostics', () => {
     expect(summary.connectMsP50).toBe(64)
     expect(summary.firstDeltaMsP50).toBe(160)
     expect(summary.byPath.direct_spawn).toBe(1)
+  })
+
+  it('tracks tab_opened and create_dispatched before prepare_done without consuming pendingClick and summarizes clickToPrepareMs', () => {
+    const rawCorrelation = 'secret-prompt-and-path/C:/Users/demo'
+    const sanitized = sanitizeTimingCorrelationId(rawCorrelation)
+    expect(sanitized).toMatch(/^t-[a-f0-9]{12}$/)
+
+    recordRendererBreadcrumbFromRenderer({
+      name: 'structured_agent_timing_send_clicked',
+      data: { agent: 'gemini', correlationId: rawCorrelation, at: 1000, prompt: 'SHOULD_DROP' }
+    })
+    recordRendererBreadcrumbFromRenderer({
+      name: 'structured_agent_timing_tab_opened',
+      data: { agent: 'gemini', at: 1025, path: 'C:/SECRET_PATH' }
+    })
+    recordRendererBreadcrumbFromRenderer({
+      name: 'structured_agent_timing_create_dispatched',
+      data: { agent: 'gemini', at: 1040, prompt: 'SHOULD_DROP_2' }
+    })
+    // Missing agent should be silently ignored without creating a sample.
+    recordRendererBreadcrumbFromRenderer({
+      name: 'structured_agent_timing_tab_opened',
+      data: { at: 1045 }
+    })
+    // Now backend assigns sessionId and claims the still-pending click at prepare_done.
+    recordStructuredAgentPrepareDone({
+      agent: 'gemini',
+      sessionId: 'sess-new-1',
+      prepareMs: 90,
+      now: 1120
+    })
+    recordStructuredAgentFirstPaint({
+      agent: 'gemini',
+      sessionId: 'sess-new-1',
+      now: 1400
+    })
+
+    // Second click->prepare sample for P50/P95 verification.
+    recordStructuredAgentSendClicked({ agent: 'gemini', now: 2000 })
+    recordStructuredAgentTabOpened({ agent: 'gemini', now: 2010 })
+    recordStructuredAgentCreateDispatched({ agent: 'gemini', now: 2020 })
+    recordStructuredAgentPrepareDone({
+      agent: 'gemini',
+      sessionId: 'sess-new-2',
+      prepareMs: 200,
+      now: 2300
+    })
+
+    const geminiSamples = getStructuredAgentTimingSamples('gemini')
+    expect(geminiSamples.map((s) => s.stage)).toEqual([
+      'send_clicked',
+      'tab_opened',
+      'create_dispatched',
+      'prepare_done',
+      'first_paint',
+      'send_clicked',
+      'tab_opened',
+      'create_dispatched',
+      'prepare_done'
+    ])
+
+    const firstChain = geminiSamples.slice(0, 5)
+    for (const sample of firstChain) {
+      expect(sample.correlationId).toBe(sanitized)
+      for (const [key, value] of Object.entries(sample)) {
+        expect(ALLOWED_SAMPLE_KEYS.has(key)).toBe(true)
+        expect(String(value)).not.toContain('SHOULD_DROP')
+        expect(String(value)).not.toContain('SECRET_PATH')
+      }
+    }
+    expect(firstChain[1]).toMatchObject({ stage: 'tab_opened', sinceClickMs: 25 })
+    expect(firstChain[2]).toMatchObject({ stage: 'create_dispatched', sinceClickMs: 40 })
+    expect(firstChain[3]).toMatchObject({
+      stage: 'prepare_done',
+      sessionId: 'sess-new-1',
+      prepareMs: 90,
+      sinceClickMs: 120
+    })
+
+    const summary = getStructuredAgentTimingSummary('gemini')
+    expect(summary.clickToPrepareMsP50).toBe(120)
+    expect(summary.clickToPrepareMsP95).toBe(300)
   })
 })

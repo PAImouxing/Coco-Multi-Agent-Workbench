@@ -13,6 +13,7 @@ import {
 import type {
   StructuredAgentConnectionPath,
   StructuredAgentTimingSample,
+  StructuredAgentTimingStage,
   StructuredAgentTimingSummary
 } from './structured-agent-timing-diagnostics-types'
 
@@ -22,14 +23,42 @@ export type {
   StructuredAgentTimingSample,
   StructuredAgentTimingStage,
   StructuredAgentTimingSummary
-} from './structured-agent-timing-diagnostics-types'
+}
 
-export function recordStructuredAgentSendClicked(input: {
-  agent: string
-  sessionId?: string
-  correlationId?: string
-  now?: number
-}): string | undefined {
+type PrePrepareInput = { agent: string; sessionId?: string; correlationId?: string; now?: number }
+
+function emitStage(
+  stage: StructuredAgentTimingStage,
+  timestamp: number,
+  agent: string,
+  sessionId?: string,
+  correlationId?: string,
+  extra?: Partial<StructuredAgentTimingSample>
+): void {
+  emitSample({
+    timestamp,
+    agent,
+    ...(sessionId ? { sessionId } : {}),
+    ...(correlationId ? { correlationId } : {}),
+    stage,
+    ...extra
+  })
+}
+
+function claimSinceClick(
+  agent: string,
+  sessionId: string,
+  now: number
+): { state: ReturnType<typeof getOrCreateSessionState>; sinceClickMs?: number } {
+  const state = getOrCreateSessionState(agent, sessionId)
+  claimPendingClick(agent, state, now)
+  return {
+    state,
+    sinceClickMs: state.clickAt !== undefined ? sanitizeMs(now - state.clickAt) : undefined
+  }
+}
+
+export function recordStructuredAgentSendClicked(input: PrePrepareInput): string | undefined {
   try {
     const now = input.now ?? Date.now()
     const correlationId =
@@ -45,18 +74,51 @@ export function recordStructuredAgentSendClicked(input: {
     } else if (correlationId) {
       pendingClicksByAgent.set(input.agent, { clickAt: now, correlationId })
     }
-    emitSample({
-      timestamp: now,
-      agent: input.agent,
-      ...(input.sessionId ? { sessionId: input.sessionId } : {}),
-      ...(correlationId ? { correlationId } : {}),
-      stage: 'send_clicked'
-    })
+    emitStage('send_clicked', now, input.agent, input.sessionId, correlationId)
     return correlationId
   } catch {
     return undefined
   }
 }
+
+function recordPrePrepareStage(
+  stage: 'tab_opened' | 'create_dispatched',
+  input: PrePrepareInput
+): void {
+  try {
+    const now = input.now ?? Date.now()
+    let correlationId = sanitizeTimingCorrelationId(input.correlationId)
+    let sinceClickMs: number | undefined
+    if (input.sessionId) {
+      const claimed = claimSinceClick(input.agent, input.sessionId, now)
+      correlationId = claimed.state.correlationId ?? correlationId
+      sinceClickMs = claimed.sinceClickMs
+    } else {
+      // Keep pending click intact so the subsequent prepare_done/connect_done with sessionId claims it.
+      const pending = pendingClicksByAgent.get(input.agent)
+      if (pending && now >= pending.clickAt && now - pending.clickAt <= 60_000) {
+        correlationId = correlationId ?? pending.correlationId
+        sinceClickMs = sanitizeMs(now - pending.clickAt)
+      }
+    }
+    emitStage(
+      stage,
+      now,
+      input.agent,
+      input.sessionId,
+      correlationId,
+      sinceClickMs !== undefined ? { sinceClickMs } : undefined
+    )
+  } catch {
+    // Ignore diagnostics failures.
+  }
+}
+
+export const recordStructuredAgentTabOpened = (input: PrePrepareInput): void =>
+  recordPrePrepareStage('tab_opened', input)
+
+export const recordStructuredAgentCreateDispatched = (input: PrePrepareInput): void =>
+  recordPrePrepareStage('create_dispatched', input)
 
 export function recordStructuredAgentPrepareDone(input: {
   agent: string
@@ -67,19 +129,10 @@ export function recordStructuredAgentPrepareDone(input: {
   try {
     const now = input.now ?? Date.now()
     const prepareMs = sanitizeMs(input.prepareMs)
-    let correlationId: string | undefined
-    if (input.sessionId) {
-      const state = getOrCreateSessionState(input.agent, input.sessionId)
-      claimPendingClick(input.agent, state, now)
-      correlationId = state.correlationId
-    }
-    emitSample({
-      timestamp: now,
-      agent: input.agent,
-      ...(input.sessionId ? { sessionId: input.sessionId } : {}),
-      ...(correlationId ? { correlationId } : {}),
-      stage: 'prepare_done',
-      prepareMs
+    const claimed = input.sessionId ? claimSinceClick(input.agent, input.sessionId, now) : undefined
+    emitStage('prepare_done', now, input.agent, input.sessionId, claimed?.state.correlationId, {
+      prepareMs,
+      ...(claimed?.sinceClickMs !== undefined ? { sinceClickMs: claimed.sinceClickMs } : {})
     })
   } catch {
     // Ignore diagnostics failures.
@@ -99,19 +152,13 @@ export function recordStructuredAgentConnectDone(input: {
     const connectMs = sanitizeMs(input.connectMs)
     let correlationId: string | undefined
     if (input.sessionId) {
-      const state = getOrCreateSessionState(input.agent, input.sessionId)
-      claimPendingClick(input.agent, state, now)
+      const { state } = claimSinceClick(input.agent, input.sessionId, now)
       state.path = input.path
       state.connectDoneAt = now
       state.connectMs = connectMs
       correlationId = state.correlationId
     }
-    emitSample({
-      timestamp: now,
-      agent: input.agent,
-      ...(input.sessionId ? { sessionId: input.sessionId } : {}),
-      ...(correlationId ? { correlationId } : {}),
-      stage: 'connect_done',
+    emitStage('connect_done', now, input.agent, input.sessionId, correlationId, {
       path: input.path,
       ...(input.standbyMissReason ? { standbyMissReason: input.standbyMissReason } : {}),
       connectMs
@@ -132,16 +179,10 @@ export function recordStructuredAgentHandshakeDone(input: {
 }): void {
   try {
     const now = input.now ?? Date.now()
-    const state = getOrCreateSessionState(input.agent, input.sessionId)
-    claimPendingClick(input.agent, state, now)
+    const { state } = claimSinceClick(input.agent, input.sessionId, now)
     const sinceConnectMs =
       state.connectDoneAt !== undefined ? sanitizeMs(now - state.connectDoneAt) : undefined
-    emitSample({
-      timestamp: now,
-      agent: input.agent,
-      sessionId: input.sessionId,
-      ...(state.correlationId ? { correlationId: state.correlationId } : {}),
-      stage: 'handshake_done',
+    emitStage('handshake_done', now, input.agent, input.sessionId, state.correlationId, {
       ...(state.path ? { path: state.path } : {}),
       ...(state.connectMs !== undefined ? { connectMs: state.connectMs } : {}),
       initializeMs: sanitizeMs(input.initializeMs),
@@ -162,19 +203,12 @@ export function markStructuredAgentPromptDispatched(input: {
 }): void {
   try {
     const now = input.now ?? Date.now()
-    const state = getOrCreateSessionState(input.agent, input.sessionId)
-    claimPendingClick(input.agent, state, now)
+    const { state, sinceClickMs } = claimSinceClick(input.agent, input.sessionId, now)
     state.turnDispatchedAt = now
     state.firstDeltaAt = undefined
     state.firstDeltaRecordedForTurn = false
     state.firstPaintRecordedForTurn = false
-    const sinceClickMs = state.clickAt !== undefined ? sanitizeMs(now - state.clickAt) : undefined
-    emitSample({
-      timestamp: now,
-      agent: input.agent,
-      sessionId: input.sessionId,
-      ...(state.correlationId ? { correlationId: state.correlationId } : {}),
-      stage: 'prompt_dispatched',
+    emitStage('prompt_dispatched', now, input.agent, input.sessionId, state.correlationId, {
       ...(state.path ? { path: state.path } : {}),
       ...(sinceClickMs !== undefined ? { sinceClickMs } : {})
     })
@@ -196,21 +230,15 @@ export function recordStructuredAgentFirstTextDelta(input: {
     const now = input.now ?? Date.now()
     state.firstDeltaRecordedForTurn = true
     state.firstDeltaAt = now
-    const sinceClickMs = state.clickAt !== undefined ? sanitizeMs(now - state.clickAt) : undefined
-    const sinceDispatchMs =
-      state.turnDispatchedAt !== undefined ? sanitizeMs(now - state.turnDispatchedAt) : undefined
-    const sinceConnectMs =
-      state.connectDoneAt !== undefined ? sanitizeMs(now - state.connectDoneAt) : undefined
-    emitSample({
-      timestamp: now,
-      agent: input.agent,
-      sessionId: input.sessionId,
-      ...(state.correlationId ? { correlationId: state.correlationId } : {}),
-      stage: 'first_text_delta',
+    emitStage('first_text_delta', now, input.agent, input.sessionId, state.correlationId, {
       ...(state.path ? { path: state.path } : {}),
-      ...(sinceClickMs !== undefined ? { sinceClickMs } : {}),
-      ...(sinceDispatchMs !== undefined ? { sinceDispatchMs } : {}),
-      ...(sinceConnectMs !== undefined ? { sinceConnectMs } : {})
+      ...(state.clickAt !== undefined ? { sinceClickMs: sanitizeMs(now - state.clickAt) } : {}),
+      ...(state.turnDispatchedAt !== undefined
+        ? { sinceDispatchMs: sanitizeMs(now - state.turnDispatchedAt) }
+        : {}),
+      ...(state.connectDoneAt !== undefined
+        ? { sinceConnectMs: sanitizeMs(now - state.connectDoneAt) }
+        : {})
     })
     return true
   } catch {
@@ -236,21 +264,15 @@ export function recordStructuredAgentFirstPaint(input: {
     const now = input.now ?? Date.now()
     state.firstPaintRecordedForTurn = true
     const correlationId = state.correlationId ?? sanitizeTimingCorrelationId(input.correlationId)
-    const sinceClickMs = state.clickAt !== undefined ? sanitizeMs(now - state.clickAt) : undefined
-    const sinceDispatchMs =
-      state.turnDispatchedAt !== undefined ? sanitizeMs(now - state.turnDispatchedAt) : undefined
-    const paintDelayMs =
-      state.firstDeltaAt !== undefined ? sanitizeMs(now - state.firstDeltaAt) : undefined
-    emitSample({
-      timestamp: now,
-      agent: resolvedAgent,
-      sessionId: input.sessionId,
-      ...(correlationId ? { correlationId } : {}),
-      stage: 'first_paint',
+    emitStage('first_paint', now, resolvedAgent, input.sessionId, correlationId, {
       ...(state.path ? { path: state.path } : {}),
-      ...(sinceClickMs !== undefined ? { sinceClickMs } : {}),
-      ...(sinceDispatchMs !== undefined ? { sinceDispatchMs } : {}),
-      ...(paintDelayMs !== undefined ? { paintDelayMs } : {})
+      ...(state.clickAt !== undefined ? { sinceClickMs: sanitizeMs(now - state.clickAt) } : {}),
+      ...(state.turnDispatchedAt !== undefined
+        ? { sinceDispatchMs: sanitizeMs(now - state.turnDispatchedAt) }
+        : {}),
+      ...(state.firstDeltaAt !== undefined
+        ? { paintDelayMs: sanitizeMs(now - state.firstDeltaAt) }
+        : {})
     })
     return true
   } catch {
@@ -267,18 +289,12 @@ export function recordStructuredAgentTurnCompleted(input: {
   try {
     const now = input.now ?? Date.now()
     const state = getOrCreateSessionState(input.agent, input.sessionId)
-    const totalMs =
-      state.turnDispatchedAt !== undefined ? sanitizeMs(now - state.turnDispatchedAt) : undefined
-    const sinceClickMs = state.clickAt !== undefined ? sanitizeMs(now - state.clickAt) : undefined
-    emitSample({
-      timestamp: now,
-      agent: input.agent,
-      sessionId: input.sessionId,
-      ...(state.correlationId ? { correlationId: state.correlationId } : {}),
-      stage: 'turn_completed',
+    emitStage('turn_completed', now, input.agent, input.sessionId, state.correlationId, {
       ...(state.path ? { path: state.path } : {}),
-      ...(sinceClickMs !== undefined ? { sinceClickMs } : {}),
-      ...(totalMs !== undefined ? { totalMs } : {}),
+      ...(state.clickAt !== undefined ? { sinceClickMs: sanitizeMs(now - state.clickAt) } : {}),
+      ...(state.turnDispatchedAt !== undefined
+        ? { totalMs: sanitizeMs(now - state.turnDispatchedAt) }
+        : {}),
       ...(input.cancelled !== undefined ? { cancelled: input.cancelled } : {})
     })
     state.clickAt = undefined
@@ -290,16 +306,13 @@ export function recordStructuredAgentTurnCompleted(input: {
 export function getStructuredAgentTimingSamples(
   agent?: string
 ): readonly StructuredAgentTimingSample[] {
-  if (agent !== undefined) {
-    return samples.filter((sample) => sample.agent === agent)
-  }
-  return [...samples]
+  return agent !== undefined ? samples.filter((s) => s.agent === agent) : [...samples]
 }
 
 export function getStructuredAgentTimingSummary(agent?: string): StructuredAgentTimingSummary {
-  const filtered =
-    agent !== undefined ? samples.filter((sample) => sample.agent === agent) : samples
-  return summarizeStructuredAgentTimingSamples(filtered)
+  return summarizeStructuredAgentTimingSamples(
+    agent !== undefined ? samples.filter((s) => s.agent === agent) : samples
+  )
 }
 
 export function resetStructuredAgentTimingDiagnostics(): void {

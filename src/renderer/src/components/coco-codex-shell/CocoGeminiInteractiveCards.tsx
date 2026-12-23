@@ -56,22 +56,22 @@ function getSafetyWallCopy(
 } {
   if (kind === 'captcha') {
     return {
-      title: '官方桌面端需要人工完成人机验证',
+      title: '官方 Gemini 网页端需要人工完成人机验证',
       detail:
         circuitMessage ||
-        '检测到验证码 / 人机校验，Coco 严禁自动代点或绕过，请前往官方 Gemini 桌面端亲自完成后点击「重新检查」。'
+        '检测到验证码 / 人机校验，Coco 严禁自动代点或绕过，请前往官方 Gemini 网页端亲自完成后点击「重新检查」。'
     }
   }
   if (kind === 'auth_wall') {
     return {
-      title: '官方桌面端需要登录 Google 账号',
+      title: '官方 Gemini 网页端需要登录 Google 账号',
       detail:
-        circuitMessage || '检测到登录拦截页，请打开官方 Gemini 桌面端完成登录后点击「重新检查」。'
+        circuitMessage || '检测到登录拦截页，请打开官方 Gemini 网页端完成登录后点击「重新检查」。'
     }
   }
   return {
-    title: '官方 Gemini 桌面端已触发额度或频率限流',
-    detail: circuitMessage || '请前往官方桌面端查看具体配额提示，或稍后点击「重新检查」。'
+    title: '官方 Gemini 网页端已触发额度或频率限流',
+    detail: circuitMessage || '请前往官方 Gemini 网页端查看具体配额提示，或稍后点击「重新检查」。'
   }
 }
 
@@ -165,7 +165,7 @@ export function CocoGeminiInteractiveCards(
               onClick={onOpenOfficialApp}
             >
               <ExternalLink size={12} aria-hidden="true" />
-              <span>打开官方桌面端</span>
+              <span>打开官方网页端</span>
             </button>
             {onRecheck ? (
               <button type="button" className="coco-v2-pill-btn" onClick={onRecheck}>
@@ -264,7 +264,7 @@ export function CocoGeminiInteractiveCards(
                 <div className="coco-gemini-mirror-head">
                   <ShieldAlert size={14} aria-hidden="true" />
                   <span className="coco-gemini-mirror-title">
-                    {card.title || '官方桌面端高风险确认'}
+                    {card.title || '官方网页端高风险确认'}
                   </span>
                   <span className="coco-gemini-mirror-risk-pill">需亲自确认 · 无始终允许</span>
                 </div>
@@ -282,7 +282,7 @@ export function CocoGeminiInteractiveCards(
                     </button>
                   ))}
                   <button type="button" className="coco-v2-pill-btn" onClick={onOpenOfficialApp}>
-                    去官方桌面端核实
+                    去官方网页端核实
                   </button>
                 </div>
               </div>

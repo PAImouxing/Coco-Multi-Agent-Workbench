@@ -1,11 +1,9 @@
 import type React from 'react'
 import { useState } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
-import {
-  GEMINI_DESKTOP_BRIDGE_DAILY_LIMIT,
-  GEMINI_DESKTOP_BRIDGE_HOURLY_LIMIT,
-  type GeminiDesktopBridgeBarState,
-  type GeminiDesktopStatusSnapshot
+import type {
+  GeminiDesktopBridgeBarState,
+  GeminiDesktopStatusSnapshot
 } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import { resolveGeminiDesktopRemediation } from './coco-gemini-desktop-remediation'
 
@@ -32,7 +30,8 @@ function resolveBarState(props: CocoGeminiDesktopStatusBarProps): GeminiDesktopB
   if (props.isStreaming || props.cooldownRemainingSec > 0) {
     return 'busy_or_cooldown'
   }
-  return props.status?.barState ?? 'ready'
+  const raw = props.status?.barState ?? 'ready'
+  return raw === 'quota_exhausted' ? 'ready' : raw
 }
 
 export function CocoGeminiDesktopStatusBar(
@@ -97,11 +96,6 @@ export function CocoGeminiDesktopStatusBar(
   ) {
     return null
   }
-  const dailyUsed = status?.quota.dailyUsed ?? 0
-  const dailyLimit = status?.quota.dailyLimit ?? GEMINI_DESKTOP_BRIDGE_DAILY_LIMIT
-  const hourlyUsed = status?.quota.hourlyUsed ?? 0
-  const hourlyLimit = status?.quota.hourlyLimit ?? GEMINI_DESKTOP_BRIDGE_HOURLY_LIMIT
-  const quotaChip = `今日 ${dailyUsed}/${dailyLimit} · 本小时 ${hourlyUsed}/${hourlyLimit}`
 
   return (
     <div className="coco-gemini-status-stack" data-testid="gemini-desktop-status-stack">
@@ -115,9 +109,9 @@ export function CocoGeminiDesktopStatusBar(
           <div className="coco-gemini-bridge-row">
             <div className="coco-gemini-bridge-left">
               <span className="coco-gemini-bridge-dot coco-gemini-bridge-dot-fail" />
-              <span className="coco-gemini-bridge-title">尚未启用桌面端桥接授权</span>
+              <span className="coco-gemini-bridge-title">尚未启用网页端桥接授权</span>
               <span className="coco-gemini-bridge-sub">
-                需先阅读并确认风险说明（仅对本机桌面端桥接生效，支持随时撤销）
+                需先阅读并确认风险说明（仅对本机网页端桥接生效，支持随时撤销）
               </span>
             </div>
             <div className="coco-gemini-notice-actions">
@@ -139,12 +133,11 @@ export function CocoGeminiDesktopStatusBar(
           <div className="coco-gemini-bridge-row">
             <div className="coco-gemini-bridge-left">
               <span className="coco-gemini-bridge-dot coco-gemini-bridge-dot-sending" />
-              <span className="coco-gemini-bridge-title">桌面 2 后台生成中</span>
+              <span className="coco-gemini-bridge-title">网页端后台生成中</span>
               <span className="coco-gemini-bridge-sub">实时增量回显 · 全应用单飞锁定</span>
             </div>
             <div className="coco-gemini-notice-actions">
               <span className="coco-gemini-quota-chip">已用 {elapsedSec}s / 180s</span>
-              <span className="coco-gemini-quota-chip">{quotaChip}</span>
               <button
                 type="button"
                 className="coco-v2-pill-btn coco-gemini-pill-danger"
@@ -173,7 +166,6 @@ export function CocoGeminiDesktopStatusBar(
               <span className="coco-gemini-bridge-sub">可继续写草稿 · 跨重启保留，重检不清零</span>
             </div>
             <div className="coco-gemini-notice-actions">
-              <span className="coco-gemini-quota-chip">{quotaChip}</span>
               <button type="button" className="coco-v2-pill-btn" onClick={onOpenHealthModal}>
                 连接体检
               </button>
@@ -194,10 +186,10 @@ export function CocoGeminiDesktopStatusBar(
             <span className="coco-gemini-bridge-dot coco-gemini-bridge-dot-warn" />
             <span>
               {isNonChatPage
-                ? '桌面端停留在非对话页 · 点击展开'
+                ? '网页端停留在非对话页 · 点击展开'
                 : status?.circuit.tripped
                   ? '桥接已熔断 · 点击展开'
-                  : '桌面端未就绪 · 点击展开'}
+                  : '网页端未就绪 · 点击展开'}
             </span>
           </button>
         ) : (
@@ -213,7 +205,7 @@ export function CocoGeminiDesktopStatusBar(
                 <span className="coco-gemini-bridge-dot coco-gemini-bridge-dot-warn" />
                 <span className="coco-gemini-bridge-title">
                   {isNonChatPage
-                    ? `桌面端当前在非对话页${nonChatPageName ? `（${nonChatPageName}）` : ''}`
+                    ? `网页端当前在非对话页${nonChatPageName ? `（${nonChatPageName}）` : ''}`
                     : status?.circuit.tripped
                       ? '桥接已熔断保护'
                       : `环境未就绪（${failedCount || 1} 项未通过）`}
@@ -277,31 +269,6 @@ export function CocoGeminiDesktopStatusBar(
         )
       ) : null}
 
-      {barState === 'quota_exhausted' ? (
-        <div
-          className="coco-gemini-notice-bar coco-gemini-bridge-bar-blocked"
-          data-testid="gemini-bridge-bar"
-          data-bar-state="quota_exhausted"
-          role="status"
-        >
-          <div className="coco-gemini-bridge-row">
-            <div className="coco-gemini-bridge-left">
-              <span className="coco-gemini-bridge-dot coco-gemini-bridge-dot-fail" />
-              <span className="coco-gemini-bridge-title">本机桌面端桥接配额已达上限</span>
-              <span className="coco-gemini-bridge-sub">
-                跨重启保留且重检不清零，请等待配额窗口重置后再试
-              </span>
-            </div>
-            <div className="coco-gemini-notice-actions">
-              <span className="coco-gemini-quota-chip">{quotaChip}</span>
-              <button type="button" className="coco-v2-pill-btn" onClick={onOpenHealthModal}>
-                查看详情
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
       {unknownSendResult ? (
         <div
           className="coco-gemini-notice-bar coco-gemini-slow-bar"
@@ -311,7 +278,7 @@ export function CocoGeminiDesktopStatusBar(
           <span className="coco-gemini-notice-text">
             <AlertTriangle size={14} aria-hidden="true" />
             <span>
-              上次发送结果未知（照计配额，严禁自动重发）：请先切到桌面 2
+              上次发送结果未知（照计配额，严禁自动重发）：请先前往官方网页端
               核实是否已发出，再决定是否手动重发。
             </span>
           </span>

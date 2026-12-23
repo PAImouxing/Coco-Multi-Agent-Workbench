@@ -5,6 +5,8 @@ import {
   type GeminiDesktopCardActionResult,
   type GeminiDesktopControlActionResult,
   type GeminiDesktopHealthReport,
+  type GeminiDesktopOfficialUsageRefreshResult,
+  type GeminiDesktopOfficialUsageSnapshot,
   type GeminiDesktopSendResult,
   type GeminiDesktopSessionAnchor,
   type GeminiDesktopStatusSnapshot,
@@ -22,6 +24,7 @@ export type GeminiDesktopSendParams = {
   text: string
   expectedAnchor?: GeminiDesktopSessionAnchor | null
   expectedUiMode?: GeminiDesktopUiMode
+  attachments?: string[]
 }
 
 export type GeminiDesktopSelectModelParams = {
@@ -70,6 +73,15 @@ export type GeminiDesktopApi = {
   clickCardAction: (
     params: GeminiDesktopClickCardActionParams
   ) => Promise<GeminiDesktopCardActionResult>
+  getOfficialUsage: () => Promise<GeminiDesktopOfficialUsageSnapshot | null>
+  openUsagePopover: () => Promise<GeminiDesktopOfficialUsageSnapshot | null>
+  refreshOfficialUsage: () => Promise<GeminiDesktopOfficialUsageRefreshResult>
+  checkRecovery: () => Promise<{
+    ok: boolean
+    status: string
+    autoHidden?: boolean
+    detail?: string
+  }>
   onBridgeEvent: (listener: (event: GeminiDesktopBridgeEvent) => void) => () => void
 }
 
@@ -264,7 +276,10 @@ export const geminiDesktopApi: GeminiDesktopApi = {
       text: params.text,
       gestureToken: tokenRes.token,
       expectedAnchor: params.expectedAnchor ?? null,
-      ...(params.expectedUiMode ? { expectedUiMode: params.expectedUiMode } : {})
+      ...(params.expectedUiMode ? { expectedUiMode: params.expectedUiMode } : {}),
+      ...(params.attachments && params.attachments.length > 0
+        ? { attachments: params.attachments }
+        : {})
     })
   },
   stopGeneration: (sessionId) => ipcRenderer.invoke('geminiDesktop:stopGeneration', { sessionId }),
@@ -293,6 +308,10 @@ export const geminiDesktopApi: GeminiDesktopApi = {
     }
     return await ipcRenderer.invoke('geminiDesktop:clickCardAction', params)
   },
+  getOfficialUsage: () => ipcRenderer.invoke('geminiDesktop:getOfficialUsage'),
+  openUsagePopover: () => ipcRenderer.invoke('geminiDesktop:openUsagePopover'),
+  refreshOfficialUsage: () => ipcRenderer.invoke('geminiDesktop:refreshOfficialUsage'),
+  checkRecovery: () => ipcRenderer.invoke('geminiDesktop:checkRecovery'),
   onBridgeEvent: (listener) => {
     const handler = (
       _event: Electron.IpcRendererEvent,

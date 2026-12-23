@@ -6,14 +6,14 @@ import {
   isAgentModelCatalogLoading
 } from '@/components/team-preset/useTeamAgentModelCatalog'
 import { useAppStore } from '@/store/index'
-import { useSessionDraft } from './coco-composer-session'
-import type { NativeChatEmbeddedBridge } from '@/components/native-chat/native-chat-view-types'
+import { useSessionDraft, useSessionDrafts } from './coco-composer-session'
+import type { CocoChatSendProps } from './coco-composer-gemini-view'
 import {
   DEFAULT_MODEL_SENTINEL,
   useCocoCodexShellStore,
-  type CocoAgentEntry,
-  type CocoRecentSession
+  type CocoAgentEntry
 } from './coco-codex-shell-store'
+import type { CocoAttachedFile } from './coco-codex-shell-types'
 import { isApiSessionStreaming } from './use-coco-api-direct-chat'
 import {
   formatPromptWithAttachments,
@@ -47,23 +47,37 @@ export {
   type SendModelValidationResult
 } from './coco-send-model-guard'
 
+export function createSendDraftRestorer(
+  draftKey: string,
+  sessionId: string,
+  originalDraft: string,
+  originalFiles: CocoAttachedFile[]
+): () => void {
+  return () => {
+    let targetKey = draftKey
+    if (useCocoCodexShellStore.getState().activeSessionId === sessionId) {
+      try {
+        const parsed: unknown = JSON.parse(draftKey)
+        if (Array.isArray(parsed) && parsed.length >= 2 && parsed[1] === null) {
+          targetKey = JSON.stringify([parsed[0], sessionId, ...parsed.slice(2)])
+        }
+      } catch {
+        // Non-JSON draft keys fall back verbatim.
+      }
+    }
+    useSessionDrafts.setState((state) => {
+      const latest = state[targetKey]
+      // Preserve any new text or attachments the user typed after the initial send.
+      if (latest && (latest.text.length > 0 || latest.files.length > 0)) {
+        return state
+      }
+      return { [targetKey]: { text: originalDraft, files: originalFiles, pending: false } }
+    })
+  }
+}
+
 export function useCocoChatSend(
-  props: {
-    projectName: string
-    branchName: string
-    worktreeId?: string
-    embeddedBridge?: NativeChatEmbeddedBridge | null
-    onOpenTerminal: () => void
-    onOpenDiff: () => void
-    onOpenPreview: () => void
-    onUserMessageSent: (sessionKey: string, baselineId: string, prompt: string) => void
-    workDir: string
-    onExecuteAgentPrompt: (
-      agent: CocoAgentEntry,
-      prompt: string,
-      session: CocoRecentSession | null
-    ) => void
-  },
+  props: CocoChatSendProps,
   currentAgent: CocoAgentEntry,
   draftKey: string
 ) {
@@ -116,8 +130,7 @@ export function useCocoChatSend(
     if (!clean) {
       return
     }
-    const { geminiApiToken, isGeminiApi } = geminiGuard
-    const effectiveDispatchMode = isGeminiApi ? 'api-direct' : dispatchMode
+    const effectiveDispatchMode = geminiGuard.isGeminiApi ? 'api-direct' : dispatchMode
     const isApiDirect = effectiveDispatchMode === 'api-direct'
     if (isApiDirect && isApiSessionStreaming(sessionId)) {
       toast.info('当前回复正在生成中，请先停止或等待完成')
@@ -156,10 +169,9 @@ export function useCocoChatSend(
         syncAgentDefault: false
       })
     }
-    const apiToken = resolveSendApiToken(isApiDirect, currentAgent, geminiApiToken)
+    const apiToken = resolveSendApiToken(isApiDirect, currentAgent, geminiGuard.geminiApiToken)
     const tuiKey = !isApiDirect ? currentTuiAgent : null
     const cachedCatalog = tuiKey ? getCachedAgentModelCatalog(tuiKey, worktreeId) : undefined
-    const catalogLoading = tuiKey ? isAgentModelCatalogLoading(tuiKey, worktreeId) : false
     const cachedUnavailable = tuiKey
       ? (getCachedAgentModelUnavailable(tuiKey, worktreeId) ?? cachedCatalog?.unavailable ?? null)
       : null
@@ -168,7 +180,7 @@ export function useCocoChatSend(
       dispatchMode: effectiveDispatchMode,
       selectedModelId: lockedModelId,
       catalog: cachedCatalog,
-      catalogLoading,
+      catalogLoading: tuiKey ? isAgentModelCatalogLoading(tuiKey, worktreeId) : false,
       catalogUnavailable: cachedUnavailable,
       liveOptionSnapshot: isApiDirect ? undefined : latestBridge.current?.optionSnapshot,
       apiToken,
@@ -186,8 +198,10 @@ export function useCocoChatSend(
     if (!begin()) {
       return
     }
+    const originalDraft = draft
+    const originalFiles = attachedFiles
     let accepted = false
-    const deliver = async () => {
+    try {
       const seq = ++sendSeqRef.current
       if (!isApiDirect) {
         reportStructuredAgentSendClicked({
@@ -252,8 +266,17 @@ export function useCocoChatSend(
         if (!isApiDirect) {
           onUserMessageSent(session.id, initialBaseline, fullPrompt)
         }
-        onExecuteAgentPrompt(currentAgent, fullPrompt, session)
-        accepted = true
+        const onRestoreDraft = createSendDraftRestorer(
+          draftKey,
+          session.id,
+          originalDraft,
+          originalFiles
+        )
+        accepted =
+          onExecuteAgentPrompt(currentAgent, fullPrompt, session, { onRestoreDraft }) !== false
+        if (!accepted) {
+          onRestoreDraft()
+        }
       }
       if (!isApiDirect && guardMode !== 'manual' && targetSessionId) {
         triggerCrossReviewBaseline({
@@ -266,13 +289,11 @@ export function useCocoChatSend(
           onUserMessageSent
         })
       }
-    }
-    try {
-      await deliver()
     } catch {
       toast.error('未能确认送达，请核对会话后重试')
+    } finally {
+      finish(accepted)
     }
-    finish(accepted)
   }
   return handleSend
 }

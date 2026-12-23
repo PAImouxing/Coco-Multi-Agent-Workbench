@@ -65,23 +65,29 @@ export async function resolveClaudeLaunchFlags(
       visuals ? await claudeTakesPluginDirs(deps.cliFlags, launch) : false
     )
   ])
-  // Reuse any version learned by the plugin check without starting a new probe.
-  const thinks =
-    thinksFirst || (visuals ? await thinking(CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS, false) : false)
-  // Unproven support stays off: each suggestion is a model request, and an older CLI can't pause one.
-  const suggests =
-    deps.promptSuggestions?.() === true &&
-    (await check(
-      CLAUDE_PROMPT_SUGGESTIONS_PAUSE_CONTROL,
-      CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
-      false
-    )) === 'supported'
   const refused = async (flag: ClaudeCliFlag) =>
     (await check(flag, CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS, false)) === 'unsupported'
+  // Why: all four follow-up checks are cache-only (`startProbe = false`), so run them concurrently.
+  const [thinksRetry, suggests, pluginDirsRefused, mcpConfigRefused] = await Promise.all([
+    !thinksFirst && visuals
+      ? thinking(CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS, false)
+      : Promise.resolve(false),
+    // Unproven support stays off: each suggestion is a model request, and an older CLI can't pause one.
+    deps.promptSuggestions?.() === true
+      ? check(
+          CLAUDE_PROMPT_SUGGESTIONS_PAUSE_CONTROL,
+          CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
+          false
+        ).then((fact) => fact === 'supported')
+      : Promise.resolve(false),
+    refused(CLAUDE_PLUGIN_DIRS_ENV),
+    refused(CLAUDE_MCP_CONFIG_FLAG)
+  ])
+  const thinks = thinksFirst || thinksRetry
   return {
     refused: {
-      envToDelete: (await refused(CLAUDE_PLUGIN_DIRS_ENV)) ? [CLAUDE_PLUGIN_DIRS_ENV.option] : [],
-      mcpConfig: await refused(CLAUDE_MCP_CONFIG_FLAG)
+      envToDelete: pluginDirsRefused ? [CLAUDE_PLUGIN_DIRS_ENV.option] : [],
+      mcpConfig: mcpConfigRefused
     },
     promptSuggestions: suggests,
     thinkingDisplayArgs: thinks ? THINKING_DISPLAY_ARGS : {},

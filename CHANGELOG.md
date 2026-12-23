@@ -2,6 +2,23 @@
 
 所有 Windows 安装包与更新清单（`latest.yml`）托管在 [PAImouxing/Coco-Releases](https://github.com/PAImouxing/Coco-Releases/releases)。
 
+## v1.2.36 (2026-12-23)
+
+### Added
+
+- **Gemini 网页端官方隔离通道（Wave 2B）**：通过本机随机认证 WebSocket、最小权限 MV3 扩展与独立原生窗口宿主（`coco-window-host`）接入 Gemini 官方网页会话，支持首次知情确认（`web-v1`）、模型/思考档位探测、文件与图片附件流转、事件驱动低频官方用量同步及异账号切换保护，全应用严格执行单飞锁与冷却节流，遇登录墙、验证码、官方限流或页面结构失配立即熔断。
+- **打包产物完整自检**：新增 `verifyPackagedCocoGeminiWeb` 打包验收门禁，发布构建时自动核验 `resources/gemini-web` 扩展单条目注入契约、第三方声明与 `coco-window-host` 二进制，确保无旧原生桥残留且 `app.asar` 零研发文档泄漏。
+
+### Changed
+
+- **Gemini 网页端身份统一与老配置无损迁移**：全面统一渲染层与主进程中的 Gemini 官方网页渠道身份标识、模型菜单、额度展示与连接自检链路；老版本配置自动无损迁移至新通道结构，不再弹出跨渠道误导或残留旧桌面桥文案。
+- **彻底退役旧 Gemini 桌面原生无障碍桥**：移除全部旧 `coco-gemini-bridge-*` 源码、测试与打包资源，精简主进程与预加载桥接入口。
+
+### Fixed
+
+- **待命池并发清理、多目录补温与启动缓存边界**：修复 `claimSlot()` 取消或失败分支遗漏活跃/退役句柄清理导致连接残留的问题；修复待命池补温调度仅按代理名维度触发导致跨目录或跨权限模式误补温的缺陷；修复启动缓存写入早于 `isStale()` 校验引发的陈旧规格复活问题。
+- **首次额度刷新与无账号体检并发熔断竞态**：为 `setAccountHint` 增加显式 `forceEpoch` 语义，修复无账号健康检查与首次官方额度刷新并发时误增 `accountHintEpoch` 并触发持久化熔断的边界问题。
+
 ## v1.2.35 (2026-12-21)
 
 ### Added

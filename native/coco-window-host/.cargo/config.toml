@@ -1,0 +1,4 @@
+# Why crt-static: must start on clean Windows hosts without the Visual C++ Redistributable.
+# Why DEPENDENTLOADFLAG 0x800 (LOAD_LIBRARY_SEARCH_SYSTEM32): prevent DLL hijacking from adjacent directories.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/DEPENDENTLOADFLAG:0x800"]

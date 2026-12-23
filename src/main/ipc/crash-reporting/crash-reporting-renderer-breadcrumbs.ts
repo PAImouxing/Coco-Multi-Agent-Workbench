@@ -18,11 +18,15 @@ import {
   recordCodexSendClicked
 } from '../../codex/diagnostics/codex-timing-diagnostics'
 import {
+  recordStructuredAgentCreateDispatched,
   recordStructuredAgentFirstPaint,
-  recordStructuredAgentSendClicked
+  recordStructuredAgentSendClicked,
+  recordStructuredAgentTabOpened
 } from '../../runtime/agent-session/diagnostics/structured-agent-timing-diagnostics'
 
 const STRUCTURED_TIMING_SEND_CLICKED_BREADCRUMB = 'structured_agent_timing_send_clicked'
+const STRUCTURED_TIMING_TAB_OPENED_BREADCRUMB = 'structured_agent_timing_tab_opened'
+const STRUCTURED_TIMING_CREATE_DISPATCHED_BREADCRUMB = 'structured_agent_timing_create_dispatched'
 const STRUCTURED_TIMING_FIRST_PAINT_BREADCRUMB = 'structured_agent_timing_first_paint'
 
 function sanitizeRendererBreadcrumbData(value: unknown): CrashReportBreadcrumbData | undefined {
@@ -187,6 +191,8 @@ export function recordRendererBreadcrumbFromRenderer(
   }
   if (
     args.name === STRUCTURED_TIMING_SEND_CLICKED_BREADCRUMB ||
+    args.name === STRUCTURED_TIMING_TAB_OPENED_BREADCRUMB ||
+    args.name === STRUCTURED_TIMING_CREATE_DISPATCHED_BREADCRUMB ||
     args.name === STRUCTURED_TIMING_FIRST_PAINT_BREADCRUMB
   ) {
     const raw = isPlainRecord(args.data) ? args.data : null
@@ -203,6 +209,10 @@ export function recordRendererBreadcrumbFromRenderer(
       if (agent === 'codex') {
         recordCodexSendClicked({ sessionId, correlationId, now: at })
       }
+    } else if (args.name === STRUCTURED_TIMING_TAB_OPENED_BREADCRUMB && agent) {
+      recordStructuredAgentTabOpened({ agent, sessionId, correlationId, now: at })
+    } else if (args.name === STRUCTURED_TIMING_CREATE_DISPATCHED_BREADCRUMB && agent) {
+      recordStructuredAgentCreateDispatched({ agent, sessionId, correlationId, now: at })
     } else if (args.name === STRUCTURED_TIMING_FIRST_PAINT_BREADCRUMB && sessionId) {
       recordStructuredAgentFirstPaint({ agent, sessionId, correlationId, now: at })
       if (agent === 'codex' || agent === undefined) {

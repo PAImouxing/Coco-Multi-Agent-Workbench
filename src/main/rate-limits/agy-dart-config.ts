@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import type { ContextReadGuardMode } from '../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import { pathExists } from '../storage/coco-async-file-io'
 
 export type AgyDartResolvedConfig = {
@@ -15,6 +16,7 @@ export type AgyDartResolvedConfig = {
   watchdogConfigDefault: boolean
   inlineCapKb: number
   cutoffKb: number
+  readGuardMode: ContextReadGuardMode
   safetyWindowHours: number
   safetyPrecheckLimit: number
 }
@@ -40,6 +42,42 @@ function parseEnvBool(raw: string | undefined): boolean | null {
 
 function bytesToKb(bytes: number): number {
   return Math.round((bytes / 1024) * 10) / 10
+}
+
+export function parseReadGuardMode(raw: unknown): ContextReadGuardMode | null {
+  if (raw === false || raw === 0) {
+    return 'off'
+  }
+  if (typeof raw !== 'string') {
+    return null
+  }
+  const normalized = raw.trim().toLowerCase()
+  if (
+    normalized === 'soft' ||
+    normalized === '2-strike' ||
+    normalized === 'warn' ||
+    normalized === 'balanced'
+  ) {
+    return 'soft'
+  }
+  if (
+    normalized === 'strict' ||
+    normalized === 'hard' ||
+    normalized === 'deny' ||
+    normalized === 'block'
+  ) {
+    return 'strict'
+  }
+  if (
+    normalized === 'off' ||
+    normalized === 'disabled' ||
+    normalized === 'none' ||
+    normalized === '0' ||
+    normalized === 'false'
+  ) {
+    return 'off'
+  }
+  return null
 }
 
 export function parseCutoffKbFromMeta(raw: string | null): number | null {
@@ -96,6 +134,10 @@ export async function readAgyDartConfig(dartDirOverride?: string): Promise<AgyDa
   const cliFilterEnv = parseEnvBool(process.env.AGY_DART_CLI_FILTER)
   const readDedupEnv = parseEnvBool(process.env.AGY_DART_READ_DEDUP)
   const watchdogEnvOverride = parseEnvBool(process.env.AGY_DART_STALL_WATCHDOG)
+  const readGuardMode: ContextReadGuardMode =
+    parseReadGuardMode(process.env.AGY_DART_READ_GUARD_MODE) ??
+    parseReadGuardMode(cfg.readGuardMode) ??
+    'soft'
 
   const cliFilterDisabledByConfig = cfg.cliFilter === false || cliFilterEnv === false
   const readDedupDisabledByConfig = cfg.readDedup === false || readDedupEnv === false
@@ -141,6 +183,7 @@ export async function readAgyDartConfig(dartDirOverride?: string): Promise<AgyDa
     watchdogConfigDefault,
     inlineCapKb: bytesToKb(maxOutputBytes),
     cutoffKb: bytesToKb(rawMaxReadBytes),
+    readGuardMode,
     safetyWindowHours,
     safetyPrecheckLimit
   }

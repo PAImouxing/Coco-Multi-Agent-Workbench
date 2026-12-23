@@ -6,6 +6,7 @@ import {
   GEMINI_DESKTOP_AGENT_ID,
   buildBuiltinCocoAgentEntry,
   isBuiltinAgentSupportedOnPlatform,
+  isGeminiDesktopAgentId,
   resolveCocoPlatform,
   type CocoBuiltinAgentId
 } from './coco-agent-builtin-catalog'
@@ -17,7 +18,9 @@ export {
   DEFAULT_MODEL_SENTINEL,
   GEMINI_DESKTOP_AGENT_ID,
   GEMINI_DESKTOP_BUILTIN_AGENT,
+  GEMINI_WEB_AGENT_ID,
   LEGACY_DEFAULT_BUILTIN_AGENT_IDS,
+  LEGACY_GEMINI_DESKTOP_AGENT_ID,
   buildBuiltinCocoAgentEntry,
   describeBuiltinCocoAgentProtocol,
   isBuiltinAgentSupportedOnPlatform,
@@ -36,11 +39,10 @@ export function normalizeBuiltinAgentId(raw: unknown): CocoBuiltinAgentId | null
   if (!clean) {
     return null
   }
-  if (clean === GEMINI_DESKTOP_AGENT_ID) {
+  if (isGeminiDesktopAgentId(clean)) {
     return GEMINI_DESKTOP_AGENT_ID
   }
-  const migrated = clean === 'gemini-web' ? 'gemini' : clean
-  return isTuiAgent(migrated) ? migrated : null
+  return isTuiAgent(clean) ? clean : null
 }
 
 export function sanitizeAddedBuiltinAgentIds(raw: unknown): CocoBuiltinAgentId[] {

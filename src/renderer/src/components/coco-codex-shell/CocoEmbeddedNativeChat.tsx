@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useMemo, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useMemo, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
@@ -13,7 +13,6 @@ import { NativeChatViewTabContext } from '@/components/native-chat/pane/ownershi
 import { NativeChatPaneLifetime } from '@/components/native-chat/pane/ownership/native-chat-pane-lifetime'
 import { NativeChatHostOutageOwner } from '@/components/native-chat/host-access/native-chat-host-outage-owner'
 import { NativeChatComposerEditorOwner } from '@/components/native-chat/composer/editor/native-chat-composer-editor-owner'
-import { NativeChatCrossModelReviewContext } from '@/components/native-chat/messages/actions/native-chat-cross-review-context'
 import {
   EMPTY_DISPATCHED_EFFORT_MAP,
   NativeChatDispatchedEffortContext,
@@ -58,17 +57,10 @@ export function findStructuredTabById(
 export function CocoEmbeddedNativeChat(props: {
   nativeTabId: string
   onBridgeChange: (bridge: NativeChatEmbeddedBridge | null) => void
-  onCrossModelReviewMessage?: (payload: NativeChatCrossModelReviewPayload) => void
   onAssistantTurnCompleted?: (payload: NativeChatCrossModelReviewPayload) => void
   onTurnEnded?: () => void
 }): React.JSX.Element | null {
-  const {
-    nativeTabId,
-    onBridgeChange,
-    onCrossModelReviewMessage,
-    onAssistantTurnCompleted,
-    onTurnEnded
-  } = props
+  const { nativeTabId, onBridgeChange, onAssistantTurnCompleted, onTurnEnded } = props
   const tab = useAppStore((state) =>
     findStructuredTabById(state.unifiedTabsByWorktree, nativeTabId)
   )
@@ -84,12 +76,10 @@ export function CocoEmbeddedNativeChat(props: {
     [tab, conversationKey]
   )
 
-  const latestBridgeRef = useRef<NativeChatEmbeddedBridge | null>(null)
   const [codexDispatchedEffortByMessageId, setCodexDispatchedEffortByMessageId] =
     useState<NativeChatDispatchedEffortMap>(EMPTY_DISPATCHED_EFFORT_MAP)
   const handleBridgeChange = useCallback(
     (bridge: NativeChatEmbeddedBridge | null) => {
-      latestBridgeRef.current = bridge
       const nextMap =
         tab?.agentSessionAgent === 'codex' && bridge?.dispatchedEffortByMessageId
           ? bridge.dispatchedEffortByMessageId
@@ -99,31 +89,15 @@ export function CocoEmbeddedNativeChat(props: {
     },
     [onBridgeChange, tab?.agentSessionAgent]
   )
-  const handleCrossModelReviewRow = useCallback(
-    (payload: { messageId: string; assistantMarkdown: string; authorModel?: string }) => {
-      if (!onCrossModelReviewMessage) {
-        return
-      }
-      onCrossModelReviewMessage({
-        messageId: payload.messageId,
-        assistantMarkdown: payload.assistantMarkdown,
-        userPrompt: latestBridgeRef.current?.getPrecedingUserPrompt?.(payload.messageId) ?? null,
-        authorModel: payload.authorModel
-      })
-    },
-    [onCrossModelReviewMessage]
-  )
-
   const embeddedHost = useMemo(
     () => ({
       hidePaneHeader: true,
       hideComposer: true,
       onBridgeChange: handleBridgeChange,
-      onCrossModelReviewMessage,
       onAssistantTurnCompleted,
       onTurnEnded
     }),
-    [handleBridgeChange, onCrossModelReviewMessage, onAssistantTurnCompleted, onTurnEnded]
+    [handleBridgeChange, onAssistantTurnCompleted, onTurnEnded]
   )
 
   if (!tab || !target || !viewTab) {
@@ -143,40 +117,36 @@ export function CocoEmbeddedNativeChat(props: {
           <NativeChatPaneLifetime isVisible={true} conversationKey={conversationKey}>
             <NativeChatHostOutageOwner target={target}>
               <NativeChatComposerEditorOwner>
-                <NativeChatCrossModelReviewContext.Provider
-                  value={onCrossModelReviewMessage ? handleCrossModelReviewRow : null}
+                <NativeChatDispatchedEffortContext.Provider
+                  value={
+                    tab.agentSessionAgent === 'codex'
+                      ? codexDispatchedEffortByMessageId
+                      : EMPTY_DISPATCHED_EFFORT_MAP
+                  }
                 >
-                  <NativeChatDispatchedEffortContext.Provider
-                    value={
-                      tab.agentSessionAgent === 'codex'
-                        ? codexDispatchedEffortByMessageId
-                        : EMPTY_DISPATCHED_EFFORT_MAP
+                  <Suspense
+                    fallback={
+                      <div
+                        className="coco-v2-inline-native-loading flex flex-1 items-center justify-center text-sm text-muted-foreground"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        正在连接对话…
+                      </div>
                     }
                   >
-                    <Suspense
-                      fallback={
-                        <div
-                          className="coco-v2-inline-native-loading flex flex-1 items-center justify-center text-sm text-muted-foreground"
-                          role="status"
-                          aria-live="polite"
-                        >
-                          正在连接对话…
-                        </div>
-                      }
-                    >
-                      <NativeChatView
-                        mode="structured"
-                        tabId={tab.id}
-                        sessionId={tab.entityId}
-                        agent={tab.agentSessionAgent}
-                        isVisible={true}
-                        isFocusedGroup={true}
-                        target={target}
-                        embeddedHost={embeddedHost}
-                      />
-                    </Suspense>
-                  </NativeChatDispatchedEffortContext.Provider>
-                </NativeChatCrossModelReviewContext.Provider>
+                    <NativeChatView
+                      mode="structured"
+                      tabId={tab.id}
+                      sessionId={tab.entityId}
+                      agent={tab.agentSessionAgent}
+                      isVisible={true}
+                      isFocusedGroup={true}
+                      target={target}
+                      embeddedHost={embeddedHost}
+                    />
+                  </Suspense>
+                </NativeChatDispatchedEffortContext.Provider>
               </NativeChatComposerEditorOwner>
             </NativeChatHostOutageOwner>
           </NativeChatPaneLifetime>

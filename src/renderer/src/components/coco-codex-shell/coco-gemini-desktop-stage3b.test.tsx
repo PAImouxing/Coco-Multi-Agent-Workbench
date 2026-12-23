@@ -781,7 +781,7 @@ describe('Stage 3: 真实模型列表、工作模式切换与折叠诊断详情'
     fireEvent.click(screen.getByTestId('gemini-desktop-model-trigger'))
     expect(onRefresh).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('gemini-desktop-model-empty').textContent).toContain(
-      '未读取到桌面端模型'
+      '未读取到网页端模型'
     )
     expect(screen.queryByText('Helium')).toBeNull()
     expect(screen.queryByText('Carbon')).toBeNull()

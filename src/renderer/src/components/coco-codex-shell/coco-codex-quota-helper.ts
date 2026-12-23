@@ -6,6 +6,10 @@ import type {
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CocoAgentEntry } from './coco-codex-shell-types'
+import {
+  resolveGeminiOfficialQuota,
+  type CocoGeminiOfficialUsageSnapshot
+} from './coco-gemini-official-quota'
 
 export type CocoQuotaBucketItem = {
   name: string
@@ -129,11 +133,24 @@ function buildWindowShortBarText(
   return '5h 剩 -- · 周 剩 --'
 }
 
+export type ResolveCocoAgentQuotaOptions = {
+  geminiOfficialUsage?: CocoGeminiOfficialUsageSnapshot | null
+}
+
 export function resolveCocoAgentQuota(
   agent: CocoAgentEntry,
   rateLimits: RateLimitState,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  options?: ResolveCocoAgentQuotaOptions
 ): CocoAgentQuotaSnapshot {
+  if (
+    agent.id === 'gemini-web' ||
+    agent.id === 'gemini-desktop' ||
+    (agent.id === 'gemini' && options?.geminiOfficialUsage !== undefined)
+  ) {
+    return resolveGeminiOfficialQuota(agent, options?.geminiOfficialUsage, nowMs)
+  }
+
   if (agent.id === 'claude') {
     const data: ProviderRateLimits | null = rateLimits.claude
     return {
@@ -277,6 +294,12 @@ export function resolveCocoAgentQuota(
 }
 
 export { mapVaultAgentToCocoAgentId }
+export {
+  resolveGeminiOfficialQuota,
+  type CocoGeminiOfficialUsageSnapshot,
+  type CocoGeminiOfficialUsageStatus,
+  type CocoGeminiOfficialUsageTierItem
+} from './coco-gemini-official-quota'
 export {
   buildComposerUsageMetrics,
   formatCompactTokens,

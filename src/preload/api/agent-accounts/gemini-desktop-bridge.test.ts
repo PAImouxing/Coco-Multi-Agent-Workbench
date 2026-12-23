@@ -199,4 +199,77 @@ describe('P0#4 预加载人工手势令牌防绕过与原子消费测试', () =>
     expect(replayRes.ok).toBe(false)
     expect(invokeMock).toHaveBeenCalledTimes(1)
   })
+
+  it('暴露官方用量与恢复检查 4 个新方法并透传 sendMessage 附件路径', async () => {
+    const handlers: Record<string, (ev: Event) => void> = {}
+    const origAdd = window.addEventListener.bind(window)
+    vi.spyOn(window, 'addEventListener').mockImplementation((type, listener, opts) => {
+      if ((type === 'click' || type === 'keydown') && typeof listener === 'function') {
+        handlers[type] = listener
+      }
+      return origAdd(type, listener, opts)
+    })
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+
+    invokeMock.mockImplementation(async (channel: string) => {
+      if (channel === 'geminiDesktop:issueHumanGestureToken') {
+        return { ok: true, token: 'tok-attach', expiresAt: Date.now() + 10_000 }
+      }
+      if (channel === 'geminiDesktop:sendMessage') {
+        return {
+          ok: true,
+          requestId: 'req-att',
+          sessionId: 's-att',
+          anchor: { processInstanceId: 'gemini-web', transcriptFingerprint: 's-att', boundAt: 1 },
+          clearDraft: true,
+          quota: createMockStatus().quota
+        }
+      }
+      if (channel === 'geminiDesktop:getOfficialUsage') {
+        return { status: 'ok', usedPercent: 12 }
+      }
+      if (channel === 'geminiDesktop:openUsagePopover') {
+        return { status: 'ok', usedPercent: 12 }
+      }
+      if (channel === 'geminiDesktop:refreshOfficialUsage') {
+        return { ok: true, snapshot: { status: 'ok', usedPercent: 15 } }
+      }
+      if (channel === 'geminiDesktop:checkRecovery') {
+        return { ok: true, status: 'ready', autoHidden: true }
+      }
+      return null
+    })
+
+    const { geminiDesktopApi } = await import('./gemini-desktop-bridge')
+    const sendBtn = document.createElement('button')
+    sendBtn.className = 'coco-v2-send-btn'
+    handlers.click(makeTrustedEvent('click', { target: sendBtn }))
+
+    await geminiDesktopApi.sendMessage({
+      sessionId: 's-att',
+      text: 'check image',
+      attachments: ['C:\\tmp\\img.png']
+    })
+    expect(invokeMock).toHaveBeenCalledWith(
+      'geminiDesktop:sendMessage',
+      expect.objectContaining({
+        sessionId: 's-att',
+        text: 'check image',
+        gestureToken: 'tok-attach',
+        attachments: ['C:\\tmp\\img.png']
+      })
+    )
+
+    expect(await geminiDesktopApi.getOfficialUsage()).toEqual({ status: 'ok', usedPercent: 12 })
+    expect(await geminiDesktopApi.openUsagePopover()).toEqual({ status: 'ok', usedPercent: 12 })
+    expect(await geminiDesktopApi.refreshOfficialUsage()).toEqual({
+      ok: true,
+      snapshot: { status: 'ok', usedPercent: 15 }
+    })
+    expect(await geminiDesktopApi.checkRecovery()).toEqual({
+      ok: true,
+      status: 'ready',
+      autoHidden: true
+    })
+  })
 })

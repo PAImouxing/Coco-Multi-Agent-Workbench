@@ -7,12 +7,18 @@ import type {
   ContextDiagnosticsSnapshot
 } from '../../shared/agent-usage/rate-limits/context-diagnostics-types'
 import { readAgyDartConfig } from './agy-dart-config'
+import {
+  hasMatchedSessionInDb,
+  readIndexedCounts,
+  readV2OutputLedgerSavings,
+  type SqliteReadOnlyConnection
+} from './agy-dart-output-ledger'
 import { readSafetyAudit } from './agy-dart-safety-audit'
 import { readStorageAndGuardrails, toggleLocalContextGuardrail } from './context-guardrail-store'
 
 export { toggleLocalContextGuardrail }
 
-function emptySavings(): ContextDiagnosticsSavings {
+function emptySavings(sessionMatched?: boolean): ContextDiagnosticsSavings {
   return {
     rawBytes: 0,
     returnedBytes: 0,
@@ -21,7 +27,8 @@ function emptySavings(): ContextDiagnosticsSavings {
     savingsPercent: 0,
     indexedChunks: 0,
     indexedSources: 0,
-    interceptionsCount: 0
+    interceptionsCount: 0,
+    ...(typeof sessionMatched === 'boolean' ? { sessionMatched } : {})
   }
 }
 
@@ -39,15 +46,6 @@ function normalizeSessionIds(sessionIds?: string[]): string[] {
     }
   }
   return Array.from(unique).slice(0, 16)
-}
-
-type SqliteReadOnlyConnection = {
-  exec: (sql: string) => void
-  prepare: (sql: string) => {
-    get: (...params: string[]) => Record<string, number | string | null> | undefined
-    all: (...params: string[]) => Record<string, number | string | null>[]
-  }
-  close: () => void
 }
 
 function getTableColumns(db: SqliteReadOnlyConnection, tableName: string): Set<string> {
@@ -74,7 +72,7 @@ async function readSqliteSavings(
     return null
   }
   if (scope === 'current' && sessionIds.length === 0) {
-    return emptySavings()
+    return emptySavings(false)
   }
   try {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node:sqlite is a built-in Node runtime module exposing DatabaseSync.
@@ -93,11 +91,26 @@ async function readSqliteSavings(
 
       const eventCols = getTableColumns(db, 'events')
       const sourceCols = getTableColumns(db, 'sources')
+      const sessionMatched =
+        scope === 'current' ? hasMatchedSessionInDb(db, sessionIds, placeholders) : undefined
       const hasBytes = eventCols.has('bytes')
       const hasKey = eventCols.has('key')
       const hasKind = eventCols.has('kind')
+      const hasOutputBytes = eventCols.has('output_bytes')
       const hasTool = eventCols.has('tool')
       const hasSourceId = eventCols.has('source_id')
+
+      // agy-dart v1.22.11+ tracks per-event delivered bytes in output_bytes; fall back to legacy SQL on older DBs.
+      if (hasOutputBytes && hasKind) {
+        return readV2OutputLedgerSavings(db, {
+          hasKey,
+          sourceCols,
+          scope,
+          scopeWhere,
+          params,
+          sessionMatched
+        })
+      }
 
       const eventWhereParts: string[] = []
       if (scope === 'current') {
@@ -205,24 +218,12 @@ async function readSqliteSavings(
         }
       }
 
-      let indexedSources = 0
-      let indexedChunks = 0
-      if (sourceCols.has('chunk_count')) {
-        const srcRow = db
-          .prepare(
-            `SELECT COUNT(*) AS src_cnt, COALESCE(SUM(chunk_count), 0) AS chunk_cnt FROM sources${scopeWhere}`
-          )
-          .get(...params)
-        indexedSources = Number(srcRow?.src_cnt ?? 0)
-        indexedChunks = Number(srcRow?.chunk_cnt ?? 0)
-      } else {
-        const sourcesRow = db
-          .prepare(`SELECT COUNT(*) AS c FROM sources${scopeWhere}`)
-          .get(...params)
-        const chunksRow = db.prepare(`SELECT COUNT(*) AS c FROM chunks${scopeWhere}`).get(...params)
-        indexedSources = Number(sourcesRow?.c ?? 0)
-        indexedChunks = Number(chunksRow?.c ?? 0)
-      }
+      const { indexedSources, indexedChunks } = readIndexedCounts(
+        db,
+        sourceCols,
+        scopeWhere,
+        params
+      )
 
       const savedBytes = Math.max(0, keptBytes)
       return {
@@ -234,7 +235,9 @@ async function readSqliteSavings(
         indexedChunks,
         indexedSources,
         interceptionsCount: Math.max(eventInterceptions, ghCount),
-        ...(breakdown ? { breakdown } : {})
+        ...(breakdown ? { breakdown } : {}),
+        ledgerMode: 'legacy',
+        ...(scope === 'current' ? { sessionMatched: Boolean(sessionMatched) } : {})
       }
     } finally {
       db.close()
@@ -269,9 +272,10 @@ export async function readLocalContextDiagnostics(
     }
   }
 
+  const shouldReadSafety = scope === 'global' || query?.includeSafety === true
   const [savings, safety, storage] = await Promise.all([
     readSqliteSavings(config.dbPath, scope, sessionIds),
-    scope === 'global'
+    shouldReadSafety
       ? readSafetyAudit(
           config.safetyPath,
           nowMs,

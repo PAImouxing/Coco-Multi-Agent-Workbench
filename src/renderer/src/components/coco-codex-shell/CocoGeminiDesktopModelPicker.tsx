@@ -89,8 +89,8 @@ export function CocoGeminiDesktopModelPicker(props: {
         disabled={triggerDisabled}
         title={
           triggerDisabled
-            ? '生成或同步桌面端状态期间暂不可切换模型'
-            : '切换官方 Gemini 桌面端模型与思考深度（零抢焦）'
+            ? '生成或同步网页端状态期间暂不可切换模型'
+            : '切换官方 Gemini 网页端模型与思考深度（零抢焦）'
         }
         onClick={(e) => handleToggle(e.currentTarget)}
       >
@@ -108,12 +108,12 @@ export function CocoGeminiDesktopModelPicker(props: {
           style={{ left: pos.left, bottom: pos.bottom }}
         >
           <div className="coco-gemini-model-popover-head">
-            <span>桌面端模型</span>
+            <span>网页端模型</span>
             {onRefreshControls ? (
               <button
                 type="button"
                 className="coco-v2-icon-btn"
-                aria-label="刷新桌面端模型列表"
+                aria-label="刷新网页端模型列表"
                 disabled={loadingControls}
                 onClick={onRefreshControls}
               >
@@ -151,7 +151,7 @@ export function CocoGeminiDesktopModelPicker(props: {
             })
           ) : (
             <div className="coco-gemini-model-empty" data-testid="gemini-desktop-model-empty">
-              <span>{loadingControls ? '正在读取桌面端模型…' : '未读取到桌面端模型'}</span>
+              <span>{loadingControls ? '正在读取网页端模型…' : '未读取到网页端模型'}</span>
               {onRefreshControls ? (
                 <button
                   type="button"

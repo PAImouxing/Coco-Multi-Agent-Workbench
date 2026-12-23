@@ -77,15 +77,24 @@ export function useCocoShellExecution(params: {
     setActiveDrawer(null)
   }, [activeSession, setActiveDrawer])
 
+  const requireWorktreeId = useCallback(
+    (actionLabel: string): string | null => {
+      const wtId = resolveEffectiveWorktreeId()
+      if (!wtId) {
+        promptAddRepo(actionLabel)
+      }
+      return wtId
+    },
+    [promptAddRepo, resolveEffectiveWorktreeId]
+  )
+
   const handleToggleDiff = useCallback((): void => {
     if (rightSidebarOpen && activeDrawer === 'diff') {
       setRightSidebarOpen(false)
       returnToChatOrWelcome()
       return
     }
-    const wtId = resolveEffectiveWorktreeId()
-    if (!wtId) {
-      promptAddRepo('查看代码 Diff')
+    if (!requireWorktreeId('查看代码 Diff')) {
       return
     }
     setRightSidebarTab('source-control')
@@ -96,8 +105,7 @@ export function useCocoShellExecution(params: {
     activeDrawer,
     setRightSidebarOpen,
     returnToChatOrWelcome,
-    resolveEffectiveWorktreeId,
-    promptAddRepo,
+    requireWorktreeId,
     setRightSidebarTab,
     setActiveDrawer
   ])
@@ -108,14 +116,12 @@ export function useCocoShellExecution(params: {
         returnToChatOrWelcome()
         return
       }
-      const wtId = resolveEffectiveWorktreeId()
+      const wtId = requireWorktreeId('打开终端')
       if (!wtId) {
-        promptAddRepo('打开终端')
         return
       }
       setActiveView('terminal')
-      const existingTabs = useAppStore.getState().tabsByWorktree[wtId] ?? []
-      const tab = existingTabs[0] ?? createTab(wtId)
+      const tab = (useAppStore.getState().tabsByWorktree[wtId] ?? [])[0] ?? createTab(wtId)
       useAppStore.getState().setActiveTab(tab.id)
       setActiveSection('chat')
       setActiveDrawer('terminal')
@@ -123,8 +129,7 @@ export function useCocoShellExecution(params: {
     [
       activeDrawer,
       returnToChatOrWelcome,
-      resolveEffectiveWorktreeId,
-      promptAddRepo,
+      requireWorktreeId,
       setActiveView,
       createTab,
       setActiveSection,
@@ -143,9 +148,8 @@ export function useCocoShellExecution(params: {
         (currentAgent?.kind === 'web'
           ? currentAgent.commandOrUrl || 'https://gemini.google.com'
           : 'http://localhost:5173')
-      const wtId = resolveEffectiveWorktreeId()
+      const wtId = requireWorktreeId('打开内置预览')
       if (!wtId) {
-        promptAddRepo('打开内置预览')
         return
       }
       setActiveView('terminal')
@@ -164,8 +168,7 @@ export function useCocoShellExecution(params: {
     [
       activeDrawer,
       returnToChatOrWelcome,
-      resolveEffectiveWorktreeId,
-      promptAddRepo,
+      requireWorktreeId,
       setActiveView,
       currentAgent,
       createBrowserTab,
@@ -175,7 +178,12 @@ export function useCocoShellExecution(params: {
   )
 
   const handleExecuteAgentPrompt = useCallback(
-    (agent: CocoAgentEntry, prompt: string, session: CocoRecentSession | null): void => {
+    (
+      agent: CocoAgentEntry,
+      prompt: string,
+      session: CocoRecentSession | null,
+      options?: { onRestoreDraft?: () => void }
+    ): boolean => {
       if (
         tryDispatchGeminiChannelPrompt({
           agent,
@@ -184,21 +192,20 @@ export function useCocoShellExecution(params: {
           onClearDrawer: () => setActiveDrawer(null)
         })
       ) {
-        return
+        return true
       }
       const dispatchMode = resolveCocoPromptDispatchMode(agent)
       if (dispatchMode === 'web') {
         handleOpenPreview(agent.commandOrUrl || 'https://gemini.google.com', true)
-        return
+        return true
       }
       if (dispatchMode === 'api-direct') {
         dispatchApiDirectSessionPrompt(agent, prompt, session, () => setActiveDrawer(null))
-        return
+        return true
       }
-      const wtId = resolveEffectiveWorktreeId()
+      const wtId = requireWorktreeId('开始对话')
       if (!wtId) {
-        promptAddRepo('开始对话')
-        return
+        return false
       }
       const shellState = useCocoCodexShellStore.getState()
       if (
@@ -208,7 +215,7 @@ export function useCocoShellExecution(params: {
         session.agentId !== agent.id ||
         session.worktreeId !== wtId
       ) {
-        return
+        return false
       }
       const tuiAgent = resolveTuiAgentForCocoEntry(agent)
       if (dispatchMode === 'structured-chat' && tuiAgent) {
@@ -218,27 +225,27 @@ export function useCocoShellExecution(params: {
           activeSession: session,
           selectedModelByAgent: shellState.selectedModelByAgent
         })
+        const capabilities = resolveCocoComposerCapabilities({
+          tuiAgent,
+          selectedModelId,
+          catalog: getCachedAgentModelCatalog(tuiAgent, wtId)
+        })
         const launchOptions = buildStructuredLaunchOptions({
           modelId: selectedModelId,
           thinkingLevel: shellState.thinkingLevel,
           permissionMode: shellState.permissionMode,
           fastMode: shellState.fastModeByAgent[agent.id] === true,
-          capabilities: resolveCocoComposerCapabilities({
-            tuiAgent,
-            selectedModelId,
-            catalog: getCachedAgentModelCatalog(tuiAgent, wtId)
-          })
+          capabilities
         })
-        launchStructuredChatForCoco({
+        return launchStructuredChatForCoco({
           tuiAgent,
           worktreeId: wtId,
           prompt,
           launchOptions,
           callbacks: {
-            onBindNativeTab: (tabId) => {
-              useCocoCodexShellStore.getState().bindSessionNativeTab(session.id, tabId)
-            },
+            onBindNativeTab: (tabId) => shellState.bindSessionNativeTab(session.id, tabId),
             onOpenNativeSurface: () => setActiveDrawer(null),
+            onRestoreDraft: options?.onRestoreDraft,
             onFallbackTerminal: (reason) => {
               // 受支持的原生结构化代理禁止静默退回 PowerShell 敲无头命令
               setActiveDrawer(null)
@@ -247,16 +254,14 @@ export function useCocoShellExecution(params: {
               )
             }
           }
-        })
-        return
+        }).started
       }
       setActiveView('terminal')
-      const existingTabs = useAppStore.getState().tabsByWorktree[wtId] ?? []
-      const boundTab = session?.ptyTabId
-        ? existingTabs.find((t) => t.id === session.ptyTabId)
+      const boundTab = session.ptyTabId
+        ? (useAppStore.getState().tabsByWorktree[wtId] ?? []).find((t) => t.id === session.ptyTabId)
         : undefined
       const tab = boundTab ?? createTab(wtId)
-      if (!boundTab && session) {
+      if (!boundTab) {
         shellState.bindSessionPtyTab(session.id, tab.id)
       }
       useAppStore.getState().setActiveTab(tab.id)
@@ -266,28 +271,20 @@ export function useCocoShellExecution(params: {
         agent,
         prompt,
         session,
-        alreadyStarted: Boolean(boundTab && session?.ptyStarted)
+        alreadyStarted: Boolean(boundTab && session.ptyStarted)
       })
       setActiveDrawer('terminal')
+      return true
     },
-    [
-      handleOpenPreview,
-      resolveEffectiveWorktreeId,
-      promptAddRepo,
-      setActiveView,
-      createTab,
-      setActiveDrawer
-    ]
+    [handleOpenPreview, requireWorktreeId, setActiveView, createTab, setActiveDrawer]
   )
 
   const handleSetupGeminiCli = useCallback((): void => {
-    const wtId = resolveEffectiveWorktreeId()
-    if (!wtId) {
-      promptAddRepo('一键安装并登录 Gemini CLI')
-      return
+    const wtId = requireWorktreeId('一键安装并登录 Gemini CLI')
+    if (wtId) {
+      setupGeminiCliInWorktree({ worktreeId: wtId, setActiveView, createTab, setActiveDrawer })
     }
-    setupGeminiCliInWorktree({ worktreeId: wtId, setActiveView, createTab, setActiveDrawer })
-  }, [createTab, promptAddRepo, resolveEffectiveWorktreeId, setActiveDrawer, setActiveView])
+  }, [createTab, requireWorktreeId, setActiveDrawer, setActiveView])
 
   const { resumingVault, handleResumeVaultChat } = useCocoVaultResume(
     params,

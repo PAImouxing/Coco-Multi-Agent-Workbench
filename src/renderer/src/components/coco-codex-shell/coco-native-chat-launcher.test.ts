@@ -40,6 +40,15 @@ const mockStoreState: {
 }
 
 const launchAgentInNewTabWithOutcomeMock = vi.fn()
+const reportTabOpenedMock = vi.fn()
+const reportCreateDispatchedMock = vi.fn()
+
+vi.mock('@/lib/agent-session/structured-agent-timing-client', () => ({
+  reportStructuredAgentTabOpened: (...args: unknown[]) => reportTabOpenedMock(...args),
+  reportStructuredAgentCreateDispatched: (...args: unknown[]) =>
+    reportCreateDispatchedMock(...args),
+  reportStructuredAgentSendClicked: vi.fn(() => 't-000000000001')
+}))
 
 vi.mock('@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab', () => ({
   launchAgentInNewTabWithOutcome: (...args: unknown[]) =>
@@ -80,6 +89,9 @@ import {
 import { resolveCocoPromptDispatchMode } from './use-coco-shell-execution'
 import { getVisibleCocoAgents } from './coco-agent-catalog'
 import { resolveInitialShellSliceFromPersisted } from './coco-codex-shell-persistence'
+import { useCocoCodexShellStore } from './coco-codex-shell-store'
+import { useSessionDrafts } from './coco-composer-session'
+import { createSendDraftRestorer } from './use-coco-chat-send'
 import {
   BUILTIN_COCO_AGENTS,
   DEFAULT_MODEL_SENTINEL,
@@ -579,5 +591,143 @@ describe('45-agent dispatch capability & sidebar catalog sync regressions', () =
     expect(listeners.size).toBe(0)
     staleTabs[0] = { id: 'tab-stale', ptyId: 'pty-late' }
     expect(staleWrites).toEqual([])
+  })
+
+  it('reports tab_opened and create_dispatched on local-chat and restores draft on async settlement failure', async () => {
+    reportTabOpenedMock.mockClear()
+    reportCreateDispatchedMock.mockClear()
+    let resolveSettlement!: (value: { kind: 'failed'; error: Error }) => void
+    const settlement = new Promise<{ kind: 'failed'; error: Error }>((resolve) => {
+      resolveSettlement = resolve
+    })
+    launchAgentInNewTabWithOutcomeMock.mockReturnValue({
+      surface: { kind: 'local-chat', tabId: 'tab-local-fail' },
+      pasteDraftAfterLaunch: false,
+      structuredSettlement: settlement
+    })
+    const onBindNativeTab = vi.fn()
+    const onOpenNativeSurface = vi.fn()
+    const onRestoreDraft = vi.fn()
+    const onFallbackTerminal = vi.fn()
+
+    const res = launchStructuredChatForCoco({
+      tuiAgent: 'gemini',
+      worktreeId: 'wt-1',
+      prompt: 'test local-chat',
+      launchOptions: { permissionMode: 'ask' },
+      callbacks: { onBindNativeTab, onOpenNativeSurface, onRestoreDraft, onFallbackTerminal }
+    })
+
+    expect(res).toEqual({ started: true, surfaceKind: 'local-chat' })
+    expect(reportTabOpenedMock).toHaveBeenCalledWith({ agent: 'gemini' })
+    expect(reportCreateDispatchedMock).toHaveBeenCalledWith({ agent: 'gemini' })
+    expect(onBindNativeTab).toHaveBeenCalledWith('tab-local-fail')
+    expect(onRestoreDraft).not.toHaveBeenCalled()
+
+    resolveSettlement({ kind: 'failed', error: new Error('cli crashed') })
+    await settlement
+    await Promise.resolve()
+
+    expect(onRestoreDraft).toHaveBeenCalledTimes(1)
+    expect(onFallbackTerminal).toHaveBeenCalledWith('cli crashed')
+  })
+
+  it('restores draft on host-published settlement failure and on synchronous refusal', async () => {
+    reportTabOpenedMock.mockClear()
+    reportCreateDispatchedMock.mockClear()
+    let resolveSettlement!: (value: { kind: 'cancelled' }) => void
+    const settlement = new Promise<{ kind: 'cancelled' }>((resolve) => {
+      resolveSettlement = resolve
+    })
+    mockStoreState.unifiedTabsByWorktree = { 'wt-host': [] }
+    launchAgentInNewTabWithOutcomeMock.mockImplementation(() => {
+      mockStoreState.unifiedTabsByWorktree['wt-host'] = [
+        { id: 'tab-host-1', contentType: 'agent-session', agentSessionAgent: 'codex' }
+      ]
+      return {
+        surface: { kind: 'host-published' },
+        structuredSettlement: settlement
+      }
+    })
+    const onRestoreDraft = vi.fn()
+    const onFallbackTerminal = vi.fn()
+
+    const hostRes = launchStructuredChatForCoco({
+      tuiAgent: 'codex',
+      worktreeId: 'wt-host',
+      prompt: 'test host',
+      launchOptions: { permissionMode: 'ask' },
+      callbacks: {
+        onBindNativeTab: vi.fn(),
+        onOpenNativeSurface: vi.fn(),
+        onRestoreDraft,
+        onFallbackTerminal
+      }
+    })
+    expect(hostRes).toEqual({ started: true, surfaceKind: 'host-published' })
+    expect(reportCreateDispatchedMock).toHaveBeenCalledWith({ agent: 'codex' })
+    expect(reportTabOpenedMock).toHaveBeenCalledWith({ agent: 'codex' })
+
+    resolveSettlement({ kind: 'cancelled' })
+    await settlement
+    await Promise.resolve()
+    expect(onRestoreDraft).toHaveBeenCalledTimes(1)
+    expect(onFallbackTerminal).toHaveBeenCalledWith(undefined)
+
+    // Synchronous refusal invokes onRestoreDraft immediately and returns started: false.
+    launchAgentInNewTabWithOutcomeMock.mockReturnValue({
+      refused: true,
+      recovery: 'busy'
+    })
+    const refusedRestore = vi.fn()
+    const refusedFallback = vi.fn()
+    const refusedRes = launchStructuredChatForCoco({
+      tuiAgent: 'claude',
+      worktreeId: 'wt-host',
+      prompt: 'refused',
+      launchOptions: { permissionMode: 'ask' },
+      callbacks: {
+        onBindNativeTab: vi.fn(),
+        onOpenNativeSurface: vi.fn(),
+        onRestoreDraft: refusedRestore,
+        onFallbackTerminal: refusedFallback
+      }
+    })
+    expect(refusedRes).toEqual({ started: false, surfaceKind: 'refused' })
+    expect(refusedRestore).toHaveBeenCalledTimes(1)
+    expect(refusedFallback).toHaveBeenCalledWith('busy')
+  })
+
+  it('restores draft into the active session slot only when empty and never overwrites newly typed input', () => {
+    const newChatKey = JSON.stringify(['wt-1', null, 'gemini'])
+    const boundKey = JSON.stringify(['wt-1', 'sess-created-1', 'gemini'])
+    const prevActive = useCocoCodexShellStore.getState().activeSessionId
+
+    // When activeSessionId differs, restore targets the original draftKey.
+    useCocoCodexShellStore.setState({ activeSessionId: 'other-session' })
+    useSessionDrafts.setState({ [newChatKey]: { text: '', files: [], pending: false } })
+    const restore = createSendDraftRestorer(newChatKey, 'sess-created-1', '被失败退回的草稿', [
+      { name: 'a.ts', path: 'D:/a.ts', hasAbsolutePath: true }
+    ])
+    restore()
+    expect(useSessionDrafts.getState()[newChatKey]?.text).toBe('被失败退回的草稿')
+
+    // When activeSessionId matches the newly created session, restore targets the bound slot.
+    useCocoCodexShellStore.setState({ activeSessionId: 'sess-created-1' })
+    useSessionDrafts.setState({ [boundKey]: { text: '', files: [], pending: false } })
+    restore()
+    expect(useSessionDrafts.getState()[boundKey]).toEqual({
+      text: '被失败退回的草稿',
+      files: [{ name: 'a.ts', path: 'D:/a.ts', hasAbsolutePath: true }],
+      pending: false
+    })
+
+    // User types new content; restoring again must not overwrite it.
+    useSessionDrafts.setState({
+      [boundKey]: { text: '用户新输入的内容', files: [], pending: false }
+    })
+    restore()
+    expect(useSessionDrafts.getState()[boundKey]?.text).toBe('用户新输入的内容')
+    useCocoCodexShellStore.setState({ activeSessionId: prevActive })
   })
 })

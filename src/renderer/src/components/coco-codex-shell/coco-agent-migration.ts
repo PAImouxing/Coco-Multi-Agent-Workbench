@@ -1,6 +1,8 @@
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
+  GEMINI_DESKTOP_AGENT_ID,
   LEGACY_DEFAULT_BUILTIN_AGENT_IDS,
+  isGeminiDesktopAgentId,
   normalizeBuiltinAgentId,
   sanitizeAddedApiTokenIds,
   sanitizeAddedBuiltinAgentIds
@@ -41,8 +43,12 @@ function isLegacyPersistedSnapshot(parsed: Partial<PersistedShellState>): boolea
 }
 
 function collectLegacyBuiltinAgentIds(params: {
+  persistedGeminiChannel?: PersistedShellState['geminiChannel']
   migratedActiveAgentId?: string
-  recentSessions: readonly { agentId: string }[]
+  recentSessions: readonly {
+    agentId: string
+    geminiChannel?: PersistedShellState['geminiChannel']
+  }[]
   selectedModelByAgent: Readonly<Record<string, string>>
   fastModeByAgent: Readonly<Record<string, boolean>>
   customAgentIds: ReadonlySet<string>
@@ -64,6 +70,15 @@ function collectLegacyBuiltinAgentIds(params: {
   for (const key of Object.keys(params.fastModeByAgent)) {
     append(key)
   }
+  const hasExplicitLegacyCliIntent =
+    params.persistedGeminiChannel === 'cli' ||
+    params.recentSessions.some(
+      (session) => session.agentId === 'gemini' && session.geminiChannel === 'cli'
+    )
+  // Why: avoid showing duplicate 'gemini' and 'gemini-web' entries on legacy upgrade when no explicit CLI channel intent exists.
+  if (candidates.includes(GEMINI_DESKTOP_AGENT_ID) && !hasExplicitLegacyCliIntent) {
+    return candidates.filter((id) => id !== 'gemini')
+  }
   return candidates
 }
 
@@ -74,7 +89,11 @@ export function resolveOnboardingMigrationSlice(params: {
   activeSessionId?: string | null
   addedApiTokenIds?: readonly string[]
   customAgents: readonly CocoAgentEntry[]
-  recentSessions: readonly { id?: string; agentId: string }[]
+  recentSessions: readonly {
+    id?: string
+    agentId: string
+    geminiChannel?: PersistedShellState['geminiChannel']
+  }[]
   selectedModelByAgent: Readonly<Record<string, string>>
   fastModeByAgent: Readonly<Record<string, boolean>>
 }): {
@@ -110,6 +129,7 @@ export function resolveOnboardingMigrationSlice(params: {
     pendingLegacyDetectedSync = persisted.pendingLegacyDetectedSync === true
   } else if (legacyUpgrade) {
     addedBuiltinAgentIds = collectLegacyBuiltinAgentIds({
+      persistedGeminiChannel: persisted.geminiChannel,
       migratedActiveAgentId,
       recentSessions: params.recentSessions,
       selectedModelByAgent: params.selectedModelByAgent,
@@ -132,10 +152,11 @@ export function resolveOnboardingMigrationSlice(params: {
   const activeSession = activeSessionId
     ? params.recentSessions.find((item) => item.id === activeSessionId)
     : undefined
-  const activeSessionAgentId = activeSession?.agentId?.trim()
-    ? activeSession.agentId.trim() === 'gemini-web'
-      ? 'gemini'
-      : activeSession.agentId.trim()
+  const rawActiveSessionAgentId = activeSession?.agentId?.trim() ?? ''
+  const activeSessionAgentId = rawActiveSessionAgentId
+    ? isGeminiDesktopAgentId(rawActiveSessionAgentId)
+      ? GEMINI_DESKTOP_AGENT_ID
+      : rawActiveSessionAgentId
     : ''
   // Why: keep a persisted removed-agent history session bound to its own agent so restart renders the read-only restore bar instead of misbinding another agent's composer.
   const activeAgentId = activeSessionAgentId

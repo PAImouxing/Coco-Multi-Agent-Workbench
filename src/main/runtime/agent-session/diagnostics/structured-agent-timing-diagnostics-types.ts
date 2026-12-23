@@ -6,6 +6,8 @@ export type StructuredAgentConnectionPath =
 
 export type StructuredAgentTimingStage =
   | 'send_clicked'
+  | 'tab_opened'
+  | 'create_dispatched'
   | 'prepare_done'
   | 'connect_done'
   | 'handshake_done'
@@ -39,6 +41,8 @@ export type StructuredAgentTimingSample = {
 
 export type StructuredAgentTimingSummary = {
   count: number
+  clickToPrepareMsP50: number | null
+  clickToPrepareMsP95: number | null
   prepareMsP50: number | null
   prepareMsP95: number | null
   connectMsP50: number | null

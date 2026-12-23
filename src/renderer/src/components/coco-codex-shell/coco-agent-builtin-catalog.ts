@@ -11,23 +11,26 @@ import { TUI_AGENT_AUTO_PICK_ORDER } from '../../../../shared/agent-launch/catal
 import type { CocoAgentEntry } from './coco-codex-shell-types'
 
 export const DEFAULT_MODEL_SENTINEL = '__cli_default__'
-export const GEMINI_DESKTOP_AGENT_ID = 'gemini-desktop' as const
+export const GEMINI_DESKTOP_AGENT_ID = 'gemini-web' as const
+export const LEGACY_GEMINI_DESKTOP_AGENT_ID = 'gemini-desktop' as const
+export const GEMINI_WEB_AGENT_ID = GEMINI_DESKTOP_AGENT_ID
 
 export type CocoBuiltinAgentId = TuiAgent | typeof GEMINI_DESKTOP_AGENT_ID
 
 export function isGeminiDesktopAgentId(id: string | null | undefined): boolean {
-  return (id ?? '').trim() === GEMINI_DESKTOP_AGENT_ID
+  const clean = (id ?? '').trim()
+  return clean === GEMINI_DESKTOP_AGENT_ID || clean === LEGACY_GEMINI_DESKTOP_AGENT_ID
 }
 
 export const GEMINI_DESKTOP_BUILTIN_AGENT: CocoAgentEntry = {
   id: GEMINI_DESKTOP_AGENT_ID,
-  name: 'Gemini 桌面端',
+  name: 'Gemini 网页端',
   kind: 'desktop',
   iconKind: 'gemini',
-  commandOrUrl: 'Gemini.exe',
-  description: '本机 Gemini 桌面端（常驻长连接 · 零抢焦）',
+  commandOrUrl: 'https://gemini.google.com/app',
+  description: '官方 Gemini 网页隔离通道（常驻低频人工桥接 · 零抢焦）',
   builtIn: true,
-  defaultModel: '跟随桌面端当前模型'
+  defaultModel: '跟随网页端当前模型'
 }
 
 const makeBuiltinEntry = (
@@ -134,7 +137,7 @@ export function describeBuiltinCocoAgentProtocol(
   isStructuredCapable: boolean
 ): string {
   if (id === GEMINI_DESKTOP_AGENT_ID) {
-    return '原生无障碍长连接'
+    return '官方网页隔离通道'
   }
   if (id === 'codex') {
     return '原生 App Server'

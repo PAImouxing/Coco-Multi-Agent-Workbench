@@ -142,7 +142,7 @@ export function CocoGeminiChannelReadonlyBar(
 
   if (isolation.reason === 'desktop-bridge-session-frozen') {
     return wrap(
-      `检测到桌面 2 已切换对话或重启，本会话已自动冻结为只读（双锚点防串台，绝不重放历史）。${isolation.freezeReason ? `原因：${isolation.freezeReason}` : ''}`,
+      `检测到官方网页端隔离窗口已切换对话或重启，本会话已自动冻结为只读（双锚点防串台，绝不重放历史）。${isolation.freezeReason ? `原因：${isolation.freezeReason}` : ''}`,
       <button type="button" className="coco-v2-btn-primary" onClick={onCreateNewSession}>
         新建独立桥接会话
       </button>
@@ -150,7 +150,7 @@ export function CocoGeminiChannelReadonlyBar(
   }
 
   return wrap(
-    '启用 Gemini 桌面端桥接需先完成风险知情确认；若您已撤销授权，原会话历史与草稿已完整只读保留。',
+    '启用 Gemini 网页端桥接需先完成风险知情确认；若您已撤销授权，原会话历史与草稿已完整只读保留。',
     <button type="button" className="coco-v2-btn-primary" onClick={onOpenRiskModal}>
       查看风险并启用
     </button>

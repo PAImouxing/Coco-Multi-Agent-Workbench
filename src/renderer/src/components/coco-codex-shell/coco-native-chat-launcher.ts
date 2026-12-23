@@ -4,6 +4,10 @@ import type { AgentChatPermissionMode } from '../../../../shared/agent-launch/pe
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import {
+  reportStructuredAgentCreateDispatched,
+  reportStructuredAgentTabOpened
+} from '@/lib/agent-session/structured-agent-timing-client'
 import { readLocalRuntimeCapabilitiesOrUnknown } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { readHostStructuredAgentsForRuntime } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { useAppStore } from '@/store/index'
@@ -120,6 +124,24 @@ export type StructuredChatLaunchCallbacks = {
   onBindNativeTab: (tabId: string) => void
   onOpenNativeSurface: () => void
   onFallbackTerminal: (reason?: string) => void
+  onRestoreDraft?: () => void
+}
+
+function handleSettlementFailure(
+  callbacks: StructuredChatLaunchCallbacks,
+  settlement: { kind: string; error?: unknown },
+  cleanup?: () => void
+): void {
+  if (settlement.kind !== 'failed' && settlement.kind !== 'cancelled') {
+    return
+  }
+  cleanup?.()
+  const reason =
+    settlement.kind === 'failed' && settlement.error instanceof Error
+      ? settlement.error.message
+      : undefined
+  callbacks.onRestoreDraft?.()
+  callbacks.onFallbackTerminal(reason)
 }
 
 function isLocalStructuredChatRuntimeReady(tuiAgent: TuiAgent): boolean {
@@ -162,6 +184,7 @@ export function launchStructuredChatForCoco(args: {
   })
 
   if (!outcome || 'refused' in outcome) {
+    args.callbacks.onRestoreDraft?.()
     args.callbacks.onFallbackTerminal(
       outcome && 'refused' in outcome ? outcome.recovery : undefined
     )
@@ -169,12 +192,20 @@ export function launchStructuredChatForCoco(args: {
   }
 
   if (outcome.surface.kind === 'local-chat') {
+    reportStructuredAgentTabOpened({ agent: args.tuiAgent })
+    reportStructuredAgentCreateDispatched({ agent: args.tuiAgent })
     args.callbacks.onBindNativeTab(outcome.surface.tabId)
     args.callbacks.onOpenNativeSurface()
+    if ('structuredSettlement' in outcome && outcome.structuredSettlement) {
+      void outcome.structuredSettlement.then((settlement) => {
+        handleSettlementFailure(args.callbacks, settlement)
+      })
+    }
     return { started: true, surfaceKind: 'local-chat' }
   }
 
   if (outcome.surface.kind === 'host-published') {
+    reportStructuredAgentCreateDispatched({ agent: args.tuiAgent })
     args.callbacks.onOpenNativeSurface()
     let bound = false
     let unsubscribe: (() => void) | null = null
@@ -196,6 +227,7 @@ export function launchStructuredChatForCoco(args: {
       }
       bound = true
       cleanup()
+      reportStructuredAgentTabOpened({ agent: args.tuiAgent })
       args.callbacks.onBindNativeTab(tabId)
     }
     const findNewAgentTab = (
@@ -239,14 +271,7 @@ export function launchStructuredChatForCoco(args: {
           cleanup()
           return
         }
-        if (settlement.kind === 'failed' || settlement.kind === 'cancelled') {
-          cleanup()
-          const reason =
-            settlement.kind === 'failed' && settlement.error instanceof Error
-              ? settlement.error.message
-              : undefined
-          args.callbacks.onFallbackTerminal(reason)
-        }
+        handleSettlementFailure(args.callbacks, settlement, cleanup)
       })
     }
     return { started: true, surfaceKind: 'host-published' }

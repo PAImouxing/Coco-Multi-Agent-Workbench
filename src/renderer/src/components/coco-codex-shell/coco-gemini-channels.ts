@@ -1,6 +1,10 @@
 import type { CustomApiTokenSummary } from '../../../../shared/api-tokens/custom-api-tokens'
 import { GEMINI_DESKTOP_BRIDGE_CONSENT_VERSION } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
-import { GEMINI_DESKTOP_AGENT_ID, isGeminiDesktopAgentId } from './coco-agent-catalog'
+import {
+  GEMINI_DESKTOP_AGENT_ID,
+  LEGACY_GEMINI_DESKTOP_AGENT_ID,
+  isGeminiDesktopAgentId
+} from './coco-agent-catalog'
 import type {
   CocoAttachedFile,
   CocoRecentSession,
@@ -164,7 +168,10 @@ export function resolveLegacyGeminiDraft(params: {
     })
     const keys = [legacyKey, JSON.stringify(['legacy-conflict', legacyKey])]
     if (targetChannel === 'desktop-bridge') {
+      const legacyDesktopTupleKey = JSON.stringify([wt, sid, LEGACY_GEMINI_DESKTOP_AGENT_ID])
+      keys.push(JSON.stringify(['legacy-conflict', legacyDesktopTupleKey]))
       keys.push(JSON.stringify([wt, sid, GEMINI_DESKTOP_AGENT_ID]))
+      keys.push(legacyDesktopTupleKey)
     } else if (
       targetChannel === 'api' &&
       targetAccountRef.startsWith('api:') &&
@@ -241,11 +248,11 @@ export const COCO_GEMINI_CHANNELS: readonly CocoGeminiChannelMeta[] = [
   },
   {
     id: 'desktop-bridge',
-    label: 'Gemini 桌面端桥接',
-    shortLabel: '桌面端桥接',
-    badge: '实验性 · 低频人工',
+    label: '官方 Gemini 网页端',
+    shortLabel: '官方网页端',
+    badge: '人工交互',
     badgeTone: 'exp',
-    desc: '零 Python / 零剪贴板 / 零抢焦原生无障碍桥接；仅限人工纯文本，严禁定时/并发/自动评审。'
+    desc: '独立隔离浏览器连接官方 Gemini 网页端；仅限本机人工交互，严禁定时/并发/自动评审。'
   }
 ] as const
 

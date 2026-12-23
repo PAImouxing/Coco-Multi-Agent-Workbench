@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react'
-import { ChevronDown, Clock, Gauge, RefreshCw, Settings } from 'lucide-react'
+import { ChevronDown, Clock, Gauge, RefreshCw } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { runWithFinally } from './coco-async-finally'
 import { openCocoAgentSettings } from './coco-api-tokens-client'
+import { isGeminiDesktopAgentId } from './coco-agent-catalog'
+import { refreshGeminiOfficialUsage } from './coco-gemini-desktop-bridge-client'
 import { CocoAgentIcon } from './CocoAgentIcons'
 import type { CocoAgentEntry } from './coco-codex-shell-store'
 import type { CocoAgentQuotaSnapshot } from './coco-codex-quota-helper'
@@ -40,6 +42,10 @@ export function useCocoQuotaActions(agentId: string): {
     setRefreshing(true)
     await runWithFinally(
       async () => {
+        if (isGeminiDesktopAgentId(agentId)) {
+          await refreshGeminiOfficialUsage()
+          return
+        }
         await (agentId === 'claude' || agentId === 'codex'
           ? refreshRateLimits([agentId])
           : refreshRateLimits())
@@ -148,17 +154,8 @@ export function CocoQuotaPopoverContent(props: {
   activeTab?: CocoQuotaPopoverTab
   refreshing: boolean
   onRefresh: () => void
-  onOpenAgentSettings: () => void
 }): React.JSX.Element {
-  const {
-    agent,
-    usageInfo,
-    contextDiagnostics,
-    activeTab = 'quota',
-    refreshing,
-    onRefresh,
-    onOpenAgentSettings
-  } = props
+  const { agent, usageInfo, contextDiagnostics, activeTab = 'quota', refreshing, onRefresh } = props
 
   const isContextTab = activeTab === 'context' && Boolean(contextDiagnostics)
   const canShowRefresh = isContextTab ? true : usageInfo.canRefresh
@@ -244,10 +241,6 @@ export function CocoQuotaPopoverContent(props: {
           ? '纯本机离线只读统计，零网络探测、不自动发请求加热缓存。'
           : usageInfo.complianceNote}
       </div>
-      <button type="button" className="coco-v2-popover-btn" onClick={onOpenAgentSettings}>
-        <span>管理代理与 API Key</span>
-        <Settings size={14} />
-      </button>
     </>
   )
 }

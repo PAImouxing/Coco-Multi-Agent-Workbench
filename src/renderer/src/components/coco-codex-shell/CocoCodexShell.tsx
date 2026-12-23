@@ -259,7 +259,6 @@ export function CocoCodexShell(props: {
     !showHealthCenter && !showNativeWorkbench && !liveNativeTab && !activeApiStream
   useCocoStandbyPrewarm({
     enabled: standbyEligibleOnChat && standbyNeedsWarmup,
-    clearWhenDisabled: activeSection !== 'team' && !standbyEligibleOnChat,
     agentId: standbyTuiAgent,
     workDir: activeContext.workDir,
     permissionMode: permissionMode === 'auto' ? 'auto' : 'ask'

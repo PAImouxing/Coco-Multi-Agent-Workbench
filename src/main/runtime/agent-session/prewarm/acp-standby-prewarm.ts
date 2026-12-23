@@ -47,7 +47,11 @@ export type AcpStandbyPrewarmHostContext = {
 export async function openCancellableStandbyHandle<T>(
   open: () => Promise<T>,
   signal: AbortSignal,
-  lifecycle: { isAlive: (value: T) => boolean; close: (value: T) => Promise<void> }
+  lifecycle: {
+    isAlive: (value: T) => boolean
+    close: (value: T) => Promise<void>
+    onBackgroundCleanup?: (task: Promise<void>) => void
+  }
 ): Promise<StandbyHandle<T>> {
   if (signal.aborted) {
     throw new Error('standby open aborted before start')
@@ -60,9 +64,10 @@ export async function openCancellableStandbyHandle<T>(
       return
     }
     cleanupScheduled = true
-    void opening
+    const cleanupPromise = opening
       .then((late) => (!claimed ? lifecycle.close(late) : undefined))
       .catch(() => undefined)
+    lifecycle.onBackgroundCleanup?.(cleanupPromise)
   }
   signal.addEventListener('abort', closeIfUnclaimed, { once: true })
   try {
@@ -91,8 +96,9 @@ export async function prewarmAcpStandby(
   agent: string,
   workDir: string,
   permissionMode: 'ask' | 'auto',
-  context: AcpStandbyPrewarmHostContext
-): Promise<{ started: boolean; reason?: string }> {
+  context: AcpStandbyPrewarmHostContext,
+  isStale?: () => boolean
+): Promise<{ started: boolean; reason?: string; slotKey?: string }> {
   const baseSpec = acpLaunchSpecFor(agent)
   if (!baseSpec) {
     return { started: false, reason: 'unsupported' }
@@ -195,13 +201,16 @@ export async function prewarmAcpStandby(
     spec.agent === 'opencode' || spec.agent === 'opencode2'
       ? createOpenCodeAcpConnection
       : createAcpAgentConnection
+  if (isStale?.()) {
+    return { started: false, reason: 'invalidated' }
+  }
   const started = await sharedStandbyPrewarmPool.prewarm({
     key,
     kind: 'acp',
     agent: spec.agent,
     create: async (signal) => {
       const assertNotAborted = (): void => {
-        if (signal.aborted) {
+        if (signal.aborted || isStale?.()) {
           throw new Error('standby acp aborted')
         }
       }
@@ -260,5 +269,5 @@ export async function prewarmAcpStandby(
       }
     }
   })
-  return { started }
+  return started ? { started, slotKey: key } : { started }
 }

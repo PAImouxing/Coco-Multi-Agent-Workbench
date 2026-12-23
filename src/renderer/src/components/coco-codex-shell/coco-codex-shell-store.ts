@@ -230,7 +230,7 @@ export const useCocoCodexShellStore = create<CocoCodexShellState>((set, get) => 
       return null
     }
     const model = isGeminiDesktopBridge
-      ? '跟随桌面端当前模型'
+      ? '跟随网页端当前模型'
       : session?.modelId ||
         state.selectedModelByAgent[agent.id] ||
         agent.defaultModel ||

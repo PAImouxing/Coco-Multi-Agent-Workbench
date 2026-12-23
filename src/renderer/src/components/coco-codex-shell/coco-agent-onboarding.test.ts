@@ -99,6 +99,7 @@ describe('切片 2：44 内置代理目录、按需展示与老用户平滑迁�
       sanitizeAddedBuiltinAgentIds([
         'codex',
         'gemini-web',
+        'gemini-desktop',
         'codex',
         'not-a-real-agent',
         '',
@@ -106,7 +107,7 @@ describe('切片 2：44 内置代理目录、按需展示与老用户平滑迁�
         null,
         'kimi'
       ])
-    ).toEqual(['codex', 'gemini', 'kimi'])
+    ).toEqual(['codex', GEMINI_DESKTOP_AGENT_ID, 'kimi'])
 
     const customEntry = {
       id: 'custom-relay-1',
@@ -146,11 +147,12 @@ describe('切片 2：44 内置代理目录、按需展示与老用户平滑迁�
     expect(legacy.onboardingDetectModalOpen).toBe(false)
     expect(legacy.pendingLegacyDetectedSync).toBe(true)
     expect(legacy.addedBuiltinAgentIds).toEqual([
-      ...LEGACY_DEFAULT_BUILTIN_AGENT_IDS,
+      ...LEGACY_DEFAULT_BUILTIN_AGENT_IDS.filter((id) => id !== 'gemini'),
+      GEMINI_DESKTOP_AGENT_ID,
       'opencode',
       'grok'
     ])
-    expect(legacy.activeAgentId).toBe('gemini')
+    expect(legacy.activeAgentId).toBe(GEMINI_DESKTOP_AGENT_ID)
 
     // 模拟在同步完成前触发快照落盘并重启
     let savedJson = ''
@@ -189,6 +191,278 @@ describe('切片 2：44 内置代理目录、按需展示与老用户平滑迁�
     expect(emptyV2.addedBuiltinAgentIds).toEqual([])
     expect(emptyV2.onboardingDetectModalOpen).toBe(false)
     expect(emptyV2.pendingLegacyDetectedSync).toBe(false)
+  })
+
+  it('5B-02：无 V2 字段老配置含旧 desktop-bridge 会话升级仅保留单入口 gemini-web；显式 CLI 意图保留只读归属且不造双入口', () => {
+    const desktopLegacy = resolveInitialShellSliceFromPersisted({
+      shellEnabled: true,
+      activeAgentId: 'gemini',
+      recentSessions: [
+        {
+          id: 's-legacy-bridge',
+          title: '旧桥接会话',
+          agentId: 'gemini',
+          geminiChannel: 'desktop-bridge',
+          updatedAt: 100
+        }
+      ]
+    })
+    expect(desktopLegacy.addedBuiltinAgentIds).toContain(GEMINI_DESKTOP_AGENT_ID)
+    expect(desktopLegacy.addedBuiltinAgentIds).not.toContain('gemini')
+    const desktopVisible = getVisibleCocoAgents({
+      addedBuiltinAgentIds: desktopLegacy.addedBuiltinAgentIds,
+      customAgents: desktopLegacy.customAgents,
+      platform: 'win32'
+    })
+    expect(desktopVisible.some((a) => a.id === GEMINI_DESKTOP_AGENT_ID)).toBe(true)
+    expect(desktopVisible.some((a) => a.id === 'gemini')).toBe(false)
+
+    const cliLegacy = resolveInitialShellSliceFromPersisted({
+      shellEnabled: true,
+      activeAgentId: 'gemini',
+      geminiChannel: 'cli',
+      recentSessions: [
+        {
+          id: 's-legacy-cli',
+          title: '旧 CLI 会话',
+          agentId: 'gemini',
+          geminiChannel: 'cli',
+          updatedAt: 200
+        }
+      ]
+    })
+    expect(cliLegacy.recentSessions.find((s) => s.id === 's-legacy-cli')?.agentId).toBe('gemini')
+    expect(cliLegacy.addedBuiltinAgentIds).toContain('gemini')
+    expect(cliLegacy.addedBuiltinAgentIds).not.toContain(GEMINI_DESKTOP_AGENT_ID)
+    const cliVisible = getVisibleCocoAgents({
+      addedBuiltinAgentIds: cliLegacy.addedBuiltinAgentIds,
+      customAgents: cliLegacy.customAgents,
+      platform: 'win32'
+    })
+    expect(
+      cliVisible.filter((a) => a.id === 'gemini' || a.id === GEMINI_DESKTOP_AGENT_ID)
+    ).toHaveLength(1)
+  })
+
+  it('5B-02 回归：首次升级后本机探测返回 gemini + gemini-web 不恢复双入口且二次重启仍为单入口，显式 CLI 意图保留归属', () => {
+    const legacyBridge = resolveInitialShellSliceFromPersisted({
+      shellEnabled: true,
+      activeAgentId: 'gemini',
+      recentSessions: [
+        {
+          id: 's-legacy-bridge-sync',
+          title: '旧桥接会话',
+          agentId: 'gemini',
+          geminiChannel: 'desktop-bridge',
+          updatedAt: 100
+        }
+      ]
+    })
+    expect(legacyBridge.pendingLegacyDetectedSync).toBe(true)
+
+    let savedJson = ''
+    const prevWindow = globalThis.window
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        localStorage: {
+          setItem: (_k: string, val: string) => {
+            savedJson = val
+          },
+          getItem: () => savedJson || null
+        }
+      }
+    })
+    try {
+      useCocoCodexShellStore.setState({ ...legacyBridge })
+      useCocoCodexShellStore
+        .getState()
+        .syncLegacyDetectedAgents(['gemini', GEMINI_DESKTOP_AGENT_ID, 'opencode'])
+
+      const afterSync = useCocoCodexShellStore.getState()
+      expect(afterSync.addedBuiltinAgentIds).toContain(GEMINI_DESKTOP_AGENT_ID)
+      expect(afterSync.addedBuiltinAgentIds).toContain('opencode')
+      expect(afterSync.addedBuiltinAgentIds).not.toContain('gemini')
+      expect(afterSync.pendingLegacyDetectedSync).toBe(false)
+
+      const visibleAfterSync = getVisibleCocoAgents({
+        addedBuiltinAgentIds: afterSync.addedBuiltinAgentIds,
+        customAgents: afterSync.customAgents,
+        platform: 'win32'
+      })
+      const geminiEntriesAfterSync = visibleAfterSync.filter(
+        (a) => a.id === 'gemini' || a.id === GEMINI_DESKTOP_AGENT_ID
+      )
+      expect(geminiEntriesAfterSync.map((a) => a.id)).toEqual([GEMINI_DESKTOP_AGENT_ID])
+
+      expect(savedJson.length).toBeGreaterThan(0)
+      const secondRestart = resolveInitialShellSliceFromPersisted(JSON.parse(savedJson))
+      expect(secondRestart.addedBuiltinAgentIds).toContain(GEMINI_DESKTOP_AGENT_ID)
+      expect(secondRestart.addedBuiltinAgentIds).toContain('opencode')
+      expect(secondRestart.addedBuiltinAgentIds).not.toContain('gemini')
+      expect(secondRestart.pendingLegacyDetectedSync).toBe(false)
+      const visibleAfterRestart = getVisibleCocoAgents({
+        addedBuiltinAgentIds: secondRestart.addedBuiltinAgentIds,
+        customAgents: secondRestart.customAgents,
+        platform: 'win32'
+      })
+      expect(
+        visibleAfterRestart
+          .filter((a) => a.id === 'gemini' || a.id === GEMINI_DESKTOP_AGENT_ID)
+          .map((a) => a.id)
+      ).toEqual([GEMINI_DESKTOP_AGENT_ID])
+
+      // 显式 CLI 意图场景：自动探测同步保留旧 CLI 历史归属不变
+      const legacyCli = resolveInitialShellSliceFromPersisted({
+        shellEnabled: true,
+        activeAgentId: 'gemini',
+        geminiChannel: 'cli',
+        recentSessions: [
+          {
+            id: 's-legacy-cli-sync',
+            title: '旧 CLI 会话',
+            agentId: 'gemini',
+            geminiChannel: 'cli',
+            updatedAt: 200
+          }
+        ]
+      })
+      useCocoCodexShellStore.setState({ ...legacyCli })
+      useCocoCodexShellStore
+        .getState()
+        .syncLegacyDetectedAgents(['gemini', GEMINI_DESKTOP_AGENT_ID, 'opencode'])
+      const afterCliSync = useCocoCodexShellStore.getState()
+      expect(afterCliSync.addedBuiltinAgentIds).toContain('gemini')
+      expect(afterCliSync.addedBuiltinAgentIds).toContain('opencode')
+      expect(afterCliSync.pendingLegacyDetectedSync).toBe(false)
+      expect(afterCliSync.recentSessions.find((s) => s.id === 's-legacy-cli-sync')?.agentId).toBe(
+        'gemini'
+      )
+    } finally {
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: prevWindow })
+    }
+  })
+
+  it('5B-02 回归：普通老用户（activeAgentId=codex、无 Gemini 历史）首次升级自动探测后仅保留单入口 gemini-web，且持久化与二次重启零双入口', () => {
+    const ordinaryLegacy = resolveInitialShellSliceFromPersisted({
+      shellEnabled: true,
+      activeAgentId: 'codex',
+      recentSessions: []
+    })
+    expect(ordinaryLegacy.pendingLegacyDetectedSync).toBe(true)
+    expect(ordinaryLegacy.activeAgentId).toBe('codex')
+    expect(ordinaryLegacy.addedBuiltinAgentIds).toContain('gemini')
+
+    let savedJson = ''
+    const prevWindow = globalThis.window
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        localStorage: {
+          setItem: (_k: string, val: string) => {
+            savedJson = val
+          },
+          getItem: () => savedJson || null
+        }
+      }
+    })
+    try {
+      useCocoCodexShellStore.setState({ ...ordinaryLegacy })
+      useCocoCodexShellStore
+        .getState()
+        .syncLegacyDetectedAgents(['gemini', GEMINI_DESKTOP_AGENT_ID, 'opencode'])
+
+      const afterSync = useCocoCodexShellStore.getState()
+      expect(afterSync.addedBuiltinAgentIds).toContain(GEMINI_DESKTOP_AGENT_ID)
+      expect(afterSync.addedBuiltinAgentIds).toContain('opencode')
+      expect(afterSync.addedBuiltinAgentIds).toContain('claude')
+      expect(afterSync.addedBuiltinAgentIds).toContain('codex')
+      expect(afterSync.addedBuiltinAgentIds).toContain('antigravity')
+      expect(afterSync.addedBuiltinAgentIds).not.toContain('gemini')
+      expect(afterSync.activeAgentId).toBe('codex')
+      expect(afterSync.pendingLegacyDetectedSync).toBe(false)
+
+      const visibleAfterSync = getVisibleCocoAgents({
+        addedBuiltinAgentIds: afterSync.addedBuiltinAgentIds,
+        customAgents: afterSync.customAgents,
+        platform: 'win32'
+      })
+      expect(
+        visibleAfterSync
+          .filter((a) => a.id === 'gemini' || a.id === GEMINI_DESKTOP_AGENT_ID)
+          .map((a) => a.id)
+      ).toEqual([GEMINI_DESKTOP_AGENT_ID])
+
+      expect(savedJson.length).toBeGreaterThan(0)
+      const persisted: {
+        addedBuiltinAgentIds?: string[]
+        activeAgentId?: string
+      } = JSON.parse(savedJson)
+      expect(persisted.addedBuiltinAgentIds).toContain(GEMINI_DESKTOP_AGENT_ID)
+      expect(persisted.addedBuiltinAgentIds).not.toContain('gemini')
+      expect(persisted.activeAgentId).toBe('codex')
+
+      const secondRestart = resolveInitialShellSliceFromPersisted(JSON.parse(savedJson))
+      expect(secondRestart.addedBuiltinAgentIds).toContain(GEMINI_DESKTOP_AGENT_ID)
+      expect(secondRestart.addedBuiltinAgentIds).toContain('opencode')
+      expect(secondRestart.addedBuiltinAgentIds).not.toContain('gemini')
+      expect(secondRestart.activeAgentId).toBe('codex')
+      expect(secondRestart.pendingLegacyDetectedSync).toBe(false)
+
+      const visibleAfterRestart = getVisibleCocoAgents({
+        addedBuiltinAgentIds: secondRestart.addedBuiltinAgentIds,
+        customAgents: secondRestart.customAgents,
+        platform: 'win32'
+      })
+      expect(
+        visibleAfterRestart
+          .filter((a) => a.id === 'gemini' || a.id === GEMINI_DESKTOP_AGENT_ID)
+          .map((a) => a.id)
+      ).toEqual([GEMINI_DESKTOP_AGENT_ID])
+
+      // 若老用户原 activeAgentId 为 'gemini' 且无活跃会话/无显式 CLI 意图，平滑迁移到 gemini-web
+      const legacyActiveGemini = resolveInitialShellSliceFromPersisted({
+        shellEnabled: true,
+        activeAgentId: 'gemini',
+        recentSessions: []
+      })
+      useCocoCodexShellStore.setState({ ...legacyActiveGemini })
+      useCocoCodexShellStore
+        .getState()
+        .syncLegacyDetectedAgents(['gemini', GEMINI_DESKTOP_AGENT_ID])
+      const afterActiveSwitch = useCocoCodexShellStore.getState()
+      expect(afterActiveSwitch.addedBuiltinAgentIds).toContain(GEMINI_DESKTOP_AGENT_ID)
+      expect(afterActiveSwitch.addedBuiltinAgentIds).not.toContain('gemini')
+      expect(afterActiveSwitch.activeAgentId).toBe(GEMINI_DESKTOP_AGENT_ID)
+
+      // 显式 CLI 历史归属不受影响
+      const explicitCli = resolveInitialShellSliceFromPersisted({
+        shellEnabled: true,
+        activeAgentId: 'gemini',
+        geminiChannel: 'cli',
+        recentSessions: [
+          {
+            id: 's-ordinary-cli-keep',
+            title: '显式 CLI 历史',
+            agentId: 'gemini',
+            geminiChannel: 'cli',
+            updatedAt: 300
+          }
+        ]
+      })
+      useCocoCodexShellStore.setState({ ...explicitCli })
+      useCocoCodexShellStore
+        .getState()
+        .syncLegacyDetectedAgents(['gemini', GEMINI_DESKTOP_AGENT_ID, 'opencode'])
+      const afterExplicitCli = useCocoCodexShellStore.getState()
+      expect(afterExplicitCli.addedBuiltinAgentIds).toContain('gemini')
+      expect(afterExplicitCli.activeAgentId).toBe('gemini')
+      expect(
+        afterExplicitCli.recentSessions.find((s) => s.id === 's-ordinary-cli-keep')?.agentId
+      ).toBe('gemini')
+    } finally {
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: prevWindow })
+    }
   })
 
   it('老用户升级一次同步已检测 TUI 代理，且若用户先手动移除则绝不诈尸复活', () => {

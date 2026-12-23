@@ -404,4 +404,182 @@ describe('readLocalContextDiagnostics', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true })
     }
   })
+
+  it('reconciles agy-dart v1.22.11 outputLedger breakdown, 99.9% cap, unmatched session, readGuardMode, and includeSafety', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coco-ctx-v12211-'))
+    const prevReadGuardEnv = process.env.AGY_DART_READ_GUARD_MODE
+    delete process.env.AGY_DART_READ_GUARD_MODE
+    try {
+      const dbPath = path.join(tmpDir, 'context.db')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node:sqlite is a built-in Node runtime module exposing DatabaseSync.
+      const { DatabaseSync } = (await import('node:sqlite')) as {
+        DatabaseSync: new (location: string) => {
+          exec: (sql: string) => void
+          close: () => void
+        }
+      }
+      const db = new DatabaseSync(dbPath)
+      db.exec(`
+        CREATE TABLE events (
+          session_id TEXT,
+          kind TEXT,
+          key TEXT,
+          tool TEXT,
+          source_id INTEGER,
+          sandbox_bytes INTEGER,
+          bytes INTEGER,
+          returned_bytes INTEGER,
+          output_bytes INTEGER
+        );
+        CREATE TABLE ghost_interceptions (
+          session_id TEXT,
+          file_size INTEGER,
+          recall_bytes INTEGER
+        );
+        CREATE TABLE sources (
+          id INTEGER PRIMARY KEY,
+          session_id TEXT,
+          kind TEXT,
+          bytes_total INTEGER,
+          chunk_count INTEGER
+        );
+        CREATE TABLE chunks (session_id TEXT);
+
+        -- Direct output categories (contribute to rawBytes and returnedBytes):
+        INSERT INTO events VALUES ('conv-v2', 'execution', '', 'ctx_execute', NULL, 1500000, 0, 200, 200);
+        INSERT INTO events VALUES ('conv-v2', 'batch', '', 'ctx_batch', NULL, 400000, 0, 100, 100);
+        INSERT INTO events VALUES ('conv-v2', 'cli_filter', '', 'run_cmd', NULL, 80000, 0, 100, 100);
+        INSERT INTO events VALUES ('conv-v2', 'fast_search', '', 'search', NULL, 15000, 0, 40, 40);
+        INSERT INTO events VALUES ('conv-v2', 'fast_check', '', 'check', NULL, 5000, 0, 10, 10);
+
+        -- Interception & dedup categories (requestedBytes/hintBytes only; excluded from rawBytes/returnedBytes):
+        INSERT INTO events VALUES ('conv-v2', 'interception', '', 'ghost', NULL, 60000, 0, 400, 400);
+        INSERT INTO events VALUES ('conv-v2', 'interception', 'command_guard', 'cmd', NULL, 30000, 0, 250, 250);
+        INSERT INTO events VALUES ('conv-v2', 'dedup', 'file:/x.ts', 'read', NULL, 12000, 0, 150, 150);
+        INSERT INTO events VALUES ('conv-v2', 'dedup', 'modified_diff', 'read', NULL, 8000, 0, 300, 300);
+
+        -- Bypass / retry / legacy NULL output_bytes (counts only; excluded from byte totals):
+        INSERT INTO events VALUES ('conv-v2', 'dedup', 'dedup_bypass', 'read', NULL, 50000, 0, 50000, 50000);
+        INSERT INTO events VALUES ('conv-v2', 'guard_retry', '', 'read', NULL, 15000, 0, 15000, 15000);
+        INSERT INTO events VALUES ('conv-v2', 'cli_filter', '', 'legacy', NULL, 99000, 0, 1000, NULL);
+
+        -- Functional categories (contribute to returnedBytes only):
+        INSERT INTO events VALUES ('conv-v2', 'fast_slice', '', 'slice', NULL, 10000, 0, 30, 30);
+        INSERT INTO events VALUES ('conv-v2', 'fast_edit', '', 'edit', NULL, 4000, 0, 20, 20);
+        INSERT INTO events VALUES ('conv-v2', 'index', '', 'ctx_index', 1, 40000, 0, 60, 60);
+        INSERT INTO events VALUES ('conv-v2', 'retrieval', '', 'ctx_search', NULL, 0, 0, 40, 40);
+
+        -- Must NOT be mixed into v2_output_ledger rawBytes/returnedBytes:
+        INSERT INTO ghost_interceptions VALUES ('conv-v2', 77000, 1000);
+        INSERT INTO sources VALUES (1, 'conv-v2', 'file', 33000, 5);
+      `)
+      db.close()
+
+      const now = Date.now()
+      const currentBucket = Math.floor(now / 60_000)
+      fs.writeFileSync(
+        path.join(tmpDir, 'safety-audit-state.json'),
+        JSON.stringify({
+          buckets: {
+            [String(currentBucket)]: {
+              precheckCalls: 7,
+              heavyCalls: 1,
+              heavyTriggeredFalse: 1,
+              heavyCharsTotal: 120_000,
+              heavyDurationMs: 2400,
+              streamMain: 5,
+              streamPrecheck: 5,
+              streamHeavy: 1
+            }
+          },
+          recentHeavyEvents: [{ ts: now - 5_000 }]
+        })
+      )
+
+      // (a) v1.22.11 outputLedger + 99.9% cap + default readGuardMode='soft' + safety=null without includeSafety
+      const matched = await readLocalContextDiagnostics(
+        { scope: 'current', sessionIds: ['conv-v2'] },
+        now,
+        tmpDir
+      )
+      expect(matched.savings?.ledgerMode).toBe('v2_output_ledger')
+      expect(matched.savings?.sessionMatched).toBe(true)
+      expect(matched.savings?.rawBytes).toBe(2_000_000)
+      expect(matched.savings?.returnedBytes).toBe(600)
+      expect(matched.savings?.savedBytes).toBe(1_999_400)
+      expect(matched.savings?.savedTokens).toBe(499_850)
+      expect(matched.savings?.savingsPercent).toBe(99.9)
+      expect(matched.savings?.interceptionsCount).toBe(2)
+      expect(matched.savings?.indexedSources).toBe(1)
+      expect(matched.savings?.indexedChunks).toBe(5)
+      expect(matched.savings?.breakdown).toEqual({
+        cliFilters: 1,
+        readDedups: 1,
+        diffReads: 1,
+        fastTools: 4,
+        interceptions: 2,
+        commandGuards: 1,
+        executions: 2,
+        indexes: 1,
+        bypasses: 1,
+        guardRetries: 1,
+        legacyCalls: 1,
+        requestedBytes: 110_000,
+        hintBytes: 1_100,
+        indexedBytes: 40_000,
+        retrievedBytes: 40
+      })
+      expect(matched.storage?.readGuardMode).toBe('soft')
+      expect(matched.safety).toBeNull()
+
+      // (b) Unmatched session in current scope reports sessionMatched: false and zeroed counts
+      const unmatched = await readLocalContextDiagnostics(
+        { scope: 'current', sessionIds: ['conv-does-not-exist'] },
+        now,
+        tmpDir
+      )
+      expect(unmatched.savings?.sessionMatched).toBe(false)
+      expect(unmatched.savings?.ledgerMode).toBe('v2_output_ledger')
+      expect(unmatched.savings?.rawBytes).toBe(0)
+      expect(unmatched.savings?.returnedBytes).toBe(0)
+      expect(unmatched.savings?.savedBytes).toBe(0)
+      expect(unmatched.savings?.interceptionsCount).toBe(0)
+      expect(unmatched.savings?.indexedSources).toBe(0)
+      expect(unmatched.savings?.indexedChunks).toBe(0)
+
+      // (c) readGuardMode config.json override & AGY_DART_READ_GUARD_MODE env override
+      fs.writeFileSync(path.join(tmpDir, 'config.json'), JSON.stringify({ readGuardMode: 'deny' }))
+      const cfgStrict = await readLocalContextDiagnostics(
+        { scope: 'current', sessionIds: ['conv-v2'] },
+        now,
+        tmpDir
+      )
+      expect(cfgStrict.storage?.readGuardMode).toBe('strict')
+
+      process.env.AGY_DART_READ_GUARD_MODE = 'disabled'
+      const envOff = await readLocalContextDiagnostics(
+        { scope: 'current', sessionIds: ['conv-v2'] },
+        now,
+        tmpDir
+      )
+      expect(envOff.storage?.readGuardMode).toBe('off')
+
+      // (d) includeSafety: true in current scope loads 5h safety audit
+      const withSafety = await readLocalContextDiagnostics(
+        { scope: 'current', sessionIds: ['conv-v2'], includeSafety: true },
+        now,
+        tmpDir
+      )
+      expect(withSafety.safety?.windowHours).toBe(5)
+      expect(withSafety.safety?.precheckCalls).toBe(7)
+      expect(withSafety.safety?.heavyCalls).toBe(1)
+    } finally {
+      if (prevReadGuardEnv === undefined) {
+        delete process.env.AGY_DART_READ_GUARD_MODE
+      } else {
+        process.env.AGY_DART_READ_GUARD_MODE = prevReadGuardEnv
+      }
+      fs.rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
 })

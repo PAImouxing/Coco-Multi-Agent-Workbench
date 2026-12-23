@@ -4,6 +4,7 @@ import type {
   GeminiDesktopBridgeEvent,
   GeminiDesktopControlsSnapshot,
   GeminiDesktopInteractiveCard,
+  GeminiDesktopOfficialUsageSnapshot,
   GeminiDesktopStatusSnapshot
 } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import { GEMINI_DESKTOP_AGENT_ID } from './coco-agent-catalog'
@@ -11,10 +12,11 @@ import type { CocoActiveApiStream } from './coco-api-stream-batcher'
 import { useCocoCodexShellStore } from './coco-codex-shell-store'
 import { applyControlsHealthUpdate } from './coco-gemini-desktop-controls-snapshot'
 
-export const GEMINI_DESKTOP_FIXED_MODEL_LABEL = '跟随桌面端当前模型'
+export const GEMINI_DESKTOP_FIXED_MODEL_LABEL = '跟随网页端当前模型'
 
 export type GeminiDesktopBridgeClientState = {
   status: GeminiDesktopStatusSnapshot | null
+  officialUsage: GeminiDesktopOfficialUsageSnapshot | null
   checkingHealth: boolean
   controls: GeminiDesktopControlsSnapshot | null
   controlsUpdatedAt: number
@@ -32,6 +34,7 @@ export const discardedBridgeSessions = new Set<string>()
 
 const INITIAL_BRIDGE_CLIENT_STATE: Omit<GeminiDesktopBridgeClientState, 'resetForTests'> = {
   status: null,
+  officialUsage: null,
   checkingHealth: false,
   controls: null,
   controlsUpdatedAt: 0,
@@ -155,8 +158,17 @@ export function handleGeminiDesktopBridgeEvent(event: GeminiDesktopBridgeEvent):
     applyBridgeStatusSnapshot(event.snapshot)
     return
   }
+  if (event.type === 'official_usage_changed') {
+    useCocoGeminiDesktopBridgeStore.setState({ officialUsage: event.snapshot ?? null })
+    return
+  }
 
-  const sessionId = event.sessionId
+  const bridgeState = useCocoGeminiDesktopBridgeStore.getState()
+  const mappedSessionId =
+    'requestId' in event && event.requestId
+      ? bridgeState.requestToSession[event.requestId]
+      : undefined
+  const sessionId = mappedSessionId ?? event.sessionId
   const shell = useCocoCodexShellStore.getState()
   if (
     discardedBridgeSessions.has(sessionId) ||
@@ -188,7 +200,7 @@ export function handleGeminiDesktopBridgeEvent(event: GeminiDesktopBridgeEvent):
     clearSessionBridgeStream(sessionId)
     clearSessionInteractiveCards(sessionId)
     shell.freezeSessionGeminiDesktop(sessionId, event.reason)
-    toast.warning('检测到桌面 2 已切换对话或重启，本会话已自动冻结为只读')
+    toast.warning('检测到官方网页端已切换对话或重启，本会话已自动冻结为只读')
     return
   }
 
@@ -227,17 +239,12 @@ export function handleGeminiDesktopBridgeEvent(event: GeminiDesktopBridgeEvent):
     useCocoGeminiDesktopBridgeStore.setState((s) => {
       const pid = pidRaw?.trim()
       return {
-        ...(pid
-          ? {
-              interactiveCardProcessBySession: {
-                ...s.interactiveCardProcessBySession,
-                [sessionId]: pid
-              }
-            }
-          : {}),
-        ...(Array.isArray(cards)
-          ? { interactiveCardsBySession: { ...s.interactiveCardsBySession, [sessionId]: cards } }
-          : {})
+        interactiveCardProcessBySession: pid
+          ? { ...s.interactiveCardProcessBySession, [sessionId]: pid }
+          : s.interactiveCardProcessBySession,
+        interactiveCardsBySession: Array.isArray(cards)
+          ? { ...s.interactiveCardsBySession, [sessionId]: cards }
+          : s.interactiveCardsBySession
       }
     })
   }
@@ -266,13 +273,25 @@ export function handleGeminiDesktopBridgeEvent(event: GeminiDesktopBridgeEvent):
     return
   }
 
+  const pickTerminalReplyText = (eventText?: string, settledText?: string): string => {
+    const ev = typeof eventText === 'string' ? eventText.trim() : ''
+    const settled = typeof settledText === 'string' ? settledText.trim() : ''
+    if (!ev) {
+      return settled
+    }
+    if (!settled) {
+      return ev
+    }
+    return ev.length >= settled.length ? ev : settled
+  }
+
   if (event.type === 'send_unknown') {
-    clearSessionBridgeStream(sessionId, event.requestId)
+    const settled = clearSessionBridgeStream(sessionId, event.requestId)
     clearSessionInteractiveCards(sessionId)
     shell.markSessionGeminiDesktopUnknownSend(sessionId, true)
     appendBridgeMsg(
-      '',
-      event.message || '发送结果未知（照计配额，严禁自动重发），请切到桌面 2 核实。'
+      pickTerminalReplyText(event.replyText, settled?.text),
+      event.message || '发送结果未知（照计配额，严禁自动重发），请前往官方网页端核实。'
     )
     return
   }
@@ -280,7 +299,10 @@ export function handleGeminiDesktopBridgeEvent(event: GeminiDesktopBridgeEvent):
   if (event.type === 'error') {
     const settled = clearSessionBridgeStream(sessionId, event.requestId)
     clearSessionInteractiveCards(sessionId)
-    appendBridgeMsg(settled?.text.trim() || '', event.message || '桌面端桥接回复读取失败。')
+    appendBridgeMsg(
+      pickTerminalReplyText(event.replyText, settled?.text),
+      event.message || '网页端桥接回复读取失败。'
+    )
   }
 }
 

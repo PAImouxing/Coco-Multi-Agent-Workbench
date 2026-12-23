@@ -102,4 +102,35 @@ describe('useCocoStandbyPrewarm', () => {
     expect(prewarmStandby).not.toHaveBeenCalled()
     unmount()
   })
+
+  it('keeps standby warm when disabled with default clearWhenDisabled=false and re-triggers when re-enabled', () => {
+    const { rerender, unmount } = renderHook(
+      ({ enabled }: { enabled: boolean }) =>
+        useCocoStandbyPrewarm({
+          enabled,
+          agentId: 'codex',
+          workDir: 'C:\\Work\\Demo',
+          permissionMode: 'ask'
+        }),
+      { initialProps: { enabled: true } }
+    )
+
+    act(() => {
+      vi.advanceTimersByTime(250)
+    })
+    expect(prewarmStandby).toHaveBeenCalledTimes(1)
+
+    // Switching away (enabled=false) must not clear the shared standby pool by default.
+    rerender({ enabled: false })
+    expect(clearStandby).not.toHaveBeenCalled()
+
+    // Returning to chat (enabled=true) must be able to trigger prewarm again.
+    rerender({ enabled: true })
+    act(() => {
+      vi.advanceTimersByTime(250)
+    })
+    expect(prewarmStandby).toHaveBeenCalledTimes(2)
+    expect(clearStandby).not.toHaveBeenCalled()
+    unmount()
+  })
 })

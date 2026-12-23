@@ -105,7 +105,6 @@ export function CocoComposerMenus(props: {
   contextDiagnostics: CocoContextDiagnosticsModel
   refreshingQuota: boolean
   onRefreshQuota: () => void
-  onOpenAgentSettings: () => void
 }): React.JSX.Element | null {
   const {
     openMenu,
@@ -145,8 +144,7 @@ export function CocoComposerMenus(props: {
     quotaTab,
     contextDiagnostics,
     refreshingQuota,
-    onRefreshQuota,
-    onOpenAgentSettings
+    onRefreshQuota
   } = props
 
   const popoverStyle = (minWidth: number) => ({
@@ -339,10 +337,6 @@ export function CocoComposerMenus(props: {
           activeTab={quotaTab}
           refreshing={refreshingQuota}
           onRefresh={onRefreshQuota}
-          onOpenAgentSettings={() => {
-            onClose()
-            onOpenAgentSettings()
-          }}
         />
       </div>
     )

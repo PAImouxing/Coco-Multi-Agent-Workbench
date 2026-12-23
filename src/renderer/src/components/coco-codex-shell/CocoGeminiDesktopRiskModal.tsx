@@ -58,16 +58,16 @@ export type CocoGeminiDesktopRiskModalProps = {
 
 const DESKTOP_BRIDGE_BOUNDARIES: readonly { title: string; desc: string }[] = [
   {
-    title: '仅限低频人工纯文本聊天',
-    desc: '严禁定时任务、跨模型自动评审、批处理或并发；不传图片或二进制附件。'
+    title: '仅限本机人工交互',
+    desc: '严禁定时任务、并发批处理或跨模型自动评审；仅在当前人工对话中按需发送。'
   },
   {
-    title: '自限护栏（跨重启保留）',
-    desc: '全应用单飞 · 2 秒防连点 · 每 5 分钟 6 次 / 每小时 15 次 / 每日 40 次 · 上限 8,000 字 · 零自动重试。'
+    title: '遵循官方配额 · 无本地硬限流',
+    desc: '遵循官方 Gemini 网页端自身配额，仅保留全应用单飞与 2 秒防连点保护，不设本地硬限流。'
   },
   {
-    title: '桌面 2 防抢焦与防串台',
-    desc: '桌面端须置于虚拟桌面 2 且未最小化；切对话、换号或重启即自动冻结旧会话只读。'
+    title: '独立隔离网页窗口 · 防抢焦防串台',
+    desc: '独立隔离网页窗口运行不抢占主焦点；切换对话、换号或重启时自动冻结旧会话只读。'
   },
   {
     title: '一次确认免打扰 · 随时撤销',
@@ -133,6 +133,8 @@ function CocoGeminiDesktopRiskModalContent(
     [onRunHealthCheck]
   )
 
+  const isHealthMode = mode === 'health'
+
   useEffect(() => {
     let cancelled = false
     void probeGeminiDesktopInstalled(detectDesktopInstalled).then((result) => {
@@ -140,11 +142,13 @@ function CocoGeminiDesktopRiskModalContent(
         setProbeState({ loading: false, result })
       }
     })
-    void triggerHealthCheck(false)
+    if (isHealthMode) {
+      void triggerHealthCheck(false)
+    }
     return () => {
       cancelled = true
     }
-  }, [detectDesktopInstalled, triggerHealthCheck])
+  }, [detectDesktopInstalled, isHealthMode, triggerHealthCheck])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -158,7 +162,6 @@ function CocoGeminiDesktopRiskModalContent(
 
   const effectiveReport = localReport ?? healthReport
   const isChecking = checkingHealth || localChecking
-  const isHealthMode = mode === 'health'
 
   return (
     <div
@@ -175,22 +178,20 @@ function CocoGeminiDesktopRiskModalContent(
         className="coco-v2-modal coco-orch-modal coco-gemini-risk-modal"
         role="dialog"
         aria-modal="true"
-        aria-label={isHealthMode ? 'Gemini 桌面端桥接 7 项实时体检' : 'Gemini 桌面端桥接风险说明'}
+        aria-label={isHealthMode ? 'Gemini 网页端实时连接体检' : 'Gemini 网页端启用风险说明'}
       >
         <div className="coco-orch-modal-head coco-gemini-risk-head">
           <div>
             <h2 className="coco-v2-modal-title coco-gemini-risk-title">
               <ShieldAlert size={16} aria-hidden="true" />
               <span>
-                {isHealthMode
-                  ? 'Gemini 桌面端桥接 · 7 项实时体检'
-                  : '启用 Gemini 桌面端桥接（实验性 · 低频人工）'}
+                {isHealthMode ? 'Gemini 网页端 · 实时连接体检' : '启用 Gemini 网页端（人工交互）'}
               </span>
             </h2>
             <p className="coco-v2-modal-desc">
               {isHealthMode
-                ? '「重新检查」仅用于解除异常熔断，绝不会清零今日/本小时/5 分钟低频护栏配额或 2 秒防连点冷却。'
-                : '零 Python、零剪贴板、零抢焦原生无障碍桥接，不提取 Cookie / Token、不改安装包；风险确认不替代厂商授权，可随时撤销。'}
+                ? '「重新检查」用于实时检测隔离网页端连接状态并在异常恢复后解除熔断，不消耗官方配额。'
+                : '通过独立隔离浏览器连接官方 Gemini 网页端，不提取 Cookie / Token、不改写网页认证；风险确认不替代厂商授权，可随时撤销。'}
             </p>
           </div>
           <button
@@ -210,16 +211,16 @@ function CocoGeminiDesktopRiskModalContent(
             role="status"
           >
             {probeState.loading ? (
-              <span>正在只读检测本机官方 Gemini 桌面端安装状态...</span>
+              <span>正在只读检测本机官方 Gemini 网页端运行环境...</span>
             ) : probeState.result?.installed ? (
               <span>
-                已检测到本机官方 Gemini 桌面端
+                已检测到本机官方 Gemini 网页端运行环境
                 {probeState.result.detectedPath ? `（${probeState.result.detectedPath}）` : ''}
               </span>
             ) : (
               <span>
-                未检测到本机官方 Gemini 桌面端（当前系统：{probeState.result?.platform ?? 'unknown'}
-                ）
+                未检测到本机官方 Gemini 网页端运行环境（当前系统：
+                {probeState.result?.platform ?? 'unknown'}）
               </span>
             )}
           </div>
@@ -238,9 +239,9 @@ function CocoGeminiDesktopRiskModalContent(
           <CocoGeminiDesktopHealthCard
             report={effectiveReport}
             loading={isChecking}
-            showRecheckButton={true}
-            onOpenOfficialApp={onOpenOfficialApp}
-            onRecheck={() => void triggerHealthCheck(true)}
+            showRecheckButton={isHealthMode}
+            onOpenOfficialApp={isHealthMode ? onOpenOfficialApp : undefined}
+            onRecheck={isHealthMode ? () => void triggerHealthCheck(true) : undefined}
           />
         </div>
 
@@ -254,7 +255,7 @@ function CocoGeminiDesktopRiskModalContent(
                 onChange={(event) => setChecked(event.target.checked)}
               />
               <span>
-                我已完整阅读并理解上述风险、限流与使用边界，确认仅用于本机低频人工聊天，并自行承担相关条款与验证码/冷却风险。
+                我已完整阅读并理解上述风险与使用边界，确认仅用于本机人工交互，并自行承担相关条款与验证码/冷却风险。
               </span>
             </label>
           ) : null}
@@ -271,7 +272,7 @@ function CocoGeminiDesktopRiskModalContent(
               </button>
             ) : (
               <span className="coco-gemini-risk-footnote">
-                仅作用于本机 Gemini 桌面端桥接，随时可在连接体检中撤销授权
+                仅作用于本机 Gemini 网页端通道，随时可在连接体检中撤销授权
               </span>
             )}
             <div className="coco-gemini-risk-btn-group">
@@ -286,7 +287,7 @@ function CocoGeminiDesktopRiskModalContent(
                   disabled={!checked}
                   onClick={onConfirmRisk}
                 >
-                  确认风险并启用桌面端桥接
+                  确认风险并启用网页端
                 </button>
               ) : null}
             </div>

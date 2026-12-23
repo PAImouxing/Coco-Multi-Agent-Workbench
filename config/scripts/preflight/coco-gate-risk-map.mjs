@@ -107,8 +107,8 @@ export const RISK_TEST_MAPPINGS = [
       'src/main/credentials/'
     ],
     tests: [
-      'src/main/gemini/coco-gemini-bridge-controls.test.ts',
-      'src/main/gemini/coco-gemini-bridge-transport.test.ts'
+      'src/main/gemini/web/web-engine.test.ts',
+      'src/main/gemini/web/web-health-probe.test.ts'
     ]
   }
 ]
@@ -375,4 +375,20 @@ export async function loadComputeRepoFingerprint(root) {
     )
   }
   return mod.computeRepoFingerprint
+}
+
+// Advisory only: never replace the existing required gate selection.
+export function discoverImpactTests(files, root) {
+  const web = 'src/main/gemini/web/'
+  if (
+    !files.some(
+      (f) =>
+        normalizePath(f).startsWith(web) || normalizePath(f).startsWith('resources/gemini-web/')
+    )
+  ) {
+    return []
+  }
+  return ['web-engine', 'web-health-probe', 'web-multimodal', 'web-reliability']
+    .map((name) => `${web + name}.test.ts`)
+    .filter((f) => existsSync(path.join(root, f)))
 }

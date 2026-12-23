@@ -5,7 +5,8 @@ import {
   formatByteSize
 } from '../right-sidebar/quota/context-diagnostics-model'
 import { formatCompactTokens } from '../right-sidebar/quota/quota-local-usage-model'
-import type { ContextDiagnosticsSavingsBreakdown } from '../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
+import type { ContextReadGuardMode } from '../../../../shared/agent-usage/rate-limits/context-diagnostics-types'
+import { CocoContextSafetyCard, CocoContextSavingsCard } from './CocoContextSafetyCard'
 import type { CocoContextDiagnosticsModel } from './use-coco-context-diagnostics'
 
 const TTL_REMIND_KEY = 'coco.rightSidebar.contextDiag.ttlRemind'
@@ -18,29 +19,17 @@ function readTtlRemindPref(): boolean {
   }
 }
 
-function formatSavingsBreakdownSummary(
-  breakdown: ContextDiagnosticsSavingsBreakdown | undefined
-): string | null {
-  if (!breakdown) {
-    return null
+function formatReadGuardModeLabel(mode: ContextReadGuardMode | undefined): string | null {
+  if (mode === 'soft') {
+    return '读拦截：软拦截'
   }
-  const parts: string[] = []
-  if (breakdown.cliFilters > 0) {
-    parts.push(`过滤 ${breakdown.cliFilters}`)
+  if (mode === 'strict') {
+    return '读拦截：严格'
   }
-  if (breakdown.readDedups > 0) {
-    parts.push(`去重 ${breakdown.readDedups}`)
+  if (mode === 'off') {
+    return '读拦截：关闭'
   }
-  if (breakdown.diffReads > 0) {
-    parts.push(`增量读 ${breakdown.diffReads}`)
-  }
-  if (breakdown.fastTools > 0) {
-    parts.push(`快工具 ${breakdown.fastTools}`)
-  }
-  if (breakdown.interceptions > 0) {
-    parts.push(`拦截 ${breakdown.interceptions}`)
-  }
-  return parts.length > 0 ? parts.join(' · ') : null
+  return null
 }
 
 export function CocoContextPopoverTab(props: {
@@ -119,7 +108,7 @@ export function CocoContextPopoverTab(props: {
   const cacheTone: 'ok' | 'warn' | 'cold' =
     overview.cacheState === 'expiring' ? 'warn' : overview.cacheState === 'warm' ? 'ok' : 'cold'
 
-  const breakdownSummary = formatSavingsBreakdownSummary(snapshot?.savings?.breakdown)
+  const readGuardLabel = formatReadGuardModeLabel(snapshot?.storage?.readGuardMode)
 
   return (
     <div className="coco-v2-ctx-body">
@@ -256,40 +245,11 @@ export function CocoContextPopoverTab(props: {
       </section>
 
       {snapshot?.agyDartInstalled && snapshot.savings ? (
-        <section className="coco-v2-ctx-card">
-          <div className="coco-v2-ctx-card-head">
-            <span className="coco-v2-ctx-card-title">本对话上下文节省</span>
-            <span className="coco-v2-ctx-saving-pct">已省 {snapshot.savings.savingsPercent}%</span>
-          </div>
-          <div className="coco-v2-ctx-grid">
-            <div className="coco-v2-ctx-stat">
-              <span className="coco-v2-ctx-stat-k">已省 Token</span>
-              <strong className="coco-v2-ctx-stat-v">
-                ~{formatCompactTokens(snapshot.savings.savedTokens)}
-              </strong>
-            </div>
-            <div className="coco-v2-ctx-stat">
-              <span className="coco-v2-ctx-stat-k">过滤压缩</span>
-              <strong className="coco-v2-ctx-stat-v">
-                {formatByteSize(snapshot.savings.rawBytes)} →{' '}
-                {formatByteSize(snapshot.savings.returnedBytes)}
-              </strong>
-            </div>
-            <div className="coco-v2-ctx-stat">
-              <span className="coco-v2-ctx-stat-k">索引分块</span>
-              <strong className="coco-v2-ctx-stat-v">
-                {snapshot.savings.indexedChunks}（{snapshot.savings.indexedSources} 源）
-              </strong>
-            </div>
-            <div className="coco-v2-ctx-stat">
-              <span className="coco-v2-ctx-stat-k">大文件拦截</span>
-              <strong className="coco-v2-ctx-stat-v">
-                {snapshot.savings.interceptionsCount} 次
-              </strong>
-            </div>
-          </div>
-          {breakdownSummary ? <div className="coco-v2-ctx-meta">{breakdownSummary}</div> : null}
-        </section>
+        <CocoContextSavingsCard savings={snapshot.savings} />
+      ) : null}
+
+      {snapshot?.agyDartInstalled && snapshot.safety ? (
+        <CocoContextSafetyCard safety={snapshot.safety} />
       ) : null}
 
       {snapshot?.agyDartInstalled && snapshot.storage ? (
@@ -355,6 +315,7 @@ export function CocoContextPopoverTab(props: {
           <div className="coco-v2-ctx-meta">
             {snapshot.storage.engineLabel} · {formatByteSize(snapshot.storage.dbBytes)} · 拦截{' '}
             {snapshot.storage.cutoffKb} KB · 内联 {snapshot.storage.inlineCapKb} KB
+            {readGuardLabel ? ` · ${readGuardLabel}` : ''}
           </div>
 
           {guardrailError ? <div className="coco-v2-ctx-error">{guardrailError}</div> : null}

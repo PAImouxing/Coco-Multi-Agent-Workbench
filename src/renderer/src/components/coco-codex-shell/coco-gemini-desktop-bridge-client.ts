@@ -2,6 +2,8 @@ import { toast } from 'sonner'
 import {
   GEMINI_DESKTOP_BRIDGE_MAX_CHARS,
   type GeminiDesktopHealthReport,
+  type GeminiDesktopOfficialUsageRefreshResult,
+  type GeminiDesktopOfficialUsageSnapshot,
   type GeminiDesktopStatusSnapshot,
   type GeminiDesktopUiMode
 } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
@@ -73,6 +75,65 @@ export async function revokeGeminiDesktopBridgeConsent(): Promise<GeminiDesktopS
   return api?.revokeConsent ? applyBridgeStatusSnapshot(await api.revokeConsent()) : null
 }
 
+export async function hydrateGeminiOfficialUsage(): Promise<GeminiDesktopOfficialUsageSnapshot | null> {
+  const api = window.api?.geminiDesktop
+  if (!api?.getOfficialUsage) {
+    return null
+  }
+  try {
+    const snapshot = (await api.getOfficialUsage()) ?? null
+    useCocoGeminiDesktopBridgeStore.setState({ officialUsage: snapshot })
+    return snapshot
+  } catch {
+    return null
+  }
+}
+
+export async function openGeminiOfficialUsagePopover(): Promise<GeminiDesktopOfficialUsageSnapshot | null> {
+  const api = window.api?.geminiDesktop
+  if (!api?.openUsagePopover) {
+    return null
+  }
+  ensureGeminiDesktopBridgeListener()
+  try {
+    const snapshot = (await api.openUsagePopover()) ?? null
+    useCocoGeminiDesktopBridgeStore.setState({ officialUsage: snapshot })
+    return snapshot
+  } catch {
+    return null
+  }
+}
+
+export async function refreshGeminiOfficialUsage(): Promise<GeminiDesktopOfficialUsageRefreshResult | null> {
+  const api = window.api?.geminiDesktop
+  if (!api?.refreshOfficialUsage) {
+    return null
+  }
+  ensureGeminiDesktopBridgeListener()
+  try {
+    const res = await api.refreshOfficialUsage()
+    if (res && 'snapshot' in res) {
+      useCocoGeminiDesktopBridgeStore.setState({ officialUsage: res.snapshot ?? null })
+    }
+    if (res && !res.ok) {
+      if (res.reason === 'cooldown') {
+        const sec =
+          typeof res.cooldownRemainingMs === 'number' && res.cooldownRemainingMs > 0
+            ? Math.ceil(res.cooldownRemainingMs / 1000)
+            : 0
+        toast.info(
+          sec > 0 ? `官方额度刚同步过，请在 ${sec} 秒后再试` : '官方额度刚同步过，请稍后再试'
+        )
+      } else if (res.reason === 'send_in_flight') {
+        toast.info('当前对话正在生成回复，完成后将自动同步官方额度')
+      }
+    }
+    return res
+  } catch {
+    return null
+  }
+}
+
 export function isAnyGeminiDesktopBridgeStreaming(): boolean {
   const state = useCocoGeminiDesktopBridgeStore.getState()
   return Boolean(
@@ -90,12 +151,14 @@ export async function sendGeminiDesktopBridgePrompt(params: {
     return { ok: false, clearDraft: false }
   }
   if (clean.length > GEMINI_DESKTOP_BRIDGE_MAX_CHARS) {
-    toast.error(`桌面端桥接单条纯文本上限为 ${GEMINI_DESKTOP_BRIDGE_MAX_CHARS} 字符，请精简后再发`)
+    toast.error(
+      `官方 Gemini 网页端单条文本上限为 ${GEMINI_DESKTOP_BRIDGE_MAX_CHARS} 字符，请精简后再发`
+    )
     return { ok: false, clearDraft: false }
   }
   const api = window.api?.geminiDesktop
   if (!api?.sendMessage) {
-    toast.error('当前运行环境未挂载 Gemini 桌面端桥接通道，请重启或重新安装 Coco 后重试')
+    toast.error('当前运行环境未挂载官方 Gemini 网页端通道，请重启或重新安装 Coco 后重试')
     return { ok: false, clearDraft: false }
   }
   ensureGeminiDesktopBridgeListener()
@@ -110,10 +173,15 @@ export async function sendGeminiDesktopBridgePrompt(params: {
     bridgeState.controls?.uiMode ??
     (bridgeState.status?.lastHealth?.pageView === 'task' ? 'task' : 'chat')
 
+  const rawAnchor = params.session?.geminiDesktopAnchor ?? null
+  const rawAnchorProcessId = rawAnchor?.processInstanceId?.trim() ?? ''
+  // Why: legacy UIA anchors (including empty processInstanceId) cannot be resumed on the isolated web channel; drop anchor to start a fresh web chat once.
+  const isLegacyUiaAnchor = Boolean(rawAnchor && rawAnchorProcessId !== GEMINI_DESKTOP_AGENT_ID)
+
   const res = await api.sendMessage({
     sessionId: targetSessionId,
     text: clean,
-    expectedAnchor: params.session?.geminiDesktopAnchor ?? null,
+    expectedAnchor: isLegacyUiaAnchor ? null : rawAnchor,
     expectedUiMode: resolvedUiMode
   })
   void refreshGeminiDesktopBridgeStatus()
@@ -154,6 +222,9 @@ export async function sendGeminiDesktopBridgePrompt(params: {
     const effectiveId = recorded.id
     shell.bindSessionGeminiDesktopAnchor(effectiveId, res.anchor)
     shell.markSessionGeminiDesktopUnknownSend(effectiveId, false)
+    if (isLegacyUiaAnchor) {
+      toast.info('已升级为 Gemini 网页隔离通道，将为您开启新网页会话继续对话')
+    }
     useCocoGeminiDesktopBridgeStore.setState((s) => {
       const nextProc = { ...s.interactiveCardProcessBySession }
       const pid = res.anchor.processInstanceId?.trim()
@@ -185,7 +256,7 @@ export async function sendGeminiDesktopBridgePrompt(params: {
       shell.markSessionGeminiDesktopUnknownSend(effectiveId, true)
       shell.appendAssistantMessage(effectiveId, {
         content: '',
-        error: res.message || '发送结果未知（照计配额，严禁自动重发），请前往桌面 2 核实。',
+        error: res.message || '发送结果未知（严禁自动重发），请前往官方 Gemini 网页端核实。',
         agentId: targetAgentId,
         model: GEMINI_DESKTOP_FIXED_MODEL_LABEL
       })

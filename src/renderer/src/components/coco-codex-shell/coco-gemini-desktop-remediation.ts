@@ -34,7 +34,7 @@ export function resolveGeminiDesktopRemediation(params: {
       id: 'non_chat',
       label: '打开 Gemini',
       actionType: 'open_official',
-      summary: `请先在官方桌面端切回对话或任务页${pageName ? `（当前停留在 ${pageName}）` : ''}，再点「重新检查」`
+      summary: `请先在官方网页端切回对话或任务页${pageName ? `（当前停留在 ${pageName}）` : ''}，再点「重新检查」`
     }
   }
 
@@ -44,7 +44,7 @@ export function resolveGeminiDesktopRemediation(params: {
       label: '前往登录',
       actionType: 'open_official',
       summary:
-        status?.circuit.message || '请前往官方 Gemini 桌面端完成 Google 账号登录后点击「重新检查」'
+        status?.circuit.message || '请前往官方 Gemini 网页端完成 Google 账号登录后点击「重新检查」'
     }
   }
 
@@ -59,7 +59,7 @@ export function resolveGeminiDesktopRemediation(params: {
       summary:
         primaryFail?.actionHint ||
         primaryFail?.detail ||
-        '请将官方 Gemini 桌面端移至独立虚拟桌面 2 并保持非最小化状态'
+        '请保持官方 Gemini 网页端独立隔离窗口正常就绪'
     }
   }
 
@@ -71,7 +71,7 @@ export function resolveGeminiDesktopRemediation(params: {
       summary:
         primaryFail?.actionHint ||
         primaryFail?.detail ||
-        '检测到桌面端输入框已有未发草稿，请先前往官方桌面端发送或清空后再试'
+        '检测到网页端输入框已有未发草稿，请先前往官方网页端发送或清空后再试'
     }
   }
 
@@ -83,7 +83,7 @@ export function resolveGeminiDesktopRemediation(params: {
       summary:
         primaryFail?.actionHint ||
         primaryFail?.detail ||
-        '官方 Gemini 桌面端正在处理上一条回复，请稍候完成后点击「重新检查」'
+        '官方 Gemini 网页端正在处理上一条回复，请稍候完成后点击「重新检查」'
     }
   }
 
@@ -101,7 +101,7 @@ export function resolveGeminiDesktopRemediation(params: {
       summary:
         primaryFail?.actionHint ||
         primaryFail?.detail ||
-        '未检测到可交互的官方 Gemini 桌面端窗口，请先打开并取消最小化'
+        '未检测到可交互的官方 Gemini 网页端窗口，请先打开并确认扩展已连接'
     }
   }
 
@@ -135,21 +135,13 @@ export async function hydrateGeminiDesktopEnvironment(): Promise<void> {
   await refreshGeminiDesktopControls(status?.lastHealth?.processInstanceId)
 }
 
-/** 多代理/单代理添加完成后统一处理 Gemini 桌面端刷新与进入入口提示。 */
+/** 多代理/单代理添加完成后统一处理 Gemini 桌面端刷新与简洁成功提示。 */
 export function notifyAddedBuiltinAgents(params: {
   addedIds: readonly string[]
   message: string
-  onActivateGeminiDesktop: () => void
 }): void {
-  const includesGeminiDesktop = params.addedIds.includes(GEMINI_DESKTOP_AGENT_ID)
-  if (includesGeminiDesktop) {
+  if (params.addedIds.includes(GEMINI_DESKTOP_AGENT_ID)) {
     void hydrateGeminiDesktopEnvironment()
-  }
-  if (includesGeminiDesktop && params.addedIds.length > 1) {
-    toast.success(params.message, {
-      action: { label: '进入 Gemini 桌面端', onClick: params.onActivateGeminiDesktop }
-    })
-    return
   }
   toast.success(params.message)
 }
@@ -157,7 +149,6 @@ export function notifyAddedBuiltinAgents(params: {
 export function acceptDiscoveredSidebarAgents(params: {
   agentIds: readonly string[]
   addBuiltinAgents: (agentIds: readonly string[], options?: { activateFirst?: boolean }) => string[]
-  onActivateGeminiDesktop: () => void
 }): void {
   const onlyDesktop = params.agentIds.length === 1 && params.agentIds[0] === GEMINI_DESKTOP_AGENT_ID
   const added = params.addBuiltinAgents(
@@ -167,8 +158,7 @@ export function acceptDiscoveredSidebarAgents(params: {
   if (added.length > 0) {
     notifyAddedBuiltinAgents({
       addedIds: added,
-      message: `已加入 ${added.length} 个新发现的本机代理`,
-      onActivateGeminiDesktop: params.onActivateGeminiDesktop
+      message: `已加入 ${added.length} 个新发现的本机代理`
     })
   }
 }

@@ -4,7 +4,9 @@ import {
   buildComposerUsageMetrics,
   formatQuotaBucketName,
   formatQuotaResetText,
-  resolveCocoAgentQuota
+  resolveCocoAgentQuota,
+  resolveGeminiOfficialQuota,
+  type CocoGeminiOfficialUsageSnapshot
 } from './coco-codex-quota-helper'
 import {
   buildAgentTokenSummary,
@@ -62,6 +64,15 @@ const GEMINI_AGENT: CocoAgentEntry = {
   id: 'gemini',
   name: 'Gemini',
   kind: 'cli',
+  iconKind: 'gemini',
+  builtIn: true,
+  defaultModel: '__cli_default__'
+}
+
+const GEMINI_WEB_AGENT: CocoAgentEntry = {
+  id: 'gemini-web',
+  name: 'Gemini 网页端',
+  kind: 'web',
   iconKind: 'gemini',
   builtIn: true,
   defaultModel: '__cli_default__'
@@ -256,7 +267,7 @@ describe('coco-codex-quota-helper', () => {
     const emptyOverview = buildActiveSessionContextOverview([], NOW, { scope: 'global' })
 
     const cleanChip = buildComposerContextChip({ overview: emptyOverview, diagnostics: null })
-    expect(cleanChip.label).toBe('上下文')
+    expect(cleanChip.label).toBe('上下文 0% · 0/200k')
     expect(cleanChip.tone).toBe('ok')
 
     const dartChip = buildComposerContextChip({
@@ -297,7 +308,7 @@ describe('coco-codex-quota-helper', () => {
       { scope: 'global' }
     )
     const busyChip = buildComposerContextChip({ overview: busyOverview, diagnostics: null })
-    expect(busyChip.label).toBe('上下文 75%')
+    expect(busyChip.label).toBe('上下文 75% · 150k/200k')
     expect(busyChip.tone).toBe('danger')
   })
 
@@ -327,6 +338,21 @@ describe('coco-codex-quota-helper', () => {
 
   it('merges live native-chat context usage into overview and context chip', () => {
     const emptyOverview = buildActiveSessionContextOverview([], NOW, { scope: 'current' })
+    const freshLive = mergeLiveContextIntoOverview(
+      emptyOverview,
+      {
+        usedTokens: 12_000,
+        windowTokens: 200_000,
+        percentage: 6,
+        estimated: false,
+        rows: []
+      },
+      'Antigravity'
+    )
+    const freshLiveChip = buildComposerContextChip({ overview: freshLive, diagnostics: null })
+    expect(freshLiveChip.label).toBe('上下文 6% · 12k/200k')
+    expect(freshLiveChip.tone).toBe('ok')
+
     const merged = mergeLiveContextIntoOverview(
       emptyOverview,
       {
@@ -346,7 +372,7 @@ describe('coco-codex-quota-helper', () => {
     expect(merged.level).toBe('warning')
 
     const chip = buildComposerContextChip({ overview: merged, diagnostics: null })
-    expect(chip.label).toBe('上下文 32%')
+    expect(chip.label).toBe('上下文 32% · 64k/200k')
     expect(chip.tone).toBe('warn')
 
     // Live context overrides over-window offline cumulative total while preserving cumulativeTokens
@@ -399,6 +425,41 @@ describe('coco-codex-quota-helper', () => {
     expect(liveOverridden.level).toBe('normal')
     expect(liveOverridden.adviceText).toBeNull()
     expect(liveOverridden.cumulativeTokens).toBe(2_610_000)
+
+    const customWindowChip = buildComposerContextChip({
+      overview: liveOverridden,
+      diagnostics: null
+    })
+    expect(customWindowChip.label).toBe('上下文 20% · 54.4k/272k')
+    expect(customWindowChip.tone).toBe('ok')
+  })
+
+  it('does not fake 0% context for local-history sessions without vault or live usage', () => {
+    const emptyOverview = buildActiveSessionContextOverview([], NOW, { scope: 'current' })
+    expect(emptyOverview.messageCount).toBe(0)
+    expect(emptyOverview.cumulativeTokens).toBe(0)
+
+    const withLocalHistory = mergeLiveContextIntoOverview(emptyOverview, null, 'DeepSeek', 4)
+    expect(withLocalHistory.hasSession).toBe(true)
+    expect(withLocalHistory.messageCount).toBe(4)
+    expect(withLocalHistory.tokensReported).toBe(false)
+
+    const historyChip = buildComposerContextChip({
+      overview: withLocalHistory,
+      diagnostics: null
+    })
+    expect(historyChip.label).toBe('上下文')
+    expect(historyChip.tone).toBe('ok')
+    expect(historyChip.tooltip).not.toContain('当前对话尚未开始')
+
+    const freshSession = mergeLiveContextIntoOverview(emptyOverview, null, 'DeepSeek', 0)
+    const freshChip = buildComposerContextChip({
+      overview: freshSession,
+      diagnostics: null
+    })
+    expect(freshChip.label).toBe('上下文 0% · 0/200k')
+    expect(freshChip.tone).toBe('ok')
+    expect(freshChip.tooltip).toContain('当前对话尚未开始')
   })
 
   it('matches only live structured agent-session tabs by id', () => {
@@ -437,5 +498,138 @@ describe('coco-codex-quota-helper', () => {
     expect(matched?.entityId).toBe('sess-1')
     expect(matched?.agentSessionAgent).toBe('antigravity')
     expect(findStructuredTabById({ wt1: [] }, 'tab-missing')).toBeNull()
+  })
+
+  it('resolves Gemini official quota honestly across ok, limited, text_only, expired, unavailable, and empty states', () => {
+    const fetchedAt = new Date(2026, 11, 22, 9, 5, 0).getTime()
+    const expectedHm = '09:05'
+
+    const okSnap: CocoGeminiOfficialUsageSnapshot = {
+      status: 'ok',
+      fetchedAt,
+      summaryText: 'Pro 模型池正常',
+      usedPercent: 32,
+      remainingPercent: 68,
+      resetsAt: NOW + 90 * 60_000,
+      resetText: null,
+      items: [
+        {
+          label: 'Gemini 2.5 Pro',
+          usedPercent: 25,
+          remainingPercent: null,
+          resetsAt: NOW + 60 * 60_000,
+          resetText: null
+        },
+        {
+          label: 'Deep Research',
+          usedPercent: null,
+          remainingPercent: null,
+          resetsAt: null,
+          resetText: '明日 08:00 重置',
+          detailText: '每日限量'
+        }
+      ],
+      turnsSinceSync: 4,
+      stale: false
+    }
+
+    const okQuota = resolveCocoAgentQuota(GEMINI_AGENT, emptyRateLimits(), NOW, {
+      geminiOfficialUsage: okSnap
+    })
+    expect(okQuota.primaryRemainPercent).toBe(68)
+    expect(okQuota.primaryValue).toBe('剩余 68%')
+    expect(okQuota.primaryResetText).toBe('1h 30m 后重置')
+    expect(okQuota.secondaryValue).toBe(`${expectedHm} 同步 · 此后新聊 4 轮`)
+    expect(okQuota.canRefresh).toBe(true)
+    expect(okQuota.buckets).toHaveLength(2)
+    expect(okQuota.buckets[0]?.remainPercent).toBe(75)
+    expect(okQuota.buckets[0]?.remainText).toBe('剩余 75%')
+    expect(okQuota.buckets[1]?.remainPercent).toBeNull()
+    expect(okQuota.buckets[1]?.remainText).toBe('每日限量')
+    expect(okQuota.buckets[1]?.resetText).toBe('明日 08:00 重置')
+
+    const limitedQuota = resolveGeminiOfficialQuota(
+      GEMINI_WEB_AGENT,
+      {
+        ...okSnap,
+        status: 'limited',
+        remainingPercent: 0,
+        usedPercent: 100,
+        resetText: '20:00 后恢复'
+      },
+      NOW
+    )
+    expect(limitedQuota.primaryValue).toContain('已达官方限流')
+    expect(limitedQuota.primaryRemainPercent).toBe(0)
+    expect(limitedQuota.primaryResetText).toBe('20:00 后恢复')
+    expect(limitedQuota.canRefresh).toBe(true)
+
+    const textOnlyQuota = resolveGeminiOfficialQuota(
+      GEMINI_WEB_AGENT,
+      {
+        status: 'text_only',
+        fetchedAt,
+        summaryText: '当前套餐按动态速率限制，官方未提供具体百分比',
+        usedPercent: null,
+        remainingPercent: null,
+        resetsAt: null,
+        resetText: '每日重置',
+        items: [],
+        turnsSinceSync: 9,
+        stale: false
+      },
+      NOW
+    )
+    expect(textOnlyQuota.primaryValue).toBe('当前套餐按动态速率限制，官方未提供具体百分比')
+    expect(textOnlyQuota.primaryRemainPercent).toBeNull()
+    expect(textOnlyQuota.secondaryValue).toBe(`${expectedHm} 同步 · 此后新聊 9 轮`)
+    expect(textOnlyQuota.canRefresh).toBe(true)
+
+    const expiredQuota = resolveGeminiOfficialQuota(
+      GEMINI_WEB_AGENT,
+      {
+        status: 'expired',
+        fetchedAt,
+        summaryText: '上次周期已结束',
+        usedPercent: 90,
+        remainingPercent: 10,
+        resetsAt: NOW - 60_000,
+        resetText: null,
+        items: [],
+        turnsSinceSync: 2,
+        stale: true
+      },
+      NOW
+    )
+    expect(expiredQuota.primaryValue).toContain('重置已到')
+    expect(expiredQuota.primaryRemainPercent).toBeNull()
+    expect(expiredQuota.canRefresh).toBe(true)
+
+    const unavailableQuota = resolveGeminiOfficialQuota(
+      GEMINI_WEB_AGENT,
+      {
+        status: 'unavailable',
+        fetchedAt,
+        usedPercent: null,
+        remainingPercent: null,
+        resetsAt: null,
+        resetText: null,
+        items: [],
+        turnsSinceSync: 0,
+        stale: false
+      },
+      NOW
+    )
+    expect(unavailableQuota.primaryValue).toBe('暂无法读取官方额度')
+    expect(unavailableQuota.primaryRemainPercent).toBeNull()
+    expect(unavailableQuota.canRefresh).toBe(true)
+
+    const missingQuota = resolveCocoAgentQuota(GEMINI_WEB_AGENT, emptyRateLimits(), NOW)
+    expect(missingQuota.primaryValue).toBe('暂无法读取官方额度')
+    expect(missingQuota.primaryRemainPercent).toBeNull()
+    expect(missingQuota.canRefresh).toBe(true)
+    expect(missingQuota.complianceNote).toContain('事件驱动低频同步')
+    expect(missingQuota.complianceNote).toContain('零空转轮询')
+    expect(missingQuota.complianceNote).toContain('不提取')
   })
 })

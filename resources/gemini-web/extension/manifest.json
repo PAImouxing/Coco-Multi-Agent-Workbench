@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Coco Gemini Web Bridge",
+  "version": "0.1.0",
+  "description": "Minimal local-only MV3 bridge for Coco Gemini Web.",
+  "permissions": ["storage", "alarms", "tabs"],
+  "host_permissions": [
+    "https://gemini.google.com/*",
+    "https://*.googleusercontent.com/*",
+    "https://*.ggpht.com/*",
+    "https://*.gstatic.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://gemini.google.com/*"],
+      "js": [
+        "content-dom.js",
+        "content-attachments.js",
+        "content-cards.js",
+        "content-usage.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

@@ -202,14 +202,14 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
   const partialDetectWarning: string | null =
     cliFailed && geminiDesktopInstalled
       ? detectionFailed
-        ? '命令行工具检测失败，以下仅展示已检测到的 Gemini 桌面端（可稍后重试命令行检测）'
-        : '命令行工具检测超时，以下仅展示已检测到的 Gemini 桌面端（可稍后重试命令行检测）'
+        ? '命令行工具检测失败，以下仅展示已检测到的 Gemini 网页端（可稍后重试命令行检测）'
+        : '命令行工具检测超时，以下仅展示已检测到的 Gemini 网页端（可稍后重试命令行检测）'
       : cliSettled && !cliFailed && geminiFailed
-        ? 'Gemini 桌面端安装状态检测超时或失败，不影响下方命令行代理勾选'
+        ? 'Gemini 网页端环境检测超时或失败，不影响下方命令行代理勾选'
         : cliPending && geminiDesktopInstalled
-          ? '已检测到 Gemini 桌面端，可直接勾选添加；命令行代理仍在后台检测中…'
+          ? '已检测到 Gemini 网页端，可直接勾选添加；命令行代理仍在后台检测中…'
           : geminiPending && installedRows.length > 0
-            ? '已检测到命令行代理，可直接勾选添加；Gemini 桌面端仍在后台检测中…'
+            ? '已检测到命令行代理，可直接勾选添加；Gemini 网页端仍在后台检测中…'
             : null
   const effectiveDetectionFailed = cliFailed && !geminiDesktopInstalled && geminiSettled
   const isZeroCli =
@@ -316,10 +316,7 @@ export function CocoOnboardingDetectModal(): React.JSX.Element | null {
         }
         notifyAddedBuiltinAgents({
           addedIds: result.visibleIds,
-          message: `已添加 ${result.visibleIds.length} 个本机代理到侧边栏`,
-          onActivateGeminiDesktop: () => {
-            useCocoCodexShellStore.getState().setActiveAgentId(GEMINI_DESKTOP_AGENT_ID)
-          }
+          message: `已添加 ${result.visibleIds.length} 个本机代理到侧边栏`
         })
       }
     } finally {

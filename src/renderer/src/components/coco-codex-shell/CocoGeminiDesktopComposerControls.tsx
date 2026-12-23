@@ -5,6 +5,7 @@ import type {
   GeminiDesktopUiMode
 } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
 import type { GeminiDesktopTextAttachment } from './coco-gemini-text-context'
+import type { CocoQuotaPopoverTab } from './CocoQuotaPopoverContent'
 
 export { CocoGeminiDesktopModelPicker } from './CocoGeminiDesktopModelPicker'
 
@@ -82,7 +83,7 @@ export function CocoGeminiDesktopLeftControls(props: {
       <div
         className="coco-gemini-mode-switcher"
         role="group"
-        aria-label="桌面端工作模式切换"
+        aria-label="网页端工作模式切换"
         data-testid="gemini-desktop-mode-switcher"
         data-mode={uiMode}
       >
@@ -96,7 +97,7 @@ export function CocoGeminiDesktopLeftControls(props: {
           title={
             modeSwitchLocked
               ? '生成或同步状态期间暂不可切换模式'
-              : '切换官方桌面端到对话模式（日常问答与 Deep research）'
+              : '切换官方网页端到对话模式（日常问答与 Deep research）'
           }
           onClick={() => {
             if (uiMode !== 'chat') {
@@ -116,7 +117,7 @@ export function CocoGeminiDesktopLeftControls(props: {
           title={
             modeSwitchLocked
               ? '生成或同步状态期间暂不可切换模式'
-              : '切换官方桌面端到工作模式（执行多步任务与工具确认）'
+              : '切换官方网页端到工作模式（执行多步任务与工具确认）'
           }
           onClick={() => {
             if (uiMode !== 'task') {
@@ -134,7 +135,7 @@ export function CocoGeminiDesktopLeftControls(props: {
         data-active={deepResearchEnabled ? 'true' : 'false'}
         aria-pressed={deepResearchEnabled}
         disabled={disabled || isStreaming || loadingControls}
-        title="切换官方桌面端 Deep research 模式（零抢焦同步）"
+        title="切换官方网页端 Deep research 模式（零抢焦同步）"
         onClick={onToggleDeepResearch}
       >
         <FlaskConical size={12} aria-hidden="true" />
@@ -144,11 +145,11 @@ export function CocoGeminiDesktopLeftControls(props: {
         type="button"
         className="coco-gemini-official-link"
         data-testid="gemini-desktop-open-official"
-        title="打开或切换到官方 Gemini 桌面端"
+        title="打开或切换到官方 Gemini 网页端"
         onClick={onOpenOfficialApp}
       >
         <ExternalLink size={11} aria-hidden="true" />
-        <span>去官方桌面端</span>
+        <span>去官方网页端</span>
       </button>
     </>
   )
@@ -158,13 +159,25 @@ export function CocoGeminiDesktopFooterBar(props: {
   status?: GeminiDesktopStatusSnapshot | null
   uiMode?: GeminiDesktopUiMode
   consentAccepted: boolean
+  limitLabel?: string
+  activeQuotaTab?: CocoQuotaPopoverTab | null
+  onOpenQuotaPopover?: (target: HTMLElement) => void
   onOpenHealthModal?: () => void
 }): React.JSX.Element {
-  const { status, uiMode = 'chat', consentAccepted, onOpenHealthModal } = props
+  const {
+    status,
+    uiMode = 'chat',
+    consentAccepted,
+    limitLabel,
+    activeQuotaTab,
+    onOpenQuotaPopover,
+    onOpenHealthModal
+  } = props
   const health = status?.lastHealth
   const isNonChat =
     health?.pageView === 'non_chat_page' || status?.circuit.reasonCode === 'non_chat_page'
-  const barState = !consentAccepted ? 'unconsented' : (status?.barState ?? 'ready')
+  const rawBarState = !consentAccepted ? 'unconsented' : (status?.barState ?? 'ready')
+  const barState = rawBarState === 'quota_exhausted' ? 'ready' : rawBarState
   const modeLabel = uiMode === 'task' ? '工作模式' : '对话模式'
   const dotClass =
     barState === 'ready'
@@ -176,16 +189,15 @@ export function CocoGeminiDesktopFooterBar(props: {
           : 'coco-gemini-bridge-dot coco-gemini-bridge-dot-fail'
 
   const label = !consentAccepted
-    ? '等待桌面端桥接风险确认'
+    ? '等待网页端桥接风险确认'
     : isNonChat
-      ? `桌面端停留在非对话页${health?.nonChatPageName ? `（${health.nonChatPageName}）` : ''}`
+      ? `网页端停留在非对话页${health?.nonChatPageName ? `（${health.nonChatPageName}）` : ''}`
       : barState === 'ready'
-        ? `已连接桌面 2 · ${modeLabel} · 今日 ${status?.quota.dailyUsed ?? 0}/${status?.quota.dailyLimit ?? 40}`
+        ? `已连接 · ${modeLabel}`
         : barState === 'busy_or_cooldown'
-          ? `桌面 2 后台运行或冷却中 · ${modeLabel}`
-          : barState === 'quota_exhausted'
-            ? '今日或本小时桥接配额已满'
-            : '桌面端连接待检查'
+          ? `后台运行或冷却中 · ${modeLabel}`
+          : '网页端连接待检查'
+  const hasQuotaTrigger = Boolean(onOpenQuotaPopover && limitLabel)
 
   return (
     <div className="coco-gemini-footer-strip" data-testid="gemini-desktop-footer-strip">
@@ -193,15 +205,30 @@ export function CocoGeminiDesktopFooterBar(props: {
         <span className={dotClass} aria-hidden="true" />
         <span>{label}</span>
       </span>
-      {onOpenHealthModal ? (
-        <button
-          type="button"
-          className="coco-gemini-footer-link"
-          data-testid="gemini-desktop-health-entry"
-          onClick={onOpenHealthModal}
-        >
-          连接体检
-        </button>
+      {hasQuotaTrigger || onOpenHealthModal ? (
+        <span className="coco-gemini-footer-status">
+          {hasQuotaTrigger ? (
+            <button
+              type="button"
+              className="coco-gemini-footer-link"
+              data-testid="gemini-desktop-quota-trigger"
+              aria-expanded={activeQuotaTab === 'quota'}
+              onClick={(event) => onOpenQuotaPopover?.(event.currentTarget)}
+            >
+              {limitLabel}
+            </button>
+          ) : null}
+          {onOpenHealthModal ? (
+            <button
+              type="button"
+              className="coco-gemini-footer-link"
+              data-testid="gemini-desktop-health-entry"
+              onClick={onOpenHealthModal}
+            >
+              连接体检
+            </button>
+          ) : null}
+        </span>
       ) : null}
     </div>
   )

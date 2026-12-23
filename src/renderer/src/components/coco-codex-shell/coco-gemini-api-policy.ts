@@ -1,5 +1,5 @@
 import type { CustomApiTokenSummary } from '../../../../shared/api-tokens/custom-api-tokens'
-import { GEMINI_DESKTOP_AGENT_ID } from './coco-agent-catalog'
+import { isGeminiDesktopAgentId } from './coco-agent-catalog'
 import { buildTokenEndpointFingerprint } from './coco-api-tokens-client'
 import type { CocoRecentSession } from './coco-codex-shell-types'
 
@@ -184,14 +184,13 @@ export function resolveGeminiSessionIsolation(params: {
     desktopBridgeConsentAccepted = false
   } = params
 
-  if (currentAgentId === GEMINI_DESKTOP_AGENT_ID) {
+  if (isGeminiDesktopAgentId(currentAgentId)) {
     if (!desktopBridgeConsentAccepted) {
       return makeReadonly('desktop-bridge-consent-required', 'desktop-bridge', 'desktop-bridge')
     }
-    const freezeReason =
-      activeSession?.agentId === GEMINI_DESKTOP_AGENT_ID
-        ? activeSession.geminiDesktopFrozenReason?.trim()
-        : ''
+    const freezeReason = isGeminiDesktopAgentId(activeSession?.agentId)
+      ? activeSession?.geminiDesktopFrozenReason?.trim()
+      : ''
     if (freezeReason) {
       return makeReadonly(
         'desktop-bridge-session-frozen',
@@ -277,7 +276,7 @@ export function resolveGeminiRecordMessageMeta(params: {
       geminiAccountRef?: string
       geminiApiToken: CustomApiTokenSummary | null
     } {
-  const isDesktop = params.agentId === GEMINI_DESKTOP_AGENT_ID
+  const isDesktop = isGeminiDesktopAgentId(params.agentId)
   if (!isDesktop && params.agentId !== 'gemini') {
     return { blocked: false, isGeminiApi: false, geminiApiToken: null }
   }

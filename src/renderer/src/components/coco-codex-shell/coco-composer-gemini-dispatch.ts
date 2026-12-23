@@ -82,15 +82,15 @@ export function tryDispatchGeminiChannelPrompt(params: {
     if (isolation) {
       toast.info(
         isolation.reason === 'desktop-bridge-consent-required'
-          ? '请先阅读并确认 Gemini 桌面端桥接风险说明后再发送'
+          ? '请先阅读并确认 Gemini 网页端桥接风险说明后再发送'
           : isolation.reason === 'desktop-bridge-session-frozen'
-            ? '当前桌面端桥接会话已防串台冻结为只读，请新建独立桥接会话'
+            ? '当前网页端桥接会话已防串台冻结为只读，请新建独立桥接会话'
             : '当前会话处于跨通道或旧记录只读隔离态，请新建独立会话后再发送'
       )
       return true
     }
     if (isAnyGeminiDesktopBridgeStreaming()) {
-      toast.info('桌面端桥接全应用单飞运行中，请等待当前回复完成或先点击停止')
+      toast.info('网页端桥接全应用单飞运行中，请等待当前回复完成或先点击停止')
       return true
     }
     onClearDrawer()
@@ -178,15 +178,15 @@ export function checkGeminiPreSendGuard(params: {
     if (isolation) {
       toast.info(
         isolation.reason === 'desktop-bridge-consent-required'
-          ? '请先阅读并确认 Gemini 桌面端桥接风险说明后再发送'
+          ? '请先阅读并确认 Gemini 网页端桥接风险说明后再发送'
           : isolation.reason === 'desktop-bridge-session-frozen'
-            ? '检测到桌面 2 已切换对话或重启，本会话已冻结为只读，请新建独立桥接会话'
+            ? '检测到官方网页端已切换对话或重启，本会话已冻结为只读，请新建独立桥接会话'
             : '当前会话处于跨通道或旧记录只读隔离态，请新建独立会话后再发送'
       )
       return { blocked: true }
     }
     if (isAnyGeminiDesktopBridgeStreaming()) {
-      toast.info('桌面端桥接全应用单飞运行中，请等待当前回复完成或先点击停止')
+      toast.info('网页端桥接全应用单飞运行中，请等待当前回复完成或先点击停止')
       return { blocked: true }
     }
     return {
@@ -247,7 +247,7 @@ export async function executeGeminiDesktopBridgeSend(params: {
     const res = await sendGeminiDesktopBridgePrompt({ session, text: params.text })
     clearDraft = res.clearDraft
   } catch {
-    toast.error('桌面端桥接发送失败，已保留当前草稿')
+    toast.error('网页端桥接发送失败，已保留当前草稿')
   }
   params.finish(clearDraft)
 }

@@ -2,6 +2,7 @@ import { protocol } from 'electron'
 import { CONNECTOR_AVATAR_SCHEME } from '../../shared/connector-avatar-scheme'
 import { MEDIA_PREVIEW_SCHEME } from '../../shared/file-preview/media-preview-scheme'
 import { JIRA_IMAGE_SCHEME } from '../../shared/jira/jira-attachment-image'
+import { GEMINI_IMAGE_SCHEME } from '../gemini/web/gemini-image-protocol'
 import { installDocPreviewProtocolHandler } from '../browser/document-preview/doc-preview-protocol'
 
 /** The protocol-scoped preview handlers, which must exist before any webview attaches. */
@@ -18,6 +19,11 @@ export function installPreviewProtocolHandlers(): void {
     const { handleConnectorAvatarRequest } =
       await import('../connector-avatars/connector-avatar-protocol')
     return handleConnectorAvatarRequest(request)
+  })
+  protocol.handle(GEMINI_IMAGE_SCHEME, async (request) => {
+    const { handleRegisteredGeminiImageRequest } =
+      await import('../gemini/web/gemini-image-protocol')
+    return handleRegisteredGeminiImageRequest(request)
   })
   installDocPreviewProtocolHandler()
 }

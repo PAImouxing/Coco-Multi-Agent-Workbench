@@ -32,8 +32,8 @@ const {
   verifyPackagedWindowsAgentHook
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-windows-agent-hook.cjs')
 const {
-  verifyPackagedCocoGeminiBridge
-} = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-coco-gemini-bridge.cjs')
+  verifyPackagedCocoGeminiWeb
+} = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-coco-gemini-web.cjs')
 const {
   createUpdateManifestReleaseInfo
 } = require('./scripts/release/publication/update-manifest-release-info.cjs')
@@ -257,6 +257,8 @@ module.exports = {
     '!resources/native-chat-visuals/**',
     // extraResources already ships plugin bytes; exclude source duplicates.
     '!resources/plugins/launch/**',
+    // extraResources already ships Gemini Web extension & notices; exclude duplicates from app.asar.
+    '!resources/gemini-web{,/**/*}',
     // extraResources/afterPack copy pruned runtime deps to resources/node_modules; exclude node_modules from app.asar so CI does not duplicate unpruned deps.
     '!node_modules{,/**/*}',
     // CLI shim belongs beside resources/bin/orca.exe; unpacking source creates a second .cmd without its executable (#7351).
@@ -418,7 +420,7 @@ module.exports = {
     if (context.electronPlatformName === 'win32') {
       verifyPackagedWindowsNodePty(resourcesDir, context.arch, { canExecuteTargetArch })
       verifyPackagedWindowsAgentHook(resourcesDir, context.arch)
-      verifyPackagedCocoGeminiBridge(resourcesDir)
+      verifyPackagedCocoGeminiWeb(resourcesDir, context.arch)
     }
     verifySkillsCliRuntime(join(resourcesDir, 'app.asar.unpacked', 'out'), resourcesDir, {
       executeCommands: canExecuteTargetArch
@@ -490,13 +492,26 @@ module.exports = {
         to: 'bin/orca-agent-hook.exe'
       },
       {
-        from: 'native/coco-gemini-bridge/.build',
-        to: 'bin',
+        from: 'native/coco-window-host/.build',
+        to: 'gemini-web/bin',
+        filter: ['coco-window-host.exe', 'integrity.sha256.json']
+      },
+      {
+        from: 'resources/gemini-web/extension',
+        to: 'gemini-web/extension',
         filter: [
-          'coco-gemini-bridge.exe',
-          'Interop.UIAutomationClient.dll',
-          'coco-gemini-bridge.sha256.json'
+          'background.js',
+          'content-attachments.js',
+          'content-cards.js',
+          'content-dom.js',
+          'content-usage.js',
+          'content.js',
+          'manifest.json'
         ]
+      },
+      {
+        from: 'resources/gemini-web/THIRD-PARTY-NOTICES.txt',
+        to: 'gemini-web/THIRD-PARTY-NOTICES.txt'
       },
       {
         from: 'node_modules/@agent-browser/cli-win32-x64-msvc/bin/agent-browser.exe',

@@ -89,7 +89,6 @@ describe('CocoComposerMenus & CocoComposerRightControls dynamic effort/model ren
         contextDiagnostics={EMPTY_DIAGNOSTICS}
         refreshingQuota={false}
         onRefreshQuota={vi.fn()}
-        onOpenAgentSettings={vi.fn()}
       />
     )
 
@@ -164,7 +163,6 @@ describe('CocoComposerMenus & CocoComposerRightControls dynamic effort/model ren
         contextDiagnostics={EMPTY_DIAGNOSTICS}
         refreshingQuota={false}
         onRefreshQuota={vi.fn()}
-        onOpenAgentSettings={vi.fn()}
       />
     )
 
@@ -211,7 +209,6 @@ describe('CocoComposerMenus & CocoComposerRightControls dynamic effort/model ren
         contextDiagnostics={EMPTY_DIAGNOSTICS}
         refreshingQuota={false}
         onRefreshQuota={vi.fn()}
-        onOpenAgentSettings={vi.fn()}
       />
     )
 
@@ -220,5 +217,205 @@ describe('CocoComposerMenus & CocoComposerRightControls dynamic effort/model ren
     expect(fastBtn.getAttribute('title')).toBe('会话启动后可调整')
     const autoBtn = screen.getByText('自动').closest('button')!
     expect(autoBtn.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('omits the agent settings button when quota popover tab is open', () => {
+    render(
+      <CocoComposerMenus
+        openMenu="quota"
+        menuPos={{ left: 24, bottom: 80 }}
+        menuRef={React.createRef()}
+        allWorktrees={[]}
+        allAgents={BUILTIN_COCO_AGENTS}
+        currentAgent={BUILTIN_COCO_AGENTS[1]!}
+        currentModelId="gpt-5.4"
+        modelOptions={[]}
+        loadingModels={false}
+        effortOptions={[]}
+        effectiveEffort={null}
+        onClose={vi.fn()}
+        onSelectWorktree={vi.fn()}
+        onOpenAddRepo={vi.fn()}
+        onOpenCreateWorktree={vi.fn()}
+        onSelectAgent={vi.fn()}
+        onSelectModel={vi.fn()}
+        onSelectThinking={vi.fn()}
+        onOpenTerminal={vi.fn()}
+        onOpenDiff={vi.fn()}
+        onOpenPreview={vi.fn()}
+        quotaSnapshot={EMPTY_QUOTA}
+        quotaTab="quota"
+        contextDiagnostics={EMPTY_DIAGNOSTICS}
+        refreshingQuota={false}
+        onRefreshQuota={vi.fn()}
+      />
+    )
+
+    expect(screen.queryByText('管理代理与 API Key')).toBeNull()
+  })
+
+  it('renders honest sessionMatched=false fallback, readGuardMode, and safety card visibility in context tab', () => {
+    const withDataDiagnostics: CocoContextDiagnosticsModel = {
+      ...EMPTY_DIAGNOSTICS,
+      snapshot: {
+        collectedAt: Date.now(),
+        scope: 'current',
+        agyDartInstalled: true,
+        savings: {
+          rawBytes: 100_000,
+          returnedBytes: 40_000,
+          savedBytes: 60_000,
+          savedTokens: 15_000,
+          savingsPercent: 60,
+          indexedChunks: 8,
+          indexedSources: 2,
+          interceptionsCount: 1,
+          sessionMatched: false
+        },
+        safety: {
+          windowHours: 5,
+          precheckCalls: 12,
+          precheckLimit: 60,
+          heavyCalls: 3,
+          heavyFalsePositiveRate: 33,
+          heavyAvgChars: 1200,
+          heavyDurationMs: 420,
+          recentHeavy5mCount: 1,
+          backgroundSharePercent: 18,
+          backgroundRequests: 15,
+          totalRequests: 84,
+          topReason: { name: 'rm_rf_guard', count: 2, sharePercent: 67 }
+        },
+        storage: {
+          engineLabel: 'SQLite',
+          dbBytes: 24_576,
+          cliFilterEnabled: true,
+          readDedupEnabled: true,
+          cliFilterLockedByConfig: false,
+          readDedupLockedByConfig: false,
+          watchdogEnabled: false,
+          watchdogLockedByConfig: false,
+          guardrailTargetScope: 'current',
+          inlineCapKb: 16,
+          cutoffKb: 64,
+          readGuardMode: 'strict'
+        }
+      }
+    }
+
+    const { rerender } = render(
+      <CocoComposerMenus
+        openMenu="quota"
+        menuPos={{ left: 24, bottom: 80 }}
+        menuRef={React.createRef()}
+        allWorktrees={[]}
+        allAgents={BUILTIN_COCO_AGENTS}
+        currentAgent={BUILTIN_COCO_AGENTS[1]!}
+        currentModelId="gpt-5.4"
+        modelOptions={[]}
+        loadingModels={false}
+        effortOptions={[]}
+        effectiveEffort={null}
+        onClose={vi.fn()}
+        onSelectWorktree={vi.fn()}
+        onOpenAddRepo={vi.fn()}
+        onOpenCreateWorktree={vi.fn()}
+        onSelectAgent={vi.fn()}
+        onSelectModel={vi.fn()}
+        onSelectThinking={vi.fn()}
+        onOpenTerminal={vi.fn()}
+        onOpenDiff={vi.fn()}
+        onOpenPreview={vi.fn()}
+        quotaSnapshot={EMPTY_QUOTA}
+        quotaTab="context"
+        contextDiagnostics={withDataDiagnostics}
+        refreshingQuota={false}
+        onRefreshQuota={vi.fn()}
+      />
+    )
+
+    expect(screen.getByText('当前会话暂无 agy-dart 记录')).toBeTruthy()
+    expect(screen.queryByText(/已省 60%/)).toBeNull()
+    expect(screen.getByText(/读拦截：严格/)).toBeTruthy()
+    expect(screen.getByText('后台安检监测（近 5h · 全局）')).toBeTruthy()
+    expect(screen.getByText('12/60')).toBeTruthy()
+    expect(screen.getByText(/rm_rf_guard/)).toBeTruthy()
+
+    const zeroSafetyDiagnostics: CocoContextDiagnosticsModel = {
+      ...EMPTY_DIAGNOSTICS,
+      snapshot: {
+        ...withDataDiagnostics.snapshot!,
+        savings: {
+          ...withDataDiagnostics.snapshot!.savings!,
+          sessionMatched: true,
+          ledgerMode: 'v2_output_ledger',
+          breakdown: {
+            cliFilters: 2,
+            readDedups: 1,
+            diffReads: 1,
+            fastTools: 0,
+            interceptions: 1,
+            commandGuards: 3,
+            executions: 2,
+            requestedBytes: 120_000
+          }
+        },
+        safety: {
+          windowHours: 5,
+          precheckCalls: 0,
+          precheckLimit: 60,
+          heavyCalls: 0,
+          heavyFalsePositiveRate: 0,
+          heavyAvgChars: 0,
+          heavyDurationMs: 0,
+          recentHeavy5mCount: 0,
+          backgroundSharePercent: 0,
+          backgroundRequests: 0,
+          totalRequests: 0,
+          topReason: null
+        },
+        storage: {
+          ...withDataDiagnostics.snapshot!.storage!,
+          readGuardMode: 'soft'
+        }
+      }
+    }
+
+    rerender(
+      <CocoComposerMenus
+        openMenu="quota"
+        menuPos={{ left: 24, bottom: 80 }}
+        menuRef={React.createRef()}
+        allWorktrees={[]}
+        allAgents={BUILTIN_COCO_AGENTS}
+        currentAgent={BUILTIN_COCO_AGENTS[1]!}
+        currentModelId="gpt-5.4"
+        modelOptions={[]}
+        loadingModels={false}
+        effortOptions={[]}
+        effectiveEffort={null}
+        onClose={vi.fn()}
+        onSelectWorktree={vi.fn()}
+        onOpenAddRepo={vi.fn()}
+        onOpenCreateWorktree={vi.fn()}
+        onSelectAgent={vi.fn()}
+        onSelectModel={vi.fn()}
+        onSelectThinking={vi.fn()}
+        onOpenTerminal={vi.fn()}
+        onOpenDiff={vi.fn()}
+        onOpenPreview={vi.fn()}
+        quotaSnapshot={EMPTY_QUOTA}
+        quotaTab="context"
+        contextDiagnostics={zeroSafetyDiagnostics}
+        refreshingQuota={false}
+        onRefreshQuota={vi.fn()}
+      />
+    )
+
+    expect(screen.getByText('已省 60%')).toBeTruthy()
+    expect(screen.getByText(/命令守卫 3/)).toBeTruthy()
+    expect(screen.getByText(/沙盒执行 2/)).toBeTruthy()
+    expect(screen.getByText(/读拦截：软拦截/)).toBeTruthy()
+    expect(screen.queryByText(/后台安检监测/)).toBeNull()
   })
 })

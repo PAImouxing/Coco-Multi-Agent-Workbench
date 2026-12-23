@@ -6,6 +6,11 @@ export type StandbyHandle<T> = {
   dispose: () => Promise<void>
 }
 
+export type StandbyCreateFn<T> = (
+  signal: AbortSignal,
+  registerCleanup?: (task: Promise<void>) => void
+) => Promise<StandbyHandle<T>>
+
 export type StandbyTakeMissReason =
   | 'disposed'
   | 'aborted'
@@ -24,6 +29,13 @@ export type StandbyPoolSnapshot = {
   kind: StandbyKind | null
   agent: string | null
   settled: boolean
+  slotCount?: number
+}
+
+export type StandbyTakenMeta = {
+  key: string
+  kind: StandbyKind
+  agent: string
 }
 
 export type ActiveStandbySlot = {
@@ -31,10 +43,12 @@ export type ActiveStandbySlot = {
   kind: StandbyKind
   agent: string
   createdAt: number
+  lastUsedAt: number
   settled: boolean
   failed: boolean
   handle: StandbyHandle<unknown> | null
   disposePromise: Promise<void> | null
+  cleanupTasks: Promise<void>[]
   abort: AbortController
   timer: ReturnType<typeof setTimeout> | null
   ready: Promise<StandbyHandle<unknown> | null>

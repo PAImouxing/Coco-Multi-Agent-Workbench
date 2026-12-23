@@ -35,7 +35,6 @@ export type NativeChatEmbeddedHostOptions = {
   hidePaneHeader?: boolean
   hideComposer?: boolean
   onBridgeChange?: (bridge: NativeChatEmbeddedBridge | null) => void
-  onCrossModelReviewMessage?: (payload: NativeChatCrossModelReviewPayload) => void
   onAssistantTurnCompleted?: (payload: NativeChatCrossModelReviewPayload) => void
   onTurnEnded?: () => void
 }

@@ -1,4 +1,8 @@
 import { create } from 'zustand'
+import {
+  GEMINI_DESKTOP_AGENT_ID,
+  LEGACY_GEMINI_DESKTOP_AGENT_ID
+} from './coco-agent-builtin-catalog'
 import type { CocoAttachedFile, CocoRecentSession } from './coco-codex-shell-types'
 
 export type CocoSessionDraftEntry = { text: string; files: CocoAttachedFile[]; pending?: boolean }
@@ -19,12 +23,19 @@ function sanitizeAttachedFile(raw: unknown): CocoAttachedFile | null {
 function resolveMigratedGeminiDraftKey(key: string): string | null {
   try {
     const parsed: unknown = JSON.parse(key)
-    if (!Array.isArray(parsed) || parsed.length !== 5 || parsed[2] !== 'gemini') {
+    if (!Array.isArray(parsed)) {
+      return null
+    }
+    if (parsed.length === 3 && parsed[2] === LEGACY_GEMINI_DESKTOP_AGENT_ID) {
+      const [worktreeId, sessionId] = parsed
+      return JSON.stringify([worktreeId, sessionId, GEMINI_DESKTOP_AGENT_ID])
+    }
+    if (parsed.length !== 5 || parsed[2] !== 'gemini') {
       return null
     }
     const [worktreeId, sessionId, , channel, accountRef] = parsed
     if (channel === 'desktop-bridge') {
-      return JSON.stringify([worktreeId, sessionId, 'gemini-desktop'])
+      return JSON.stringify([worktreeId, sessionId, GEMINI_DESKTOP_AGENT_ID])
     }
     if (
       channel === 'api' &&

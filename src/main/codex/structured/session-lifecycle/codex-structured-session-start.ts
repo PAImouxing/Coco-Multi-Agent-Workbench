@@ -24,7 +24,10 @@ import { codexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { CodexSkillReport } from '../catalog/codex-structured-skill-report'
 import { openedCodexServiceTier } from '../catalog/codex-structured-service-tier'
-import { readCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
+import {
+  prefetchCodexConfiguredLaunchDefaults,
+  readCodexConfiguredLaunchDefaults
+} from '../launch/codex-configured-launch-defaults'
 import {
   assertCodexConnectionOpen,
   type CodexAcquisitionRegistry,
@@ -95,6 +98,10 @@ export async function openCodexStructuredSession(
   }
   const initializeMs = Math.max(0, Date.now() - initStartedAt)
   current()
+  if (launch.cwd) {
+    // Why: overlap cold-start config/read with MCP/skill setup and thread open; standby hits deduplicate.
+    prefetchCodexConfiguredLaunchDefaults(connection, launch.cwd)
+  }
   // Why: read-only MCP inspection and extra skill roots setup hit independent RPCs; run them concurrently.
   const [mcpOff, preparedSkills] = await waitForPromiseWithSignal(
     Promise.all([

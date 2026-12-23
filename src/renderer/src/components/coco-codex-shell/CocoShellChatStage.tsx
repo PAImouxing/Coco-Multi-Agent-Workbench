@@ -218,14 +218,14 @@ export function CocoShellChatStage(props: {
         if (!isGeminiDesktopAgent && isLegacyGeminiDesktopBridge) {
           await restoreBuiltinAgentsToSidebar([GEMINI_DESKTOP_AGENT_ID], { activateFirst: true })
         }
-        toast.success('已记录风险确认，桌面端桥接已启用')
+        toast.success('已记录风险确认，Gemini 网页端已启用')
         const report = await geminiDesktopBridge.runHealthCheck({ clearCircuit: true })
         await geminiDesktopBridge.refreshControls(
           report?.processInstanceId ?? snapshot.lastHealth?.processInstanceId
         )
       })
       .catch(() => {
-        toast.error('持久化桌面端桥接授权失败，请重试')
+        toast.error('持久化 Gemini 网页端授权失败，请重试')
       })
   }
   const handleRevokeGeminiDesktopConsent = (): void => {
@@ -237,10 +237,10 @@ export function CocoShellChatStage(props: {
           return
         }
         setGeminiRiskModalMode(null)
-        toast.info('已撤销桌面端桥接授权：原会话历史与草稿已转只读保留')
+        toast.info('已撤销 Gemini 网页端授权：原会话历史与草稿已转只读保留')
       })
       .catch(() => {
-        toast.error('撤销桌面端桥接授权失败，请重试')
+        toast.error('撤销 Gemini 网页端授权失败，请重试')
       })
   }
   const handleStopComposerStream = (): void => {
@@ -271,7 +271,6 @@ export function CocoShellChatStage(props: {
               key={liveNativeTab.id}
               nativeTabId={liveNativeTab.id}
               onBridgeChange={onBridgeChange}
-              onCrossModelReviewMessage={crossReview.openForMessage}
               onAssistantTurnCompleted={crossReview.handleAssistantTurnCompleted}
               onTurnEnded={onTurnEnded}
             />

@@ -63,7 +63,7 @@ export async function refreshGeminiDesktopControls(
     return {
       ok: false,
       code: 'list_controls_failed',
-      message: error instanceof Error ? error.message : '读取桌面端模型与控件失败'
+      message: error instanceof Error ? error.message : '读取官方 Gemini 网页端模型与控件失败'
     }
   } finally {
     useCocoGeminiDesktopBridgeStore.setState({ loadingControls: false })
@@ -75,7 +75,7 @@ export async function selectGeminiDesktopModel(
 ): Promise<GeminiDesktopControlActionResult> {
   const api = window.api?.geminiDesktop
   if (!api?.selectModel) {
-    return failControlAction('unsupported', '当前运行环境不支持同步切换桌面端模型')
+    return failControlAction('unsupported', '当前运行环境不支持同步切换官方 Gemini 网页端模型')
   }
   useCocoGeminiDesktopBridgeStore.setState({ loadingControls: true })
   try {
@@ -98,17 +98,17 @@ export async function selectGeminiDesktopModel(
       }
       commitControlsSnapshot(confirmed)
       if (mismatched(confirmed)) {
-        toast.warning('已向桌面端发送切换指令，但回读状态尚未一致，请稍后刷新模型确认')
+        toast.warning('已向官方 Gemini 网页端发送切换指令，但回读状态尚未一致，请稍后刷新模型确认')
       }
       void refreshGeminiDesktopBridgeStatus()
     } else {
-      toast.error(res.message || '切换桌面端模型失败')
+      toast.error(res.message || '切换官方 Gemini 网页端模型失败')
     }
     return res
   } catch (error) {
     return failControlAction(
       'select_model_failed',
-      error instanceof Error ? error.message : '切换桌面端模型失败'
+      error instanceof Error ? error.message : '切换官方 Gemini 网页端模型失败'
     )
   } finally {
     useCocoGeminiDesktopBridgeStore.setState({ loadingControls: false })
@@ -147,7 +147,7 @@ export async function setGeminiDesktopMode(
 ): Promise<GeminiDesktopControlActionResult> {
   const api = window.api?.geminiDesktop
   if (!api?.setMode) {
-    return failControlAction('unsupported', '当前运行环境不支持切换桌面端对话/工作模式')
+    return failControlAction('unsupported', '当前运行环境不支持切换官方 Gemini 网页端对话/工作模式')
   }
   useCocoGeminiDesktopBridgeStore.setState({ loadingControls: true })
   try {
@@ -160,13 +160,13 @@ export async function setGeminiDesktopMode(
       })
       void refreshGeminiDesktopBridgeStatus()
     } else {
-      toast.error(res.message || '切换桌面端模式失败')
+      toast.error(res.message || '切换官方 Gemini 网页端模式失败')
     }
     return res
   } catch (error) {
     return failControlAction(
       'set_mode_failed',
-      error instanceof Error ? error.message : '切换桌面端模式失败'
+      error instanceof Error ? error.message : '切换官方 Gemini 网页端模式失败'
     )
   } finally {
     useCocoGeminiDesktopBridgeStore.setState({ loadingControls: false })
@@ -195,7 +195,7 @@ export async function clickGeminiDesktopCardAction(params: {
     const res: GeminiDesktopCardActionResult = {
       ok: false,
       code: 'unsupported',
-      message: '当前运行环境不支持镜面卡片操作，请前往官方桌面端处理。'
+      message: '当前运行环境不支持镜面卡片操作，请前往官方 Gemini 网页端处理。'
     }
     toast.error(res.message)
     return res
@@ -213,7 +213,7 @@ export async function clickGeminiDesktopCardAction(params: {
     const res: GeminiDesktopCardActionResult = {
       ok: false,
       code: 'missing_process_binding',
-      message: '未绑定官方桌面端进程实例，请先点击「连接体检」刷新状态。'
+      message: '未绑定官方 Gemini 网页端实例，请先点击「连接体检」刷新状态。'
     }
     toast.error(res.message)
     return res
@@ -260,7 +260,7 @@ export async function clickGeminiDesktopCardAction(params: {
       }
       void refreshGeminiDesktopBridgeStatus()
     } else {
-      toast.error(res.message || '执行镜面卡片操作失败，请前往官方桌面端核实。')
+      toast.error(res.message || '执行镜面卡片操作失败，请前往官方 Gemini 网页端核实。')
     }
     return res
   } catch (error) {
@@ -273,7 +273,7 @@ export async function clickGeminiDesktopCardAction(params: {
 export async function openOfficialGeminiDesktopApp(): Promise<boolean> {
   const openOfficialApp = window.api?.geminiDesktop?.openOfficialApp
   if (!openOfficialApp) {
-    toast.info('请从系统开始菜单或切到虚拟桌面 2 打开官方 Gemini 桌面端。')
+    toast.info('当前运行环境暂无法自动打开官方 Gemini 网页端窗口，请手动打开查看。')
     return false
   }
   try {
@@ -281,9 +281,9 @@ export async function openOfficialGeminiDesktopApp(): Promise<boolean> {
     if (res.ok) {
       return true
     }
-    toast.info(res.message || '未检测到本机官方 Gemini 桌面端，请手动前往桌面 2 打开。')
+    toast.info(res.message || '未能打开官方 Gemini 网页端窗口，请手动打开查看。')
   } catch {
-    toast.info('无法直接唤起官方 Gemini 桌面端，请手动切到桌面 2 查看。')
+    toast.info('无法直接唤起官方 Gemini 网页端窗口，请手动打开查看。')
   }
   return false
 }

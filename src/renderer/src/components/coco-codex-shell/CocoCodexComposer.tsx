@@ -35,6 +35,10 @@ import {
 } from './use-coco-composer-gemini'
 import { isGeminiDesktopAgentId } from './coco-agent-catalog'
 import {
+  openGeminiOfficialUsagePopover,
+  useCocoGeminiDesktopBridgeStore
+} from './coco-gemini-desktop-bridge-client'
+import {
   CocoComposerGeminiHeaderBar,
   resolveCocoComposerGeminiViewState,
   type CocoCodexComposerProps
@@ -64,6 +68,7 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): JSX.Element {
   const openModal = useAppStore((s) => s.openModal)
   const rateLimits = useAppStore((s) => s.rateLimits)
   const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
+  const geminiOfficialUsage = useCocoGeminiDesktopBridgeStore((s) => s.officialUsage)
 
   const sessionId = useCocoCodexShellStore((s) => s.activeSessionId)
   const recentSessions = useCocoCodexShellStore((s) => s.recentSessions)
@@ -111,10 +116,11 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): JSX.Element {
 
   const allWorktrees = useCocoComposerAllWorktrees()
 
-  const quotaSnapshot = useMemo(
-    () => resolveCocoAgentQuota(currentAgent, rateLimits),
-    [currentAgent, rateLimits]
-  )
+  const isWebQuota = isGeminiDesktopAgentId(currentAgent.id)
+  const quotaSnapshot = useMemo(() => {
+    const opt = isWebQuota ? { geminiOfficialUsage } : undefined
+    return resolveCocoAgentQuota(currentAgent, rateLimits, undefined, opt)
+  }, [currentAgent, rateLimits, isWebQuota, geminiOfficialUsage])
 
   const contextDiagnostics = useCocoContextDiagnostics({
     agentId: currentAgent.id,
@@ -136,11 +142,7 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): JSX.Element {
   const closeMenu = useCallback(() => setOpenMenu(null), [])
   useComposerMenuDismiss(openMenu, menuRef, closeMenu)
 
-  const {
-    refreshing: refreshingQuota,
-    refreshQuota,
-    openAgentSettings
-  } = useCocoQuotaActions(currentAgent.id)
+  const { refreshing: refreshingQuota, refreshQuota } = useCocoQuotaActions(currentAgent.id)
 
   const openPopoverAt = (
     kind: Exclude<ComposerDropdownKind, null>,
@@ -162,7 +164,9 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): JSX.Element {
     }
     setOpenMenu(kind)
     if (kind === 'quota' && (nextQuotaTab ?? quotaTab) === 'quota' && quotaSnapshot.canRefresh) {
-      void fetchRateLimits()
+      void (isGeminiDesktopAgentId(currentAgent.id)
+        ? openGeminiOfficialUsagePopover()
+        : fetchRateLimits())
     }
   }
 
@@ -401,7 +405,6 @@ export function CocoCodexComposer(props: CocoCodexComposerProps): JSX.Element {
         contextDiagnostics={contextDiagnostics}
         refreshingQuota={refreshingQuota}
         onRefreshQuota={() => void refreshQuota()}
-        onOpenAgentSettings={openAgentSettings}
       />
       <AntigravityOrchestratorSettingsModal
         open={orchestratorSettingsOpen}

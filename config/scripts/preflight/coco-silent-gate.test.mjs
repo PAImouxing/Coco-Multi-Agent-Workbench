@@ -397,8 +397,8 @@ describe('coco-silent-gate', () => {
       'config/scripts/preflight/coco-silent-gate.test.mjs',
       'src/renderer/src/components/coco-codex-shell/CocoFirstRun.test.tsx',
       'src/renderer/src/components/coco-codex-shell/coco-settings-shell.test.ts',
-      'src/main/gemini/coco-gemini-bridge-controls.test.ts',
-      'src/main/gemini/coco-gemini-bridge-transport.test.ts'
+      'src/main/gemini/web/web-engine.test.ts',
+      'src/main/gemini/web/web-health-probe.test.ts'
     ]
     for (const rel of testFiles) {
       const abs = path.join(dir, rel)
@@ -480,7 +480,7 @@ describe('coco-silent-gate', () => {
   it('still maps deleted high-risk entries to regression tests via allChangedFiles', () => {
     const dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'coco-gate-del-risk-')))
     tempDirs.push(dir)
-    const testRel = 'src/main/gemini/coco-gemini-bridge-controls.test.ts'
+    const testRel = 'src/main/gemini/web/web-engine.test.ts'
     const testAbs = path.join(dir, testRel)
     mkdirSync(path.dirname(testAbs), { recursive: true })
     writeFileSync(testAbs, '// placeholder\n', 'utf8')

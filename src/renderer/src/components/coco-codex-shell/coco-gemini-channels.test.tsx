@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { CustomApiTokenSummary } from '../../../../shared/api-tokens/custom-api-tokens'
 import type { GeminiDesktopStatusSnapshot } from '../../../../shared/agent-accounts/gemini-desktop-bridge-types'
-import { GEMINI_DESKTOP_AGENT_ID } from './coco-agent-catalog'
+import { GEMINI_DESKTOP_AGENT_ID, LEGACY_GEMINI_DESKTOP_AGENT_ID } from './coco-agent-catalog'
 import {
   COCO_GEMINI_CHANNELS,
   GEMINI_DESKTOP_RISK_CONSENT_VERSION,
@@ -1032,7 +1032,7 @@ describe('useCocoCodexShellStore Gemini 老配置只读迁移与防静默回退�
       'tripped_or_not_ready'
     )
 
-    // 5. 配额耗尽 -> 渲染 quota_exhausted 提示条
+    // 5. 残留 quota_exhausted 归并回 ready -> 返回 null（不再渲染旧硬限流拦截条）
     rerender(
       <CocoGeminiDesktopStatusBar
         status={{ ...baseStatus, barState: 'quota_exhausted' }}
@@ -1040,9 +1040,7 @@ describe('useCocoCodexShellStore Gemini 老配置只读迁移与防静默回退�
         {...baseHandlers}
       />
     )
-    expect(screen.getByTestId('gemini-bridge-bar').getAttribute('data-bar-state')).toBe(
-      'quota_exhausted'
-    )
+    expect(screen.queryByTestId('gemini-bridge-bar')).toBeNull()
   })
 
   it('R1 P1#5: 旧 5 元组草稿迁移后消费旧键落盘、发送清空重启不复活，且冲突旧稿隔离可读回', () => {
@@ -1103,5 +1101,71 @@ describe('useCocoCodexShellStore Gemini 老配置只读迁移与防静默回退�
       drafts: stateAfterConflict
     })
     expect(conflictDraft?.text).toBe('冲突旧草稿')
+
+    // 3. 5B-03：旧 3 元组（gemini-desktop）与新 3 元组（gemini-web）同时存在不同内容（含附件与首尾空白）时，
+    // 保留新稿、原样找回冲突旧稿，且清空新稿并再次重启后仍可从存储恢复冲突旧稿
+    const legacy3TupleKey = JSON.stringify(['wt-3t', 'sess-3t', LEGACY_GEMINI_DESKTOP_AGENT_ID])
+    const new3TupleKey = JSON.stringify(['wt-3t', 'sess-3t', GEMINI_DESKTOP_AGENT_ID])
+    const legacyAttachment = {
+      name: 'notes.md',
+      path: 'D:/repo/notes.md',
+      hasAbsolutePath: true
+    }
+    const newAttachment = {
+      name: 'current.md',
+      path: 'D:/repo/current.md',
+      hasAbsolutePath: true
+    }
+    useSessionDrafts.setState({}, true)
+    localStorage.setItem(
+      'coco-composer-drafts-v1',
+      JSON.stringify({
+        [new3TupleKey]: { text: '  新网页端草稿  ', files: [newAttachment] },
+        [legacy3TupleKey]: { text: '  旧三元组冲突草稿\n', files: [legacyAttachment] }
+      })
+    )
+    rehydrateSessionDraftsFromStorage()
+    const stateAfter3TupleConflict = useSessionDrafts.getState()
+    expect(stateAfter3TupleConflict[new3TupleKey]).toEqual({
+      text: '  新网页端草稿  ',
+      files: [newAttachment]
+    })
+    expect(stateAfter3TupleConflict[legacy3TupleKey]).toBeUndefined()
+
+    const resolve3TupleConflict = (drafts: ReturnType<typeof useSessionDrafts.getState>) =>
+      resolveLegacyGeminiDraft({
+        isolation: {
+          readonly: true,
+          reason: 'channel-mismatch',
+          activeChannel: 'api',
+          sessionChannel: 'desktop-bridge'
+        },
+        activeSession: {
+          id: 'sess-3t',
+          agentId: 'gemini',
+          worktreeId: 'wt-3t',
+          geminiChannel: 'desktop-bridge',
+          geminiAccountRef: 'desktop-bridge:local'
+        },
+        worktreeId: 'wt-3t',
+        sessionId: 'sess-3t',
+        drafts
+      })
+
+    const recovered3Tuple = resolve3TupleConflict(stateAfter3TupleConflict)
+    expect(recovered3Tuple?.text).toBe('  旧三元组冲突草稿\n')
+    expect(recovered3Tuple?.files).toEqual([legacyAttachment])
+
+    // 清空新稿并再次重启后，冲突旧稿仍可从持久化存储恢复
+    useSessionDrafts.setState({ [new3TupleKey]: { text: '', files: [] } })
+    const persistedAfterClear = localStorage.getItem('coco-composer-drafts-v1')!
+    useSessionDrafts.setState({}, true)
+    localStorage.setItem('coco-composer-drafts-v1', persistedAfterClear)
+    rehydrateSessionDraftsFromStorage()
+    const restartedState = useSessionDrafts.getState()
+    expect(restartedState[new3TupleKey]).toBeUndefined()
+    const recoveredAfterRestart = resolve3TupleConflict(restartedState)
+    expect(recoveredAfterRestart?.text).toBe('  旧三元组冲突草稿\n')
+    expect(recoveredAfterRestart?.files).toEqual([legacyAttachment])
   })
 })

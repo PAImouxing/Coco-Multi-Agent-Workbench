@@ -5,7 +5,7 @@ import type {
 
 export * from './gemini-desktop-controls-types'
 
-export const GEMINI_DESKTOP_BRIDGE_CONSENT_VERSION = 'v1.2.31-wave2b-send'
+export const GEMINI_DESKTOP_BRIDGE_CONSENT_VERSION = 'web-v1'
 
 export const GEMINI_DESKTOP_BRIDGE_COOLDOWN_MS = 2_000
 export const GEMINI_DESKTOP_BRIDGE_WINDOW_MS = 5 * 60 * 1000
@@ -172,10 +172,70 @@ export type GeminiDesktopSendResult =
       health?: GeminiDesktopHealthReport
     }
 
+export type GeminiDesktopOfficialUsageStatus =
+  | 'ok'
+  | 'limited'
+  | 'text_only'
+  | 'unavailable'
+  | 'expired'
+
+export type GeminiDesktopOfficialUsageSourcePath =
+  | '/usage'
+  | 'settings_usage_limits'
+  | 'rate_limit_banner'
+
+export type GeminiDesktopOfficialUsageTierItem = {
+  label: string
+  usedPercent: number | null
+  remainingPercent: number | null
+  resetsAt: number | null
+  resetText: string | null
+  detailText?: string
+}
+
+export type GeminiDesktopOfficialUsageSnapshot = {
+  status: GeminiDesktopOfficialUsageStatus
+  accountKey: string
+  fetchedAt: number
+  sourcePath: GeminiDesktopOfficialUsageSourcePath
+  summaryText?: string
+  usedPercent: number | null
+  remainingPercent: number | null
+  resetsAt: number | null
+  resetText: string | null
+  items: GeminiDesktopOfficialUsageTierItem[]
+  turnsSinceSync: number
+  stale: boolean
+  expired: boolean
+  rateLimitBannerText?: string
+}
+
+export type GeminiDesktopOfficialUsageRefreshResult =
+  | { ok: true; snapshot: GeminiDesktopOfficialUsageSnapshot | null }
+  | {
+      ok: false
+      reason: 'cooldown' | 'send_in_flight' | 'aborted' | 'error'
+      cooldownRemainingMs?: number
+      snapshot: GeminiDesktopOfficialUsageSnapshot | null
+    }
+
+export type GeminiDesktopSourceItem = { title: string; url: string }
+
+export type GeminiDesktopGeneratedImage = {
+  id: string
+  url: string
+  mimeType: string
+  sizeBytes: number
+}
+
 export type GeminiDesktopBridgeEvent =
   | {
       type: 'status_changed'
       snapshot: GeminiDesktopStatusSnapshot
+    }
+  | {
+      type: 'official_usage_changed'
+      snapshot: GeminiDesktopOfficialUsageSnapshot | null
     }
   | {
       type: 'reply_chunk'
@@ -183,6 +243,9 @@ export type GeminiDesktopBridgeEvent =
       sessionId: string
       replyText: string
       busy: boolean
+      thoughtSummary?: string
+      sources?: GeminiDesktopSourceItem[]
+      generatedImages?: GeminiDesktopGeneratedImage[]
       taskStatus?: GeminiDesktopTaskStatus
       taskProgress?: string
       interactiveCards?: GeminiDesktopInteractiveCard[]
@@ -193,6 +256,9 @@ export type GeminiDesktopBridgeEvent =
       sessionId: string
       replyText: string
       anchor: GeminiDesktopSessionAnchor
+      thoughtSummary?: string
+      sources?: GeminiDesktopSourceItem[]
+      generatedImages?: GeminiDesktopGeneratedImage[]
       taskStatus?: GeminiDesktopTaskStatus
       interactiveCards?: GeminiDesktopInteractiveCard[]
     }
@@ -202,6 +268,9 @@ export type GeminiDesktopBridgeEvent =
       sessionId: string
       replyText: string
       anchor?: GeminiDesktopSessionAnchor
+      thoughtSummary?: string
+      sources?: GeminiDesktopSourceItem[]
+      generatedImages?: GeminiDesktopGeneratedImage[]
       taskStatus?: GeminiDesktopTaskStatus
       interactiveCards?: GeminiDesktopInteractiveCard[]
     }
@@ -221,6 +290,7 @@ export type GeminiDesktopBridgeEvent =
       requestId: string
       sessionId: string
       message: string
+      replyText?: string
     }
   | {
       type: 'error'
@@ -228,5 +298,6 @@ export type GeminiDesktopBridgeEvent =
       sessionId: string
       code: string
       message: string
+      replyText?: string
       trippedCircuit?: boolean
     }

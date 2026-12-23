@@ -124,7 +124,7 @@ export function CocoOnboardingDetectBody(props: {
             <div className="coco-onboard-empty-title">本机暂未检测到已安装的 AI 命令行工具</div>
             <div className="coco-onboard-empty-desc">
               这在全新 Windows 很常见。你可以直接前往配置官方或中转站 API 令牌开始使用，或稍后安装
-              Codex / Claude Code / Gemini 桌面端后再点击检测一键添加。
+              Codex / Claude Code / Gemini 网页端后再点击检测一键添加。
             </div>
           </div>
           {uninstalledRows.length > 0 ? (

@@ -83,12 +83,12 @@ export function CocoGeminiDesktopHealthCard(
       <div className="coco-gemini-health-summary-row">
         <span className="coco-gemini-health-summary-text">
           {loading
-            ? '正在执行本机桌面端实时环境检查...'
+            ? '正在执行官方 Gemini 网页端实时环境检查...'
             : allPassed
-              ? '官方 Gemini 桌面端已满足隔离与交互条件，可直接开始聊天。'
+              ? '官方 Gemini 网页端已满足隔离与交互条件，可直接开始聊天。'
               : remediation
                 ? remediation.summary
-                : '点击「重新检查」检测本机桌面端状态（不消耗配额、不自动切换窗口）。'}
+                : '点击「重新检查」检测官方 Gemini 网页端状态（不消耗配额、不自动抢占窗口）。'}
         </span>
         {items.length > 0 ? (
           <button

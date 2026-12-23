@@ -57,7 +57,8 @@ describe('Coco v2 极简设置页与纯净外壳锁定（A2 + B1 + C1）', () =>
 
     expect(getDefaultWorkspaceDir('C:\\Users\\demo')).toBe('C:\\Users\\demo\\coco\\workspaces')
 
-    expect(migratePersistedAgentId('gemini-web')).toBe('gemini')
+    expect(migratePersistedAgentId('gemini-web')).toBe('gemini-web')
+    expect(migratePersistedAgentId('gemini-desktop')).toBe('gemini-web')
     expect(migratePersistedAgentId('codex')).toBe('codex')
     expect(migratePersistedAgentId('')).toBeUndefined()
 

@@ -25,7 +25,8 @@ export type CocoAutomationGuardEvaluation =
       message: string
     }
 
-const FORBIDDEN_AUTOMATION_AGENT_PATTERN = /(?:desktop[-_]?bridge|gemini[-_:]?desktop)/i
+const FORBIDDEN_AUTOMATION_AGENT_PATTERN =
+  /(?:desktop[-_]?bridge|gemini[-_:]?desktop|gemini[-_:]?web)/i
 
 /** 2026 防封 ToS 红线：Gemini 桌面端桥接严禁接入任何定时任务、批处理或无人值守调度。 */
 export function isForbiddenAutomationAgent(agentId: string | null | undefined): boolean {

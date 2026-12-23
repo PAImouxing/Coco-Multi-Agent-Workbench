@@ -2,6 +2,7 @@ import {
   toSupportedNativeBotAgent,
   type SupportedNativeBotAgent
 } from '../../../../shared/orchestration/team-group-native-room-types'
+import { isGeminiDesktopAgentId } from './coco-agent-builtin-catalog'
 import type { CocoAgentEntry } from './coco-codex-shell-types'
 
 export type LocalInventoryOutcomeLike = {
@@ -21,7 +22,7 @@ export function resolveSupportedNativeBotAgent(
 ): SupportedNativeBotAgent | null {
   if (typeof agentOrId === 'string') {
     const trimmed = agentOrId.trim()
-    if (trimmed.toLowerCase() === 'gemini-desktop') {
+    if (isGeminiDesktopAgentId(trimmed.toLowerCase())) {
       return null
     }
     return toSupportedNativeBotAgent(trimmed)
