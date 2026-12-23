@@ -407,10 +407,14 @@ async function runGate(argv) {
     record('hook-tests', run, `${run.elapsedSec}s, ${hookTests.length} files`)
   }
 
-  const cache = focus || reuse ? await import('./coco-gate-reuse.mjs') : null
+  const reuseModulePath = path.join(root, 'config', 'scripts', 'preflight', 'coco-gate-reuse.mjs')
+  const cache =
+    (focus || reuse) && isInternalDevRepo(root) && existsSync(reuseModulePath)
+      ? await import('./coco-gate-reuse.mjs')
+      : null
   const plan = cache?.planGate(root, allChangedFiles, options, startFp, discoverSiblingTests)
-  const hit = reuse && plan.hit
-  if (focus) {
+  const hit = Boolean(reuse && plan?.hit)
+  if (focus && plan) {
     runVitest(await plan.diagnostic())
     plan.finish(results, startedAt, formatGateReport, computeRepoFp)
     return

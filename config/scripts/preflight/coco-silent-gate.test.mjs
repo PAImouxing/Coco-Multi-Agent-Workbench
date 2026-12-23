@@ -563,6 +563,20 @@ describe('coco-silent-gate', () => {
     expect(existsSync(path.join(dir, '.agents'))).toBe(false)
   })
 
+  it('gracefully falls back when --reuse or --focus is passed in a purified public repo without coco-gate-reuse.mjs', () => {
+    const dir = createTempGateRepo('coco-gate-public-reuse-', { includeAgentsMd: false })
+    const gateScript = path.join(dir, 'config', 'scripts', 'preflight', 'coco-silent-gate.mjs')
+    for (const flag of ['--reuse', '--focus']) {
+      const res = spawnSync(process.execPath, [gateScript, flag], {
+        cwd: dir,
+        encoding: 'utf8'
+      })
+      expect(res.status).toBe(0)
+      expect(res.stdout).toContain('SKIP  memory')
+      expect(existsSync(path.join(dir, '.agents'))).toBe(false)
+    }
+  })
+
   it('fails closed on missing compact-memory.mjs in an internal dev repo with AGENTS.md', () => {
     const dir = createTempGateRepo('coco-gate-dev-nomem-', {
       includeAgentsMd: true,
